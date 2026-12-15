@@ -58,6 +58,13 @@ function rechReelleCapturer(){
     return false;
   }
   if(!V.modele||!V.bbox){ RECH_REELLE.doc=null; return false; }
+  /* L'écran montre une carte DÉJÀ augmentée (une vérification précédente) : ce n'est pas un
+     original. On garde celui qu'on tient si c'est le sien, sinon on n'en a pas — son cuivre
+     ôté de la zone ne se retrouve pas. */
+  if((V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0){
+    if(!RECH_REELLE.doc||RECH_REELLE.nom!==V.fichier)RECH_REELLE.doc=null;
+    return !!RECH_REELLE.doc;
+  }
   /* `_b` : la boîte que mdlBoitePlan range sur chaque plan — périmée dès qu'on le découpe. */
   RECH_REELLE.doc=JSON.stringify(V.modele, (cle, v)=>cle==="_b"?undefined:v);
   RECH_REELLE.nom=V.fichier;

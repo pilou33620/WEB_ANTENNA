@@ -168,9 +168,9 @@ function rechAdapter(r, f1, f2){
     if(pire!=null&&(!mieux||pire<mieux.pire))mieux={q:q, s11:s11, pire:pire};
   });
   if(!mieux)return null;
-  const w=2*Math.PI*fc, q=mieux.q, nul=1e-9;
+  const w=2*Math.PI*fc, q=mieux.q;
   const el=function(pos, v){                       // v : x (série) ou b (parallèle), à fc
-    if(!(Math.abs(v)*(pos==="serie"?G0:R0)>nul))return null;
+    if(!(Math.abs(v)*(pos==="serie"?G0:R0)>1e-4))return null;      // sans effet (|Γ| < −86 dB) : pas de composant
     const bobine=pos==="serie"?v>0:v<0, val=bobine?(pos==="serie"?v/w:-1/(w*v)):(pos==="serie"?-1/(w*v):v/w);
     return {type:bobine?"L":"C", pos:pos, valeur:+(val*(bobine?1e9:1e12)).toFixed(3), unite:bobine?"nH":"pF"};
   };

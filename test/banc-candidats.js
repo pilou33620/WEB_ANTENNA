@@ -43,9 +43,12 @@ global.CON={unite:"mm"};
 charger("23-panneau-conception.js");      // conLong : les fiches des gabarits
 charger("20-conception.js");
 charger("22-antennes.js");
+global.antKmm=()=>1;
+charger("33-pieces.js");                  // les maillages des pièces : rechCollision les lit
 /* Doublure de l'état partagé d'A (40-cahier.js), conforme au contrat. */
-global.RECH={spec:{s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, technos:["pcb", "fil", "cms"],
-                   protocole:"ble", f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5, cms:{L:3.2, W:1.6, H:1.1, er:20}},
+global.RECH={spec:{s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, technos:["pcb", "fil", "cms"], stricte:false, budget_s:900,
+                   protocole:"ble", f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5,
+                   cms:{L:3.2, W:1.6, H:1.1, er:20, degL:5, degW:3, pastille:0.5}, patch:{L:25, W:25, H:4, er:20}},
              zone:null, carte:null, etat:null};
 charger("41-candidats.js");
 
@@ -74,10 +77,11 @@ console.log("1. La carte équivalente");
 for(const b of Object.keys(ZONES)){
   const c=carteAvec(Object.assign({h:20}, ZONES[b]));
   verifie("zone sur le bord « "+b+" » reconnue", c.bord===b&&c.L===60&&c.W===40, c.bord);
-  verifie("  h recopié, hb à zéro par défaut", c.zone.h===20&&c.zone.hb===0);
+  verifie("  h recopié, plus de hb", c.zone.h===20&&!("hb" in c.zone));
 }
 verifie("pile au format CON.pile, deux cuivres", carteAvec(ZONES.haut).pile.filter(e=>e.k==="cu").length===2);
 verifie("zone sans h : zone plane", carteAvec(ZONES.haut).zone.h===0);
+verifie("zone relue avec hb : ignoré", (z=>z.h===3&&!("hb" in z))(carteAvec(Object.assign({h:3, hb:7}, ZONES.haut)).zone));
 let refusMilieu="";
 try{ carteAvec({x1:20, y1:15, x2:40, y2:25}); }catch(e){ refusMilieu=e.message; }
 verifie("zone au milieu de la carte refusée, avec la raison", /aucun bord/.test(refusMilieu), refusMilieu);
@@ -226,6 +230,259 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
 let refusPose="";
 try{ rechPoser(cM, Object.assign({}, mono, {cotes:Object.assign({}, mono.cotes, {Lm:200})}), SPEC); }catch(e){ refusPose=e.message; }
 verifie("poser un candidat qui déborde lève une Error lisible", /profondeur/.test(refusPose), refusPose);
+
+console.log("7. La zone stricte");
+const dansZ=(c, t)=>t.pied===0&&t.elements.filter(e=>!e.trou).every(e=>dans(conBoite(e), c.zone, 1e-3))&&
+                   dans({x1:t.port.x, y1:t.port.y, x2:t.port.x, y2:t.port.y}, c.zone, 1e-6);
+const STR=spec({stricte:true, technos:["pcb", "fil", "cms", "fente", "patch"], essais:60});
+for(const b of Object.keys(ZONES)){
+  const c=carteAvec(Object.assign({h:20}, ZONES[b]));
+  const l=rechCandidats(c, STR);
+  const hors=l.filter(x=>!dansZ(c, rechTracer(c, x, STR)));
+  verifie(b+" : stricte, tout le cuivre et le port dans la zone, pied vide ("+l.length+" candidats)",
+          l.length>0&&!hors.length, hors.map(x=>x.id+" "+x.motif).join(", "));
+  verifie(b+" : stricte, il reste de l'imprimé", l.some(x=>x.techno==="pcb"), l.map(x=>x.motif).join(","));
+  const ifaS=l.find(x=>x.motif==="ifa"), tS=rechTracer(c, ifaS, STR), tL=rechTracer(c, ifaS, SPEC);
+  const aire=r=>(r.x2-r.x1)*(r.y2-r.y1);
+  verifie(b+" : stricte, la masse avance sous le pied (découpe plus petite que la zone) ; sans, pied compté",
+          aire(tS.trous[0])<aire(tL.trous[0])-1&&tL.pied>0&&tS.pied===0);
+}
+const cS=carteAvec(Object.assign({h:20}, ZONES.haut));
+const fDroite=rechCandidats(cS, spec({technos:["fente"]})).find(x=>!x.cotes.coude);
+let refusStr="";
+try{ rechTracer(cS, fDroite, STR); }catch(e){ refusStr=e.message; }
+verifie("stricte : la fente droite qui finit dans la carte est rejetée, avec la raison", /zone stricte/.test(refusStr), refusStr);
+verifie("stricte : pas de fente droite dans la liste, des coudées oui",
+        (l=>l.length>0&&l.every(x=>x.cotes.coude===1))(rechCandidats(cS, spec({stricte:true, technos:["fente"]}))));
+
+console.log("8. Les collisions (parité des traversées)");
+/* Un cube creux fabriqué : 30 mm de côté, paroi de 2 mm, autour de l'origine du fichier. */
+function creux(nom, position, rotation){
+  const m=antMaillageJoindre(antMaillageBoite(-15, -15, -15, 15, 15, 15), antMaillageBoite(-13, -13, -13, 13, 13, 13, true));
+  const p=antPieceNeuve(nom, "banc", [antCorpsNeuf("coque", m.pos, m.idx, "abs")]);
+  p.position=position; p.rotation=rotation||[0, 0, 0];
+  return p;
+}
+const cC=carteAvec(Object.assign({h:20}, ZONES.haut));
+const zh=cC.pile.filter(e=>e.k!=="cu").reduce((s, e)=>s+e.ep, 0);
+cC.pieces=[creux("cube", [30, 30, zh])];           // centré sur (30, 30), à cheval sur le dessus de la carte
+verifie("le corps est fermé (le banc fabrique un vrai maillage)", cC.pieces[0].corps[0].bords===0&&cC.pieces[0].corps[0].matiere==="abs");
+verifie("point dans le creux : libre", rechCollision(cC, [[30, 30, 5]])===null);
+verifie("point dans la paroi du dessus : touché, pièce et corps nommés",
+        (r=>!!r&&r.piece==="cube"&&r.corps==="coque")(rechCollision(cC, [[30, 30, 14]])));
+verifie("point dans une paroi de côté : touché", !!rechCollision(cC, [[16, 30, 5]])&&!!rechCollision(cC, [[30, 44.5, 0]]));
+verifie("point dehors, au-dessus et à côté : libre", rechCollision(cC, [[30, 30, 16]])===null&&rechCollision(cC, [[5, 30, 5]])===null);
+verifie("point sur une arête de triangle, dans le creux : libre", rechCollision(cC, [[30, 30, 0], [17, 17, 0], [30, 17, -12]])===null);
+verifie("un seul point touché suffit", !!rechCollision(cC, [[30, 30, 5], [30, 30, 13.5]]));
+verifie("sans pièce : null", rechCollision(Object.assign({}, cC, {pieces:[]}), [[30, 30, 14]])===null);
+const cR=Object.assign({}, cC, {pieces:[creux("tourné", [30, 30, zh], [0, 0, 45])]});
+verifie("cube tourné de 45° : son coin (30+20, 30) est dans la paroi, l'ancien coin (44, 44) est dehors",
+        !!rechCollision(cR, [[30+19.5, 30, 0]])&&rechCollision(cR, [[44, 44, 0]])===null&&rechCollision(cR, [[30, 30, 0]])===null);
+const cI=Object.assign({}, cC, {pieces:[creux("ignoré", [30, 30, zh])]});
+cI.pieces[0].corps[0].matiere="ignore";
+verifie("corps ignoré : il ne compte pas", rechCollision(cI, [[30, 30, 14]])===null);
+/* Un couvercle bas au-dessus de la zone : le brin debout est rejeté avec la raison, le couché passe. */
+const cB=carteAvec(Object.assign({h:40}, ZONES.haut));
+const brins=rechCandidats(cB, spec({technos:["fil"], essais:40})).filter(x=>x.motif==="brin");
+const debout=brins.find(x=>x.cotes.incl===90), couche=brins.find(x=>x.cotes.incl===0);
+cB.pieces=[(function(){
+  const m=antMaillageBoite(0, 0, 0, 60, 40, 2);
+  const p=antPieceNeuve("couvercle", "banc", [antCorpsNeuf("plaque", m.pos, m.idx, "abs")]);
+  p.position=[0, 0, zh+6];
+  return p;
+})()];
+verifie("un brin debout et un brin couché à essayer", !!debout&&!!couche);
+let refusChoc="";
+try{ rechTracer(cB, debout, SPEC); }catch(e){ refusChoc=e.message; }
+verifie("brin vertical plus haut que le couvercle : rejeté, la raison nomme la pièce", /couvercle/.test(refusChoc)&&/plaque/.test(refusChoc), refusChoc);
+let passe=true;
+try{ rechTracer(cB, couche, SPEC); }catch(e){ passe=false; }
+verifie("brin couché sous le couvercle : accepté", passe);
+const lB=rechCandidats(cB, spec({technos:["fil", "pcb"], essais:40}));
+verifie("la liste écarte ce qui coupe la pièce et garde le reste",
+        lB.length>0&&lB.every(x=>rechTracer(cB, x, SPEC).emprise.z<6)&&lB.some(x=>x.techno==="fil"));
+verifie("réaccord d'un candidat qui coupe la pièce : null", rechAccorder(debout, 2.44e9, 2.44e9, cB, SPEC)===null);
+
+console.log("9. La puce CMS à l'empreinte de sa fiche");
+for(const b of Object.keys(ZONES)){
+  const c=carteAvec(Object.assign({h:20}, ZONES[b]));
+  const l=rechCandidats(c, spec({technos:["cms"]}));
+  const R=rechRepere(c);
+  verifie(b+" : des candidats cms, tous adapte:true, note qui dit le rayonnant générique",
+          l.length>=3&&l.every(x=>x.adapte===true&&/générique/.test(x.note)&&x.accord==="Lm"), String(l.length));
+  verifie(b+" : dégagements ×1, ×1,25, ×1,5 de la fiche (5 × 3 mm)",
+          [3, 3.75, 4.5].every(w=>l.some(x=>x.cotes.degW===w))&&[5, 6.25, 7.5].every(w=>l.some(x=>x.cotes.degL===w)),
+          l.map(x=>x.cotes.degL+"x"+x.cotes.degW).join(" "));
+  const mauvais=l.filter(function(x){
+    const t=rechTracer(c, x, SPEC), d=t.trous[0], enX=R.u[0]!==0;
+    const le=enX?d.x2-d.x1:d.y2-d.y1, pr=enX?d.y2-d.y1:d.x2-d.x1, bloc=t.prims[0];
+    const auBord={haut:d.y2===c.W, bas:d.y1===0, gauche:d.x1===0, droite:d.x2===c.L}[b];
+    return !(t.trous.length===1&&dans(d, c.zone, 1e-6)&&auBord&&Math.abs(le-x.cotes.degL)<1e-3&&Math.abs(pr-x.cotes.degW)<1e-3&&
+             dans({x1:bloc.a[0], y1:bloc.a[1], x2:bloc.b[0], y2:bloc.b[1]}, d, 1e-6)&&
+             !(t.port.x>d.x1&&t.port.x<d.x2&&t.port.y>d.y1&&t.port.y<d.y2));
+  });
+  verifie(b+" : le dégagement est dans la zone, contre le bord de carte, à ses cotes ; la puce dedans, le port sur la masse",
+          !mauvais.length, mauvais.map(x=>x.id).join(","));
+}
+verifie("sans cms dans les technos, aucun candidat adapte", rechCandidats(cH, spec({technos:["pcb", "fil"]})).every(x=>!x.adapte));
+const lC=rechCandidats(cH, spec({technos:["cms"]}));
+verifie("le réaccord garde adapte", (r=>!!r&&r.adapte===true)(rechAccorder(lC[0], 2.5e9, 2.44e9, cH, SPEC)));
+const etroite=rechCandidats(carteAvec({x1:25, y1:36, x2:31, y2:40, h:5}), spec({technos:["cms"]}));
+verifie("zone de 6 × 4 mm : dégagements bornés à la zone",
+        etroite.length>0&&etroite.every(x=>x.cotes.degL<=6-2*RECH_JEU+1e-9&&x.cotes.degW<=4), etroite.raison);
+
+console.log("10. La fente et le patch");
+const GNSS=spec({technos:["patch"], f1:1.565e9, f2:1.586e9});
+const ZP={haut:{x1:5, y1:10, x2:55, y2:40}, bas:{x1:5, y1:0, x2:55, y2:30}, gauche:{x1:0, y1:4, x2:30, y2:36}, droite:{x1:30, y1:4, x2:60, y2:36}};
+for(const b of Object.keys(ZONES)){
+  const c=carteAvec(Object.assign({h:20}, ZONES[b])), R=rechRepere(c);
+  const l=rechCandidats(c, spec({technos:["fente"]}));
+  verifie(b+" : des fentes, droites et coudées, accord « Ls » d'un quart d'onde dans (εr+1)/2",
+          l.some(x=>x.cotes.coude===1)&&l.some(x=>x.cotes.coude===0)&&
+          l.every(x=>x.accord==="Ls"&&Math.abs(x.cotes.Ls-299.792458/(4*2.44175*Math.sqrt((c.pile[1].er+1)/2)))<0.01),
+          l.map(x=>x.cotes.Ls).join(" ")+(l.raison||""));
+  verifie(b+" : largeurs et positions du port variées", new Set(l.map(x=>x.cotes.ws)).size>=2&&new Set(l.map(x=>x.cotes.kp)).size>=2);
+  const faux=l.filter(function(x){
+    const t=rechTracer(c, x, SPEC), enX=R.u[0]!==0;
+    const ouverte=t.trous.some(d=>({haut:d.y2===c.W, bas:d.y1===0, gauche:d.x1===0, droite:d.x2===c.L})[b]);
+    /* La longueur sur l'axe : la somme des bras, moins le recouvrement du coude. */
+    const bras=t.trous.map(d=>Math.max(d.x2-d.x1, d.y2-d.y1));
+    const axe=bras.length===1?bras[0]:bras[0]+bras[1]-x.cotes.ws;
+    const part=t.trous.some(d=>d.x2>c.zone.x1&&d.x1<c.zone.x2&&d.y2>c.zone.y1&&d.y1<c.zone.y2);
+    const coudeDans=!x.cotes.coude||(t.pied===0&&t.trous.every(d=>dans(d, c.zone, 1e-6)));
+    const ruban=t.elements.find(e=>e.type==="rect"), via=t.elements.find(e=>e.type==="via");
+    /* Le port et le via de part et d'autre de la fente, le ruban par-dessus. */
+    const f=t.trous[t.trous.length-1], long=(f.x2-f.x1)>(f.y2-f.y1);
+    const travers=long?(t.port.y-f.y1)*(via.y-f.y1)<0&&(t.port.y<f.y1||t.port.y>f.y2)&&ruban.y1<f.y1&&ruban.y2>f.y2
+                      :(t.port.x-f.x1)*(via.x-f.x1)<0&&(t.port.x<f.x1||t.port.x>f.x2)&&ruban.x1<f.x1&&ruban.x2>f.x2;
+    return !(ouverte&&Math.abs(axe-x.cotes.Ls)<1e-3&&part&&coudeDans&&travers&&t.trous.length===(x.cotes.coude?2:1));
+  });
+  verifie(b+" : fente ouverte sur le bord, longue de Ls sur son axe, dans la zone ou partant d'elle, port en travers",
+          !faux.length, faux.map(x=>x.id+(x.cotes.coude?"L":"I")).join(","));
+  const cp=carteAvec(Object.assign({h:5}, ZP[b]));
+  const lp=rechCandidats(cp, GNSS);
+  verifie(b+" : des patchs GNSS, accord « a », côté plausible (18 à 23 mm sur εr 20 à 1,575 GHz), sondes variées",
+          lp.length>=3&&lp.every(x=>x.accord==="a"&&x.cotes.a>18&&x.cotes.a<23)&&new Set(lp.map(x=>x.cotes.ds)).size>=3&&
+          new Set(lp.map(x=>x.cotes.a)).size>=2, lp.map(x=>x.cotes.a).join(" ")+(lp.raison||""));
+  const fauxP=lp.filter(function(x){
+    const t=rechTracer(cp, x, GNSS), pave=t.prims[0], plaque=t.prims[1], sonde=t.prims[2];
+    const rp={x1:pave.a[0], y1:pave.a[1], x2:pave.b[0], y2:pave.b[1]};
+    return !(t.trous.length===0&&t.pied===0&&dans(rp, cp.zone, 1e-6)&&pave.b[2]===4&&pave.materiau==="dielectrique"&&pave.er===20&&
+             plaque.materiau==="metal"&&plaque.a[2]===4&&plaque.b[2]===4&&Math.abs(plaque.b[0]-plaque.a[0]-x.cotes.a)<1e-3&&
+             Math.abs(plaque.b[1]-plaque.a[1]-x.cotes.a)<1e-3&&dans({x1:plaque.a[0], y1:plaque.a[1], x2:plaque.b[0], y2:plaque.b[1]}, rp, 1e-6)&&
+             sonde.type==="fil"&&sonde.pts[0][2]===0&&sonde.pts[1][2]===4&&
+             Math.abs(sonde.pts[0][0]-t.port.x)<1e-3&&Math.abs(sonde.pts[0][1]-t.port.y)<1e-3&&
+             Math.abs(Math.hypot(t.port.x-(rp.x1+rp.x2)/2, t.port.y-(rp.y1+rp.y2)/2)-x.cotes.ds)<1e-3&&
+             t.elements.filter(e=>!e.trou).every(e=>dans(conBoite(e), cp.zone, 1e-3))&&
+             t.elements.some(e=>e.net==="GND"&&e.type==="rect")&&t.elements.filter(e=>e.type==="via"&&e.net==="GND").length>=8&&
+             /* la pastille de la sonde ne touche pas le plan du dessus */
+             t.elements.filter(e=>e.net==="GND"&&e.type==="rect").every(e=>t.port.x<e.x1-0.3||t.port.x>e.x2+0.3||t.port.y<e.y1-0.3||t.port.y>e.y2+0.3));
+  });
+  verifie(b+" : pavé dans la zone, masse pleine dessous (aucune découpe), patch carré sur le pavé, sonde décalée sur le port",
+          !fauxP.length, fauxP.map(x=>x.id).join(","));
+}
+const bas=rechCandidats(carteAvec(Object.assign({h:3}, ZP.haut)), GNSS);
+verifie("pavé de 4 mm sous une zone haute de 3 mm : aucun patch, et la raison", bas.length===0&&/au-dessus de la carte/.test(bas.raison||""), bas.raison);
+const serre=rechCandidats(carteAvec(Object.assign({h:5}, ZONES.haut)), GNSS);
+verifie("pavé de 25 mm dans 12 mm de profondeur : aucun patch, et la raison", serre.length===0&&/pavé/.test(serre.raison||""), serre.raison);
+const p868=rechCandidats(carteAvec(Object.assign({h:5}, ZP.haut)), spec({technos:["patch"], f1:863e6, f2:870e6}));
+verifie("868 MHz sur un pavé de 25 mm : céramique trop petite, dit", p868.length===0&&/trop petite/.test(p868.raison||""), p868.raison);
+const cP=carteAvec(Object.assign({h:5}, ZP.haut)), cF=carteAvec(Object.assign({h:20}, ZONES.haut));
+for(const [c, sp, m] of [[cP, GNSS, "patch"], [cF, spec({technos:["fente"]}), "fente"]]){
+  const x=rechCandidats(c, sp)[0];
+  const r=rechAccorder(x, 1.05*(sp.f1+sp.f2)/2, (sp.f1+sp.f2)/2, c, sp);
+  verifie(m+" : réaccord de la cote « "+x.accord+" » seule", !!r&&Math.abs(r.cotes[x.accord]/x.cotes[x.accord]-1.05)<1e-3&&
+          Object.keys(x.cotes).every(k=>k===x.accord||x.cotes[k]===r.cotes[k]));
+  let err="";
+  CON.actif=false;
+  try{ rechPoser(c, x, sp); }catch(e){ err=e.stack; }
+  const cu=conCuivres(), trous=CON.elements.filter(e=>e.trou);
+  verifie(m+" : posé, port sur la carte, "+(m==="patch"?"aucune découpe, pavé + patch + sonde en primitives au-dessus de la carte"
+                                                         :"la fente en découpe de la masse, aucune primitive"),
+          !err&&ANT.port.pose&&CON.elements[0].net==="GND"&&CON.elements[0].cu===cu[1].e.uid&&CON.decoupesOrphelines===0&&CON.decoupesRatees===0&&
+          (m==="patch"?trous.length===0&&ANT.primitives.filter(o=>o.motif).length===3&&
+                       ANT.primitives.filter(o=>o.motif).every(o=>(o.pts||[o.a, o.b]).every(p=>p[2]>=zh-1e-6))&&
+                       Math.abs(ANT.primitives.find(o=>o.type==="fil").pts[0][2]-zh)<1e-3
+                      :trous.length>=1&&trous.every(e=>e.cu===cu[1].e.uid)&&!ANT.primitives.some(o=>o.motif)), err);
+}
+
+console.log("11. Le crochet RECH_MOTIFS_PLUS");
+const vu={poser:0, accorder:0};
+RECH_MOTIFS_PLUS.push({techno:"fpc",
+  candidats:function(carte, sp){
+    return [1, 2, 3].map(i=>({motif:"ruban", nom:"Ruban doublure", cotes:{Ld:20+i}, accord:"Ld", note:"doublure "+i}));
+  },
+  poser:function(carte, cand, sp){
+    vu.poser++;
+    vu.base=CON.actif&&CON.elements.length===2&&CON.elements[0].net==="GND"&&CON.elements[1].trou&&!ANT.primitives.some(o=>o.motif);
+    ANT.primitives.push({nom:"ruban", type:"boite", materiau:"metal", motif:true, a:[10, 30, 5], b:[10+cand.cotes.Ld, 32, 5]});
+    rechPoserPort({x:10, y:31, w:1, l:1});
+  },
+  accorder:function(cand, k, carte, sp){
+    vu.accorder++;
+    if(k>2)return null;
+    const n=JSON.parse(JSON.stringify(cand)); n.cotes.Ld=+(cand.cotes.Ld*k).toFixed(3); return n;
+  }});
+RECH_MOTIFS_PLUS.push({techno:"lds", candidats:function(){ const l=[]; l.raison="aucune pièce au-dessus de la zone"; return l; },
+                       poser:function(){}, accorder:function(){ return null; }});
+RECH_MOTIFS_PLUS.push({techno:"pcb", candidats:function(){ throw new Error("jamais appelé"); }, poser:function(){}, accorder:function(){}});
+const lPlus=rechCandidats(cH, spec({technos:["pcb", "fpc", "lds"], essais:8}));
+verifie("la doublure est mêlée aux autres, techno par techno, ids donnés par 41",
+        lPlus.length===8&&lPlus.filter(x=>x.techno==="fpc").length===3&&lPlus[0].techno==="pcb"&&lPlus[1].techno==="fpc"&&
+        lPlus.every((x, i)=>x.id==="c"+String(i+1).padStart(2, "0")), lPlus.map(x=>x.id+":"+x.techno).join(" "));
+verifie("une techno du crochet sans candidat : sa raison remonte", /lds/.test(lPlus.raison||"")&&/aucune pièce au-dessus/.test(lPlus.raison||""), lPlus.raison);
+verifie("une techno de 41 n'est jamais prise au crochet", lPlus.filter(x=>x.techno==="pcb").every(x=>RECH_MOTIFS.pcb.includes(x.motif)));
+const dbl=lPlus.find(x=>x.techno==="fpc");
+CON.actif=false; ANT.primitives=[{nom:"vieux", type:"boite", motif:true, a:[0, 0, 0], b:[1, 1, 1]}, {nom:"câble", type:"fil", pts:[[0, 0, 0], [1, 1, 1]], r:0.2}];
+let errPlus="";
+try{ rechPoser(cH, dbl, SPEC); }catch(e){ errPlus=e.stack; }
+verifie("la doublure est posée APRÈS la base (carte, masse découpée, anciennes primitives du motif ôtées)", !errPlus&&vu.poser===1&&vu.base===true, errPlus);
+verifie("rechPoserPort pose le port sans toucher aux primitives ; ce qui n'est pas du motif reste",
+        ANT.port.pose&&ANT.port.x===10&&ANT.port.y===31&&ANT.port.dir==="z"&&ANT.port.de===conCuivres()[0].e.nom&&ANT.port.a===conCuivres()[1].e.nom&&
+        ANT.ports.length===1&&ANT.ports[0].msl===false&&
+        ANT.primitives.map(o=>o.nom).join(",")==="câble,ruban"&&V.modele&&V.modele.plans.length>0);
+const dblR=rechAccorder(dbl, 2.5e9, 2.44e9, cH, SPEC);
+verifie("la doublure est réaccordée par SON accorder, k = f0/f_cible, id suivi de r",
+        vu.accorder===1&&!!dblR&&dblR.id===dbl.id+"r"&&dblR.techno==="fpc"&&Math.abs(dblR.cotes.Ld/dbl.cotes.Ld-2.5/2.44)<1e-3);
+verifie("son refus (null) remonte", rechAccorder(dbl, 3*2.44e9, 2.44e9, cH, SPEC)===null);
+ANT.primitives=[];
+
+console.log("12. Le motif seul, pour la carte réelle");
+CON.actif=false;
+V.bbox={x1:10, y1:20, x2:70, y2:60}; V.modele={};
+LT.gap=[{t:1.5, er:4.4, df:0.018, erSrc:"fichier"}];
+RECH.zone={x1:15, y1:48, x2:65, y2:60, h:20};
+const cO=rechCarteCapturer();
+const lO=rechCandidats(cO, spec({technos:["pcb", "fil", "cms", "fente"], essais:40}));
+const zO={x1:15, y1:48, x2:65, y2:60};
+for(const m of ["ifa", "helice", "cms", "fente"]){
+  const x=lO.find(y=>y.motif===m);
+  const s=rechMotifSeul(cO, x, SPEC), t=rechTracer(cO, x, SPEC);
+  const trous=s.elements.filter(e=>e.trou);
+  verifie(m+" : pas de masse de carte, la découpe à pratiquer en élément trou, dans le repère d'origine",
+          !s.elements.some(e=>e.net==="GND"&&e.type==="rect"&&e.x2-e.x1===60)&&trous.length===t.trous.length&&
+          trous.every((e, i)=>e.cu==="bas"&&Math.abs(e.x1-t.trous[i].x1-10)<1e-6&&Math.abs(e.y1-t.trous[i].y1-20)<1e-6&&
+                              e.x2>zO.x1&&e.x1<zO.x2&&e.y2>zO.y1&&e.y1<zO.y2)&&
+          (m!=="ifa"&&m!=="helice"||dans(trous[0], zO, 1e-6)&&trous[0].y2===60));
+  verifie(m+" : cuivre d'antenne en « haut », décalé de l'origine ; port décalé ; du JSON pur",
+          s.elements.filter(e=>!e.trou).length===t.elements.length&&s.elements.every(e=>e.cu==="haut"||e.cu==="bas")&&
+          s.elements.filter(e=>e.net==="ANTENNE").every(e=>e.cu==="haut"&&dans(conBoite(e), zonePied({zone:zO, bord:"haut"}, t.pied), 1e-3))&&
+          Math.abs(s.port.x-t.port.x-10)<1e-3&&Math.abs(s.port.y-t.port.y-20)<1e-3&&s.port.w>0&&s.port.l>0&&
+          JSON.stringify(JSON.parse(JSON.stringify(s)))===JSON.stringify(s));
+  if(m==="helice")verifie("hélice : le fil en primitive, pied sur le port d'origine, au-dessus de la carte",
+          s.primitives.length===1&&s.primitives[0].type==="fil"&&Math.abs(s.primitives[0].pts[0][0]-s.port.x)<1e-3&&
+          Math.abs(s.primitives[0].pts[0][1]-s.port.y)<1e-3&&Math.abs(s.primitives[0].pts[0][2]-1.5)<1e-6&&
+          Math.abs(s.primitives[0].gen.pied[0]-s.port.x)<1e-3);
+  if(m==="cms")verifie("cms : le bloc en primitive, dans la zone d'origine",
+          s.primitives.length===1&&dans({x1:s.primitives[0].a[0], y1:s.primitives[0].a[1], x2:s.primitives[0].b[0], y2:s.primitives[0].b[1]}, zO, 1e-6));
+  if(m==="ifa"||m==="fente")verifie(m+" : aucune primitive", s.primitives.length===0);
+}
+CON.actif=false;
+const sPlus=rechMotifSeul(cO, Object.assign({}, dbl), SPEC);
+verifie("une techno du crochet passe aussi : sa primitive décalée, le trou de zone, son port",
+        sPlus.primitives.length===1&&sPlus.primitives[0].a[0]===20&&sPlus.primitives[0].a[1]===50&&sPlus.port.x===20&&sPlus.port.y===51&&
+        sPlus.elements.length===1&&sPlus.elements[0].trou&&sPlus.elements[0].x1===15&&sPlus.elements[0].y2===60);
+RECH_MOTIFS_PLUS.length=0;
 
 console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" | "):""));
 process.exit(ko.length?1:0);

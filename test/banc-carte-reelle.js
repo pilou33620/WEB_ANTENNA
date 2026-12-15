@@ -213,7 +213,6 @@ ANT.primitives=[{nom:"vis", type:"cylindre", r:1, a:[0, 0, 0], b:[0, 0, 5]}, {no
 V.sur.gap_er["x"]=3.3;
 rechReelleCapturer();
 const candB=recherche("brin");
-ANT.port.ligne_d=0;
 /* Comme pendant la recherche : la carte équivalente est à l'écran, en conception (RECH_C : 42-recherche.js). */
 CON.actif=true; CON.elements=[gRect(1, "GND", 0, 0, 1, 1)];
 global.RECH_C={nous:conEtatDessin()};
@@ -233,6 +232,12 @@ verifie("pièces et carte 3D à leur place d'origine", ANT.pieces.length===1&&AN
 verifie("objets d'« Autour » gardés, ancien motif jeté, fil de l'antenne ajouté",
         ANT.primitives.length===2&&ANT.primitives[0].nom==="vis"&&ANT.primitives[1].type==="fil"&&ANT.primitives[1].pts.length>1);
 verifie("empilage saisi rendu", V.sur.gap_er["x"]===3.3);
+const tenu=RECH_REELLE.doc;
+verifie("relance sur la carte augmentée : l'original reste celui de la capture",
+        rechReelleCapturer()===true&&RECH_REELLE.doc===tenu&&tenu.indexOf("ANTENNE_RECH")<0);
+RECH_REELLE.doc=null;
+verifie("carte augmentée sans original en mémoire : pas de capture", rechReelleCapturer()===false&&!rechReellePossible());
+RECH_REELLE.doc=tenu;
 const cuivre=antCuivreDuModele();
 const blocHaut=cuivre.blocs.find(b=>b.couche===noms[0]);
 verifie("le cuivre qui part au solveur : la pastille de l'antenne sur le dessus, la masse marquée",

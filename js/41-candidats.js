@@ -561,7 +561,7 @@ function rechJeux(motif, carte, spec, c){
        voit le stratifié d'un côté, l'air de l'autre. Trop longue pour la
        profondeur de la zone, elle est d'abord proposée coudée (elle reste dans
        la zone), puis droite : elle part de la zone et finit dans la carte. */
-    const Ls=+(CON_C0/(4*f*Math.sqrt((c.er+1)/2))).toFixed(3), wf=+Math.max(Math.min(conBorne(c, c.w50||1), 1.5), 0.3).toFixed(3);
+    const Ls=+(CON_C0/(4*f*Math.sqrt(c.eeffAir))).toFixed(3), wf=+Math.max(Math.min(c.wf, 1.5), 0.3).toFixed(3);
     const tient=Ls<=R.p-RECH_JEU;
     [[1, 0.15], [1, 0.25], [2, 0.15], [1, 0.35], [0.5, 0.15], [2, 0.25]].forEach(function(v){
       const dit="fente de "+rechNb(Ls)+" × "+rechNb(v[0])+" mm, port à "+rechNb(v[1]*Ls)+" mm du fond";

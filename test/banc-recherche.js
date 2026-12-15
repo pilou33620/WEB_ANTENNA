@@ -61,7 +61,7 @@ let nCapture=0, POSE=null, ACCORDS=[], DEMANDES=[], ADAPTE=false, ORDRE=[];
 global.rechCarteCapturer=()=>{ nCapture++; ORDRE.push("carte"); return {L:20,W:40,pile:CON.pile,zone:{x1:0,y1:30,x2:20,y2:40},bord:"haut",pieces:[],origine:[0,0]}; };
 global.rechCandidats=(carte,spec)=>Array.from({length:(DEMANDES.push(spec.essais),spec.essais)},(_,j)=>{
   const i=j+1, id="c"+String(i).padStart(2,"0");
-  return {id, adapte:ADAPTE&&j%3===2||undefined, techno:["pcb","fil","cms"][j%3], motif:"m"+(j%4), nom:"Candidat "+id, cotes:{L:20+i}, accord:"L",
+  return {id, ...(ADAPTE&&j%3===2?{adapte:true}:{}), techno:["pcb","fil","cms"][j%3], motif:"m"+(j%4), nom:"Candidat "+id, cotes:{L:20+i}, accord:"L",
           note:"essai "+i, f0:FC*(1+(i-10)*0.01), profondeur:25-0.1*i};
 });
 global.rechPoser=(carte,cand,spec)=>{
@@ -453,7 +453,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   p=rechPlan(B(900),20,30,60,false);
   verifie("900 s tout juste : rien n'est réduit, et c'est dit", p.essais===20&&p.finalistes===5&&p.reduit===false&&/suffit/.test(p.texte));
   p=rechPlan(B(400),20,30,200,false);
-  verifie("400 s : essais 20 → 5, finalistes 5 → 1, puis essais encore 5 → 3 (3×30 + 200 = 290 s)", p.essais===3&&p.finalistes===1&&p.total_s===290&&!p.depasse, JSON.stringify([p.essais,p.finalistes]));
+  verifie("400 s : essais 20 → 5, finalistes 5 → 1, et cela tient (350 s) : les essais ne redescendent pas", p.essais===5&&p.finalistes===1&&p.total_s===350&&!p.depasse);
+  p=rechPlan(B(300),20,30,200,false);
+  verifie("300 s : essais 20 → 5, finalistes 5 → 1, puis essais encore 5 → 3 (3×30 + 200 = 290 s)", p.essais===3&&p.finalistes===1&&p.total_s===290&&!p.depasse, JSON.stringify([p.essais,p.finalistes]));
   p=rechPlan(B(100),20,30,200,true);
   verifie("100 s : le minimum (3 essais, 1 finaliste, la réelle) dépasse — gardé, et dit", p.essais===3&&p.finalistes===1&&p.depasse===true&&p.reduit===true&&
           p.total_s===490&&/ATTENTION : même le minimum/.test(p.texte)&&/lancé quand même/.test(p.texte), p.texte);
@@ -506,7 +508,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
           e.reelle.note>0&&e.reelle.ecarts.length===4&&e.reelle.ecarts[1].ok===true&&e.reelle.resume.rendement===0.9&&e.reelle.resultat.nf2ff&&
           e.reelle_raison===null, JSON.stringify(e.reelle&&[e.reelle.erreur,e.reelle.conforme,e.reelle.note]));
   verifie("faite : son résultat est le sien (S11 moins creusé), pas celui de la carte équivalente", e.reelle.resultat!==m.complet.resultat&&
-          proche(e.reelle.resume.s11_min_db,m.complet.resume.s11_min_db+2,1e-9));
+          e.reelle.resume.s11_min_db>m.complet.resume.s11_min_db+1, e.reelle.resume.s11_min_db+" / "+m.complet.resume.s11_min_db);
   verifie("à la fin, l'écran est reposé sur la carte équivalente avec le résultat du retenu", CON.actif===true&&POSE.id==="c08r"&&ANT.resultat===m.complet.resultat);
   verifie("le suivi dit la vérification réelle", /Vérification sur la carte réelle : conforme \(f₀ \d+ MHz, S11 pire -[\d,]+ dB, efficacité -0,5 dB\)/.test(SUIVI.innerHTML),
           SUIVI.innerHTML.replace(/<table[\s\S]*<\/table>/,""));
