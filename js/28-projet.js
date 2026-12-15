@@ -446,14 +446,13 @@ function prjRechAppliquer(r){
      à l'essai suivant. On ne lui retire pas RECH sous les pieds. */
   if(typeof RECH_C!=="undefined"&&RECH_C.enCours)return;
   r=(r&&typeof r==="object")?r:{};
-  /* Par le stockage puis rechLire : c'est LE lecteur du cahier des charges,
-     celui qui complète les champs ajoutés depuis l'enregistrement. */
-  try{
-    localStorage.setItem(RECH_CLE,JSON.stringify({spec:r.spec||RECH.spec, zone:r.zone||null}));
-  }catch(_){}
-  if(typeof rechLire==="function")rechLire();
+  /* rechReposer (40-cahier.js) est LE lecteur du cahier des charges : il
+     complète les champs ajoutés depuis l'enregistrement. */
+  if(typeof rechReposer==="function")rechReposer({spec:r.spec||RECH.spec, zone:r.zone||null});
+  if(typeof rechGarder==="function")rechGarder();
   const e=(r.etat&&Array.isArray(r.etat.essais))?r.etat:null;
   if(e){
+    if(!Array.isArray(e.finalistes))e.finalistes=[];     // le suivi (42) les parcourt sans regarder
     if(e.phase!=="fini"&&e.phase!=="arrete"){ e.reprise=e.phase; e.phase="arrete"; }
     e.tache=null;
   }
