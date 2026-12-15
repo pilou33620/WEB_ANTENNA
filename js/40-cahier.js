@@ -1,0 +1,564 @@
+"use strict";
+/* =============================================================================
+   Antenne openEMS — 40-cahier.js
+   La recherche automatique d'antenne, première partie : LE CAHIER DES CHARGES
+   et LA ZONE où l'antenne a le droit d'aller.
+
+   Ce fichier ne lance rien et ne pose rien. Il porte l'état partagé `RECH`,
+   ce que l'utilisateur demande (S11, efficacité, directivité, technologies,
+   bande) et le rectangle qu'il tire sur la vue 2D. Les candidats viennent de
+   41-candidats.js, l'enchaînement des simulations de 42-recherche.js, le
+   rapport de 43-rapport-recherche.js : leurs fonctions ne sont appelées qu'au
+   clic, et seulement si elles existent.
+
+   LA ZONE EST EN MILLIMÈTRES, dans le repère de la carte affichée (V.bbox ×
+   antKmm()). Elle doit toucher un bord de la carte : une antenne au milieu
+   d'un plan de masse n'en est pas une. Elle se dessine en 2D, puis s'ÉTIRE EN
+   VOLUME pour les antennes qui montent (fil, hélice) : `h` mm au-dessus de la
+   face du dessus, `hb` mm sous celle du dessous.
+
+   CE QUI SURVIT À UN RECHARGEMENT : le cahier des charges et la zone, dans le
+   stockage du navigateur (comme la campagne, pas dans le projet).
+   ============================================================================= */
+
+/* Les bandes courantes. Bornes en Hz : la bande À TENIR, pas la porteuse. */
+const RECH_PROTOCOLES=[
+  {id:"ble",     nom:"Bluetooth LE / WiFi 2,4 GHz",        f1:2.4e9,     f2:2.4835e9},
+  {id:"zigbee",  nom:"Zigbee / Thread 2,4 GHz",            f1:2.405e9,   f2:2.48e9},
+  {id:"wifi5",   nom:"WiFi 5 GHz",                         f1:5.15e9,    f2:5.85e9},
+  {id:"lora868", nom:"LoRa / Sigfox 868 MHz (Europe)",     f1:863e6,     f2:870e6},
+  {id:"ism915",  nom:"LoRa / ISM 915 MHz (Amériques)",     f1:902e6,     f2:928e6},
+  {id:"ism433",  nom:"ISM 433 MHz",                        f1:433.05e6,  f2:434.79e6},
+  {id:"gnss-l1", nom:"GNSS L1 (GPS, Galileo, GLONASS)",    f1:1.559e9,   f2:1.61e9},
+  {id:"lte-b20", nom:"LTE-M / NB-IoT bande 20 (800 MHz)",  f1:791e6,     f2:862e6},
+  {id:"lte-b8",  nom:"LTE-M / NB-IoT bande 8 (900 MHz)",   f1:880e6,     f2:960e6},
+  {id:"lte-b28", nom:"LTE-M / NB-IoT bande 28 (700 MHz)",  f1:703e6,     f2:803e6},
+  {id:"lte-b3",  nom:"LTE-M / NB-IoT bande 3 (1800 MHz)",  f1:1.71e9,    f2:1.88e9},
+  {id:"uwb5",    nom:"UWB canal 5 (6,5 GHz)",              f1:6.24e9,    f2:6.7392e9},
+  {id:"uwb9",    nom:"UWB canal 9 (8 GHz)",                f1:7.7376e9,  f2:8.2368e9}
+];
+
+const RECH_TECHNOS=[
+  {id:"pcb", nom:"Antenne imprimée (monopôle, IFA, MIFA)"},
+  {id:"fil", nom:"Fil ou métal embouti (brin coudé, hélice)"},
+  {id:"cms", nom:"Antenne CMS céramique — modèle générique, à recaler sur la fiche du fabricant"}
+];
+
+const RECH={
+  spec:{
+    s11_db:-10,          // S11 à tenir sur TOUTE la bande [f1,f2] (dB, négatif)
+    rendement_db:-3,     // efficacité mini, 10·log10(Prad/Pacc) (dB, ≤ 0)
+    dir_max_dbi:null,    // directivité maximale permise (dBi) ; null = sans limite
+    gain_min_dbi:null,   // gain réalisé mini (dBi) ; null = sans limite
+    technos:["pcb","fil","cms"],
+    protocole:"ble",     // id de RECH_PROTOCOLES, ou "libre"
+    f1:2.4e9, f2:2.4835e9,   // Hz
+    essais:20, finalistes:5,
+    cms:{L:3.2, W:1.6, H:1.1, er:20}   // mm, bloc céramique générique
+  },
+  zone:null,             // {x1,y1,x2,y2,h,hb} en mm, x1<x2, y1<y2, repère de la carte affichée ;
+                         // h ≥ 0 au-dessus du dessus, hb ≥ 0 sous le dessous (0 et 0 : zone plane)
+  carte:null,            // rendu par rechCarteCapturer() (41), figé au lancement
+  etat:null              // l'avancement de la recherche (42)
+};
+
+const RECH_CLE="antenne.recherche.spec";
+/* Ce qui ne concerne que le panneau : le tracé en cours, le devis, le dernier message. */
+const RECH_UI={trace:null, devis:"", msg:""};
+
+function rechGarder(){
+  try{ localStorage.setItem(RECH_CLE, JSON.stringify({spec:RECH.spec, zone:RECH.zone})); }catch(_){}
+}
+/* Ce qui est relu complète les valeurs d'usine : une clé ajoutée depuis ne manque pas. */
+function rechLire(){
+  let d=null;
+  try{ d=JSON.parse(localStorage.getItem(RECH_CLE)||"null"); }catch(_){}
+  if(!d||typeof d!=="object")return false;
+  if(d.spec&&typeof d.spec==="object"){
+    const cms=Object.assign({}, RECH.spec.cms, d.spec.cms);
+    Object.assign(RECH.spec, d.spec, {cms});
+    if(!Array.isArray(RECH.spec.technos))RECH.spec.technos=[];
+  }
+  const z=d.zone;
+  // une zone gardée avant le volume n'a ni h ni hb : elle est plane
+  RECH.zone=z&&[z.x1, z.y1, z.x2, z.y2].every(Number.isFinite)?
+    {x1:z.x1, y1:z.y1, x2:z.x2, y2:z.y2, h:rechHaut(z.h), hb:rechHaut(z.hb)}:null;
+  return true;
+}
+
+/* Une recherche tourne : le cahier des charges ne se retouche plus. */
+function rechEnCours(){
+  const e=RECH.etat;
+  return !!e&&["rapide", "accord", "complet"].includes(e.phase);
+}
+
+/* L'efficacité se saisit en dB ; le pourcentage est ce qu'on lit sur une fiche. */
+function rechPct(db){ return 100*Math.pow(10, db/10); }
+
+/* Choisir un protocole remplit la bande ; "libre" la laisse telle quelle. */
+function rechProtocoleChoisir(id){
+  const p=RECH_PROTOCOLES.find(q=>q.id===id);
+  RECH.spec.protocole=p?p.id:"libre";
+  if(p){ RECH.spec.f1=p.f1; RECH.spec.f2=p.f2; }
+}
+
+/* ==========================================================================
+   La zone
+   ========================================================================== */
+const rechArr=v=>+v.toFixed(2);
+/* Une hauteur de zone : un nombre positif, 0 à défaut. */
+const rechHaut=v=>Number.isFinite(+v)&&+v>0?rechArr(+v):0;
+
+/* L'emprise de la carte affichée, en mm ; null sans carte. */
+function rechCarteBoite(){
+  const b=typeof V!=="undefined"&&V.bbox;
+  if(!b||!(b.x2>b.x1)||!(b.y2>b.y1))return null;
+  const k=antKmm();
+  return {x1:b.x1*k, y1:b.y1*k, x2:b.x2*k, y2:b.y2*k};
+}
+
+/* Les bords de la carte que la zone touche (à 0,02 mm près). */
+function rechZoneBords(z, b){
+  const t=0.02, out=[];
+  if(Math.abs(z.x1-b.x1)<=t)out.push("gauche");
+  if(Math.abs(z.x2-b.x2)<=t)out.push("droite");
+  if(Math.abs(z.y1-b.y1)<=t)out.push("bas");
+  if(Math.abs(z.y2-b.y2)<=t)out.push("haut");
+  return out;
+}
+
+/* Le rectangle tiré à la souris : remis dans l'ordre, rogné à la carte, et
+   collé au bord s'il en passe à moins de `tol` mm — on ne vise pas un bord
+   au centième à la main. Les hauteurs h et hb passent telles quelles. */
+function rechZoneAjuster(z, b, tol){
+  const colle=(v, lo, hi)=>{
+    v=Math.min(hi, Math.max(lo, v));
+    return v-lo<=tol?lo:hi-v<=tol?hi:v;
+  };
+  return {x1:rechArr(colle(Math.min(z.x1, z.x2), b.x1, b.x2)), y1:rechArr(colle(Math.min(z.y1, z.y2), b.y1, b.y2)),
+          x2:rechArr(colle(Math.max(z.x1, z.x2), b.x1, b.x2)), y2:rechArr(colle(Math.max(z.y1, z.y2), b.y1, b.y2)),
+          h:rechHaut(z.h), hb:rechHaut(z.hb)};
+}
+
+/* Pourquoi la recherche ne peut pas partir. Vide = cahier des charges lançable. */
+function rechSpecErreurs(){
+  const s=RECH.spec, z=RECH.zone, out=[], fini=Number.isFinite, t=0.02;
+  const b=rechCarteBoite();
+  if(!b)out.push("Aucune carte affichée : ouvrez la carte du produit, ou entrez en conception.");
+  if(!z)out.push("La zone d'antenne n'est pas dessinée.");
+  else if(![z.x1, z.y1, z.x2, z.y2].every(fini)||!(z.x2-z.x1>=0.5)||!(z.y2-z.y1>=0.5))
+    out.push("La zone d'antenne est vide ou à l'envers (il faut x1 < x2 et y1 < y2, 0,5 mm au moins).");
+  else if(b){
+    if(z.x1<b.x1-t||z.y1<b.y1-t||z.x2>b.x2+t||z.y2>b.y2+t)
+      out.push("La zone d'antenne sort de la carte ("+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+
+               rechArr(b.y1)+" … "+rechArr(b.y2)+" mm).");
+    else{
+      const bords=rechZoneBords(z, b);
+      if(!bords.length)out.push("La zone d'antenne ne touche aucun bord de la carte : une antenne "+
+                                "entourée de masse ne rayonne pas.");
+      if(bords.length===4)out.push("La zone d'antenne couvre toute la carte : il ne reste pas de masse.");
+    }
+  }
+  if(z&&(!(z.h>=0)||!(z.hb>=0)||!fini(z.h)||!fini(z.hb)))
+    out.push("Les hauteurs de la zone (au-dessus, dessous) doivent être des nombres positifs ou nuls.");
+  if(!(s.f1>0)||!(s.f2>0)||!fini(s.f1)||!fini(s.f2))out.push("La bande n'est pas renseignée (f1 et f2, en MHz).");
+  else if(s.f1>=s.f2)out.push("La bande est à l'envers : f1 doit être inférieure à f2.");
+  if(!(s.s11_db<0))out.push("Le S11 à tenir doit être négatif (−10 dB par exemple).");
+  if(!(s.rendement_db<=0))out.push("L'efficacité mini se donne en dB, 0 au plus (−3 dB = 50 %).");
+  if(s.dir_max_dbi!=null&&!fini(s.dir_max_dbi))out.push("La directivité maximale n'est pas un nombre.");
+  if(s.gain_min_dbi!=null&&!fini(s.gain_min_dbi))out.push("Le gain réalisé mini n'est pas un nombre.");
+  const tech=(s.technos||[]).filter(x=>RECH_TECHNOS.some(q=>q.id===x));
+  if(!tech.length)out.push("Aucune technologie d'antenne n'est permise.");
+  if(!Number.isInteger(s.essais)||s.essais<1)out.push("Le nombre d'essais doit être un entier, 1 au moins.");
+  else if(!Number.isInteger(s.finalistes)||s.finalistes<1||s.finalistes>s.essais)
+    out.push("Le nombre de finalistes doit être un entier entre 1 et le nombre d'essais.");
+  if(tech.includes("cms")&&!(s.cms&&s.cms.L>0&&s.cms.W>0&&s.cms.H>0&&s.cms.er>=1))
+    out.push("Le bloc CMS générique demande L, W, H positifs et un εr d'au moins 1.");
+  return out;
+}
+
+/* Ce qui n'empêche pas de lancer, mais qu'il vaut mieux savoir avant. */
+function rechSpecAvis(){
+  const z=RECH.zone, out=[];
+  if(z&&(RECH.spec.technos||[]).includes("fil")&&!(z.h>0)&&!(z.hb>0))
+    out.push("La zone est plane (hauteur 0 au-dessus comme dessous) : les antennes en fil n'auront pas "+
+             "la place de monter. Étirez la zone en hauteur, ou décochez « fil ».");
+  return out;
+}
+
+/* --------------------------------------------------------------------------
+   La surimpression. Un cadre à nous, posé sur la vue 2D et replacé d'après
+   V.vue à chaque image tant que le panneau est ouvert : ni dessiner() ni
+   15-overlay2d.js ne sont touchés, et le cadre suit le zoom et le glissé
+   d'où qu'ils viennent.
+   -------------------------------------------------------------------------- */
+function rechZoneVisible(){
+  if(RECH_UI.trace)return RECH_UI.trace.zone;
+  // pendant la recherche, la carte affichée est la carte équivalente : sa zone est dans RECH.carte
+  if(rechEnCours()&&RECH.carte&&RECH.carte.zone&&typeof CON!=="undefined"&&CON.actif)return RECH.carte.zone;
+  return RECH.zone;
+}
+function rechZonePlacer(){
+  const cv=document.getElementById("carte"), box=document.getElementById("recherche");
+  if(!cv||!cv.parentElement)return;
+  let el=document.getElementById("rechZone");
+  const z=rechZoneVisible();
+  const montre=!!z&&!cv.hidden&&!!V.bbox&&(RECH_UI.trace||(box&&!box.hidden));
+  if(!montre){ if(el)el.hidden=true; return; }
+  if(!el){
+    el=document.createElement("div");
+    el.id="rechZone";
+    cv.parentElement.appendChild(el);
+  }
+  const k=1/antKmm(), a=w2s(z.x1*k, z.y1*k), b=w2s(z.x2*k, z.y2*k);
+  const css="left:"+(cv.offsetLeft+Math.min(a.x, b.x)).toFixed(1)+"px;top:"+(cv.offsetTop+Math.min(a.y, b.y)).toFixed(1)+
+            "px;width:"+Math.abs(b.x-a.x).toFixed(1)+"px;height:"+Math.abs(b.y-a.y).toFixed(1)+"px";
+  if(el.dataset.css!==css){ el.dataset.css=css; el.style.cssText=css; }
+  const txt="zone d'antenne "+rechArr(z.x2-z.x1)+" × "+rechArr(z.y2-z.y1)+" mm";
+  if(el.dataset.txt!==txt){ el.dataset.txt=txt; el.textContent=txt; }
+  el.hidden=false;
+}
+function rechZoneSuivre(){
+  if(RECH_UI.suivi)return;
+  const tour=()=>{
+    rechZonePlacer();
+    rechZone3d();
+    const box=document.getElementById("recherche");
+    RECH_UI.suivi=(RECH_UI.trace||(box&&!box.hidden))?requestAnimationFrame(tour):0;
+  };
+  RECH_UI.suivi=requestAnimationFrame(tour);
+}
+
+/* --------------------------------------------------------------------------
+   Le volume, dans l'aperçu 3D. Une boîte translucide et ses arêtes, à nous,
+   accrochées au groupe de la carte (ANT3D.racine, 14-apercu3d.js) : elle suit
+   donc la carte dans l'assemblage. ant3dMaj() jette ce groupe à chaque
+   reconstruction ; la boucle de suivi s'en aperçoit (la boîte n'a plus le bon
+   parent) et la refait — sans rien modifier là-bas.
+   -------------------------------------------------------------------------- */
+const RECH_3D={groupe:null, clef:"", z:null, tire:null};
+
+/* Les faces de la carte en z (mm), d'après le modèle que la 3D vient de dessiner. */
+function rechCarteZ(){
+  const m=ANT.modele||(typeof antPlaceModeleLocal==="function"?antPlaceModeleLocal():null);
+  if(!m)return null;
+  const d=m.dielectriques||[], c=typeof antCarteMm==="function"?antCarteMm():{z1:0, z2:0};
+  return {bas:d.length?Math.min.apply(null, d.map(q=>q.z0)):c.z1,
+          haut:Number.isFinite(m.z_haut)?m.z_haut:d.length?Math.max.apply(null, d.map(q=>q.z1)):c.z2};
+}
+
+function rechZone3d(){
+  if(typeof THREE==="undefined"||typeof ANT3D==="undefined"||!ANT3D.pret||!ANT3D.racine||!ANT3D.centre)return;
+  const cv=document.getElementById("vue3d"), box=document.getElementById("recherche"), G=RECH_3D;
+  const z=rechZoneVisible();
+  const montre=!!z&&cv&&!cv.hidden&&box&&!box.hidden;
+  const clef=montre?JSON.stringify(z)+ANT3D.clef:"";
+  if(clef===G.clef&&(!G.groupe||G.groupe.parent===ANT3D.racine))return;
+  if(G.groupe){
+    if(G.groupe.parent)G.groupe.parent.remove(G.groupe);
+    G.groupe.traverse(o=>{ if(o.geometry)o.geometry.dispose(); if(o.material)o.material.dispose(); });
+    G.groupe=null;
+  }
+  G.clef=clef;
+  const cz=montre?rechCarteZ():null;
+  if(cz){
+    const c=ANT3D.centre, z1=cz.bas-(z.hb||0), z2=cz.haut+(z.h||0);
+    const geo=new THREE.BoxGeometry(z.x2-z.x1, z.y2-z.y1, Math.max(1e-3, z2-z1));
+    const boite=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:0xf2c744, transparent:true, opacity:0.16,
+                                                                depthWrite:false, side:THREE.DoubleSide}));
+    // la boîte ne répond à aucun rayon de la visionneuse : ni pivot, ni choix de pièce (seul rechZone3dVise la vise)
+    boite.raycast=function(){};
+    boite.userData.carte="zone";
+    const g=G.groupe=new THREE.Group();
+    g.add(boite);
+    g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({color:0xf2c744})));
+    g.position.set((z.x1+z.x2)/2-c.x, (z.y1+z.y2)/2-c.y, (z1+z2)/2-c.z);
+    ANT3D.racine.add(g);
+    G.z={z1, z2};
+  }
+  if(typeof ant3dDessiner==="function")ant3dDessiner();
+}
+
+/* La face du volume sous le curseur : "h" (dessus), "hb" (dessous), ou null. */
+function rechZone3dVise(e){
+  const G=RECH_3D, cv=document.getElementById("vue3d");
+  if(!G.groupe||G.groupe.parent!==ANT3D.racine)return null;
+  const r=cv.getBoundingClientRect(), rc=new THREE.Raycaster(), hits=[];
+  ANT3D.scene.updateMatrixWorld();
+  rc.setFromCamera({x:((e.clientX-r.left)/r.width)*2-1, y:-((e.clientY-r.top)/r.height)*2+1}, ANT3D.cam);
+  const boite=G.groupe.children[0];
+  THREE.Mesh.prototype.raycast.call(boite, rc, hits);
+  hits.sort((a, b)=>a.distance-b.distance);
+  const n=hits.length&&hits[0].face?hits[0].face.normal.z:0;
+  if(Math.abs(n)<0.5)return null;
+  /* Un millimètre le long de Z, en pixels d'écran : c'est lui qui change le glissé en hauteur. */
+  const ecran=p=>{ const q=p.clone().applyMatrix4(boite.matrixWorld).project(ANT3D.cam);
+                   return {x:q.x*r.width/2, y:-q.y*r.height/2}; };
+  const o=ecran(new THREE.Vector3(0, 0, 0)), az=ecran(new THREE.Vector3(0, 0, 1)), ax=ecran(new THREE.Vector3(1, 0, 0)),
+        ay=ecran(new THREE.Vector3(0, 1, 0));
+  const dz={x:az.x-o.x, y:az.y-o.y}, lz=Math.hypot(dz.x, dz.y);
+  // vue trop plongeante : Z fuit vers l'œil, un pixel vaudrait des mètres
+  if(lz<0.25*Math.max(Math.hypot(ax.x-o.x, ax.y-o.y), Math.hypot(ay.x-o.x, ay.y-o.y)))return null;
+  return {cote:n>0?"h":"hb", sens:n>0?1:-1, dz, lz2:lz*lz};
+}
+
+/* Étirer le volume à la souris : glisser sa face du dessus (ou du dessous) le
+   long de Z. Écouteurs sur la FENÊTRE en phase de capture, comme le tracé :
+   la navigation 3D (14-apercu3d.js) ne voit pas ce geste-là, et garde tous
+   les autres — un clic à côté du volume tourne la vue comme avant. */
+function rechZone3dSouris(){
+  if(RECH_UI.souris3d)return;
+  RECH_UI.souris3d=true;
+  const G=RECH_3D, pris=e=>{ e.stopPropagation(); e.preventDefault(); };
+  window.addEventListener("pointerdown", function(e){
+    const cv=document.getElementById("vue3d");
+    if(e.target!==cv||e.button!==0||e.shiftKey||e.ctrlKey||e.metaKey||!RECH.zone||rechEnCours()||RECH_UI.trace)return;
+    const v=rechZone3dVise(e);
+    if(!v)return;
+    pris(e);
+    try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+    G.tire=Object.assign(v, {x:e.clientX, y:e.clientY, v0:RECH.zone[v.cote]||0});
+  }, true);
+  window.addEventListener("pointermove", function(e){
+    const t=G.tire;
+    if(!t)return;
+    pris(e);
+    const mm=((e.clientX-t.x)*t.dz.x+(e.clientY-t.y)*t.dz.y)/t.lz2*t.sens;
+    RECH.zone[t.cote]=rechHaut(Math.round((t.v0+mm)*10)/10);        // au dixième de mm : une cote qu'on peut relire
+    rechRendre();
+  }, true);
+  const fin=function(e){
+    if(!G.tire)return;
+    pris(e);
+    G.tire=null;
+    rechGarder(); rechRendre();
+  };
+  window.addEventListener("pointerup", fin, true);
+  window.addEventListener("pointercancel", fin, true);
+}
+
+/* --------------------------------------------------------------------------
+   Le tracé. Les écouteurs sont posés sur la FENÊTRE en phase de capture, le
+   temps d'un rectangle : ils passent avant ceux de la visionneuse et du mode
+   conception (04-interaction.js, 21-dessin.js), qui ne voient donc pas le
+   geste. La molette et le clic droit restent à la visionneuse : on peut
+   zoomer avant de tirer.
+   -------------------------------------------------------------------------- */
+function rechZoneTracer(){
+  if(RECH_UI.trace){ rechZoneTraceFin(); return; }
+  const cv=document.getElementById("carte");
+  if(!cv||cv.hidden||!rechCarteBoite()){
+    RECH_UI.msg=rechCarteBoite()?"Passez en vue 2D pour dessiner la zone.":"Aucune carte affichée : rien sur quoi dessiner la zone.";
+    rechRendre(); return;
+  }
+  const mm=e=>{
+    const r=cv.getBoundingClientRect(), k=antKmm(), w=s2w(e.clientX-r.left, e.clientY-r.top);
+    return {x:w.x*k, y:w.y*k};
+  };
+  const pris=e=>{ e.stopPropagation(); e.preventDefault(); };
+  // redessiner l'emprise ne défait pas la hauteur déjà donnée
+  const t=RECH_UI.trace={a:null, zone:null, h:RECH.zone?RECH.zone.h:0, hb:RECH.zone?RECH.zone.hb:0, ecoute:{
+    pointerdown(e){
+      if(e.target!==cv||e.button!==0)return;
+      pris(e);
+      try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+      t.a=mm(e);
+    },
+    pointermove(e){
+      if(!t.a)return;
+      pris(e);
+      const p=mm(e);
+      t.zone=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h, hb:t.hb}, rechCarteBoite(), 0);
+    },
+    pointerup(e){
+      if(!t.a)return;
+      pris(e);
+      const p=mm(e), b=rechCarteBoite();
+      // 8 pixels d'écran : la portée du collage au bord
+      const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h, hb:t.hb}, b, 8/V.vue.scale*antKmm());
+      rechZoneTraceFin();
+      if(z.x2-z.x1<0.5||z.y2-z.y1<0.5)RECH_UI.msg="Zone trop petite : tirez un rectangle d'au moins 0,5 mm de côté.";
+      else{ RECH.zone=z; RECH_UI.msg=""; rechGarder(); }
+      rechRendre();
+    },
+    pointercancel(){ rechZoneTraceFin(); rechRendre(); },
+    keydown(e){ if(e.key==="Escape"){ pris(e); rechZoneTraceFin(); rechRendre(); } }
+  }};
+  for(const k of Object.keys(t.ecoute))window.addEventListener(k, t.ecoute[k], true);
+  cv.classList.add("rechTrace");
+  RECH_UI.msg="Tirez un rectangle sur la carte, en partant d'un bord (Échap pour renoncer).";
+  rechZoneSuivre();
+  rechRendre();
+}
+function rechZoneTraceFin(){
+  const t=RECH_UI.trace, cv=document.getElementById("carte");
+  if(!t)return;
+  for(const k of Object.keys(t.ecoute))window.removeEventListener(k, t.ecoute[k], true);
+  if(cv)cv.classList.remove("rechTrace");
+  RECH_UI.trace=null;
+  if(RECH_UI.msg.startsWith("Tirez"))RECH_UI.msg="";
+}
+
+/* ==========================================================================
+   Le panneau
+   --------------------------------------------------------------------------
+   Il est bâti UNE fois, puis seulement remis à jour : 42-recherche.js appelle
+   rechRendre() pendant l'avancement, et refaire les champs à chaque appel
+   ferait perdre le curseur de celui qu'on est en train de remplir.
+   ========================================================================== */
+function rechEsc(t){ return String(t).replace(/[&<>"]/g, c=>({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c])); }
+
+/* Un champ numérique : `cle` dit où il s'écrit (voir rechChampLire). */
+function rechChamp(cle, libelle, unite, titre, extra){
+  return '<label class="rechChamp" title="'+rechEsc(titre||"")+'"><span>'+libelle+"</span>"+
+         '<input type="number" step="any" data-rech="'+cle+'"'+(extra||"")+"> <i>"+(unite||"")+"</i></label>";
+}
+
+function rechBatir(box){
+  box.innerHTML='<h3>Recherche d\'antenne</h3><p class="rechNote">Dessinez la zone où l\'antenne peut aller, '+
+    "donnez ce qu'elle doit tenir : l'outil essaie les motifs en simulation rapide, puis resimule les "+
+    "meilleurs en complet. La recherche se fait sur une carte équivalente (emprise, empilage, masse pleine "+
+    "hors zone) ; le dessin en cours est remplacé.</p>"+
+    '<fieldset><legend>La zone d\'antenne (mm)</legend>'+
+      '<div class="rechLigne"><button class="tb" data-rech-tracer>Dessiner la zone</button>'+
+      '<span class="rechCarte" data-rech-carte></span></div><div class="rechLigne">'+
+      ["x1", "y1", "x2", "y2"].map(c=>rechChamp("zone."+c, c, "", "Coin de la zone, en mm, dans le repère de la carte affichée")).join("")+
+    '</div><div class="rechLigne">'+
+      rechChamp("zone.h", "Hauteur au-dessus", "", "Hauteur de la zone au-dessus de la face du dessus de la carte, en mm (0 : zone plane). Se tire aussi à la souris dans la vue 3D, par la face du dessus du volume.", ' min="0"')+
+      rechChamp("zone.hb", "Profondeur dessous", "", "Profondeur de la zone sous la face du dessous de la carte, en mm (0 : rien dessous). Se tire aussi dans la vue 3D, par la face du dessous.", ' min="0"')+
+    "</div></fieldset>"+
+    "<fieldset><legend>La bande</legend>"+
+      '<label class="rechChamp large"><span>Protocole</span><select data-rech="protocole">'+
+        RECH_PROTOCOLES.map(p=>'<option value="'+p.id+'">'+rechEsc(p.nom)+"</option>").join("")+
+        '<option value="libre">Libre (bande saisie)</option></select></label><div class="rechLigne">'+
+      rechChamp("f1", "f1", "MHz", "Bas de la bande à tenir")+rechChamp("f2", "f2", "MHz", "Haut de la bande à tenir")+
+    "</div></fieldset>"+
+    "<fieldset><legend>Ce que l'antenne doit tenir</legend>"+
+      rechChamp("s11_db", "S11", "dB sur toute la bande", "Adaptation à tenir sur toute la bande [f1, f2] : c'est le pire point qui compte", ' max="0"')+
+      rechChamp("rendement_db", "Efficacité mini", 'dB <em data-rech-pct></em>', "10·log10(Prad/Pacc) : −3 dB = 50 %", ' max="0"')+
+      rechChamp("dir_max_dbi", "Directivité maxi", "dBi (vide : sans limite)", "Directivité maximale permise : une antenne d'objet se veut peu directive")+
+      rechChamp("gain_min_dbi", "Gain réalisé mini", "dBi (vide : sans limite)", "Gain réalisé minimal, pertes et désadaptation comprises")+
+    "</fieldset>"+
+    "<fieldset><legend>Technologies permises</legend>"+
+      RECH_TECHNOS.map(t=>'<label class="rechTechno"><input type="checkbox" data-rech-techno="'+t.id+'"> '+rechEsc(t.nom)+"</label>").join("")+
+      '<div class="rechLigne" data-rech-cms>'+
+        rechChamp("cms.L", "L", "mm", "Longueur du bloc céramique générique", ' min="0"')+rechChamp("cms.W", "W", "mm", "Largeur du bloc", ' min="0"')+
+        rechChamp("cms.H", "H", "mm", "Hauteur du bloc", ' min="0"')+rechChamp("cms.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+
+    "</div></fieldset>"+
+    '<fieldset><legend>L\'effort</legend><div class="rechLigne">'+
+      rechChamp("essais", "Essais rapides", "", "Nombre de motifs essayés en simulation rapide", ' min="1" step="1"')+
+      rechChamp("finalistes", "Finalistes", "", "Nombre de motifs resimulés en complet", ' min="1" step="1"')+
+    "</div></fieldset>"+
+    '<ul class="rechErreurs" data-rech-erreurs></ul><ul class="rechAvis" data-rech-avis></ul><p class="rechMsg" data-rech-msg></p>'+
+    '<pre class="rechDevis" data-rech-devis hidden></pre><div id="rechSuivi"></div>'+
+    '<div class="rechBoutons">'+
+      '<button class="tb" data-rech-chiffrer>Chiffrer</button>'+
+      '<button class="tb on" data-rech-lancer>Lancer la recherche</button>'+
+      '<button class="tb" data-rech-arreter>Arrêter</button>'+
+      '<button class="tb" data-rech-rapport>Rapport</button>'+
+      '<button class="tb" data-rech-fermer>Fermer</button></div>';
+
+  box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechGarder(); rechRendre(); });
+  box.querySelectorAll("[data-rech-techno]").forEach(c=>c.onchange=()=>{
+    RECH.spec.technos=[...box.querySelectorAll("[data-rech-techno]")].filter(q=>q.checked).map(q=>q.dataset.rechTechno);
+    rechGarder(); rechRendre();
+  });
+  box.querySelector("[data-rech-tracer]").onclick=rechZoneTracer;
+  /* Les fonctions des autres fichiers : appelées si elles sont là, et leur refus affiché. */
+  const appel=async(nom, apres)=>{
+    try{
+      if(typeof window[nom]!=="function")throw new Error("fonction "+nom+"() absente : module de recherche non chargé");
+      const r=await window[nom]();
+      RECH_UI.msg="";
+      apres&&apres(r);
+    }catch(err){ RECH_UI.msg=String(err&&err.message||err).split("\n")[0]; }
+    rechRendre();
+  };
+  box.querySelector("[data-rech-chiffrer]").onclick=()=>{
+    RECH_UI.devis="Chiffrage…"; rechRendre();
+    appel("rechChiffrer", d=>{ RECH_UI.devis=d&&d.texte||""; }).then(()=>{
+      if(RECH_UI.devis==="Chiffrage…"){ RECH_UI.devis=""; rechRendre(); }
+    });
+  };
+  box.querySelector("[data-rech-lancer]").onclick=()=>{ rechGarder(); appel("rechLancer"); };
+  box.querySelector("[data-rech-arreter]").onclick=()=>appel("rechArreter");
+  box.querySelector("[data-rech-rapport]").onclick=()=>appel("rechRapportOuvrir");
+  box.querySelector("[data-rech-fermer]").onclick=()=>{ rechZoneTraceFin(); box.hidden=true; rechZonePlacer(); rechZone3d(); };
+}
+
+/* Une saisie rejoint RECH. Un champ illisible ne change rien : le rendu remet la valeur tenue. */
+function rechChampLire(cle, texte){
+  const s=RECH.spec, vide=String(texte).trim()==="", v=vide?NaN:Number(String(texte).replace(",", "."));
+  if(cle==="protocole"){ rechProtocoleChoisir(texte); return; }
+  if(cle==="dir_max_dbi"||cle==="gain_min_dbi"){ if(vide)s[cle]=null; else if(Number.isFinite(v))s[cle]=v; return; }
+  if(!Number.isFinite(v))return;
+  if(cle==="f1"||cle==="f2"){
+    s[cle]=v*1e6;
+    // retoucher la bande, c'est quitter le protocole
+    const p=RECH_PROTOCOLES.find(q=>q.id===s.protocole);
+    if(!p||p.f1!==s.f1||p.f2!==s.f2)s.protocole="libre";
+  }
+  else if(cle==="essais"||cle==="finalistes")s[cle]=Math.round(v);
+  else if(cle.startsWith("cms."))s.cms[cle.slice(4)]=v;
+  else if(cle.startsWith("zone.")){
+    // les quatre champs en secours du tracé : la zone existe dès qu'on en remplit un
+    const b=rechCarteBoite()||{x1:0, y1:0, x2:0, y2:0}, c=cle.slice(5);
+    RECH.zone=Object.assign({h:0, hb:0}, RECH.zone||b, {[c]:c[0]==="h"?rechHaut(v):v});
+  }
+  else s[cle]=v;
+}
+function rechChampValeur(cle){
+  const s=RECH.spec;
+  const v=cle==="f1"||cle==="f2"?+(s[cle]/1e6).toFixed(4):cle.startsWith("cms.")?s.cms[cle.slice(4)]:
+          cle.startsWith("zone.")?(RECH.zone?RECH.zone[cle.slice(5)]:null):s[cle];
+  return v==null||(typeof v==="number"&&!Number.isFinite(v))?"":String(v);
+}
+
+function rechRendre(){
+  const box=document.getElementById("recherche");
+  if(!box||box.hidden)return;
+  if(!box.querySelector("[data-rech-lancer]"))rechBatir(box);
+  const s=RECH.spec, court=rechEnCours(), err=rechSpecErreurs(), b=rechCarteBoite();
+  box.querySelectorAll("[data-rech]").forEach(c=>{
+    // le champ en cours de saisie n'est pas réécrit sous les doigts
+    if(c!==document.activeElement||court)c.value=rechChampValeur(c.dataset.rech);
+    c.disabled=court;
+  });
+  box.querySelectorAll("[data-rech-techno]").forEach(c=>{ c.checked=s.technos.includes(c.dataset.rechTechno); c.disabled=court; });
+  box.querySelector("[data-rech-cms]").hidden=!s.technos.includes("cms");
+  box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
+  box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";
+  const tr=box.querySelector("[data-rech-tracer]");
+  tr.textContent=RECH_UI.trace?"Renoncer au tracé":RECH.zone?"Redessiner la zone":"Dessiner la zone";
+  tr.classList.toggle("on", !!RECH_UI.trace);
+  tr.disabled=court;
+  box.querySelector("[data-rech-erreurs]").innerHTML=court?"":err.map(e=>"<li>"+rechEsc(e)+"</li>").join("");
+  box.querySelector("[data-rech-avis]").innerHTML=court?"":rechSpecAvis().map(e=>"<li>"+rechEsc(e)+"</li>").join("");
+  box.querySelector("[data-rech-msg]").textContent=RECH_UI.msg;
+  const dv=box.querySelector("[data-rech-devis]");
+  dv.hidden=!RECH_UI.devis; dv.textContent=RECH_UI.devis;
+  box.querySelector("[data-rech-chiffrer]").disabled=court||err.length>0;
+  box.querySelector("[data-rech-lancer]").disabled=court||err.length>0;
+  box.querySelector("[data-rech-arreter]").disabled=!court;
+  box.querySelector("[data-rech-rapport]").disabled=!RECH.etat;
+  if(typeof rechSuiviRendre==="function")rechSuiviRendre();
+  rechZoneSuivre();
+}
+
+function rechOuvrir(){
+  let box=document.getElementById("recherche");
+  if(!box){
+    box=document.createElement("div");
+    box.id="recherche";
+    document.body.appendChild(box);
+  }
+  box.hidden=false;
+  rechZone3dSouris();
+  rechRendre();
+}
+
+window.addEventListener("DOMContentLoaded", function(){
+  rechLire();
+  const b=document.getElementById("bRecherche");
+  if(b)b.onclick=rechOuvrir;
+});

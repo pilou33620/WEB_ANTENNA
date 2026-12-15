@@ -1,0 +1,35 @@
+/* La recherche d'antenne (js/40-cahier.js … 43) : un panneau flottant, comme #campagne. */
+#recherche{position:fixed;right:16px;top:64px;z-index:50;width:min(480px,calc(100vw - 32px));
+  max-height:calc(100vh - 96px);overflow:auto;padding:12px 14px;background:var(--panel);
+  border:1px solid var(--border2);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#recherche[hidden]{display:none}
+#recherche h3{margin:0 0 6px;font-size:14px}
+#recherche .rechNote{font-size:12px;opacity:.8;margin:0 0 8px}
+#recherche fieldset{border:1px solid var(--border2);border-radius:6px;margin:0 0 8px;padding:6px 8px 8px;min-width:0}
+#recherche legend{font-size:11px;opacity:.8;padding:0 4px}
+#recherche .rechLigne{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
+#recherche .rechLigne[hidden]{display:none}
+#recherche .rechChamp{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}
+#recherche .rechChamp span{min-width:112px}
+#recherche .rechLigne .rechChamp span{min-width:0}
+#recherche .rechChamp input{width:84px}
+#recherche .rechLigne .rechChamp input{width:68px}
+#recherche .rechChamp.large select{flex:1;min-width:0}
+#recherche .rechChamp i{font-style:normal;font-size:11px;opacity:.7}
+#recherche .rechChamp em{font-style:normal;color:var(--cyan)}
+#recherche .rechTechno{display:block;font-size:12px;margin:4px 0}
+#recherche .rechCarte{font-size:11px;opacity:.7}
+#recherche .rechErreurs{margin:0 0 6px;padding-left:18px;font-size:12px;color:var(--yellow)}
+#recherche .rechAvis{margin:0 0 6px;padding-left:18px;font-size:12px;opacity:.85}
+#recherche .rechErreurs:empty,#recherche .rechAvis:empty,#recherche .rechMsg:empty{display:none}
+#recherche .rechMsg{font-size:12px;margin:0 0 6px}
+#recherche .rechDevis{font-size:11px;white-space:pre-wrap;background:var(--panel2);padding:6px;border-radius:4px}
+#recherche #rechSuivi{font-size:12px}
+#recherche .rechBoutons{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+/* La zone d'antenne, en surimpression de la vue 2D : elle ne prend aucun clic. */
+#rechZone{position:absolute;box-sizing:border-box;pointer-events:none;z-index:3;overflow:hidden;
+  border:1.5px dashed var(--yellow);background:rgba(255,210,60,.10);
+  color:var(--yellow);font-size:10.5px;line-height:1.2;padding:2px 4px;white-space:nowrap}
+#rechZone[hidden]{display:none}
+canvas.rechTrace{cursor:crosshair!important}
