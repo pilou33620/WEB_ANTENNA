@@ -470,9 +470,9 @@ function rechTracer(carte, cand, spec){
    ========================================================================== */
 function rechJeux(motif, carte, spec, c){
   const R=rechRepere(carte), h=carte.zone.h, f=c.f, out=[];
-  const d=motif==="cms"?conGabaritDefauts(CON_MOTIF_MONOPOLE, c):conGabaritDefauts(conGabarit(motif), c);
+  const d=RECH_PROPRES[motif]?{}:conGabaritDefauts(conGabarit(motif), c);
   const jeu=function(cotes, pos, note, sens){
-    out.push({cotes:Object.assign({}, d, {Lb:+R.a.toFixed(3)}, cotes), place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
+    out.push({cotes:Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes), place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
   };
   const ou={centre:"centré", debut:"au début de la zone", fin:"en bout de zone"};
   if(motif==="monopole"){
@@ -537,28 +537,74 @@ function rechJeux(motif, carte, spec, c){
       });
     });
   }else if(motif==="cms"){
-    /* Le brin sous la céramique : son quart d'onde se compte dans la moyenne des
-       deux permittivités sous le bloc, dans (εr+1)/2 au-delà.
-       shortcut: règle de mélange grossière, c'est le réaccord qui la rattrape ;
-       à remplacer par le modèle du fabricant quand la référence est connue. */
+    /* Ce qui varie est le DÉGAGEMENT DE MASSE de la fiche : ×1, ×1,25, ×1,5 en
+       profondeur et en longueur, sans sortir de la zone. Le brin générique
+       sous la céramique : son quart d'onde se compte dans la moyenne des deux
+       permittivités sous le bloc, dans l'air au-delà — bien plus long que le
+       dégagement, il est donc borné à 85 % de la place (le réaccord garde de
+       quoi l'allonger) et c'est le réseau d'adaptation qui fait l'accord.
+       shortcut: rayonnant générique, à remplacer par le modèle du fabricant
+       quand la référence est connue. */
     const b=spec.cms||{}, Lq=CON_C0/(4*f), nc=Math.sqrt((c.er+(+b.er||1))/2), na=Math.sqrt(c.eeffAir);
     const Lm0=(b.L*nc>=Lq)?Lq/nc:b.L+(Lq-b.L*nc)/na;
-    const Lg=+Math.max(3*c.h, 3).toFixed(2);
-    [[1, 0.6, "centre"], [0.85, 0.6, "centre"], [0.7, 0.6, "centre"], [1.2, 0.6, "centre"], [1, 0.3, "debut"], [0.7, 0.3, "fin"]].forEach(function(v){
-      const Lm=+(Lm0*v[0]).toFixed(3), wr=+Math.max(b.W*v[1], 0.2).toFixed(3);
-      jeu({Lm:Lm, wr:wr, Lg:Lg}, v[2], "bloc "+rechNb(b.L)+" × "+rechNb(b.W)+" × "+rechNb(b.H)+" mm, εr "+rechNb(b.er)+
-          ", sur un brin de "+rechNb(Lm)+" × "+rechNb(wr)+" mm, "+ou[v[2]]+" — modèle générique, à recaler sur la fiche du fabricant");
+    const degL=+b.degL||5, degW=+b.degW||3, wr=+Math.min(+b.pastille||0.5, b.W).toFixed(3);
+    [[1, 1, "centre"], [1, 1.25, "centre"], [1, 1.5, "centre"], [1.25, 1, "debut"], [1.25, 1.25, "fin"],
+     [1.5, 1.5, "centre"], [1.5, 1, "fin"]].forEach(function(v){
+      const dL=+Math.min(degL*v[0], R.a-2*RECH_JEU).toFixed(3), dW=+Math.min(degW*v[1], R.p).toFixed(3);
+      const Lm=+Math.min(Lm0, 0.85*((dL+b.L)/2-RECH_JEU)).toFixed(3);
+      jeu({degL:dL, degW:dW, Lm:Lm, wr:wr}, v[2], "puce "+rechNb(b.L)+" × "+rechNb(b.W)+" × "+rechNb(b.H)+" mm, εr "+rechNb(b.er)+
+          ", dégagement de masse "+rechNb(dL)+" × "+rechNb(dW)+" mm, "+ou[v[2]]+
+          " — rayonnant générique (brin de "+rechNb(Lm)+" mm sous la céramique), accordé par un réseau d'adaptation");
+    });
+  }else if(motif==="fente"){
+    /* Quart d'onde de fente : Ls = c / (4·f·√εeff), εeff = (εr + 1)/2 — la fente
+       voit le stratifié d'un côté, l'air de l'autre. Trop longue pour la
+       profondeur de la zone, elle est d'abord proposée coudée (elle reste dans
+       la zone), puis droite : elle part de la zone et finit dans la carte. */
+    const Ls=+(CON_C0/(4*f*Math.sqrt((c.er+1)/2))).toFixed(3), wf=+Math.max(Math.min(conBorne(c, c.w50||1), 1.5), 0.3).toFixed(3);
+    const tient=Ls<=R.p-RECH_JEU;
+    [[1, 0.15], [1, 0.25], [2, 0.15], [1, 0.35], [0.5, 0.15], [2, 0.25]].forEach(function(v){
+      const dit="fente de "+rechNb(Ls)+" × "+rechNb(v[0])+" mm, port à "+rechNb(v[1]*Ls)+" mm du fond";
+      if(!tient)jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:1}, "debut", dit+", coudée en L pour rester dans la zone");
+      jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:0}, "centre", dit+(tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));
+    });
+  }else if(motif==="patch"){
+    /* Côté du patch demi-onde sur la céramique (modèle de la ligne de
+       transmission, Hammerstad) : a = c / (2·f·√εe) − 2·ΔL, avec
+       εe = (εr+1)/2 + (εr−1)/2 · (1 + 12·H/a)^-½ et
+       ΔL = 0,412·H·(εe+0,3)(a/H+0,264) / ((εe−0,258)(a/H+0,8)).
+       La sonde : R(d) = Rbord·sin²(π·d/a) compté du CENTRE, Rbord ≈ 250 Ω pris
+       pour une céramique à forte permittivité → 50 Ω vers d ≈ 0,15·a.
+       shortcut: pavé supposé infini pour εe ; un pavé à peine plus grand que le
+       patch résonne plus haut, c'est le réaccord qui le rattrape. */
+    const b=spec.patch||{}, H=+b.H, er=+b.er;
+    if(!(b.L>0&&b.W>0&&H>0&&er>=1)){ out.raison="pavé céramique mal défini (L, W, H, εr)"; return out; }
+    const a0=CON_C0/(2*f*Math.sqrt(er)), ee=(er+1)/2+(er-1)/2/Math.sqrt(1+12*H/a0);
+    const dL=0.412*H*(ee+0.3)*(a0/H+0.264)/((ee-0.258)*(a0/H+0.8));
+    const a1=CON_C0/(2*f*Math.sqrt(ee))-2*dL;
+    const tourne=(b.L>R.a-2*RECH_JEU||b.W>R.p-2*RECH_JEU)?1:0;
+    [[1, 0.15], [1, 0.1], [1, 0.22], [0.95, 0.15], [1.05, 0.15], [0.95, 0.22]].forEach(function(v){
+      const a=+(a1*v[0]).toFixed(3), ds=+(a*v[1]).toFixed(3);
+      jeu({a:a, ds:ds, tourne:tourne}, "centre", "pavé "+rechNb(b.L)+" × "+rechNb(b.W)+" × "+rechNb(H)+" mm, εr "+rechNb(er)+
+          ", patch carré de "+rechNb(a)+" mm, sonde à "+rechNb(ds)+" mm du centre, masse pleine dessous");
     });
   }
   return out;
 }
 
 function rechCandidats(carte, spec){
-  const technos=(spec.technos||[]).filter(t=>RECH_MOTIFS[t]);
+  const technos=(spec.technos||[]).filter(t=>RECH_MOTIFS[t]||rechPlus(t));
   const max=Math.max(0, Math.floor(+spec.essais||0));
   const refus=[];
   /* Par techno, les jeux qui TIENNENT, motifs alternés : la variété d'abord. */
   const files=technos.map(function(techno){
+    const plus=rechPlus(techno);
+    if(plus){
+      let l=[];
+      try{ l=plus.candidats(carte, spec)||[]; }catch(e){ l=[]; l.raison=e.message; }
+      if(!l.length)refus.push("« "+techno+" » : "+(l.raison||"aucun candidat"));
+      return l.map(x=>Object.assign(x, {techno:techno}));
+    }
     const parMotif=RECH_MOTIFS[techno].map(function(motif){
       let jeux=[];
       try{ jeux=rechAvec(carte, spec, c=>rechJeux(motif, carte, spec, c)); }
@@ -568,6 +614,7 @@ function rechCandidats(carte, spec){
       jeux.forEach(function(j){
         const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes, place:j.place,
                     accord:RECH_ACCORD[motif], note:j.note};
+        if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
         const cle=JSON.stringify([j.cotes, j.place]);
         if(vus.has(cle))return;
         vus.add(cle);
@@ -598,7 +645,11 @@ function rechCandidats(carte, spec){
 /* ==========================================================================
    Poser un candidat : les gestes de campPoser, sur la carte du client
    ========================================================================== */
-function rechPoser(carte, cand, spec){
+/* Tout sauf l'antenne et le port : la conception, l'empilage, la carte, la
+   bande, la masse et ses découpes (la zone entière quand `trous` n'est pas
+   donné), les pièces. Les primitives du motif précédent sont ôtées. N'appelle
+   PAS conAppliquer : c'est à qui pose l'antenne ensuite de le faire. */
+function rechPoserBase(carte, spec, trous){
   conEntrer();
   CON.pile=rechClone(carte.pile);
   CON.uid=1+CON.pile.reduce((m, e)=>Math.max(m, e.uid||0), 0);
@@ -607,7 +658,6 @@ function rechPoser(carte, cand, spec){
   CON.demarrage=false;
   const f=(spec.f1+spec.f2)/2;
   CON.fcible=f;
-  const t=rechTracer(carte, cand, spec);       // lève avant d'avoir rien effacé du dessin
   /* Ce que fait conGabaritDebut, SAUF rallumer le champ lointain : c'est
      rechReglages (42-recherche.js) qui décide de la phase. */
   CON.elements=[]; CON.sel=-1; CON.courant=null;
@@ -616,27 +666,72 @@ function rechPoser(carte, cand, spec){
   conRoleSeconde("gnd");
   /* Ce n'est plus le motif pur : ses cotes ne se balayent pas, sa fiche ne vaut plus. */
   CON.gabarit=null; CON.gabaritP={}; CON.gabaritTouche={}; CON.calcul=null;
-  const cu=conCuivres(), uid={haut:cu[0].e.uid, bas:cu[1].e.uid};
-  CON.elements.push(conArrondir(gRect(uid.bas, "GND", 0, 0, carte.L, carte.W)));
-  CON.elements.push(conArrondir(gRect(uid.bas, "", t.trou.x1, t.trou.y1, t.trou.x2, t.trou.y2, true)));
-  t.elements.forEach(function(el){ el.cu=uid[el.cu]!=null?uid[el.cu]:uid.haut; CON.elements.push(el); });
-  conPoser(t.port, t.ligne, null, t.fils);
-  if(t.boite){
-    /* Le bloc céramique, posé sur la face du dessus. Priorité sous celle du cuivre : il ne l'efface pas. */
-    const zc=+CON.pile.slice(CON.pile.findIndex(e=>e.k==="cu")+1).reduce((s, e)=>s+(e.k==="cu"?0:e.ep), 0).toFixed(4);
-    ANT.primitives.push({nom:"céramique CMS (modèle générique)", type:"boite", materiau:"dielectrique",
-                         er:+spec.cms.er, df:+spec.cms.df||0.001, priorite:5, motif:true,
-                         a:[+t.boite.x1.toFixed(4), +t.boite.y1.toFixed(4), zc],
-                         b:[+t.boite.x2.toFixed(4), +t.boite.y2.toFixed(4), +(zc+t.boite.H).toFixed(4)]});
-  }
+  const bas=conCuivres()[1].e.uid;
+  CON.elements.push(conArrondir(gRect(bas, "GND", 0, 0, carte.L, carte.W)));
+  (trous||[carte.zone]).forEach(function(r){ CON.elements.push(conArrondir(gRect(bas, "", r.x1, r.y1, r.x2, r.y2, true))); });
+  ANT.primitives=ANT.primitives.filter(o=>!o.motif);
   if(typeof antPiecesRelire==="function"){
     ANT.pieces=antPiecesRelire(rechClone(carte.pieces||[]));
     ANT.carte3d={position:[0, 0, 0], rotation:[0, 0, 0]};
   }
-  ANT.ports.forEach(p=>{ p.msl=false; });
   if(ANT.balayage)ANT.balayage.actif=false;
   CON.outil="select";
+}
+
+/* Le port vertical, de la face du dessus à la masse, SANS toucher aux
+   primitives déjà posées (conPoser, lui, remplace celles du motif). */
+function rechPoserPort(port){
+  const prims=ANT.primitives;
+  conPoser(port, null, null, []);
+  ANT.primitives=prims;
+  ANT.ports.forEach(p=>{ p.msl=false; });
+}
+
+function rechPoser(carte, cand, spec){
+  const plus=rechPlus(cand.techno);
+  const t=plus?null:rechTracer(carte, cand, spec);       // lève avant d'avoir rien effacé du dessin
+  rechPoserBase(carte, spec, t&&t.trous);
+  if(plus)plus.poser(carte, cand, spec);
+  else{
+    const cu=conCuivres(), uid={haut:cu[0].e.uid, bas:cu[1].e.uid}, zc=rechZHaut(CON.pile);
+    t.elements.forEach(function(el){ el.cu=uid[el.cu]!=null?uid[el.cu]:uid.haut; CON.elements.push(el); });
+    conPoser(t.port, t.ligne, null, t.fils);
+    /* Blocs, patch et sonde, posés sur la face du dessus. La céramique a sa priorité sous celle du cuivre : elle ne l'efface pas. */
+    t.prims.forEach(function(o){
+      (o.pts||[o.a, o.b]).forEach(p=>{ p[2]=+(p[2]+zc).toFixed(4); });
+      ANT.primitives.push(o);
+    });
+  }
+  ANT.ports.forEach(p=>{ p.msl=false; });
   conAppliquer(true);
+}
+
+/* ==========================================================================
+   Le motif seul, pour la carte réelle (45-carte-reelle.js)
+   --------------------------------------------------------------------------
+   Ce que rechPoser pose, MOINS la masse de la carte équivalente, dans le
+   repère de la carte D'ORIGINE (décalé de carte.origine), en millimètres :
+   {elements, port:{x,y,w,l}, primitives}. Les éléments portent `cu` "haut" ou
+   "bas" (le second cuivre, celui de la masse) ; ceux marqués `trou` sont ce
+   qu'il faut ôter de la masse réelle. Les z des primitives sont comptés du
+   dessous de la carte, sur l'empilage de la carte équivalente.
+   LE CANDIDAT EST POSÉ POUR DE BON (rechPoser) et relu : c'est le seul chemin
+   qui vaille aussi pour les motifs de RECH_MOTIFS_PLUS, et il garantit que la
+   carte réelle reçoit ce qui a été simulé. La page reste donc en conception,
+   le candidat à l'écran.
+   ========================================================================== */
+function rechMotifSeul(carte, cand, spec){
+  rechPoser(carte, cand, spec);
+  const cu=conCuivres(), o=carte.origine||[0, 0];
+  const elements=rechClone(CON.elements)
+    .filter(el=>!(el.net==="GND"&&el.type==="rect"&&el.x1===0&&el.y1===0&&el.x2===carte.L&&el.y2===carte.W))
+    .map(function(el){ el.cu=el.cu===cu[1].e.uid?"bas":"haut"; conDeplacer(el, o[0], o[1]); return el; });
+  const primitives=rechClone(ANT.primitives.filter(p=>p.motif)).map(function(p){
+    (p.pts||[]).concat([p.a, p.b, p.c, p.gen&&p.gen.pied].filter(Boolean)).forEach(q=>{ q[0]=+(q[0]+o[0]).toFixed(4); q[1]=+(q[1]+o[1]).toFixed(4); });
+    return p;
+  });
+  return {elements:elements, primitives:primitives,
+          port:{x:+(ANT.port.x+o[0]).toFixed(4), y:+(ANT.port.y+o[1]).toFixed(4), w:ANT.port.w, l:ANT.port.l}};
 }
 
 /* ==========================================================================
@@ -647,13 +742,21 @@ function rechPoser(carte, cand, spec){
    ========================================================================== */
 function rechAccorder(cand, f0, fcible, carte, spec){
   const k=f0/fcible;
-  if(!(k>0)||!isFinite(k)||!cand||cand.cotes[cand.accord]==null)return null;
+  if(!(k>0)||!isFinite(k)||!cand)return null;
+  carte=carte||(typeof RECH!=="undefined"?RECH.carte:null);
+  spec=spec||(typeof RECH!=="undefined"?RECH.spec:null);
+  const plus=rechPlus(cand.techno);
+  if(plus){
+    let r=null;
+    try{ r=plus.accorder(cand, k, carte, spec)||null; }catch(_){}
+    if(r){ r.id=cand.id+"r"; r.techno=cand.techno; }
+    return r;
+  }
+  if(!cand.cotes||cand.cotes[cand.accord]==null)return null;
   const n=rechClone(cand);
   n.id=cand.id+"r";
   n.cotes[n.accord]=+(cand.cotes[cand.accord]*k).toFixed(3);
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
-  carte=carte||(typeof RECH!=="undefined"?RECH.carte:null);
-  spec=spec||(typeof RECH!=="undefined"?RECH.spec:null);
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){
     try{ rechTracer(carte, n, spec); }catch(_){ return null; }

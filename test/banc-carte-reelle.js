@@ -43,6 +43,9 @@ global.CON={unite:"mm"};
 charger("23-panneau-conception.js");
 charger("20-conception.js");
 charger("22-antennes.js");
+global.ANT_CORPS={}; global.ANT_LIER={};      // les registres de 13-assistant.js
+charger("17-objets.js");
+charger("33-pieces.js");
 global.RECH={spec:{s11_db:-10, technos:["pcb", "fil", "cms"], f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5,
                    cms:{L:3.2, W:1.6, H:1.1, er:20}},
              zone:null, carte:null, etat:null};
@@ -208,9 +211,14 @@ ANT.primitives=[{nom:"vis", type:"cylindre", r:1, a:[0, 0, 0], b:[0, 0, 5]}, {no
 V.sur.gap_er["x"]=3.3;
 rechReelleCapturer();
 const candB=recherche("brin");
-/* Comme pendant la recherche : la carte équivalente est à l'écran, en conception. */
-rechPoser(RECH.carte, candB, RECH.spec);
-verifie("pendant la recherche (conception) : la capture tient", CON.actif&&rechReelleCapturer()===false&&rechReellePossible());
+/* Comme pendant la recherche : la carte équivalente est à l'écran, en conception (RECH_C : 42-recherche.js). */
+CON.actif=true; CON.elements=[gRect(1, "GND", 0, 0, 1, 1)];
+global.RECH_C={nous:conEtatDessin()};
+verifie("pendant la recherche (conception, l'un de nos essais) : la capture tient", rechReelleCapturer()===false&&rechReellePossible());
+const garde=Object.assign({}, RECH_REELLE);
+RECH_C.nous=null;
+verifie("en conception sur un dessin qui n'est pas un essai : la capture est oubliée", rechReelleCapturer()===false&&!rechReellePossible());
+Object.assign(RECH_REELLE, garde);
 r=rechReellePoser({cand:candB});
 verifie("sorti de conception, la carte réelle est revenue", !CON.actif&&V.fichier==="carte.xml"&&V.modele.nets.indexOf("ANTENNE_RECH")>=0);
 verifie("cuivre désigné : le net d'antenne, et la masse d'origine", ANT.nets.size===1&&ANT.nets.has(r.net)&&V.parNet[ANT.netMasse].nom==="GND");

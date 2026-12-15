@@ -268,21 +268,20 @@ function rechBoitierCandidats(techno, carte, spec){
 }
 
 /* ==========================================================================
-   La pose : l'antenne SEULE — 41-candidats.js a déjà posé la carte, la masse
-   découpée, les pièces et la bande (`rechPoserBase`).
+   La pose : l'antenne SEULE. `rechPoser` (41-candidats.js) a déjà posé la
+   carte, la masse découpée, les pièces et la bande (`rechPoserBase`), et
+   c'est lui qui applique le dessin ensuite (`conAppliquer`).
    ========================================================================== */
 function rechBoitierPoser(carte, cand, spec){
   const t=rechbTient(carte, cand, spec);
   const cu=conCuivres(), uid={haut:cu[0].e.uid, bas:cu[1].e.uid};
   t.elements.forEach(function(el){ el.cu=uid[el.cu]; CON.elements.push(el); });
   rechPoserPort(t.port);
-  /* APRÈS le port : `conPoser` retire les objets `motif` du motif précédent. */
   const zc=rechbHautPile(CON.pile);
   t.primitives.forEach(function(o){
     o.a[2]=+(o.a[2]+zc).toFixed(4); o.b[2]=+(o.b[2]+zc).toFixed(4);
     ANT.primitives.push(o);
   });
-  conAppliquer(true);
 }
 
 /* Le réaccord : le développé × k (k = f0 / f_cible). null quand il ne tient plus. */

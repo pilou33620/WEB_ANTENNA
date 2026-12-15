@@ -187,7 +187,8 @@ for(const m of [FPC, LDS]){
   const l=m.candidats(c, SPEC), x=l.find(q=>q.cotes.d>0)||l[0];
   CON.actif=false;
   let err="";
-  try{ rechPoserBase(c, SPEC); m.poser(c, x, SPEC); }catch(e){ err=e.stack; }
+  /* Par rechPoser quand 41 connaît le crochet ; sinon ses gestes, à la main. */
+  try{ if(DOUBLE){ rechPoserBase(c, SPEC); m.poser(c, x, SPEC); conAppliquer(true); }else rechPoser(c, x, SPEC); }catch(e){ err=e.stack; }
   const cu=conCuivres(), prim=ANT.primitives.filter(o=>o.motif);
   const pastille=CON.elements.find(e=>e.net==="ANTENNE");
   verifie(m.techno+" : pastille sur le cuivre du dessus, langue de masse en piste sur le second, port vertical posé dessous",
