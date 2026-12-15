@@ -389,7 +389,53 @@ function rrSvgPolaire(nf){
 
 /* Le dessin coté. `vue` = la fenêtre en mm ; `cotes` = les boîtes à coter
    (largeur dessous, hauteur à gauche). y vers le haut, comme la carte. */
-function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre){
+/* Ce qui est porté EN HAUTEUR (dessin.prims : les primitives `motif` du finaliste, z compté du
+   dessous de la carte) : un fil est sa ligne brisée `pts`, tout le reste sa boîte `a`–`b`. */
+function rrPrims(d){
+  const out=[];
+  for(const o of (d&&d.prims)||[]){
+    const pts=Array.isArray(o.pts)?o.pts:(Array.isArray(o.a)&&Array.isArray(o.b)?[o.a,o.b]:null);
+    if(!pts||pts.length<2||pts.some(q=>!Array.isArray(q)||q.slice(0,3).some(v=>!isFinite(v))))continue;
+    out.push({fil:o.type==="fil", metal:o.type==="fil"||o.materiau==="metal", pts:pts});
+  }
+  return out;
+}
+/* Une primitive projetée sur deux axes (i, j ∈ 0,1,2) par les fonctions d'écran X et Y. */
+function rrSvgPrim(o,i,j,X,Y){
+  if(o.fil)return '<polyline points="'+o.pts.map(q=>X(q[i])+","+Y(q[j])).join(" ")+
+                  '" fill="none" stroke="#7a2e0e" stroke-width="1.6" stroke-linejoin="round"/>';
+  const a=o.pts[0], b=o.pts[1];
+  const x=Math.min(X(a[i]),X(b[i])), y=Math.min(Y(a[j]),Y(b[j]));
+  return '<rect x="'+x+'" y="'+y+'" width="'+Math.max(Math.abs(X(a[i])-X(b[i])),1.2).toFixed(2)+'" height="'+
+         Math.max(Math.abs(Y(a[j])-Y(b[j])),1.2).toFixed(2)+'" '+
+         (o.metal?'fill="#7a2e0e" fill-opacity="0.8"':'fill="#7c5cc4" fill-opacity="0.3" stroke="#7c5cc4"')+'/>';
+}
+/* LA VUE DE CÔTÉ : la carte en coupe, la hauteur de la zone, et ce qui monte au-dessus. L'axe
+   horizontal est celui qui va du bord de carte vers la masse. */
+function rrSvgProfil(prims,carte,zone,zc){
+  const i=(carte.bord==="haut"||carte.bord==="bas")?1:0;
+  let zmax=zc+(zone.h||0);
+  for(const o of prims)for(const q of o.pts)zmax=Math.max(zmax,q[2]);
+  const a=i?zone.y1:zone.x1, b=i?zone.y2:zone.x2, mg=Math.max(b-a,zmax)*0.25;
+  const vue={x1:a-mg, x2:b+mg, y1:-zmax*0.15, y2:zmax*1.15};
+  const W=470, m=46, k=Math.min((W-2*m)/(vue.x2-vue.x1), 260/(vue.y2-vue.y1));
+  const H=Math.round(2*m+(vue.y2-vue.y1)*k);
+  const X=x=>+(m+(x-vue.x1)*k).toFixed(2), Y=z=>+(m+(vue.y2-z)*k).toFixed(2);
+  const c0=Math.max(vue.x1,0), c1=Math.min(vue.x2,i?carte.W:carte.L);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Vue de côté">'+
+        '<rect x="'+X(c0)+'" y="'+Y(zc)+'" width="'+((c1-c0)*k).toFixed(2)+'" height="'+Math.max(zc*k,1.5).toFixed(2)+'" fill="#b9cdb4" stroke="#55705a"/>'+
+        '<rect x="'+X(a)+'" y="'+Y(zc+(zone.h||0))+'" width="'+((b-a)*k).toFixed(2)+'" height="'+Math.max((zone.h||0)*k,1).toFixed(2)+
+        '" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
+  for(const o of prims)s+=rrSvgPrim(o,i,2,X,Y);
+  const haut=zmax-zc, xl=X(b)+16;
+  if(haut>0.01)
+    s+='<g stroke="#8a4b12" fill="#8a4b12"><path d="M'+xl+' '+Y(zc)+'V'+Y(zmax)+'M'+(xl-4)+' '+Y(zc)+'h8M'+(xl-4)+' '+Y(zmax)+'h8" fill="none"/>'+
+       '<text stroke="none" x="'+(xl+6)+'" y="'+((Y(zc)+Y(zmax))/2+4).toFixed(1)+'">'+rrNbc(haut,2)+'</text></g>';
+  return s+'<text x="'+m+'" y="16" font-weight="600">Vue de côté</text>'+
+         '<text x="'+m+'" y="30" fill="#6b7280">carte en coupe · volume de la zone (pointillé rouge) · hauteur au-dessus de la carte — cotes en mm</text></svg>';
+}
+
+function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre,prims){
   /* Une zone étroite et haute ne doit pas remplir la page : hauteur plafonnée. */
   const W=470, m=46, k=Math.min((W-2*m)/Math.max(vue.x2-vue.x1,1e-6), 400/Math.max(vue.y2-vue.y1,1e-6));
   const H=Math.round(2*m+(vue.y2-vue.y1)*k);
@@ -412,6 +458,7 @@ function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre){
   if(zone)
     s+='<rect x="'+X(zone.x1)+'" y="'+Y(zone.y2)+'" width="'+((zone.x2-zone.x1)*k).toFixed(2)+'" height="'+
        ((zone.y2-zone.y1)*k).toFixed(2)+'" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
+  for(const o of prims||[])s+=rrSvgPrim(o,0,1,X,Y);
   for(const p of ports||[])
     if(isFinite(p.x)&&isFinite(p.y))
       s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="4" fill="#fff" stroke="#111" stroke-width="1.5"/>'+
@@ -713,12 +760,13 @@ function rechRapportHtml(etat,spec,carte){
 
   /* ---- 5. le dessin coté ---- */
   if(dessin&&C){
-    const formes=rrFormes(dessin), zone=C.zone||null;
+    const formes=rrFormes(dessin), zone=C.zone||null, prims=rrPrims(dessin);
+    const zc=((dessin&&dessin.pile)||[]).reduce((t,c)=>t+(c.k==="cu"?0:+c.ep||0),0);
     const tout={x1:0, y1:0, x2:C.L, y2:C.W};
     const mg=Math.max(C.L,C.W)*0.02;
     h+=h2('Dessin coté du motif retenu')+'<div class="fig"><div>'+
        rrSvgDessin(formes,C,zone,dessin.ports,{x1:-mg, y1:-mg, x2:C.L+mg, y2:C.W+mg},
-                   [{b:tout, c:"#374151", nom:"carte"}].concat(zone?[{b:zone, c:"#b42318", nom:"zone d'antenne (pointillé rouge)"}]:[]),"Carte équivalente")+'</div>';
+                   [{b:tout, c:"#374151", nom:"carte"}].concat(zone?[{b:zone, c:"#b42318", nom:"zone d'antenne (pointillé rouge)"}]:[]),"Carte équivalente",prims)+'</div>';
     if(zone){
       /* Le motif = le cuivre contenu dans la zone ; la masse reste dehors. */
       const e=1e-6, bm={x1:Infinity, y1:Infinity, x2:-Infinity, y2:-Infinity};
@@ -729,10 +777,12 @@ function rechRapportHtml(etat,spec,carte){
       }
       const z=Math.max(zone.x2-zone.x1,zone.y2-zone.y1)*0.12;
       h+='<div>'+rrSvgDessin(formes,C,zone,dessin.ports,{x1:zone.x1-z, y1:zone.y1-z, x2:zone.x2+z, y2:zone.y2+z},
-           (isFinite(bm.x1)?[{b:bm, c:"#8a4b12", nom:"emprise du motif"}]:[]).concat([{b:zone, c:"#b42318", nom:"zone"}]),"Zone d'antenne")+'</div>';
+           (isFinite(bm.x1)?[{b:bm, c:"#8a4b12", nom:"emprise du motif"}]:[]).concat([{b:zone, c:"#b42318", nom:"zone"}]),"Zone d'antenne",prims)+'</div>';
+      if(prims.length)h+='<div>'+rrSvgProfil(prims,C,zone,zc)+'</div>';
     }
     h+='</div><p class="sous">Cuivre du dessus en orange, autres couches en bleu, port d\'alimentation au point cerclé. Origine au coin bas-gauche de la carte.'+
-       (cand&&/^(fil|fpc|lds|patch)$/.test(cand.techno)?' <b>Le cuivre porté en hauteur (fil, film, métallisation du boîtier, pavé) n\'est pas dessiné ici</b> : seul le cuivre de la carte l\'est.':'')+'</p>';
+       (prims.length?' Ce qui est porté en hauteur est en brun (métal : fil, ruban, contact) et en violet (céramique) ; la vue de côté en donne la hauteur.':
+        cand&&/^(fil|fpc|lds|patch)$/.test(cand.techno)?' <b>Le cuivre porté en hauteur (fil, film, métallisation du boîtier, pavé) n\'est pas dessiné ici</b> : seul le cuivre de la carte l\'est.':'')+'</p>';
   }
   if(cand&&cand.cotes&&Object.keys(cand.cotes).length)
     h+=h2('Cotes du motif retenu')+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>

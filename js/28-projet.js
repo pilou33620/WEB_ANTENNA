@@ -678,15 +678,18 @@ async function prjImporterCalcul(chemin){
    d'une carte IMPORTÉE ? L'enregistrer comme le projet remplacerait la carte du
    client par ce rectangle : dans le projet ouvert, seule la recherche s'écrit. */
 function prjEcranEstEssai(nom){
+  if(!PRJ.nom||(nom&&nom.trim()!==PRJ.nom))return false;
+  // la carte du client augmentée de l'antenne retenue : son cuivre ôté de la zone ne se retrouve pas
+  if(!CON.actif&&V.modele&&(V.modele.nets||[]).indexOf("ANTENNE_RECH")>=0)return true;
   return typeof RECH_C!=="undefined"&&RECH_C.deReelle===true&&CON.actif&&
-         RECH_C.nous!=null&&RECH_C.nous===conEtatDessin()&&!!PRJ.nom&&(!nom||nom.trim()===PRJ.nom);
+         RECH_C.nous!=null&&RECH_C.nous===conEtatDessin();
 }
 
 async function prjEnregistrerTout(nom){
   if(prjEcranEstEssai(nom)){
     await prjRechEcrire();
     hint("Recherche d'antenne enregistrée dans « "+PRJ.nom+" ». La carte du projet n'est pas "+
-         "remplacée par l'essai affiché : rouvrez le projet pour la retrouver.");
+         "remplacée par l'essai affiché (« Exporter .json » garde celui-ci) : rouvrez le projet pour la retrouver.");
     return {projet:{nom:PRJ.nom}, calcul:null};
   }
   const out=await prjEnregistrer(nom);

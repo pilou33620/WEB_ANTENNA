@@ -491,7 +491,17 @@ function rechConclure(){
   e.phase="fini"; e.fin=new Date().toISOString(); e.tache=null; e.fiche=null;
   rechEtatGarder();
   const m=e.finalistes[e.meilleur];
-  if(m)try{
+  /* LA VÉRIFICATION RÉELLE VIENT DE TOURNER : l'écran montre la carte du client avec l'antenne
+     retenue, et c'est elle qu'on laisse, avec son résultat. Relancer ne la recapture pas comme
+     un original : rechReelleCapturer reconnaît son net d'antenne. */
+  const reelle=e.reelle&&e.reelle.resultat&&!CON.actif&&typeof V!=="undefined"&&V&&V.modele&&
+               typeof RECH_NET_ANTENNE!=="undefined"&&(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0;
+  if(reelle){
+    if(typeof antMaj==="function")antMaj(true);       // le lanceur et l'assistant quittent « en cours »
+    ANT.resultat=e.reelle.resultat;
+    if(typeof antResultatsRendre==="function")antResultatsRendre();
+    if(typeof antResultatsReveler==="function")antResultatsReveler();
+  }else if(m)try{
     rechPoserEssai(m.cand, "complet");
     if(m.complet.resultat){
       ANT.resultat=m.complet.resultat;
@@ -581,7 +591,7 @@ async function rechDerouler(){
       const x=liste[e.k], phase=e.phase;
       const fiche=await rechCalcul(function(){
         rechPoserEssai(x.cand, phase);
-        e.fiche=complet?{dessin:JSON.parse(conEtatDessin())}:null;
+        e.fiche=complet?{dessin:Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))})}:null;
       }, phase, x.cand.adapte);
       if(!fiche)break;
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
