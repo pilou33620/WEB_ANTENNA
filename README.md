@@ -183,6 +183,8 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 41-candidats.js     la carte équivalente du produit, et les motifs qui tiennent dans la zone
 │   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
+│   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
+│   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -204,7 +206,8 @@ données ») : une mise à jour n'y touche pas.
 ├── test/
 │   ├── patch-2450.xml      la carte d'essai IPC-2581 (fabriquée par tests/carte_antenne.rs)
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
-│   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js  la recherche automatique, fichier par fichier
+│   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js,
+│   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -249,6 +252,7 @@ son propre sous-dossier :
 <dossier de travail>/<nom du projet>/
 ├── projet.json      le dessin, les réglages, l'affichage
 ├── carte.json       le document de la carte, tel que le parseur l'a rendu
+├── recherche.json, rapport-recherche.html  la recherche d'antenne et son rapport, s'il y en a une
 ├── resultats.json   le dernier résultat : S₁₁, impédance, rayonnement
 └── calculs/         un dossier par simulation lancée — scripts, journaux, champs .vtr
 ```
@@ -380,7 +384,8 @@ des dizaines de méga-octets ; changer une fréquence ne doit pas les renvoyer.
 Il n'y a **aucune route de suppression**. Le serveur ne crée que des
 sous-dossiers dont le nom a passé une liste de ce qui est *permis* — pas de
 séparateur, pas de `..`, pas de nom réservé par Windows, quatre-vingts
-caractères au plus — et il n'écrit que les trois fichiers nommés ci-dessus, et
+caractères au plus — et il n'écrit que les trois fichiers nommés ci-dessus, les deux de la
+recherche d'antenne (`recherche.json`, `rapport-recherche.html`), et
 les dossiers de calcul sous `calculs/`. Un
 outil qui écrit dans un dossier choisi à la main ne doit pas avoir de moyen
 d'en détruire le contenu par une requête.
@@ -1686,35 +1691,63 @@ avec son boîtier et ses piles posés à l'étape « Autour ») et cherche l'ant
 des charges.
 
 1. **La zone d'antenne.** « Dessiner la zone » tire un rectangle sur la vue 2D ; il doit toucher un
-   bord de la carte. En vue 3D, glisser la face du dessus du volume l'étire en hauteur (champ
-   « Hauteur au-dessus ») : c'est ce volume qui borne les antennes filaires et le bloc CMS. À
-   hauteur nulle, seules les antennes imprimées sont essayées. La profondeur sous la carte se
-   saisit et s'affiche, mais aucun motif ne se pose encore dessous.
+   bord de la carte. En vue 3D, glisser la face du dessus du volume l'étire en hauteur : c'est ce
+   volume qui borne tout ce qui n'est pas imprimé. À hauteur nulle, seules les antennes imprimées
+   et la fente sont essayées. **Zone stricte** : cochée, tout le cuivre de l'antenne et son port
+   tiennent dans la zone (la masse avance alors sous le pied, dans la zone) ; décochée, le pied
+   d'alimentation peut entrer de quelques millimètres dans la masse.
 2. **Le cahier des charges.** Protocole (il remplit la bande) ou bande libre en MHz, S₁₁ à tenir
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
-   (vides : sans limite), technologies permises : imprimée (monopôle, IFA, MIFA), fil ou métal
-   embouti (brin coudé, hélice), CMS céramique.
-3. **Chiffrer**, puis **Lancer la recherche.** Les motifs (20 par défaut) passent en simulation
-   rapide — champ lointain éteint, arrêt à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans
-   la bande. Les 5 meilleurs sont réaccordés une fois (cote de résonance × f₀ mesurée / f visée)
-   puis resimulés aux réglages d'usine, champ lointain compris. Le retenu est le mieux noté parmi
-   ceux qui tiennent tous les critères ; à défaut, le moins éloigné, et il est dit non conforme.
-4. **Rapport** : un document HTML autonome et imprimable — verdict critère par critère, classement,
-   courbe S₁₁, diagramme, dessin coté, cotes, empilage, pièces — avec ses exports `.s1p`, `.csv`,
-   `.dxf` (le cuivre) et `.json` (toutes les données).
+   (vides : sans limite), et les technologies permises :
+
+   | technologie | ce qui est essayé |
+   |---|---|
+   | imprimée | monopôle, IFA, MIFA |
+   | fil ou métal embouti | brin coudé (couché, incliné, vertical), hélice |
+   | CMS céramique | l'empreinte de la fiche du fabricant (corps, dégagement de masse, pastille) ; le dégagement varie, un réseau d'adaptation est calculé |
+   | film collé au boîtier (FPC) | un ruban replié à la hauteur de la zone, sur contact vertical |
+   | métallisation du boîtier (LDS) | le même ruban, sur la face intérieure du boîtier trouvée au-dessus de la zone |
+   | fente dans la masse | fente quart d'onde ouverte sur le bord, droite ou coudée |
+   | patch céramique | patch sur pavé céramique, sonde décalée (GNSS surtout) |
+
+3. **Le temps maxi.** « Chiffrer » estime la durée sur le poste. Si elle dépasse le temps donné,
+   l'outil réduit de lui-même les essais, puis les finalistes (jamais moins de 3 et 1), et l'écrit.
+   Zéro : sans limite.
+4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
+   à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
+   (boîtier, pile) est écarté avant d'être essayé. Les meilleurs sont réaccordés une fois (cote de
+   résonance × f₀ mesurée / f visée) puis resimulés aux réglages d'usine, champ lointain compris.
+   Le retenu est le mieux noté parmi ceux qui tiennent tous les critères ; à défaut, le moins
+   éloigné, et il est dit non conforme.
+5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le
+   motif retenu y est injecté — la zone vidée de son cuivre sur toutes les couches, l'antenne
+   posée sous le net `ANTENNE_RECH` — et resimulé une fois. C'est ce résultat-là qui fait le
+   verdict du rapport.
+6. **Rapport** : un document HTML autonome et imprimable — verdict critère par critère, carte
+   équivalente et carte réelle côte à côte, classement, réseau d'adaptation, courbe S₁₁, diagramme,
+   dessin coté, cotes, empilage, pièces — avec ses exports `.s1p`, `.csv`, `.dxf` et `.json`.
+
+Dans un projet ouvert, la recherche s'écrit dans `recherche.json` et son rapport dans
+`rapport-recherche.html`, à chaque changement de phase. Rouvrir le projet la retrouve, arrêtée :
+« Lancer » la reprend.
 
 Ce qu'elle ne fait pas, et le rapport le redit :
 
-* **Elle simule une carte équivalente** : un rectangle à l'emprise de la carte, son empilage, une
-  masse pleine partout hors de la zone. Le routage du client n'est pas repris. Le motif retenu est
-  à resimuler sur la carte réelle.
-* **Le pied d'alimentation des antennes imprimées sort de la zone**, de quelques millimètres côté
-  masse (la ligne du monopôle, le décroché des F inversés).
-* **L'antenne CMS est un modèle générique** — un bloc céramique aux dimensions et à l'εᵣ saisis,
-  posé sur un brin court — à recaler sur la fiche du fabricant.
-* Rien ne vérifie qu'un fil ou un bloc ne traverse pas le boîtier : seule la hauteur de la zone
-  les borne.
-* L'avancement vit dans le stockage du navigateur, pas dans le projet.
+* **La recherche elle-même tourne sur une carte équivalente** : un rectangle à l'emprise de la
+  carte, son empilage, une masse pleine hors de la zone. Seul le retenu voit la carte réelle.
+* **« Carte réelle » veut dire masse réelle** : l'antenne et le net de masse partent au solveur ;
+  les alimentations, les autres nets et les composants restent affichés mais ne sont pas simulés.
+  Une piste perd ses segments entiers dès qu'ils touchent la zone, et le cuivre existant cède
+  0,3 mm autour du pied d'alimentation. La carte d'origine n'est tenue qu'en mémoire : après un
+  rechargement de la page, la vérification réelle demande de relancer la recherche.
+* **Le rayonnant CMS est générique** — un bloc céramique sur un brin court. Son empreinte est
+  celle de la fiche, son réseau d'adaptation est idéal (composants sans pertes ni tolérance).
+* **FPC et LDS** : métal parfait et sans épaisseur (rendement optimiste, surtout en LDS), film non
+  maillé, ruban plan au point bas de la face du boîtier, contact sans inductance.
+* **Les collisions se testent par points** (tous les 0,5 mm le long d'un fil, au millimètre sur un
+  bloc) : une paroi plus mince peut passer entre deux points.
+* Les longueurs de départ de la fente, du patch, du FPC et du LDS sont des formules d'usage, non
+  recalées sur openEMS : c'est le réaccord qui rattrape l'écart.
 
 ## Claude, par le MCP de web_suite — un relecteur, et rien de plus
 

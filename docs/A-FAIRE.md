@@ -11,6 +11,11 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 
 ## Fonctionnalités
 
+- [ ] **Recette de la recherche automatique sur un vrai openEMS** (15/12/2026) : tout le lot
+  (`js/40` à `js/45`) n'a tourné qu'avec le faux solveur. À mesurer sur une vraie recherche : la
+  durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et les longueurs de
+  départ de la fente, du patch, du FPC et du LDS, qui sont des formules d'usage non recalées.
+
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les
 décisions du 23/10/2026 : ruban maillé fin par défaut, une petite campagne pour recaler le

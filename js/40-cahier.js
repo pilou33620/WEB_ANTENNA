@@ -19,7 +19,7 @@
    carte : l'ancienne profondeur `hb` est retirée, une zone relue avec l'ignore.
 
    CE QUI SURVIT À UN RECHARGEMENT : le cahier des charges et la zone, dans le
-   stockage du navigateur (comme la campagne, pas dans le projet).
+   stockage du navigateur, et dans le projet ouvert (js/28-projet.js).
    ============================================================================= */
 
 /* Les bandes courantes. Bornes en Hz : la bande À TENIR, pas la porteuse. */

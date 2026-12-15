@@ -674,7 +674,21 @@ async function prjImporterCalcul(chemin){
    est écrit : le dire perdu parce que quelques fichiers .vtr n'ont pas pu
    être déplacés ferait recommencer un travail qui est en réalité sauvé. On
    rend donc l'ennui, et l'appelant l'affiche. */
+/* L'écran montre-t-il un essai de la recherche, posé sur la carte équivalente
+   d'une carte IMPORTÉE ? L'enregistrer comme le projet remplacerait la carte du
+   client par ce rectangle : dans le projet ouvert, seule la recherche s'écrit. */
+function prjEcranEstEssai(nom){
+  return typeof RECH_C!=="undefined"&&RECH_C.deReelle===true&&CON.actif&&
+         RECH_C.nous!=null&&RECH_C.nous===conEtatDessin()&&!!PRJ.nom&&(!nom||nom.trim()===PRJ.nom);
+}
+
 async function prjEnregistrerTout(nom){
+  if(prjEcranEstEssai(nom)){
+    await prjRechEcrire();
+    hint("Recherche d'antenne enregistrée dans « "+PRJ.nom+" ». La carte du projet n'est pas "+
+         "remplacée par l'essai affiché : rouvrez le projet pour la retrouver.");
+    return {projet:{nom:PRJ.nom}, calcul:null};
+  }
   const out=await prjEnregistrer(nom);
   if(!out)return null;                  // remplacement refusé : rien d'écrit
   if(typeof RECH!=="undefined"){
