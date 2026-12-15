@@ -95,7 +95,7 @@ function rrRetenu(etat){
 function rrPireEcart(ecarts){
   let pire=null, d=-1;
   for(const e of ecarts||[]){
-    if(e.ok)continue;
+    if(e.ok||e.voulu==null)continue;
     const g=typeof e.voulu==="number"&&typeof e.obtenu==="number"&&isFinite(e.obtenu)
           ?Math.abs(e.obtenu-e.voulu):0;
     if(!pire||g>d){ pire=e; d=g; }
@@ -343,8 +343,9 @@ function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre){
         '<g clip-path="url(#'+id+')">'+
         '<rect x="'+X(0)+'" y="'+Y(carte.W)+'" width="'+(carte.L*k).toFixed(2)+'" height="'+(carte.W*k).toFixed(2)+
         '" fill="#e7efe4" stroke="#55705a"/>';
-  /* Le dessous d'abord, puis le dessus, puis les découpes et les vias. */
-  const rang=f=>f.via?3:f.trou?2:f.dessus?1:0;
+  /* Le dessous, ses découpes, puis le dessus et les vias : une découpe de masse
+     peinte après le dessus effacerait l'antenne qui passe au-dessus d'elle. */
+  const rang=f=>f.via?3:f.trou?1:f.dessus?2:0;
   for(const f of formes.slice().sort((a,b)=>rang(a)-rang(b))){
     const pts=[];
     for(let i=0;i+1<f.p.length;i+=2)pts.push(X(f.p[i])+","+Y(f.p[i+1]));
@@ -490,7 +491,8 @@ function rechRapportHtml(etat,spec,carte){
   if(comp){
     h+='<h2>2. Verdict critère par critère — '+esc(cand.nom||cand.id)+'</h2>';
     h+=(comp.ecarts||[]).length?rrTable(["Critère","#Voulu","#Obtenu","Tenu"],comp.ecarts.map(e=>
-        rrLigne([esc(e.critere),[rrValeur(e.voulu)],[rrValeur(e.obtenu)],rrOuiNon(e.ok)])))
+        rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],[rrValeur(e.obtenu)],
+                 e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok)])))
       :'<p class="sous">La notation n\'a rendu aucun détail par critère.</p>';
     h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],[
       rrLigne(["Fréquence de résonance f₀",[rrHz(q.f0)]]),

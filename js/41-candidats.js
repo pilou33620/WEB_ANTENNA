@@ -196,6 +196,8 @@ function rechTracer(carte, cand, spec){
     gen.pied=[gen.pied[0], gen.pied[1]+dy, 0];
     /* Debout, l'hélice s'enroule à côté de son pied : on la tourne pour que ce soit vers la zone. */
     gen.azim=(gen.type==="helice"&&gen.incl>=45)?0:90;
+    /* Un fil peut aussi courir LE LONG du bord de masse, quand la zone est large et peu profonde. */
+    if(cand.place&&cand.place.sens==="long")gen.azim-=90;
     const tr=antFilTrace(gen);
     tr.pts.forEach(function(p, i){
       etend(p[0]-tr.r, p[1]-tr.r, p[0]+tr.r, p[1]+tr.r);
@@ -258,8 +260,8 @@ function rechTracer(carte, cand, spec){
 function rechJeux(motif, carte, spec, c){
   const R=rechRepere(carte), h=carte.zone.h, f=c.f, out=[];
   const d=motif==="cms"?conGabaritDefauts(CON_MOTIF_MONOPOLE, c):conGabaritDefauts(conGabarit(motif), c);
-  const jeu=function(cotes, pos, note){
-    out.push({cotes:Object.assign({}, d, {Lb:+R.a.toFixed(3)}, cotes), place:{pos:pos}, note:note});
+  const jeu=function(cotes, pos, note, sens){
+    out.push({cotes:Object.assign({}, d, {Lb:+R.a.toFixed(3)}, cotes), place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
   };
   const ou={centre:"centré", debut:"au début de la zone", fin:"en bout de zone"};
   if(motif==="monopole"){
@@ -296,7 +298,9 @@ function rechJeux(motif, carte, spec, c){
        pied et l'inclinaison, jusqu'à ce que la hauteur de la zone permet. */
     const r=d.d/2, T=d.L+d.h, Lg=d.wp+5;
     const brin=function(hp, incl, pos, note){
-      jeu({L:+(T-hp).toFixed(3), h:+hp.toFixed(3), incl:incl, Lg:Lg}, pos, note+", pied "+rechNb(hp)+" mm, fil de "+rechNb(T)+" mm");
+      const cotes={L:+(T-hp).toFixed(3), h:+hp.toFixed(3), incl:incl, Lg:Lg};
+      jeu(cotes, pos, note+", vers le bord de la carte, pied "+rechNb(hp)+" mm, fil de "+rechNb(T)+" mm");
+      if(incl<90)jeu(cotes, "debut", note+", le long du bord de masse, pied "+rechNb(hp)+" mm, fil de "+rechNb(T)+" mm", "long");
     };
     const hp=Math.min(d.h, h-r-0.05), L=T-hp;
     if(hp>=1){
@@ -314,9 +318,11 @@ function rechJeux(motif, carte, spec, c){
       [90, 0].forEach(function(incl){
         /* Couchée, l'hélice tourne autour d'un axe à la hauteur du pied : il faut la tenir au-dessus de la carte. */
         const hp=incl?d.h:Math.max(d.h, D/2+r+0.5), p=+(D/2.5).toFixed(3);
-        const N=+((Lq-conHeliceLeff(hp, D, 0, f, air))/conHeliceSpire(D, f)).toFixed(1);
-        jeu({N:N, D:D, p:p, h:+hp.toFixed(3), incl:incl, Lg:Lg}, "centre",
-            N+" spires ⌀ "+D+" mm, "+(incl?"debout, haute de ":"couchée, longue de ")+rechNb(hp*(incl?1:0)+N*p)+" mm");
+        const N=+((Lq-conHeliceLeff(hp, D, 0, f, air))/conHeliceSpire(D, f)).toFixed(2);
+        const cotes={N:N, D:D, p:p, h:+hp.toFixed(3), incl:incl, Lg:Lg};
+        const note=rechNb(N)+" spires ⌀ "+D+" mm, "+(incl?"debout, haute de "+rechNb(hp+N*p):"couchée, longue de "+rechNb(N*p))+" mm";
+        jeu(cotes, "centre", incl?note:note+", vers le bord de la carte");
+        if(!incl)jeu(cotes, "debut", note+", le long du bord de masse", "long");
       });
     });
   }else if(motif==="cms"){
@@ -327,7 +333,7 @@ function rechJeux(motif, carte, spec, c){
     const b=spec.cms||{}, Lq=CON_C0/(4*f), nc=Math.sqrt((c.er+(+b.er||1))/2), na=Math.sqrt(c.eeffAir);
     const Lm0=(b.L*nc>=Lq)?Lq/nc:b.L+(Lq-b.L*nc)/na;
     const Lg=+Math.max(3*c.h, 3).toFixed(2);
-    [[1, 0.6, "centre"], [0.85, 0.6, "centre"], [1.2, 0.6, "centre"], [1, 0.3, "debut"], [0.85, 0.3, "fin"]].forEach(function(v){
+    [[1, 0.6, "centre"], [0.85, 0.6, "centre"], [0.7, 0.6, "centre"], [1.2, 0.6, "centre"], [1, 0.3, "debut"], [0.7, 0.3, "fin"]].forEach(function(v){
       const Lm=+(Lm0*v[0]).toFixed(3), wr=+Math.max(b.W*v[1], 0.2).toFixed(3);
       jeu({Lm:Lm, wr:wr, Lg:Lg}, v[2], "bloc "+rechNb(b.L)+" × "+rechNb(b.W)+" × "+rechNb(b.H)+" mm, εr "+rechNb(b.er)+
           ", sur un brin de "+rechNb(Lm)+" × "+rechNb(wr)+" mm, "+ou[v[2]]+" — modèle générique, à recaler sur la fiche du fabricant");
@@ -433,7 +439,7 @@ function rechAccorder(cand, f0, fcible, carte, spec){
   if(!(k>0)||!isFinite(k)||!cand||cand.cotes[cand.accord]==null)return null;
   const n=rechClone(cand);
   n.id=cand.id+"r";
-  n.cotes[n.accord]=+(cand.cotes[cand.accord]*k).toFixed(cand.accord==="N"?1:3);
+  n.cotes[n.accord]=+(cand.cotes[cand.accord]*k).toFixed(3);
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   carte=carte||(typeof RECH!=="undefined"?RECH.carte:null);
   spec=spec||(typeof RECH!=="undefined"?RECH.spec:null);

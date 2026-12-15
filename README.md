@@ -5,7 +5,8 @@ Prendre une antenne **telle qu'elle est routée** dans un fichier IPC-2581 — o
 jusqu'à **openEMS**, et rendre le S₁₁, l'impédance d'entrée et le diagramme de
 rayonnement.
 
-L'outil n'optimise aucune antenne. Il fait la seule chose qui manque entre une
+L'outil ne dessine pas d'antenne à votre place, sauf quand on le lui demande (la
+[recherche automatique](#la-recherche-automatique--un-cahier-des-charges-une-zone-vingt-essais)). Il fait la seule chose qui manque entre une
 géométrie de cuivre et un solveur de champ : la traduire en un modèle FDTD
 **dont on sait ce qu'il contient**, et le dire.
 
@@ -178,6 +179,10 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 37-port-auto.js     un clic sur l'antenne, et le port se pose là où il est juste
 │   ├── 38-tuto.js          le mode tuto
 │   ├── 39-campagne.js      la campagne de mesures (provisoire)
+│   ├── 40-cahier.js        la recherche d'antenne : le cahier des charges et la zone d'antenne (2D, étirée en 3D)
+│   ├── 41-candidats.js     la carte équivalente du produit, et les motifs qui tiennent dans la zone
+│   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
+│   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -199,6 +204,7 @@ données ») : une mise à jour n'y touche pas.
 ├── test/
 │   ├── patch-2450.xml      la carte d'essai IPC-2581 (fabriquée par tests/carte_antenne.rs)
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
+│   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js  la recherche automatique, fichier par fichier
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -1672,6 +1678,43 @@ Une décision explicite l'emporte sur une supposition.
 
 Ouvrir un fichier fait sortir du mode : un dessin et une carte réelle ne
 cohabitent pas, et le premier coup de crayon effacerait la seconde.
+
+## La recherche automatique — un cahier des charges, une zone, vingt essais
+
+Le bouton **🎯 Recherche** part d'un produit (la carte IPC-2581 ouverte, ou une carte dessinée,
+avec son boîtier et ses piles posés à l'étape « Autour ») et cherche l'antenne qui tient un cahier
+des charges.
+
+1. **La zone d'antenne.** « Dessiner la zone » tire un rectangle sur la vue 2D ; il doit toucher un
+   bord de la carte. En vue 3D, glisser la face du dessus du volume l'étire en hauteur (champ
+   « Hauteur au-dessus ») : c'est ce volume qui borne les antennes filaires et le bloc CMS. À
+   hauteur nulle, seules les antennes imprimées sont essayées. La profondeur sous la carte se
+   saisit et s'affiche, mais aucun motif ne se pose encore dessous.
+2. **Le cahier des charges.** Protocole (il remplit la bande) ou bande libre en MHz, S₁₁ à tenir
+   sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
+   (vides : sans limite), technologies permises : imprimée (monopôle, IFA, MIFA), fil ou métal
+   embouti (brin coudé, hélice), CMS céramique.
+3. **Chiffrer**, puis **Lancer la recherche.** Les motifs (20 par défaut) passent en simulation
+   rapide — champ lointain éteint, arrêt à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans
+   la bande. Les 5 meilleurs sont réaccordés une fois (cote de résonance × f₀ mesurée / f visée)
+   puis resimulés aux réglages d'usine, champ lointain compris. Le retenu est le mieux noté parmi
+   ceux qui tiennent tous les critères ; à défaut, le moins éloigné, et il est dit non conforme.
+4. **Rapport** : un document HTML autonome et imprimable — verdict critère par critère, classement,
+   courbe S₁₁, diagramme, dessin coté, cotes, empilage, pièces — avec ses exports `.s1p`, `.csv`,
+   `.dxf` (le cuivre) et `.json` (toutes les données).
+
+Ce qu'elle ne fait pas, et le rapport le redit :
+
+* **Elle simule une carte équivalente** : un rectangle à l'emprise de la carte, son empilage, une
+  masse pleine partout hors de la zone. Le routage du client n'est pas repris. Le motif retenu est
+  à resimuler sur la carte réelle.
+* **Le pied d'alimentation des antennes imprimées sort de la zone**, de quelques millimètres côté
+  masse (la ligne du monopôle, le décroché des F inversés).
+* **L'antenne CMS est un modèle générique** — un bloc céramique aux dimensions et à l'εᵣ saisis,
+  posé sur un brin court — à recaler sur la fiche du fabricant.
+* Rien ne vérifie qu'un fil ou un bloc ne traverse pas le boîtier : seule la hauteur de la zone
+  les borne.
+* L'avancement vit dans le stockage du navigateur, pas dans le projet.
 
 ## Claude, par le MCP de web_suite — un relecteur, et rien de plus
 
