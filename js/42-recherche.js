@@ -45,10 +45,11 @@ const RECH_ECHELLE={s11:10, rendement:3, directivite:3, gain:3};
 const RECH_POIDS_F0=100;
 const RECH_BUDGET_S=900;         // les 15 minutes que vise l'utilisateur
 
-/* L'état de CE fichier, qui ne se garde pas : la boucle tourne-t-elle. */
-const RECH_C={enCours:false, stop:false, devis:null, zoneCle:null, nous:null};
-
-function rechEnCours(){ return RECH_C.enCours; }
+/* L'état de CE fichier, qui ne se garde pas : la boucle tourne-t-elle.
+   rechEnCours() (40-cahier.js) lit la PHASE : la boucle ne sort donc jamais
+   en laissant une phase active — elle la range en « arrete » + `reprise`. */
+const RECH_C={enCours:false, stop:false, zoneCle:null, nous:null};
+const RECH_ACTIVES=["rapide", "accord", "complet"];
 
 /* ==========================================================================
    Les réglages de chaque phase
@@ -112,14 +113,15 @@ function rechNote(resultat, spec, phase){
   const q=rechResume(resultat, spec), complet=phase==="complet";
   const rend=q.rendement>0?10*Math.log10(q.rendement):null;
   // sens +1 : l'obtenu doit être ≥ au voulu ; −1 : ≤
-  const lignes=[["s11", "S11 sur la bande (pire point)", spec.s11_db, q.s11_pire_db, -1, true],
-                ["rendement", "Efficacité", spec.rendement_db, rend, 1, complet],
-                ["directivite", "Directivité maximale", spec.dir_max_dbi, q.dmax_dbi, -1, complet],
-                ["gain", "Gain réalisé", spec.gain_min_dbi, q.gain_realise_dbi, 1, complet]];
+  const lignes=[["s11", "S11 sur la bande, pire point (dB)", spec.s11_db, q.s11_pire_db, -1, true],
+                ["rendement", "Efficacité (dB)", spec.rendement_db, rend, 1, complet],
+                ["directivite", "Directivité maximale (dBi)", spec.dir_max_dbi, q.dmax_dbi, -1, complet],
+                ["gain", "Gain réalisé (dBi)", spec.gain_min_dbi, q.gain_realise_dbi, 1, complet]];
   let conforme=true, somme=0, deficit=0;
   const ecarts=lignes.map(function(l){
     const voulu=l[2]==null?null:+l[2], obtenu=l[5]?l[3]:null;
-    const e={critere:l[0], libelle:l[1], voulu:voulu, obtenu:obtenu, ok:null, marge_db:null};
+    // `critere` est le libellé que le rapport affiche ; `id` est la clé
+    const e={critere:l[1], id:l[0], voulu:voulu, obtenu:obtenu, ok:null, marge_db:null};
     if(voulu==null||!l[5])return e;                    // sans limite, ou pas jugé dans cette phase
     let m=-1;                                          // demandé mais non mesuré
     if(obtenu!=null){
@@ -214,16 +216,14 @@ function rechPoserEssai(cand, phase){
    une règle de trois. C'est une ESTIMATION, et le texte le dit. */
 async function rechChiffrer(){
   const rien=t=>({rapide_s:0, complet_s:0, total_s:0, texte:t});
-  const finir=function(d){ RECH_C.devis=d.texte; rechAvance(true); return d; };
   if(RECH_C.enCours)return rien("Une recherche est en cours.");
   const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
-  if(err.length)return finir(rien("Cahier des charges incomplet : "+err.join(" ; ")));
+  if(err.length)return rien("Cahier des charges incomplet : "+err.join(" ; "));
   if(!rechConfirmer("Le chiffrage pose des candidats : il"))return rien("Chiffrage annulé.");
-  RECH_C.devis="Chiffrage…"; rechAvance(true);
   const spec=RECH.spec, lignes=[];
   let cands;
   try{ cands=rechCandidats(rechCarte(), spec); }
-  catch(e){ return finir(rien("REFUSÉ — "+String(e.message||e).split("\n")[0])); }
+  catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   let rapide=0, nRapide=0, sommeC=0, nC=0;
   for(const techno of [...new Set(cands.map(c=>c.techno))]){
     const groupe=cands.filter(c=>c.techno===techno);
@@ -238,7 +238,7 @@ async function rechChiffrer(){
                   rechDuree(c)+" la simulation complète");
     }catch(e){ lignes.push(techno+" : REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   }
-  if(!nC)return finir(rien(lignes.concat("Aucune technologie n'a pu être chiffrée.").join("\n")));
+  if(!nC)return rien(lignes.concat("Aucune technologie n'a pu être chiffrée.").join("\n"));
   const moyR=rapide/nRapide, moyC=sommeC/nC;
   const nFin=Math.min(spec.finalistes, cands.length);
   const d={rapide_s:moyR*cands.length, complet_s:moyC*nFin};
@@ -254,7 +254,7 @@ async function rechChiffrer(){
       "Les "+nFin+" simulations complètes y tiennent à peine ou pas : réduisez le nombre de finalistes."));
   }
   d.texte=lignes.join("\n");
-  return finir(d);
+  return d;
 }
 
 /* campDuree arrondit à la minute : un essai rapide dure moins. */
@@ -274,7 +274,9 @@ function rechInachevee(){
 }
 
 /* Lance une recherche neuve, ou REPREND celle qui a été arrêtée ou coupée si
-   le cahier des charges et la zone n'ont pas changé. `neuve` force la première. */
+   le cahier des charges et la zone n'ont pas changé. `neuve` force la première.
+   Un refus (cahier des charges, zone, aucun candidat) est une Error : le
+   panneau l'affiche. */
 async function rechLancer(neuve){
   if(RECH_C.enCours)return;
   if(!neuve&&rechInachevee()){
@@ -282,19 +284,13 @@ async function rechLancer(neuve){
     return rechDerouler();
   }
   const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
-  if(err.length){ RECH_C.devis="Cahier des charges incomplet : "+err.join(" ; "); rechAvance(true); return; }
+  if(err.length)throw new Error("Cahier des charges incomplet : "+err.join(" ; "));
   if(!rechConfirmer("La recherche"))return;
-  try{
-    const cands=rechCandidats(rechCarte(), RECH.spec);
-    if(!cands.length)throw new Error("aucun candidat ne tient dans la zone");
-    RECH.etat={debut:new Date().toISOString(), fin:null, phase:"rapide", k:0, tache:null, fiche:null,
-               reprise:null, signature:rechSignature(),
-               essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
-  }catch(e){
-    RECH_C.devis="Recherche REFUSÉE — "+String(e.message||e).split("\n")[0];
-    rechAvance(true); return;
-  }
-  RECH_C.devis=null;
+  const cands=rechCandidats(rechCarte(), RECH.spec);
+  if(!cands.length)throw new Error("Aucun candidat ne tient dans la zone.");
+  RECH.etat={debut:new Date().toISOString(), fin:null, phase:"rapide", k:0, tache:null, fiche:null,
+             reprise:null, signature:rechSignature(),
+             essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
   rechEtatGarder();
   return rechDerouler();
 }
@@ -341,7 +337,7 @@ async function rechDerouler(){
   RECH_C.enCours=true; RECH_C.stop=false;
   const e=RECH.etat;
   try{
-    while(!RECH_C.stop&&(e.phase==="rapide"||e.phase==="accord"||e.phase==="complet")){
+    while(!RECH_C.stop&&RECH_ACTIVES.includes(e.phase)){
       if(e.phase==="accord"){ e.phase="rapide"; e.k=e.essais.length; }  // coupée pendant l'accord : on le refait
       const complet=e.phase==="complet", liste=complet?e.finalistes:e.essais;
       if(e.k>=liste.length){
@@ -364,7 +360,7 @@ async function rechDerouler(){
         }
         rechAvance(true);
         const t=await oeSuivre(()=>rechAvance(false));
-        if(!t)break;                 // suivi arrêté (autre projet ouvert) : « Lancer » le reprend
+        if(!t)break;                 // suivi arrêté (autre projet ouvert) : la tâche est gardée, « Lancer » reprend son suivi
         if(RECH_C.stop&&t.etat!=="fini"){ e.tache=null; break; }        // la reprise refera cet essai
         if(t.etat==="fini"&&ANT.resultat){
           Object.assign(fiche, rechNote(ANT.resultat, RECH.spec, e.phase),
@@ -380,11 +376,20 @@ async function rechDerouler(){
       rechEtatGarder();
       rechAvance(true);
     }
-    if(RECH_C.stop&&e.phase!=="fini"&&e.phase!=="arrete"){ e.reprise=e.phase; e.phase="arrete"; rechEtatGarder(); }
   }finally{
+    rechSuspendre();
     RECH_C.enCours=false;
     rechAvance(true);
   }
+}
+
+/* La boucle ne tourne plus mais la recherche n'est pas finie : « arrete », et
+   `reprise` dit où « Lancer » la reprendra. */
+function rechSuspendre(){
+  const e=RECH.etat;
+  if(!e||!RECH_ACTIVES.includes(e.phase))return;
+  e.reprise=e.phase; e.phase="arrete";
+  rechEtatGarder();
 }
 
 async function rechArreter(){
@@ -408,7 +413,6 @@ function rechSuiviRendre(){
   if(!box)return;
   const e=RECH.etat, esc=campEsc, nb=(v, d)=>v==null?"–":v.toFixed(d).replace(".", ",");
   let h="";
-  if(RECH_C.devis)h+='<pre class="rechDevis">'+esc(RECH_C.devis)+"</pre>";
   if(e){
     const phase=e.phase==="arrete"?e.reprise:e.phase, complet=phase==="complet"||phase==="fini";
     const n=complet?e.finalistes.length:e.essais.length;
@@ -420,7 +424,7 @@ function rechSuiviRendre(){
         (e.finalistes[e.meilleur].complet.conforme?", conforme au cahier des charges.":
          ", le plus proche du cahier des charges — il ne le tient PAS en entier.")):
       (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n+
-      (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":RECH_C.enCours?tache:" — en pause, « Lancer » la reprend"))+"</p>";
+      (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":tache))+"</p>";
     const ligne=function(rang, cand, f, classe){
       const q=(f&&f.resume)||{};
       return '<tr class="'+classe+'"><td>'+rang+"</td><td>"+esc(cand.nom||cand.id)+"</td><td>"+esc(cand.techno||"")+
@@ -447,8 +451,10 @@ function rechSuiviRendre(){
 window.addEventListener("DOMContentLoaded", function(){
   RECH.etat=rechEtatLire();
   // une recherche coupée par un rechargement reprend d'elle-même, au suivi de sa tâche
-  if(RECH.etat&&RECH.etat.tache&&RECH.carte){
-    if(typeof rechOuvrir==="function")rechOuvrir();
-    rechDerouler();
+  if(RECH.etat&&RECH_ACTIVES.includes(RECH.etat.phase)){
+    if(RECH.etat.tache&&RECH.carte){
+      if(typeof rechOuvrir==="function")rechOuvrir();
+      rechDerouler();
+    }else rechSuspendre();
   }
 });

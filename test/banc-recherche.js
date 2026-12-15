@@ -48,6 +48,7 @@ const SPEC={s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, te
             protocole:"ble", f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5, cms:{L:3.2,W:1.6,H:1.1,er:20}};
 global.RECH={spec:JSON.parse(JSON.stringify(SPEC)), zone:{x1:0,y1:30,x2:20,y2:40}, carte:null, etat:null};
 global.rechSpecErreurs=()=>[];
+global.rechEnCours=()=>!!RECH.etat&&["rapide","accord","complet"].includes(RECH.etat.phase);   // celle de A
 let nRendre=0;
 global.rechRendre=()=>{ nRendre++; };
 
@@ -130,7 +131,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   let n=rechNote(r1,SPEC,"rapide");
   verifie("rapide : note = marge − 100·|f0−fc|/fc = 2 − 0,33787", proche(n.note,2-100*(2.45e9-2.44175e9)/2.44175e9)&&proche(n.note,1.66213,1e-5), n.note);
   verifie("rapide : S11 tenu, rendement non mesuré (ok:null)", n.conforme===true&&n.ecarts.length===4&&n.ecarts[0].ok===true&&
-          n.ecarts[0].voulu===-10&&n.ecarts[0].obtenu===-12&&n.ecarts[1].critere==="rendement"&&n.ecarts[1].ok===null&&
+          n.ecarts[0].voulu===-10&&n.ecarts[0].obtenu===-12&&n.ecarts[1].id==="rendement"&&/Efficacité/.test(n.ecarts[1].critere)&&n.ecarts[1].ok===null&&
           n.ecarts[1].voulu===-3&&n.ecarts[1].obtenu===null);
   n=rechNote({f:F, s11_db:[-3,-6,-25,-14,-4], f0:2.45e9},SPEC,"rapide");
   verifie("rapide : S11 manqué de 4 dB → non conforme, note négative", n.conforme===false&&n.ecarts[0].ok===false&&proche(n.note,-4-0.337872,1e-5));
@@ -139,8 +140,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   const avec=nf=>Object.assign({},r1,{nf2ff:nf});
   n=rechNote(avec({rendement:Math.pow(10,-0.2), dmax_dbi:2, gain_realise_dbi:-1.2}),SPEC,"complet");
   verifie("complet conforme : note = 2/10 + 1/3", n.conforme===true&&proche(n.note,0.2+1/3,1e-9), n.note);
-  verifie("complet : critères null listés, ok:null, obtenu gardé", n.ecarts[2].critere==="directivite"&&n.ecarts[2].voulu===null&&
-          n.ecarts[2].ok===null&&n.ecarts[2].obtenu===2&&n.ecarts[3].critere==="gain"&&n.ecarts[3].ok===null);
+  verifie("complet : critères null listés, ok:null, obtenu gardé", n.ecarts[2].id==="directivite"&&n.ecarts[2].voulu===null&&
+          n.ecarts[2].ok===null&&n.ecarts[2].obtenu===2&&n.ecarts[3].id==="gain"&&n.ecarts[3].ok===null);
   const nc=rechNote(avec({rendement:0.5, dmax_dbi:2, gain_realise_dbi:-1.2}),SPEC,"complet");
   verifie("complet : rendement 0,5 = −3,0103 dB < −3 → non conforme, note = −0,0103/3", nc.conforme===false&&nc.ecarts[1].ok===false&&
           proche(nc.note,(10*Math.log10(0.5)+3)/3,1e-12)&&nc.note<0, nc.note);
@@ -242,12 +243,16 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   /* ----------------------------------------------------------------------- */
   console.log("5. La reprise depuis un état relu (rechargement de la page)");
   raz();
-  surSuivi=async k=>k===9?"mort":undefined;            // la page meurt pendant le 9e suivi
+  // la page meurt pendant le 9e suivi : le stockage reste tel qu'il était à cet instant
+  let photo=null;
+  surSuivi=async k=>{ if(k===9){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };
   await rechLancer(true);
   e=RECH.etat;
-  verifie("coupée en plein essai : k et la tâche sont gardés", e.phase==="rapide"&&e.k===9&&e.tache&&e.essais[9].rapide===null, JSON.stringify([e.k,e.tache]));
-  const tache=e.tache, texte=STOCK["antenne.recherche.etat"];
-  verifie("le stockage porte le même k et la même tâche", JSON.parse(texte).k===9&&JSON.parse(texte).tache===tache);
+  verifie("suivi perdu sans rechargement : rangée « arrete », k et la tâche gardés pour la reprise", e.phase==="arrete"&&e.reprise==="rapide"&&
+          e.k===9&&e.tache&&e.essais[9].rapide===null&&!rechEnCours(), JSON.stringify([e.phase,e.k,e.tache]));
+  const tache=e.tache;
+  verifie("le stockage, à la mort de la page, porte la phase, k et la tâche", JSON.parse(photo).phase==="rapide"&&JSON.parse(photo).k===9&&JSON.parse(photo).tache===tache);
+  STOCK["antenne.recherche.etat"]=photo;
   RECH.etat=null; RECH.carte=null; ANT.tache=null; ANT.resultat=null; raz();
   COURANT={cand:e.essais[9].cand, complet:false};      // le calcul, lui, tourne toujours chez le serveur
   (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
@@ -260,17 +265,18 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("même classement qu'une recherche d'une traite", ids(e.finalistes)===final1&&e.finalistes[e.meilleur].cand.id===meilleur1);
 
   raz();
-  surSuivi=async k=>k===22?"mort":undefined;           // 19 rapides + 2 complets, coupée au 3e complet
+  surSuivi=async k=>{ if(k===22){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };   // 19 rapides + 2 complets
   await rechLancer(true);
-  const dessin=RECH.etat.fiche&&RECH.etat.fiche.dessin;
-  verifie("coupée en phase complète : phase, k, tâche et dessin gardés", RECH.etat.phase==="complet"&&RECH.etat.k===2&&RECH.etat.tache&&dessin&&
-          JSON.parse(STOCK["antenne.recherche.etat"]).fiche.dessin.el[0].id===RECH.etat.finalistes[2].cand.id);
+  const p2=JSON.parse(photo);
+  verifie("coupée en phase complète : phase, k, tâche et dessin gardés", p2.phase==="complet"&&p2.k===2&&p2.tache&&
+          p2.fiche.dessin.el[0].id===p2.finalistes[2].cand.id, JSON.stringify([p2.phase,p2.k]));
   COURANT={cand:RECH.etat.finalistes[2].cand, complet:true};
+  STOCK["antenne.recherche.etat"]=photo;
   RECH.etat=null; RECH.carte=null; CON.elements=[]; raz();
   (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
   await attendre();
   e=RECH.etat;
-  verifie("reprise en phase complète : le finaliste repris garde le dessin d'avant le rechargement", e.phase==="fini"&&LANCES.length===2&&
+  verifie("reprise en phase complète : le finaliste repris garde le dessin d'avant le rechargement", e.phase==="fini"&&LANCES.length===2&&SUIVIS[0]===p2.tache&&
           e.finalistes[2].complet.dessin.el[0].id===e.finalistes[2].cand.id&&e.finalistes[e.meilleur].cand.id===meilleur1);
 
   /* ----------------------------------------------------------------------- */
@@ -308,13 +314,21 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   DUREE={rapide:30, complet:60};
   d=await rechChiffrer();
   verifie("900 s tout juste : pas d'avertissement", d.total_s===900&&!/ATTENTION/.test(d.texte));
-  verifie("le chiffrage ne lance rien et s'affiche dans le suivi", /En tout/.test(SUIVI.innerHTML));
+  raz(); await rechChiffrer();
+  verifie("le chiffrage ne lance rien", LANCES.length===0&&SUIVIS.length===0);
   global.rechSpecErreurs=()=>["la zone ne touche aucun bord"];
   d=await rechChiffrer();
   raz(); const etatAvant=RECH.etat;
-  await rechLancer(true);
+  let refus="";
+  try{ await rechLancer(true); }catch(err){ refus=err.message; }
   verifie("cahier des charges refusé : ni devis ni lancement, la raison est dite", d.total_s===0&&/zone ne touche/.test(d.texte)&&
-          LANCES.length===0&&RECH.etat===etatAvant&&/zone ne touche/.test(SUIVI.innerHTML));
+          LANCES.length===0&&RECH.etat===etatAvant&&/zone ne touche/.test(refus));
+  global.rechSpecErreurs=()=>[];
+  STOCK["antenne.recherche.etat"]=JSON.stringify(Object.assign({},RECH.etat,{phase:"rapide",k:3,tache:null,carte:RECH.carte}));
+  RECH.etat=null; raz();
+  (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
+  verifie("relue en phase active mais sans tâche : rangée « arrete », rien ne repart seul", RECH.etat.phase==="arrete"&&RECH.etat.reprise==="rapide"&&
+          RECH.etat.k===3&&LANCES.length===0&&!rechEnCours());
 
   console.log("\n"+ok+" vérification(s) réussie(s), "+ko.length+" ratée(s)");
   if(ko.length){ ko.forEach(n=>console.log("  RATE "+n)); process.exit(1); }
