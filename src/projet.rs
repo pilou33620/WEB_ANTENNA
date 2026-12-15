@@ -69,6 +69,11 @@ pub const VERSION: i64 = 1;
 pub const F_PROJET: &str = "projet.json";
 pub const F_CARTE: &str = "carte.json";
 pub const F_RESULTATS: &str = "resultats.json";
+// La recherche automatique d'antenne : son etat (cahier des charges, zone,
+// carte equivalente, classement, resultats) et son rapport, ecrits par
+// `recherche` et par elle seule.
+pub const F_RECHERCHE: &str = "recherche.json";
+pub const F_RAPPORT: &str = "rapport-recherche.html";
 pub const D_CALCULS: &str = "calculs";
 // La fiche qu'un dossier de calcul IMPORTE porte, et que les autres n'ont
 // pas : d'ou il vient, et quand il est arrive. Sans elle, un dossier importe
@@ -562,7 +567,7 @@ pub fn lire(nom: &str) -> Res<Json> {
     }
     charge.insert("nom".into(), nom.into());
     charge.insert("dossier".into(), dossier.clone().into());
-    for (cle, fichier) in [("carte", F_CARTE), ("resultats", F_RESULTATS)] {
+    for (cle, fichier) in [("carte", F_CARTE), ("resultats", F_RESULTATS), ("recherche", F_RECHERCHE)] {
         let lu = _lire_json(&joindre(&dossier, fichier))?;
         // un objet ou rien : une chaine faisait tomber la page a la reprise
         if lu.as_ref().is_some_and(|v| !matches!(v, Json::Nul | Json::Objet(_))) {
@@ -587,12 +592,16 @@ fn pas_un_projet(nom: &str) -> ErreurProjet {
 /// laisser un projet a moitie ecrit : tant que le remplacement n'a pas eu
 /// lieu, c'est l'ancien fichier qui est la, entier.
 fn _ecrire_json(chemin: &str, valeur: &Json) -> Res<()> {
+    _ecrire_texte(chemin, &compact(valeur))
+}
+
+fn _ecrire_texte(chemin: &str, contenu: &str) -> Res<()> {
     let provisoire = format!("{}.tmp", chemin);
     _refuser_lien(chemin)?;
     _refuser_lien(&provisoire)?;
     // create_new ne suit pas un lien pose entre-temps : le provisoire est cree, jamais ouvert
     let _ = std::fs::remove_file(&provisoire);
-    let ecrire = || std::fs::OpenOptions::new().write(true).create_new(true).open(&provisoire)?.write_all(compact(valeur).as_bytes());
+    let ecrire = || std::fs::OpenOptions::new().write(true).create_new(true).open(&provisoire)?.write_all(contenu.as_bytes());
     ecrire().and_then(|_| std::fs::rename(&provisoire, chemin)).map_err(|exc| {
         let _ = std::fs::remove_file(&provisoire);
         refus(
@@ -684,6 +693,42 @@ pub fn enregistrer(charge: &Json) -> Res<Json> {
     _ouvrir_memoire(&nom, &dossier);
     Ok(obj! {"nom" => nom, "dossier" => dossier, "modifie" => maintenant, "cree" => cree, "racine" => racine(),
              "projets" => Json::Liste(liste())})
+}
+
+/// La recherche automatique d'antenne, rangee dans le projet OUVERT : son
+/// etat dans `recherche.json`, son rapport dans `rapport-recherche.html`.
+///
+/// A PART DE `enregistrer`, ET C'EST VOULU. Pendant une recherche l'ecran
+/// montre un candidat sur sa carte equivalente, pas la carte du projet :
+/// reecrire le projet a chaque etape y mettrait ce candidat a la place du
+/// dessin. Ici rien d'autre que ces deux fichiers n'est touche. `nom` doit
+/// etre le projet ouvert : aucun chemin ne vient de la requete. Un champ
+/// absent laisse son fichier tel qu'il est.
+pub fn recherche(charge: &Json) -> Res<Json> {
+    let Json::Objet(c) = charge else { return Err(refus("Document de recherche illisible.", "")) };
+    let nom = _verifier_nom(charge["nom"].as_str().unwrap_or(""))?;
+    if ouvert().map(|(n, _)| n).as_deref() != Some(nom.as_str()) {
+        return Err(refus(format!("Le projet « {} » n'est pas le projet ouvert.", nom), "Enregistrez ou rouvrez le projet, puis recommencez."));
+    }
+    let dossier = _dossier(&nom, false)?;
+    let mut ecrits = Vec::new();
+    match c.get("recherche") {
+        None | Some(Json::Nul) => {}
+        Some(v @ Json::Objet(_)) => {
+            _ecrire_json(&joindre(&dossier, F_RECHERCHE), v)?;
+            ecrits.push(Json::from(F_RECHERCHE));
+        }
+        Some(_) => return Err(refus("« recherche » doit etre un objet JSON.", "")),
+    }
+    match c.get("rapport") {
+        None | Some(Json::Nul) => {}
+        Some(Json::Texte(t)) => {
+            _ecrire_texte(&joindre(&dossier, F_RAPPORT), t)?;
+            ecrits.push(Json::from(F_RAPPORT));
+        }
+        Some(_) => return Err(refus("« rapport » doit etre un texte.", "")),
+    }
+    Ok(obj! {"nom" => nom, "dossier" => dossier, "ecrits" => Json::Liste(ecrits)})
 }
 
 // ==========================================================================

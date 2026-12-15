@@ -605,6 +605,12 @@ impl Poste {
         Ok(out)
     }
 
+    /// L'etat et le rapport de la recherche d'antenne, dans le projet ouvert.
+    fn pr_recherche(r: &mut Requete) -> Rendu {
+        let doc = Self::document(r, MAX_PROJET)?;
+        Self::pr_action(projet::recherche(&doc))
+    }
+
     fn pr_fermer() -> Rendu {
         projet::fermer();
         Self::pr_suivre();
@@ -813,6 +819,7 @@ impl Poste {
             "/api/projet/ouvrir" => Self::api(r, Self::pr_ouvrir),
             "/api/projet/racine" => Self::api(r, Self::pr_racine),
             "/api/projet/enregistrer" => Self::api(r, Self::pr_enregistrer),
+            "/api/projet/recherche" => Self::api(r, Self::pr_recherche),
             "/api/projet/fermer" => Self::api(r, |_| Self::pr_fermer()),
             "/api/projet/dossier" => Self::api(r, |r| Self::pr_dossier(r)),
             "/api/projet/archiver" => Self::api(r, Self::pr_archiver),

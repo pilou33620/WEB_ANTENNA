@@ -36,6 +36,11 @@
    peut avoir expiré, pour regarder défiler un journal qu'on n'a pas lancé.
    Ce qui est gardé, c'est son RÉSULTAT — les courbes —, et le dossier de
    calcul, qui reste sur le disque à côté du projet.
+
+   LA RECHERCHE AUTOMATIQUE D'ANTENNE (40 à 43) a ses deux fichiers à elle,
+   `recherche.json` et `rapport-recherche.html`, écrits par leur propre route
+   (prjRechEcrire) : elle se range ainsi à chaque étape sans réécrire le reste
+   du projet avec le candidat que l'écran montre à ce moment-là.
    ============================================================================= */
 
 const PRJ_ROUTE="/api/projet";
@@ -251,6 +256,15 @@ function prjTitre(){
   return bits.join(" · ");
 }
 
+/* La recherche automatique d'antenne : cahier des charges, zone, carte
+   équivalente, et l'état ENTIER, résultats des finalistes compris. Mesuré :
+   20 essais et 5 finalistes complets pèsent 0,5 à 1,5 Mo, cent fois moins
+   qu'une carte de fabrication — rien n'est allégé. */
+function prjRecherche(){
+  if(typeof RECH==="undefined")return null;
+  return {spec:RECH.spec, zone:RECH.zone, carte:RECH.carte, etat:RECH.etat};
+}
+
 /* Le document complet. `carte` n'y est que quand il faut l'écrire :
    ABSENTE veut dire « inchangée, garde celle du dossier », NULLE veut dire
    « il n'y en a plus » (voir python/projet.py). */
@@ -278,7 +292,8 @@ function prjCapturer(nom){
                           etat:ANT.tache.etat,
                           duree:ANT.tache.duree||0,
                           avancement:ANT.tache.avancement||null}:null}
-      : null
+      : null,
+    recherche:prjRecherche()
   };
   if(prjSource()==="dessin")doc.carte=null;
   else if(PRJ.carteAEcrire||nom!==PRJ.nom)doc.carte=prjCarte();
@@ -417,6 +432,39 @@ function prjConAppliquer(d){
   CON.outil="select"; CON.courant=null; CON.sel=-1;
 }
 
+/* La recherche d'antenne du projet reprend sa place dans RECH. Un projet sans
+   recherche VIDE la zone et l'état : ceux de la carte d'avant ne sont pas les
+   siens (le cahier des charges, lui, reste : c'est une demande, pas une carte).
+
+   UNE RECHERCHE QUI TOURNAIT N'EST PAS RELANCÉE : elle revient « arrêtée »,
+   avec sa `reprise`, et sans tâche — celle d'une autre séance ne se suit pas.
+   « Lancer » la reprend à l'essai où elle en était, comme le fait
+   42-recherche.js pour un état relu sans tâche. */
+function prjRechAppliquer(r){
+  if(typeof RECH==="undefined")return;
+  /* La boucle de recherche tourne dans cette page : elle réécrirait l'état
+     à l'essai suivant. On ne lui retire pas RECH sous les pieds. */
+  if(typeof RECH_C!=="undefined"&&RECH_C.enCours)return;
+  r=(r&&typeof r==="object")?r:{};
+  /* Par le stockage puis rechLire : c'est LE lecteur du cahier des charges,
+     celui qui complète les champs ajoutés depuis l'enregistrement. */
+  try{
+    localStorage.setItem(RECH_CLE,JSON.stringify({spec:r.spec||RECH.spec, zone:r.zone||null}));
+  }catch(_){}
+  if(typeof rechLire==="function")rechLire();
+  const e=(r.etat&&Array.isArray(r.etat.essais))?r.etat:null;
+  if(e){
+    if(e.phase!=="fini"&&e.phase!=="arrete"){ e.reprise=e.phase; e.phase="arrete"; }
+    e.tache=null;
+  }
+  RECH.etat=e;
+  RECH.carte=r.carte||null;
+  // le stockage du navigateur suit : un rechargement ne ressort pas la recherche d'un autre projet
+  if(typeof rechEtatGarder==="function")rechEtatGarder();
+  const box=document.getElementById("recherche");
+  if(box&&!box.hidden&&typeof rechRendre==="function")rechRendre();
+}
+
 /* L'ordre compte, et c'est tout l'intérêt de cette fonction.
 
    1. LA CARTE D'ABORD, parce que tout le reste la désigne : les nets par
@@ -483,6 +531,7 @@ async function prjAppliquer(charge){
   }
 
   prjAntAppliquer(charge.antenne);
+  prjRechAppliquer(charge.recherche);
 
   const r=charge.resultats;
   ANT.resultat=(r&&r.resultat)||null;
@@ -523,6 +572,7 @@ async function prjEnregistrer(nom){
   const cible=(nom||PRJ.nom||"").trim();
   if(!cible)throw new Error("Donnez un nom au projet avant de l'enregistrer.");
   const doc=prjCapturer(cible);
+  delete doc.recherche;        // elle a son fichier et sa route : prjRechEcrire
   /* « ENREGISTRER SOUS » UN NOM DÉJÀ PRIS REMPLACE L'AUTRE PROJET : on le dit,
      et l'on n'écrit qu'avec l'accord. `ecraser` est cet accord pour le
      serveur, qui refuse sans lui d'effacer la carte ou les résultats d'un
@@ -567,6 +617,26 @@ async function prjEnregistrer(nom){
    un bouton qu'on oublie, exactement comme la case « Enregistrer les champs »
    qu'on oublie de cocher avant de lancer.
    ========================================================================== */
+/* LA RECHERCHE D'ANTENNE, DANS LE PROJET OUVERT : `recherche.json`, et le
+   rapport HTML une fois la recherche finie. Rien d'autre du projet n'est
+   réécrit — pendant une recherche l'écran montre un candidat sur sa carte
+   équivalente, et un enregistrement complet le mettrait à la place du dessin. */
+async function prjRechEcrire(){
+  const doc={nom:PRJ.nom, recherche:prjRecherche()};
+  const e=doc.recherche&&doc.recherche.etat;
+  if(e&&e.phase==="fini"&&typeof rechRapportHtml==="function")
+    doc.rapport=rechRapportHtml(e,RECH.spec,RECH.carte);
+  return prjPost(PRJ_ROUTE+"/recherche",doc);
+}
+
+/* Ce que 42-recherche.js appelle à chaque changement de phase et à la fin.
+   Silencieux : sans projet ouvert il n'y a rien à faire, et un échec ne doit
+   pas arrêter la recherche — « Enregistrer » le redira. */
+async function rechProjetGarder(){
+  if(!PRJ.dispo||!PRJ.nom||typeof RECH==="undefined")return null;
+  try{ return await prjRechEcrire(); }catch(_){ return null; }
+}
+
 function prjArchivable(){
   const t=ANT.tache;
   return !!(t&&t.id&&(t.etat==="fini"||t.etat==="arrete"||t.etat==="echoue"));
@@ -608,6 +678,11 @@ async function prjImporterCalcul(chemin){
 async function prjEnregistrerTout(nom){
   const out=await prjEnregistrer(nom);
   if(!out)return null;                  // remplacement refusé : rien d'écrit
+  if(typeof RECH!=="undefined"){
+    // une Error neuve : un TypeError ferait dire « rien n'est enregistré »
+    try{ await prjRechEcrire(); }
+    catch(e){ throw new Error("Le projet est enregistré, mais pas sa recherche d'antenne : "+(e.message||e)); }
+  }
   if(!prjArchivable())return {projet:out, calcul:null};
   let arch=null;
   try{
@@ -901,6 +976,9 @@ function prjBlocProjet(){
               (PRJ.carteAEcrire?"":" (déjà écrite, non réenvoyée)"));
   quoi.push("les réglages de simulation et le cuivre désigné");
   if(ANT.resultat)quoi.push("le dernier résultat");
+  if(typeof RECH!=="undefined"&&RECH.etat)
+    quoi.push("la recherche d'antenne (cahier des charges, zone, classement"+
+              (RECH.etat.phase==="fini"?", rapport":"")+")");
   /* LE DOSSIER DE CALCUL EST ANNONCÉ PARCE QU'IL PÈSE. Les autres lignes
      décrivent des kilo-octets ; celle-ci peut valoir plusieurs centaines de
      méga-octets de champs, et l'enregistrement prendra alors le temps de les

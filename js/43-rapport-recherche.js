@@ -12,11 +12,17 @@
    n'a qu'un S11 grossier ; un finaliste sans champ lointain n'a pas de
    rendement. Chaque nombre absent s'écrit « — » ou « non mesuré », jamais zéro,
    et le verdict en tête ne s'écrit « Conforme » que si la simulation COMPLÈTE
-   du motif retenu tient TOUS les critères.
+   du motif retenu tient TOUS les critères — et « sur la carte réelle » que si
+   la vérification finale (etat.reelle, js/42 et js/45) a eu lieu et les tient.
+
+   IL LIT AUSSI UN ÉTAT ANCIEN. Sans `plan`, sans `reelle`, sans `reseau`, avec
+   une zone qui porte encore `hb` : chaque rubrique nouvelle se tait ou dit
+   « non vérifié », rien ne lève.
 
    Ce qui vient d'ailleurs : rapEscHtml, rapGainRealise (31-rapport.js),
    conContour (20-conception.js), antMatiere (33-pieces.js), telecharger
-   (06-ouverture.js), RECH et RECH_PROTOCOLES (40-cahier.js).
+   (06-ouverture.js), RECH et RECH_PROTOCOLES (40-cahier.js), rechAdapter
+   (42-recherche.js) quand la courbe adaptée n'est pas dans l'état.
    ============================================================================= */
 
 /* ---------- Écrire un nombre, une fréquence, une date ---------- */
@@ -62,7 +68,11 @@ function rrValeur(v){
 }
 
 const RR_TECHNOS={pcb:"Circuit imprimé", fil:"Fil ou métal embouti",
-                  cms:"Composant CMS (modèle générique)"};
+                  cms:"Composant CMS (empreinte du fabricant)",
+                  fpc:"Film souple collé au boîtier (FPC)",
+                  lds:"Métallisation du boîtier (LDS)",
+                  fente:"Fente dans le plan de masse",
+                  patch:"Patch céramique"};
 function rrTechno(t){ return RR_TECHNOS[t]||String(t||"—"); }
 
 /* ---------- Lire l'état ---------- */
@@ -73,9 +83,28 @@ function rrDessin(fin){
   if(typeof d==="string"){ try{ d=JSON.parse(d); }catch(_){ d=null; } }
   return d&&Array.isArray(d.el)?d:null;
 }
-function rrResultat(fin){
-  const r=fin&&fin.complet&&fin.complet.resultat;
+/* Le résultat que porte une simulation notée (un `complet`, ou `etat.reelle`). */
+function rrRes(x){
+  const r=x&&x.resultat;
   return r&&Array.isArray(r.f)&&Array.isArray(r.s11_db)&&r.f.length?r:null;
+}
+function rrResultat(fin){ return rrRes(fin&&fin.complet); }
+/* La vérification sur la carte réelle, quand elle a abouti. */
+function rrReelle(etat){
+  const r=etat&&etat.reelle;
+  return r&&!r.erreur&&typeof r.conforme==="boolean"?r:null;
+}
+/* Le S11 JUGÉ quand un réseau d'adaptation l'a corrigé : la courbe que l'état
+   porte, sinon celle que rechAdapter recalcule. null = pas de réseau, ou courbe
+   adaptée introuvable (le graphe ne montre alors que la brute, et le dit). */
+function rrAdapte(x,spec){
+  const r=rrRes(x), rs=rrResume(x).reseau;
+  if(!r||!rs)return null;
+  let a=rs.s11_db;
+  if(!Array.isArray(a)&&typeof rechAdapter==="function"){
+    try{ a=(rechAdapter(r,spec.f1,spec.f2)||{}).s11_db; }catch(_){ a=null; }
+  }
+  return Array.isArray(a)&&a.length===r.s11_db.length?a:null;
 }
 function rrResume(x){ return (x&&x.resume)||{}; }
 function rrNote(x){ return x&&!x.erreur&&isFinite(x.note)?x.note:-Infinity; }
@@ -169,32 +198,47 @@ function rrFinDefaut(fin){
   return fin||(typeof RECH!=="undefined"&&RECH.etat?rrRetenu(RECH.etat):null);
 }
 
+/* Ce qu'on exporte du retenu : sa vérification sur la carte réelle quand elle
+   existe, sinon sa simulation complète sur carte équivalente. `reelle` non
+   donné = celle de RECH.etat, si `fin` en est bien le retenu. */
+function rrSource(fin,reelle){
+  if(reelle===undefined)
+    reelle=typeof RECH!=="undefined"&&RECH.etat&&rrRetenu(RECH.etat)===fin?RECH.etat.reelle:null;
+  const r=reelle&&!reelle.erreur?rrRes(reelle):null;
+  return r?{r:r, reel:true, reseau:rrResume(reelle).reseau}
+          :{r:rrResultat(fin), reel:false, reseau:rrResume(fin&&fin.complet).reseau};
+}
+const RR_SOURCE=["simulation complete sur la carte equivalente (masse pleine hors zone)",
+                 "verification finale sur la carte reelle (motif injecte dans la carte importee)"];
+
 /* Touchstone à un port, dans la convention d'antExportS1p (16-resultats.js) :
    « # HZ S RI R <R du port> ». */
-function rechExportS1p(fin){
+function rechExportS1p(fin,reelle){
   fin=rrFinDefaut(fin);
-  const r=rrResultat(fin), d=rrDessin(fin);
+  const src=rrSource(fin,reelle), r=src.r, d=rrDessin(fin);
   if(!r||!r.s11_re||!r.s11_im)return null;
   const port=((d&&d.ports)||[]).find(p=>p.excite)||{};
   const R=port.R>0?port.R:50;
   const l=["! Antenne openEMS — recherche automatique — "+(fin.cand.nom||fin.cand.id||""),
            "! "+new Date().toISOString(),
-           "! simulation complete sur la carte equivalente (masse pleine hors zone)",
-           "# HZ S RI R "+R];
+           "! "+RR_SOURCE[+src.reel]]
+    .concat(src.reseau?["! S11 brut de l'antenne, SANS le reseau d'adaptation"]:[],["# HZ S RI R "+R]);
   for(let i=0;i<r.f.length;i++)l.push([r.f[i],r.s11_re[i],r.s11_im[i]].join("  "));
-  return {nom:rrNomFichier(fin,".s1p"), contenu:l.join("\r\n"), mime:"text/plain;charset=utf-8"};
+  return {nom:rrNomFichier(fin,(src.reel?"-carte-reelle":"")+".s1p"), contenu:l.join("\r\n"), mime:"text/plain;charset=utf-8"};
 }
 
-/* Le .csv : les colonnes d'antExportCsv, puis le diagramme (une colonne par
-   plan φ, en dB sous le maximum). Point-virgule et virgule décimale : c'est ce
-   qu'un tableur français ouvre sans question. */
-function rechExportCsv(fin){
+/* Le .csv : une ligne qui dit d'où viennent les nombres, les colonnes
+   d'antExportCsv, puis le diagramme (une colonne par plan φ, en dB sous le
+   maximum). Point-virgule et virgule décimale : c'est ce qu'un tableur français
+   ouvre sans question. */
+function rechExportCsv(fin,reelle){
   fin=rrFinDefaut(fin);
-  const r=rrResultat(fin);
+  const src=rrSource(fin,reelle), r=src.r;
   if(!r)return null;
   const fr=v=>v==null?"":String(v).replace(".",",");
   const col=k=>Array.isArray(r[k])?r[k]:[];
-  const l=["frequence_Hz;s11_dB;s11_reel;s11_imag;Z_reel_ohm;Z_imag_ohm;ROE"];
+  const l=["source;"+RR_SOURCE[+src.reel]+(src.reseau?" - S11 brut, sans le reseau d'adaptation":""),
+           "frequence_Hz;s11_dB;s11_reel;s11_imag;Z_reel_ohm;Z_imag_ohm;ROE"];
   for(let i=0;i<r.f.length;i++)
     l.push([r.f[i],r.s11_db[i],col("s11_re")[i],col("s11_im")[i],
             col("z_re")[i],col("z_im")[i],col("vswr")[i]].map(fr).join(";"));
@@ -208,7 +252,7 @@ function rechExportCsv(fin){
       l.push([nf.theta[k]].concat(plans.map(i=>
         +(20*Math.log10(Math.max(nf.e_norm[i][k]||0,1e-6))).toFixed(3))).map(fr).join(";"));
   }
-  return {nom:rrNomFichier(fin,"-s11-diagramme.csv"), contenu:l.join("\r\n"),
+  return {nom:rrNomFichier(fin,(src.reel?"-carte-reelle":"")+"-s11-diagramme.csv"), contenu:l.join("\r\n"),
           mime:"text/csv;charset=utf-8"};
 }
 
@@ -241,7 +285,8 @@ function rrJson(etat,spec,carte){
   return {nom:"recherche-antenne.json", mime:"application/json",
           contenu:JSON.stringify({
             _note:"Recherche automatique d'antenne (js/42-recherche.js) : cahier des charges, "+
-                  "carte équivalente, tous les essais rapides et les finalistes en simulation complète.",
+                  "carte équivalente, tous les essais rapides et les finalistes en simulation complète ; "+
+                  "etat.plan = ce que le budget a laissé, etat.reelle = la vérification sur la carte réelle.",
             ecrit:new Date().toISOString(), spec:spec||null, carte:carte||null, etat:etat||null}, null, 1)};
 }
 function rechExportJson(){
@@ -261,17 +306,24 @@ function rechTelecharger(x){
 const RR_COULEURS=["#1b62c4","#c2410c","#15803d","#7e22ce"];
 
 /* La courbe S11 du retenu, la bande à tenir et le seuil. Les autres finalistes
-   en gris : on voit d'un coup d'œil de combien le retenu les devance. */
-function rrSvgS11(retenu,autres,spec){
+   en gris : on voit d'un coup d'œil de combien le retenu les devance. Avec un
+   réseau d'adaptation, le trait plein est le S11 ADAPTÉ (celui qu'on juge) et
+   la courbe brute passe en pointillé ; la carte réelle en orange. */
+function rrSvgS11(retenu,autres,spec,reelle){
   const r=rrResultat(retenu);
   if(!r)return "";
-  const W=720, H=300, g=54, dr=40, h=16, b=38;
+  const W=720, H=300, g=54, dr=40, h=16, b=52;
   const f1=r.f[0], f2=r.f[r.f.length-1];
-  const fini=r.s11_db.filter(isFinite);
+  const ad=rrAdapte(retenu.complet,spec), rs=rrResume(retenu.complet).reseau;
+  const rl=reelle&&!reelle.erreur?rrRes(reelle):null, adl=rl&&rrAdapte(reelle,spec), rsl=rl&&rrResume(reelle).reseau;
+  const fini=r.s11_db.concat(ad||[],rl?rl.s11_db:[],adl||[]).filter(isFinite);
   const bas=Math.min(-30, 5*Math.floor(Math.min.apply(null,fini.concat([spec.s11_db||-10]))/5));
   const X=f=>+(g+(f-f1)/(f2-f1||1)*(W-g-dr)).toFixed(1);
   const Y=v=>+(h+(0-Math.max(Math.min(v,0),bas))/(0-bas)*(H-h-b)).toFixed(1);
-  const trace=q=>q.f.map((f,i)=>isFinite(q.s11_db[i])?X(f)+","+Y(q.s11_db[i]):"").filter(Boolean).join(" ");
+  const trace=(q,db)=>q.f.map((f,i)=>isFinite((db||q.s11_db)[i])?X(f)+","+Y((db||q.s11_db)[i]):"").filter(Boolean).join(" ");
+  /* Une courbe et son éventuelle brute : sans courbe adaptée connue, la brute seule, en pointillé. */
+  const courbe=(q,a,reseau,c)=>(reseau?'<polyline points="'+trace(q)+'" fill="none" stroke="'+c+'" stroke-width="1.4" stroke-dasharray="5 4"/>':'')+
+    (a||!reseau?'<polyline points="'+trace(q,a)+'" fill="none" stroke="'+c+'" stroke-width="2.2"/>':'');
   const borne=f=>Math.min(Math.max(f,f1),f2);
   let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Courbe S11">';
   if(spec.f1<f2&&spec.f2>f1)
@@ -293,8 +345,13 @@ function rrSvgS11(retenu,autres,spec){
     const q=rrResultat(a);
     if(q&&a!==retenu)s+='<polyline points="'+trace(q)+'" fill="none" stroke="#9aa1ab" stroke-width="1"/>';
   }
-  s+='<polyline points="'+trace(r)+'" fill="none" stroke="#1b62c4" stroke-width="2.2"/>';
-  s+='<text x="'+g+'" y="'+(H-4)+'">S11 (dB) — bande à tenir en bleu clair, autres finalistes en gris</text>';
+  s+=courbe(r,ad,rs,"#1b62c4");
+  if(rl)s+=courbe(rl,adl,rsl,"#c2410c");
+  s+='<text x="'+g+'" y="'+(H-20)+'">S11 (dB) — retenu en bleu'+(rl?', le même sur la carte réelle en orange':'')+
+     ', autres finalistes en gris, bande à tenir en bleu clair</text>';
+  if(rs||rsl)
+    s+='<text x="'+g+'" y="'+(H-5)+'">'+(ad||adl?'Trait plein : avec le réseau d\'adaptation. Pointillé : S11 brut de l\'antenne seule.'
+       :'Pointillé : S11 brut de l\'antenne seule (la courbe adaptée n\'a pas été conservée).')+'</text>';
   return s+'</svg>';
 }
 
@@ -397,6 +454,7 @@ const RR_STYLE=
 ".fig{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.fig>div{flex:1 1 300px;min-width:0}"+
 "svg{width:100%;height:auto;display:block}svg text{font:11px system-ui,sans-serif;fill:#374151}"+
 ".limites{background:#f8f9fb;border:1px solid #d6d9de;border-radius:4px;padding:10px 16px}.limites li{margin:5px 0}"+
+"pre.schema{font:13px/1.25 ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;background:#f8f9fb;border:1px solid #d6d9de;border-radius:4px;padding:10px 14px;overflow-x:auto;margin:8px 0}"+
 ".outils{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}"+
 "button{font:inherit;padding:6px 12px;border:1px solid #1a1d21;border-radius:4px;background:#fff;cursor:pointer}"+
 "button:hover{background:#1a1d21;color:#fff}"+

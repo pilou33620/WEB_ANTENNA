@@ -170,6 +170,18 @@ fn banc() {
     let r = poster("/api/projet/enregistrer", r#"{"nom": "Essai é", "titre": "été", "carte": {"nets": ["GND"]}}"#);
     b.verifier("projet : enregistré dans --projets", (r.code, projets.join("Essai é").join("carte.json").is_file()), (200, true));
     b.verifier("projet : les textes hors ASCII sortent échappés (json.dumps de Python)", (r.texte().contains("Essai \\u00e9"), r.texte().is_ascii()), (true, true));
+    let dossier_essai = projets.join("Essai é");
+    let r = poster("/api/projet/recherche", r#"{"nom": "Essai é", "recherche": {"spec": {"f1": 1}, "etat": null}, "rapport": "<!doctype html><p>été</p>"}"#);
+    b.verifier(
+        "recherche : l'état et le rapport sont écrits dans le projet ouvert, et relus avec lui",
+        (r.code, fs::read_to_string(dossier_essai.join("rapport-recherche.html")).unwrap_or_default(), poster("/api/projet/ouvrir", r#"{"nom": "Essai é"}"#).json()["recherche"]["spec"]["f1"].as_i64()),
+        (200, "<!doctype html><p>été</p>".to_string(), Some(1)),
+    );
+    b.verifier(
+        "recherche : refusée pour un projet qui n'est pas l'ouvert, ou un rapport qui n'est pas un texte ; rien n'est écrit ailleurs",
+        (poster("/api/projet/recherche", r#"{"nom": "Autre", "rapport": "x"}"#).code, poster("/api/projet/recherche", r#"{"nom": "Essai é", "rapport": {}}"#).code, projets.join("Autre").exists()),
+        (422, 422, false),
+    );
     b.verifier("projet : un nom qui sort du dossier est refusé", poster("/api/projet/enregistrer", r#"{"nom": "../dehors"}"#).code, 422);
     b.verifier("projet : --projets et les fils rangés n'écrivent que les fils dans le réglage du poste",
                fs::read_to_string(maison.join(".antenne-openems.json")).unwrap_or_default(), r#"{"fils":3}"#.to_string());
