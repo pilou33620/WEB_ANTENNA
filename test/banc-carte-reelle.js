@@ -55,7 +55,7 @@ window.poser=function(doc, nom){ CON.actif=false; mdlCharger(doc, nom); antRaz()
    sans la masse, plus la découpe en élément `trou`, dans le repère de la carte d'origine. */
 if(typeof rechMotifSeul!=="function")global.rechMotifSeul=function(carte, cand, spec){
   const t=rechTracer(carte, cand, spec), o=carte.origine;
-  const els=t.elements.concat([Object.assign({type:"rect", trou:true, cu:"bas", net:""}, t.trou)]);
+  const els=t.elements.concat((t.trous||[t.trou]).map(tr=>Object.assign({type:"rect", trou:true, cu:"bas", net:""}, tr)));
   els.forEach(el=>conDeplacer(el, o[0], o[1]));
   const z=carte.pile.slice(carte.pile.findIndex(e=>e.k==="cu")+1).reduce((s, e)=>s+(e.k==="cu"?0:e.ep), 0);
   const prim=(t.fils||[]).map(function(g){
