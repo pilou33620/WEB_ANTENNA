@@ -12,9 +12,21 @@
                       (rechAccorder : cote de résonance × f0 mesurée / f cible) ;
      3. « complet » : chaque finaliste est resimulé aux réglages d'usine, champ
                       lointain compris, et jugé sur tout le cahier des charges ;
-     4. « fini »    : le meilleur (conforme d'abord, puis la note) est reposé à
-                      l'écran avec son résultat : les onglets de résultats le
-                      montrent comme une simulation faite au clic.
+     4. « reelle »  : le meilleur (conforme d'abord, puis la note) est injecté
+                      dans la carte importée (45-carte-reelle.js) et resimulé
+                      une fois, aux réglages d'usine. Sans carte importée en
+                      mémoire, l'étape est sautée et `reelle_raison` dit pourquoi ;
+     5. « fini »    : le meilleur est reposé à l'écran SUR LA CARTE ÉQUIVALENTE
+                      avec son résultat : les onglets de résultats le montrent
+                      comme une simulation faite au clic. La vérification sur
+                      la carte réelle, elle, est dans RECH.etat.reelle.
+
+   LE BUDGET (spec.budget_s) : au lancement, le premier candidat de chaque
+   techno est chiffré par le serveur, et rechPlan réduit les essais puis les
+   finalistes pour tenir ; ce qu'il a laissé est dans RECH.etat.plan.
+
+   LE RÉSEAU D'ADAPTATION : un candidat `adapte:true` (les « cms ») est jugé
+   sur son S11 derrière un réseau en L idéal (rechAdapter).
 
    CE FICHIER N'INVENTE AUCUN GESTE : la simulation part par oeLancer et se suit
    par oeSuivre (12-api-openems.js), comme au bouton « Lancer ».
@@ -43,13 +55,15 @@ const RECH_ECHELLE={s11:10, rendement:3, directivite:3, gain:3};
 /* Phase rapide : dB de note perdus par unité d'écart relatif |f0−fc|/fc
    (1 % de désaccord coûte 1 dB de marge). */
 const RECH_POIDS_F0=100;
-const RECH_BUDGET_S=900;         // les 15 minutes que vise l'utilisateur
+const RECH_BUDGET_S=900;         // le temps maxi d'un cahier des charges qui n'en dit rien
+const RECH_MIN_ESSAIS=3;         // le budget ne réduit jamais en dessous (ni sous 1 finaliste)
 
 /* L'état de CE fichier, qui ne se garde pas : la boucle tourne-t-elle.
    rechEnCours() (40-cahier.js) lit la PHASE : la boucle ne sort donc jamais
    en laissant une phase active — elle la range en « arrete » + `reprise`. */
-const RECH_C={enCours:false, stop:false, zoneCle:null, nous:null};
-const RECH_ACTIVES=["rapide", "accord", "complet"];
+const RECH_C={enCours:false, stop:false, zoneCle:null, nous:null,
+              deReelle:null};    // la carte équivalente vient-elle d'une carte importée (null : on ne sait plus)
+const RECH_ACTIVES=["rapide", "accord", "complet", "reelle"];
 
 /* ==========================================================================
    Les réglages de chaque phase
@@ -92,13 +106,94 @@ function rechPireS11(r, f1, f2){
   return isFinite(pire)?pire:null;
 }
 
-function rechResume(r, spec){
+/* LE RÉSEAU D'ADAPTATION : un réseau en L idéal, à deux éléments sans pertes,
+   entre la source (R0, l'impédance de référence du port) et l'antenne.
+
+   Calculé sur l'impédance simulée Z = R + jX au CENTRE de bande fc (z_re, z_im
+   du résultat, interpolés), ω = 2π·fc. Deux topologies, deux signes chacune :
+     A. élément SÉRIE côté antenne, élément PARALLÈLE côté source (si R ≤ R0) :
+          x = ±√(R·(R0−R)) − X        b = ±√((R0−R)/R) / R0      (même signe)
+     B. élément PARALLÈLE côté antenne, élément SÉRIE côté source
+        (si G ≤ 1/R0, avec G + jB = 1/Z) :
+          b = ±√(G·(1/R0−G)) − B      x = ±R0·√((1/R0−G)/G)      (même signe)
+   x est une réactance série (Ω), b une susceptance parallèle (S) :
+     x > 0 : L = x/ω       x < 0 : C = −1/(ω·x)
+     b > 0 : C = b/ω       b < 0 : L = −1/(ω·b)
+   Puis le réseau est appliqué à TOUTE la courbe, ses éléments variant avec f
+   (une inductance en f/fc, une capacité en fc/f), et l'on garde la solution au
+   meilleur pire S11 sur [f1,f2].
+
+   R0 n'est pas dans le résultat (depouillement.rs ne rend que z_re/z_im et
+   s11_re/s11_im) : il en est RETIRÉ, Zref = Z·(1−S)/(1+S) au point de la grille
+   le plus proche de fc — c'est celui du calcul, même si le port a changé
+   depuis. À défaut, la résistance du port excité, puis 50 Ω.
+
+   → null (pas d'impédance, bande non couverte, R ≤ 0) | {reseau, s11_db, s11_pire_db}.
+   `reseau.elements` va DE L'ANTENNE VERS LA SOURCE. */
+function rechAdapter(r, f1, f2){
+  const f=r&&r.f, zr=r&&r.z_re, zi=r&&r.z_im;
+  if(!Array.isArray(f)||!Array.isArray(zr)||!Array.isArray(zi)||f.length<2||zr.length!==f.length||
+     zi.length!==f.length||!(f[0]<=f1)||!(f[f.length-1]>=f2))return null;
+  const fc=(f1+f2)/2;
+  let i=1;
+  while(i<f.length-1&&f[i]<fc)i++;
+  const t=(fc-f[i-1])/((f[i]-f[i-1])||1), R=zr[i-1]+(zr[i]-zr[i-1])*t, X=zi[i-1]+(zi[i]-zi[i-1])*t;
+  if(!(R>0)||!isFinite(R)||!isFinite(X))return null;
+  let R0=NaN;
+  const sr=r.s11_re, si=r.s11_im, j=t<0.5?i-1:i;
+  if(Array.isArray(sr)&&Array.isArray(si)){
+    // Re( Z·(1−S)/(1+S) )
+    const a=1-sr[j], b=-si[j], c=1+sr[j], d=si[j], m=c*c+d*d;
+    R0=(zr[j]*(a*c+b*d)-zi[j]*(b*c-a*d))/m;
+  }
+  if(!(R0>=1&&R0<=1000)){
+    const p=typeof antPortExcite==="function"?antPortExcite():typeof ANT!=="undefined"?ANT.port:null;
+    R0=p&&+p.R>0?+p.R:50;
+  }
+  const G0=1/R0, D=R*R+X*X, G=R/D, B=-X/D, sols=[];
+  if(R<=R0)[1, -1].forEach(s=>sols.push({serie:true, x:s*Math.sqrt(R*(R0-R))-X, b:s*Math.sqrt((R0-R)/R)/R0}));
+  if(G<=G0)[1, -1].forEach(s=>sols.push({serie:false, b:s*Math.sqrt(G*(G0-G))-B, x:s*R0*Math.sqrt((G0-G)/G)}));
+  const inv=(a, b)=>{ const m=a*a+b*b; return [a/m, -b/m]; };
+  let mieux=null;
+  sols.forEach(function(q){
+    const s11=f.map(function(fk, k){
+      const u=fk/fc, x=q.x>0?q.x*u:q.x/u, b=q.b>0?q.b*u:q.b/u;
+      let z;
+      if(q.serie){ const y=inv(zr[k], zi[k]+x); z=inv(y[0], y[1]+b); }
+      else{ const y=inv(zr[k], zi[k]); z=inv(y[0], y[1]+b); z[1]+=x; }
+      const g=Math.hypot(z[0]-R0, z[1])/Math.hypot(z[0]+R0, z[1]);
+      return isFinite(g)?Math.max(-120, 20*Math.log10(g)):0;       // un point illisible ne flatte pas
+    });
+    const pire=rechPireS11({f:f, s11_db:s11}, f1, f2);
+    if(pire!=null&&(!mieux||pire<mieux.pire))mieux={q:q, s11:s11, pire:pire};
+  });
+  if(!mieux)return null;
+  const w=2*Math.PI*fc, q=mieux.q, nul=1e-9;
+  const el=function(pos, v){                       // v : x (série) ou b (parallèle), à fc
+    if(!(Math.abs(v)*(pos==="serie"?G0:R0)>nul))return null;
+    const bobine=pos==="serie"?v>0:v<0, val=bobine?(pos==="serie"?v/w:-1/(w*v)):(pos==="serie"?-1/(w*v):v/w);
+    return {type:bobine?"L":"C", pos:pos, valeur:+(val*(bobine?1e9:1e12)).toFixed(3), unite:bobine?"nH":"pF"};
+  };
+  const elements=(q.serie?[el("serie", q.x), el("parallele", q.b)]:[el("parallele", q.b), el("serie", q.x)]).filter(Boolean);
+  return {reseau:{topologie:elements.map(e=>e.type+(e.pos==="serie"?" série":" parallèle")).join(" + ")||
+                            "aucun élément (déjà adaptée)",
+                  elements:elements, s11_pire_db_brut:rechPireS11(r, f1, f2), z0:R0, f:fc, z:[R, X]},
+          s11_db:mieux.s11, s11_pire_db:mieux.pire};
+}
+
+/* `adapte` (cand.adapte) : le pire S11 est celui derrière le réseau d'adaptation,
+   et `reseau` le dit avec le pire S11 brut. f0, s11_min_db et la bande passante
+   restent ceux de l'antenne NUE : le réaccord en a besoin. */
+function rechResume(r, spec, adapte){
   const nf=(r&&r.nf2ff)||{}, n=v=>(typeof v==="number"&&isFinite(v))?v:null;
-  return {f0:n(r&&r.f0), s11_min_db:n(r&&r.s11_min_db),
-          s11_pire_db:r?rechPireS11(r, spec.f1, spec.f2):null,
-          bp_f1:n(r&&r.bp_f1), bp_f2:n(r&&r.bp_f2),
-          rendement:n(nf.rendement), dmax_dbi:n(nf.dmax_dbi),
-          gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
+  const q={f0:n(r&&r.f0), s11_min_db:n(r&&r.s11_min_db),
+           s11_pire_db:r?rechPireS11(r, spec.f1, spec.f2):null,
+           bp_f1:n(r&&r.bp_f1), bp_f2:n(r&&r.bp_f2),
+           rendement:n(nf.rendement), dmax_dbi:n(nf.dmax_dbi),
+           gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
+  const a=adapte&&r?rechAdapter(r, spec.f1, spec.f2):null;
+  if(a){ q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau; }
+  return q;
 }
 
 /* → {note, conforme, ecarts}. Plus grande = meilleure.
@@ -108,9 +203,10 @@ function rechResume(r, spec){
              RECH_ECHELLE ; un critère demandé mais non mesuré vaut m = −1.
              conforme ⇔ tous les m ≥ 0. note = Σ m si conforme (≥ 0), sinon
              Σ min(m, 0) (< 0) : un conforme bat toujours un non conforme, et
-             une marge en trop ne rachète pas un critère manqué. */
-function rechNote(resultat, spec, phase){
-  const q=rechResume(resultat, spec), complet=phase==="complet";
+             une marge en trop ne rachète pas un critère manqué.
+   `adapte` : le S11 jugé est celui derrière le réseau d'adaptation (rechResume). */
+function rechNote(resultat, spec, phase, adapte){
+  const q=rechResume(resultat, spec, adapte), complet=phase==="complet";
   const rend=q.rendement>0?10*Math.log10(q.rendement):null;
   // sens +1 : l'obtenu doit être ≥ au voulu ; −1 : ≤
   const lignes=[["s11", "S11 sur la bande, pire point (dB)", spec.s11_db, q.s11_pire_db, -1, true],
@@ -160,6 +256,7 @@ function rechEtatGarder(){
     if(sansLourd)e.finalistes=(e.finalistes||[]).map(x=>Object.assign({}, x, {complet:x.complet&&
       Object.assign({}, x.complet, {resultat:undefined, dessin:undefined})}));
     if(sansLourd&&e.fiche)e.fiche=null;
+    if(sansLourd&&e.reelle)e.reelle=Object.assign({}, e.reelle, {resultat:undefined});
     localStorage.setItem(RECH_CLE_ETAT, JSON.stringify(e));
   };
   // le stockage déborde : les notes d'abord, les courbes restent en mémoire
@@ -187,6 +284,9 @@ function rechZoneCle(){ return JSON.stringify([RECH.zone, typeof V!=="undefined"
    dans le mauvais repère (celui de la carte du client, qui n'est plus à l'écran). */
 function rechCarte(){
   if(RECH.carte&&CON.actif&&RECH_C.zoneCle===rechZoneCle())return RECH.carte;
+  // le seul moment où la carte importée est encore à l'écran : 45-carte-reelle.js la met de côté
+  RECH_C.deReelle=!CON.actif&&typeof V!=="undefined"&&!!(V&&V.modele);
+  if(typeof rechReelleCapturer==="function")try{ rechReelleCapturer(); }catch(_){}
   RECH.carte=rechCarteCapturer();
   RECH_C.zoneCle=rechZoneCle();
   return RECH.carte;
@@ -202,6 +302,22 @@ function rechConfirmer(quoi){
     "est remplacée par sa carte équivalente : rectangle, empilage, masse pleine hors de la zone). Continuer ?");
 }
 
+/* Pourquoi la vérification sur la carte réelle ne peut pas se faire ; null si elle le peut. */
+function rechReelleRaison(){
+  if(typeof rechReellePossible!=="function"||typeof rechReellePoser!=="function")
+    return "la vérification sur la carte réelle n'est pas installée dans cette page";
+  if(RECH_C.deReelle===false)return "pas de carte importée : la recherche est partie d'une carte dessinée";
+  if(!rechReellePossible())return "la carte importée n'est plus en mémoire (page rechargée depuis le lancement) : "+
+    "rouvrez-la et relancez la recherche";
+  return null;
+}
+
+/* Le projet ouvert suit la recherche (28-projet.js), à chaque changement de phase. */
+function rechProjet(){
+  if(typeof rechProjetGarder!=="function")return;
+  try{ const p=rechProjetGarder(); if(p&&typeof p.catch==="function")p.catch(()=>{}); }catch(_){}
+}
+
 function rechPoserEssai(cand, phase){
   rechPoser(RECH.carte, cand, RECH.spec);
   rechReglages(phase);
@@ -213,17 +329,11 @@ function rechPoserEssai(cand, phase){
    ========================================================================== */
 /* Le premier candidat de chaque techno est posé et chiffré par le serveur
    (oePreparer().estimation.duree_s), en rapide puis en complet ; le reste est
-   une règle de trois. C'est une ESTIMATION, et le texte le dit. */
-async function rechChiffrer(){
-  const rien=t=>({rapide_s:0, complet_s:0, total_s:0, texte:t});
-  if(RECH_C.enCours)return rien("Une recherche est en cours.");
-  const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
-  if(err.length)return rien("Cahier des charges incomplet : "+err.join(" ; "));
-  if(!rechConfirmer("Le chiffrage pose des candidats : il"))return rien("Chiffrage annulé.");
-  const spec=RECH.spec, lignes=[];
-  let cands;
-  try{ cands=rechCandidats(rechCarte(), spec); }
-  catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
+   une règle de trois. C'est une ESTIMATION, et le texte le dit.
+   → {moyR, moyC, lignes} : la durée moyenne d'un essai rapide et d'une
+   simulation complète (0 si rien n'a pu être chiffré). */
+async function rechEstimer(cands){
+  const lignes=[];
   let rapide=0, nRapide=0, sommeC=0, nC=0;
   for(const techno of [...new Set(cands.map(c=>c.techno))]){
     const groupe=cands.filter(c=>c.techno===techno);
@@ -238,23 +348,64 @@ async function rechChiffrer(){
                   rechDuree(c)+" la simulation complète");
     }catch(e){ lignes.push(techno+" : REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   }
-  if(!nC)return rien(lignes.concat("Aucune technologie n'a pu être chiffrée.").join("\n"));
-  const moyR=rapide/nRapide, moyC=sommeC/nC;
-  const nFin=Math.min(spec.finalistes, cands.length);
-  const d={rapide_s:moyR*cands.length, complet_s:moyC*nFin};
-  d.total_s=d.rapide_s+d.complet_s;
-  lignes.push(cands.length+" essais rapides : ≈ "+rechDuree(d.rapide_s),
-              nFin+" finaliste(s) en complet : ≈ "+rechDuree(d.complet_s),
-              "En tout : ≈ "+rechDuree(d.total_s)+" — une estimation, extrapolée du premier candidat "+
-              "de chaque technologie au débit supposé du poste.");
-  if(d.total_s>RECH_BUDGET_S){
-    const n=Math.floor((RECH_BUDGET_S-d.complet_s)/moyR);
-    lignes.push("ATTENTION : plus que les "+rechDuree(RECH_BUDGET_S)+" visées. "+(n>=nFin&&n>=1?
-      "Avec "+n+" essais au lieu de "+cands.length+", la recherche y tiendrait.":
-      "Les "+nFin+" simulations complètes y tiennent à peine ou pas : réduisez le nombre de finalistes."));
+  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, lignes:lignes};
+}
+
+/* CE QUE LE BUDGET LAISSE. `n` candidats trouvés, `moyR`/`moyC` les durées
+   moyennes (0 : non chiffré), `reelle` : la vérification sur la carte réelle
+   aura lieu — elle est comptée comme UNE simulation complète (la carte réelle
+   est d'ordinaire plus lourde que l'équivalente : c'est un plancher).
+   coût = essais·moyR + finalistes·moyC + réelle. S'il dépasse spec.budget_s :
+     1. les ESSAIS descendent, sans passer sous max(3, finalistes) ;
+     2. puis les FINALISTES descendent, sans passer sous 1 ;
+     3. puis les essais descendent encore, jusqu'à 3 ;
+     4. si 3 essais + 1 finaliste dépassent encore, ce minimum est lancé quand
+        même, et `depasse` et le texte le disent.
+   budget_s = 0 : sans limite, rien n'est réduit. Fonction pure. */
+function rechPlan(spec, n, moyR, moyC, reelle){
+  const budget=spec.budget_s==null?RECH_BUDGET_S:Math.max(0, +spec.budget_s||0);
+  const dem={essais:Math.max(0, spec.essais|0), finalistes:Math.max(1, spec.finalistes|0)};
+  const chiffre=moyR>0&&moyC>0, vr=reelle&&chiffre?moyC:0, min=Math.min(RECH_MIN_ESSAIS, n);
+  const cout=(a, b)=>a*moyR+b*moyC+vr, tient=(reste, un)=>Math.floor(reste/un+1e-9);
+  const n0=n, f0=Math.min(dem.finalistes, n);
+  let nf=f0;
+  if(budget>0&&chiffre&&cout(n, nf)>budget){
+    n=Math.min(n, Math.max(min, nf, tient(budget-nf*moyC-vr, moyR)));
+    if(cout(n, nf)>budget)nf=Math.min(nf, Math.max(1, tient(budget-n*moyR-vr, moyC)));
+    if(cout(n, nf)>budget)n=Math.min(n, Math.max(min, nf, tient(budget-nf*moyC-vr, moyR)));
   }
-  d.texte=lignes.join("\n");
-  return d;
+  const p={essais:n, finalistes:nf, demandes:dem, reduit:n<n0||nf<f0, depasse:budget>0&&chiffre&&cout(n, nf)>budget,
+           budget_s:budget, rapide_s:n*moyR, complet_s:nf*moyC, reelle_s:vr, total_s:chiffre?cout(n, nf):0};
+  const dit=(a, b)=>a+" essai(s) rapide(s), "+b+" finaliste(s) en complet"+(reelle?", 1 vérification sur la carte réelle":"");
+  const duree=chiffre?" — ≈ "+rechDuree(p.total_s):"";
+  p.texte=(!budget?"Sans limite de temps : "+dit(n, nf)+duree+".":
+    !chiffre?"Temps maxi de "+rechDuree(budget)+" NON appliqué (le serveur n'a chiffré aucun candidat) : "+dit(n, nf)+".":
+    p.depasse?"ATTENTION : même le minimum ("+dit(n, nf)+") prend ≈ "+rechDuree(p.total_s)+", plus que le temps maxi de "+
+      rechDuree(budget)+" ; il est lancé quand même.":
+    p.reduit?"Temps maxi de "+rechDuree(budget)+" : le plan demandé ("+dit(n0, f0)+") prendrait ≈ "+rechDuree(cout(n0, f0))+
+      " ; il est réduit à "+dit(n, nf)+duree+".":
+    "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
+    (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés.":"");
+  return p;
+}
+
+/* Le devis : le chiffrage et le plan qu'une recherche lancée maintenant suivrait. */
+async function rechChiffrer(){
+  const rien=t=>({rapide_s:0, complet_s:0, reelle_s:0, total_s:0, texte:t, plan:null});
+  if(RECH_C.enCours)return rien("Une recherche est en cours.");
+  const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
+  if(err.length)return rien("Cahier des charges incomplet : "+err.join(" ; "));
+  if(!rechConfirmer("Le chiffrage pose des candidats : il"))return rien("Chiffrage annulé.");
+  const spec=RECH.spec;
+  let cands;
+  try{ cands=rechCandidats(rechCarte(), spec); }
+  catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
+  const est=await rechEstimer(cands);
+  if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
+  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null);
+  return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
+          texte:est.lignes.concat(plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
+                                  "technologie au débit supposé du poste.").join("\n")};
 }
 
 /* campDuree arrondit à la minute : un essai rapide dure moins. */
@@ -286,22 +437,35 @@ async function rechLancer(neuve){
   const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
   if(err.length)throw new Error("Cahier des charges incomplet : "+err.join(" ; "));
   if(!rechConfirmer("La recherche"))return;
-  const cands=rechCandidats(rechCarte(), RECH.spec);
-  if(!cands.length)throw new Error("Aucun candidat ne tient dans la zone.");
+  const spec=RECH.spec, carte=rechCarte();
+  let cands=rechCandidats(carte, spec), plan;
+  if(!cands.length)throw new Error(cands.raison||"Aucun candidat ne tient dans la zone.");
+  // le budget : chiffrer d'abord (sans limite de temps, rien à chiffrer), réduire ensuite
+  RECH_C.enCours=true; RECH_C.stop=false;
+  try{
+    const est=spec.budget_s===0?{moyR:0, moyC:0}:await rechEstimer(cands);
+    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null);
+    if(plan.essais<cands.length){
+      // redemandés à 41-candidats.js plutôt que tronqués : la répartition par techno est la sienne
+      const moins=rechCandidats(carte, Object.assign({}, spec, {essais:plan.essais}));
+      cands=moins.length?moins:cands.slice(0, plan.essais);
+    }
+  }finally{ RECH_C.enCours=false; }
+  if(RECH_C.stop)return;                           // « Arrêter » pendant le chiffrage
   RECH.etat={debut:new Date().toISOString(), fin:null, phase:"rapide", k:0, tache:null, fiche:null,
-             reprise:null, signature:rechSignature(),
+             reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
-  rechEtatGarder();
+  rechEtatGarder(); rechProjet();
   return rechDerouler();
 }
 
-/* Les finalistes : les `spec.finalistes` meilleurs essais rapides, chacun
+/* Les finalistes : les `plan.finalistes` meilleurs essais rapides, chacun
    réaccordé une fois. Un réaccord refusé (null : il sortirait de la zone)
    garde le candidat tel quel. */
 function rechFinalistes(){
   const e=RECH.etat, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
   e.phase="accord";
-  e.finalistes=rechClasser(e.essais.map(x=>x.rapide)).slice(0, Math.max(1, spec.finalistes|0)).map(function(i){
+  e.finalistes=rechClasser(e.essais.map(x=>x.rapide)).slice(0, Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0)).map(function(i){
     const x=e.essais[i];
     let cand=null;
     try{ cand=rechAccorder(x.cand, x.rapide.resume.f0, fc); }catch(_){}
@@ -311,17 +475,22 @@ function rechFinalistes(){
   e.phase="complet";
 }
 
-/* Le meilleur : conforme d'abord, puis la note. Il est reposé à l'écran avec
-   son résultat, que les onglets de résultats montrent alors tels quels. */
+/* Le meilleur : conforme d'abord, puis la note. */
+function rechChoisir(){
+  const e=RECH.etat, rangs=rechClasser(e.finalistes.map(x=>x.complet), true);
+  e.meilleur=rangs.length?rangs[0]:-1;
+}
+
+/* La fin : le meilleur est reposé à l'écran, sur la carte ÉQUIVALENTE, avec son
+   résultat, que les onglets de résultats montrent alors tels quels. Pas la
+   carte réelle augmentée du motif : relancer une recherche la recapturerait
+   avec l'antenne dedans. */
 function rechConclure(){
   const e=RECH.etat;
-  const rangs=rechClasser(e.finalistes.map(x=>x.complet), true);
-  e.meilleur=rangs.length?rangs[0]:-1;
   e.phase="fini"; e.fin=new Date().toISOString(); e.tache=null; e.fiche=null;
   rechEtatGarder();
-  if(e.meilleur<0)return;
   const m=e.finalistes[e.meilleur];
-  try{
+  if(m)try{
     rechPoserEssai(m.cand, "complet");
     if(m.complet.resultat){
       ANT.resultat=m.complet.resultat;
@@ -329,6 +498,61 @@ function rechConclure(){
       if(typeof antResultatsReveler==="function")antResultatsReveler();
     }
   }catch(_){}                    // le classement est fait : une repose refusée ne le défait pas
+  rechProjet();
+}
+
+/* UN CALCUL : posé par `poser` (ou repris au suivi si sa tâche est gardée),
+   lancé, suivi, noté. → la fiche, ou null si le suivi s'est interrompu (arrêt,
+   autre projet ouvert) : rien n'est noté, la reprise le refera ou le reprendra. */
+async function rechCalcul(poser, phase, adapte){
+  const e=RECH.etat, complet=phase!=="rapide";
+  const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
+  try{
+    if(e.tache){
+      ANT.tache={id:e.tache, etat:"en cours", lignes:[]};           // rechargement : on reprend le suivi
+    }else{
+      await poser();
+      await oeLancer();
+      e.tache=ANT.tache.id;
+      rechEtatGarder();
+    }
+    rechAvance(true);
+    const t=await oeSuivre(()=>rechAvance(false));
+    if(!t)return null;               // suivi arrêté (autre projet ouvert) : la tâche est gardée, « Lancer » reprend son suivi
+    if(RECH_C.stop&&t.etat!=="fini"){ e.tache=null; return null; }  // la reprise refera ce calcul
+    if(t.etat==="fini"&&ANT.resultat){
+      const p=complet?"complet":"rapide";
+      Object.assign(fiche, rechNote(ANT.resultat, RECH.spec, p, adapte),
+                    {resume:rechResume(ANT.resultat, RECH.spec, adapte)});
+      if(complet)fiche.resultat=ANT.resultat;
+      if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
+    }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
+  }catch(err){
+    fiche.erreur=String(err.message||err).split("\n")[0];
+  }
+  return fiche;
+}
+
+/* LA VÉRIFICATION SUR LA CARTE RÉELLE : le retenu injecté dans la carte importée
+   (rechReellePoser, 45-carte-reelle.js), simulé aux réglages d'usine, noté comme
+   une phase complète. Un échec est noté dans `reelle.erreur` : la recherche
+   finit quand même. → false si le suivi s'est interrompu. */
+async function rechReelle(){
+  const e=RECH.etat, fin=e.finalistes[e.meilleur];
+  e.reelle=null; e.reelle_raison=null;
+  if(!fin){ e.reelle_raison="aucun candidat retenu"; return true; }
+  if(!e.tache){
+    e.reelle_raison=rechReelleRaison();
+    if(e.reelle_raison)return true;
+  }
+  const fiche=await rechCalcul(async function(){
+    await rechReellePoser(fin);
+    rechReglages("complet");
+  }, "reelle", fin.cand.adapte);
+  if(!fiche)return false;
+  e.reelle=Object.assign({resultat:null}, fiche);
+  e.tache=null;
+  return true;
 }
 
 /* La boucle : un essai après l'autre, reprise à `k` dans la phase gardée. */
@@ -339,39 +563,28 @@ async function rechDerouler(){
   try{
     while(!RECH_C.stop&&RECH_ACTIVES.includes(e.phase)){
       if(e.phase==="accord"){ e.phase="rapide"; e.k=e.essais.length; }  // coupée pendant l'accord : on le refait
+      if(e.phase==="reelle"){
+        if(await rechReelle())rechConclure();
+        break;
+      }
       const complet=e.phase==="complet", liste=complet?e.finalistes:e.essais;
       if(e.k>=liste.length){
-        if(complet){ rechConclure(); break; }
-        rechFinalistes();
-        if(!e.finalistes.length){ rechConclure(); break; }              // rien n'a résonné : fini, sans meilleur
-        rechEtatGarder(); rechAvance(true);
+        if(complet){ rechChoisir(); e.phase="reelle"; e.k=0; }
+        else{
+          rechFinalistes();
+          if(!e.finalistes.length){ rechChoisir(); rechConclure(); break; } // rien n'a résonné : fini, sans meilleur
+        }
+        rechEtatGarder(); rechProjet(); rechAvance(true);
         continue;
       }
-      const x=liste[e.k], fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
-      try{
-        if(e.tache){
-          ANT.tache={id:e.tache, etat:"en cours", lignes:[]};           // rechargement : on reprend le suivi
-        }else{
-          rechPoserEssai(x.cand, e.phase);
-          e.fiche=complet?{dessin:JSON.parse(conEtatDessin())}:null;
-          await oeLancer();
-          e.tache=ANT.tache.id;
-          rechEtatGarder();
-        }
-        rechAvance(true);
-        const t=await oeSuivre(()=>rechAvance(false));
-        if(!t)break;                 // suivi arrêté (autre projet ouvert) : la tâche est gardée, « Lancer » reprend son suivi
-        if(RECH_C.stop&&t.etat!=="fini"){ e.tache=null; break; }        // la reprise refera cet essai
-        if(t.etat==="fini"&&ANT.resultat){
-          Object.assign(fiche, rechNote(ANT.resultat, RECH.spec, e.phase),
-                        {resume:rechResume(ANT.resultat, RECH.spec)});
-          if(complet)Object.assign(fiche, {resultat:ANT.resultat, dessin:e.fiche?e.fiche.dessin:null});
-          if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
-        }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
-      }catch(err){
-        fiche.erreur=String(err.message||err).split("\n")[0];
-      }
-      x[e.phase]=fiche;
+      const x=liste[e.k], phase=e.phase;
+      const fiche=await rechCalcul(function(){
+        rechPoserEssai(x.cand, phase);
+        e.fiche=complet?{dessin:JSON.parse(conEtatDessin())}:null;
+      }, phase, x.cand.adapte);
+      if(!fiche)break;
+      if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
+      x[phase]=fiche;
       e.tache=null; e.fiche=null; e.k++;
       rechEtatGarder();
       rechAvance(true);
@@ -389,7 +602,7 @@ function rechSuspendre(){
   const e=RECH.etat;
   if(!e||!RECH_ACTIVES.includes(e.phase))return;
   e.reprise=e.phase; e.phase="arrete";
-  rechEtatGarder();
+  rechEtatGarder(); rechProjet();
 }
 
 async function rechArreter(){
@@ -414,7 +627,12 @@ function rechSuiviRendre(){
   const e=RECH.etat, esc=campEsc, nb=(v, d)=>v==null?"–":v.toFixed(d).replace(".", ",");
   let h="";
   if(e){
-    const phase=e.phase==="arrete"?e.reprise:e.phase, complet=phase==="complet"||phase==="fini";
+    const phase=e.phase==="arrete"?e.reprise:e.phase, reelle=phase==="reelle";
+    const complet=phase==="complet"||reelle||phase==="fini";
+    const reseau=function(q){                       // « L série 3,99 nH + C parallèle 0,38 pF »
+      return q.reseau.elements.map(x=>x.type+(x.pos==="serie"?" série ":" parallèle ")+nb(x.valeur, 2)+" "+x.unite).join(" + ")||
+             "aucun élément (déjà adaptée)";
+    };
     const n=complet?e.finalistes.length:e.essais.length;
     const tache=RECH_C.enCours&&ANT.tache?" — "+esc(ANT.tache.etat||"")+
                 (ANT.tache.progres!=null?" "+ANT.tache.progres+" %":""):"";
@@ -423,12 +641,14 @@ function rechSuiviRendre(){
         "Recherche terminée : « "+esc(e.finalistes[e.meilleur].cand.nom||e.finalistes[e.meilleur].cand.id)+" » est retenu"+
         (e.finalistes[e.meilleur].complet.conforme?", conforme au cahier des charges.":
          ", le plus proche du cahier des charges — il ne le tient PAS en entier.")):
-      (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n+
+      (reelle?"Vérification du retenu sur la carte réelle":
+       (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n)+
       (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":tache))+"</p>";
+    if(e.plan&&(e.plan.reduit||e.plan.depasse))h+='<p class="rechNote">'+esc(e.plan.texte)+"</p>";
     const ligne=function(rang, cand, f, classe){
       const q=(f&&f.resume)||{};
       return '<tr class="'+classe+'"><td>'+rang+"</td><td>"+esc(cand.nom||cand.id)+"</td><td>"+esc(cand.techno||"")+
-        "</td><td>"+(q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+"</td><td>"+
+        "</td><td>"+(q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+(q.reseau?" *":"")+"</td><td>"+
         (q.rendement>0?nb(10*Math.log10(q.rendement), 1):"–")+"</td><td>"+
         (!f?"…":f.erreur?'<span title="'+esc(f.erreur)+'">erreur</span>':nb(f.note, 2)+(complet?(f.conforme?" ✓":" ✗"):""))+"</td></tr>";
     };
@@ -439,11 +659,24 @@ function rechSuiviRendre(){
        "Classement provisoire des finalistes"):"Classement provisoire (essais rapides)")+
        "</caption><tr><th>#</th><th>Candidat</th><th>Techno</th><th>f₀ (MHz)</th><th>S11 pire (dB)</th>"+
        "<th>Eff. (dB)</th><th>Note</th></tr>"+
-       rangs.slice(0, complet?n:Math.max(5, RECH.spec.finalistes|0)).map((i, r)=>ligne(r+1, liste[i].cand, fiches[i],
+       rangs.slice(0, complet?n:Math.max(5, (e.plan?e.plan.finalistes:RECH.spec.finalistes)|0)).map((i, r)=>ligne(r+1, liste[i].cand, fiches[i],
          e.phase==="fini"&&i===e.meilleur?"rechMeilleur":"")).join("")+
        (complet?hors.map(i=>ligne("–", liste[i].cand, fiches[i], "rechHors")).join(""):"")+"</table>";
     const ko=e.essais.filter(x=>x.rapide&&x.rapide.erreur).length;
     if(ko)h+='<p class="rechNote">'+ko+" essai(s) rapide(s) en erreur ou sans résonance, écarté(s).</p>";
+    if(fiches.some(f=>f&&f.resume&&f.resume.reseau))h+='<p class="rechNote">* S11 derrière un réseau d\'adaptation idéal '+
+      "(deux composants sans pertes), calculé sur l'impédance simulée.</p>";
+    const m=e.finalistes[e.meilleur], qm=m&&m.complet&&m.complet.resume;
+    if(qm&&qm.reseau)h+='<p class="rechNote">Réseau d\'adaptation de « '+esc(m.cand.nom||m.cand.id)+" », de l'antenne vers la source : "+
+      esc(reseau(qm))+" — S11 pire "+nb(qm.s11_pire_db, 1)+" dB adapté, "+nb(qm.reseau.s11_pire_db_brut, 1)+" dB brut.</p>";
+    if(e.phase==="fini"&&m){
+      const v=e.reelle, qv=v&&v.resume;
+      h+='<p class="rechNote">Vérification sur la carte réelle : '+(
+        !v?"NON faite — "+esc(e.reelle_raison||"raison inconnue")+".":
+        v.erreur?"en erreur — "+esc(v.erreur)+".":
+        (v.conforme?"conforme":"NON conforme")+" (f₀ "+(qv.f0!=null?nb(qv.f0/1e6, 0):"–")+" MHz, S11 pire "+nb(qv.s11_pire_db, 1)+
+        " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB).")+"</p>";
+    }
   }
   box.innerHTML=h;
 }

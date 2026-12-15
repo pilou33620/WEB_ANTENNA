@@ -312,7 +312,7 @@ const RR_COULEURS=["#1b62c4","#c2410c","#15803d","#7e22ce"];
 function rrSvgS11(retenu,autres,spec,reelle){
   const r=rrResultat(retenu);
   if(!r)return "";
-  const W=720, H=300, g=54, dr=40, h=16, b=52;
+  const W=720, H=314, g=54, dr=40, h=16, b=52;
   const f1=r.f[0], f2=r.f[r.f.length-1];
   const ad=rrAdapte(retenu.complet,spec), rs=rrResume(retenu.complet).reseau;
   const rl=reelle&&!reelle.erreur?rrRes(reelle):null, adl=rl&&rrAdapte(reelle,spec), rsl=rl&&rrResume(reelle).reseau;
@@ -439,7 +439,7 @@ function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre){
 const RR_STYLE=
 "*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#1a1d21;font:14px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"+
 "main{max-width:1040px;margin:0 auto;padding:28px 32px 48px;background:#fff}"+
-"h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 10px;padding-bottom:5px;border-bottom:2px solid #1a1d21}"+
+"h1{font-size:22px;margin:0 0 2px}h3{font-size:14px;margin:16px 0 4px}h2{font-size:16px;margin:30px 0 10px;padding-bottom:5px;border-bottom:2px solid #1a1d21}"+
 "p{margin:6px 0}.sous{color:#6b7280;font-size:13px}"+
 ".verdict{margin:18px 0 6px;padding:14px 18px;border-left:8px solid;border-radius:4px}"+
 ".verdict b.t{display:block;font-size:24px;line-height:1.2}"+
@@ -473,6 +473,56 @@ function rrBande(q){
   return q.bp_f1!=null&&q.bp_f2!=null?rrHz(q.bp_f1)+" – "+rrHz(q.bp_f2):"aucune";
 }
 
+/* Les grandeurs d'un résumé, une ligne [libellé, valeur] chacune : la même
+   liste sert à la carte équivalente et à la carte réelle, côte à côte. */
+function rrGrandeurs(q){
+  const rs=q.reseau;
+  return [["Fréquence de résonance f₀",rrHz(q.f0)],
+          ["S11 à la résonance",rrDb(q.s11_min_db)],
+          ["S11 au pire dans la bande"+(rs?" (avec le réseau d'adaptation)":""),rrDb(q.s11_pire_db)]]
+    .concat(rs?[["S11 au pire dans la bande, antenne seule (brut)",rrDb(rs.s11_pire_db_brut)]]:[],
+         [["Bande sous −10 dB",rrBande(q)],
+          ["Rendement de rayonnement",rrRend(q.rendement)],
+          ["Directivité maximale",q.dmax_dbi==null?"non mesurée":rrDb(q.dmax_dbi,"dBi")],
+          ["Gain (IEEE, désadaptation exclue)",q.gain_dbi==null?"non mesuré":rrDb(q.gain_dbi,"dBi")],
+          ["Gain réalisé (désadaptation comprise)",q.gain_realise_dbi==null?"non mesuré":rrDb(q.gain_realise_dbi,"dBi")]]);
+}
+function rrElement(e){
+  return (e.type==="L"?"L":e.type==="C"?"C":String(e.type||"?"))+" "+rrNbc(e.valeur,2)+" "+(e.unite||"");
+}
+/* Le schéma du réseau, en texte : les éléments en série sur la ligne, ceux en
+   parallèle pendus à la masse, DANS L'ORDRE où l'état les donne.
+   shortcut: deux éléments en parallèle voisins se chevaucheraient ; un réseau
+   en L n'en a qu'un — à reprendre si l'on passe au réseau en π. */
+function rrReseauSchema(rs){
+  const els=(rs.elements||[]).filter(Boolean);
+  if(!els.length)return "";
+  let l1="Port ──", bas=["","","",""];
+  const pose=(i,col,t)=>{ bas[i]=bas[i].padEnd(Math.max(col,0))+t; };
+  for(const e of els){
+    if(e.pos==="parallele"){
+      const t="[ "+rrElement(e)+" ]", c=l1.length;
+      pose(0,c,"│"); pose(1,c-(t.length>>1),t); pose(2,c,"│"); pose(3,c-2,"masse");
+      l1+="┬──";
+    }else l1+="[ "+rrElement(e)+" ]──";
+  }
+  return [l1+" Antenne"].concat(bas.filter(Boolean)).join("\n");
+}
+/* Le réseau d'adaptation d'un résumé : topologie, schéma, valeurs, et ce qu'il
+   gagne (pire S11 brut contre adapté). "" quand le résumé n'en porte pas. */
+function rrReseauHtml(titre,q){
+  const rs=q&&q.reseau;
+  if(!rs)return "";
+  const els=(rs.elements||[]).filter(Boolean), sch=rrReseauSchema(rs);
+  return '<h3>'+titre+'</h3><p>Topologie : <b>'+rapEscHtml(rs.topologie||"non précisée")+'</b>. '+
+    'S11 au pire dans la bande : <b>'+rrDb(rs.s11_pire_db_brut)+'</b> pour l\'antenne seule, <b>'+rrDb(q.s11_pire_db)+
+    '</b> avec le réseau.</p>'+(sch?'<pre class="schema">'+rapEscHtml(sch)+'</pre>':'')+
+    (els.length?rrTable(["Élément","Position","#Valeur"],els.map(e=>rrLigne([
+      e.type==="L"?"Inductance":e.type==="C"?"Condensateur":rapEscHtml(String(e.type||"—")),
+      e.pos==="serie"?"en série":e.pos==="parallele"?"en parallèle, vers la masse":rapEscHtml(String(e.pos||"—")),
+      [rrNbc(e.valeur,2)+" "+rapEscHtml(e.unite||"")]]))):'<p class="sous">Le calcul n\'a rendu aucun élément.</p>');
+}
+
 function rechRapportHtml(etat,spec,carte){
   const esc=rapEscHtml;
   spec=spec||{};
@@ -486,6 +536,17 @@ function rechRapportHtml(etat,spec,carte){
   const proto=(typeof RECH_PROTOCOLES!=="undefined"&&RECH_PROTOCOLES.find(p=>p.id===spec.protocole))||null;
   const technos=(spec.technos||[]).map(rrTechno).join(", ")||"—";
   const inacheve=!etat||(etat.phase!=="fini"&&!comp);
+  /* La vérification sur la carte réelle : aboutie (`reel`), en échec, en cours,
+     ou pas faite — et alors pourquoi. */
+  const reel=rrReelle(etat), qr=rrResume(reel);
+  const reelKo=etat&&etat.reelle&&etat.reelle.erreur?String(etat.reelle.erreur):"";
+  const reelEnCours=!!etat&&etat.phase==="reelle"&&!etat.reelle;
+  const reelRaison=reelKo?"la simulation sur la carte réelle a échoué ("+reelKo+")"
+    :reelEnCours?"la simulation sur la carte réelle est en cours"
+    :etat&&etat.reelle_raison?String(etat.reelle_raison):"cette recherche n'a pas fait de vérification sur la carte réelle";
+  const plan=etat&&etat.plan&&typeof etat.plan==="object"?etat.plan:null;
+  let nSec=0;
+  const h2=t=>'<h2>'+(++nSec)+'. '+t+'</h2>';
 
   /* ---- le verdict ---- */
   let v;
@@ -500,27 +561,43 @@ function rechRapportHtml(etat,spec,carte){
       (prov?'<br>Meilleur essai rapide à ce stade : <b>'+esc(prov.cand.nom||prov.cand.id)+'</b> ('+esc(rrTechno(prov.cand.techno))+
             '), S11 au pire dans la bande '+rrDb(rrResume(prov.rapide).s11_pire_db)+'.':'')+'</div>';
   }else{
-    const pire=rrPireEcart(comp.ecarts);
+    /* Quand la carte réelle a parlé, c'est elle qui juge : c'est la carte qu'on fabrique. */
+    const juge=reel||comp, qj=reel?qr:q, pire=juge.conforme?null:rrPireEcart(juge.ecarts);
     const cotes=Object.keys(cand.cotes||{}).slice(0,5).map(k=>esc(k)+" = "+rrValeur(cand.cotes[k])).join(" ; ");
-    v='<div class="verdict '+(comp.conforme?"ok":"ko")+'"><b class="t">'+(comp.conforme?"Conforme":"Non conforme")+'</b>'+
-      (comp.conforme?'Le motif retenu tient tous les critères du cahier des charges en simulation complète.'
-        :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné.'+
-         (pire?' Critère le plus loin du compte : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
-               ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':''))+
+    const titre=reel?(reel.conforme?"Conforme sur la carte réelle":"Non conforme sur la carte réelle")
+      :!comp.conforme?"Non conforme"
+      :"Conforme sur carte équivalente, "+(reelKo?"vérification sur la carte réelle en échec"
+        :reelEnCours?"vérification sur la carte réelle en cours":"NON vérifié sur la carte réelle");
+    const dit=reel?(reel.conforme
+        ?(comp.conforme?'Le motif retenu tient tous les critères du cahier des charges, sur la carte équivalente puis sur la carte réelle.'
+          :'Le motif retenu tient tous les critères sur la carte réelle, alors qu\'il en manquait un sur la carte équivalente : c\'est la carte réelle qui fait foi.')
+        :(comp.conforme?'<b class="rouge">Le motif retenu tenait tout le cahier des charges sur la carte équivalente, mais ne le tient plus une fois injecté dans la carte réelle.</b>'
+          :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges, et la carte réelle le confirme.</b> Le motif ci-dessous est le moins éloigné.'))
+      :(comp.conforme?'Le motif retenu tient tous les critères du cahier des charges en simulation complète sur la carte équivalente. '
+        :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné. ')+
+       '<b>Non vérifié sur la carte réelle</b> : '+esc(reelRaison)+'.';
+    v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+
+      (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
+            ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+
       (cotes?'<br>Cotes principales : '+cotes+'.':'')+
-      '<br>Résonance '+rrHz(q.f0)+' · S11 au pire dans la bande '+rrDb(q.s11_pire_db)+' · rendement '+rrRend(q.rendement)+
-      ' · gain réalisé '+rrDb(q.gain_realise_dbi,"dBi")+'</div>';
+      '<br>'+(reel?'Sur la carte réelle : résonance ':'Résonance ')+rrHz(qj.f0)+' · S11 au pire dans la bande '+rrDb(qj.s11_pire_db)+
+      (qj.reseau?' avec réseau d\'adaptation ('+rrDb(qj.reseau.s11_pire_db_brut)+' sans)':'')+' · rendement '+rrRend(qj.rendement)+
+      ' · gain réalisé '+rrDb(qj.gain_realise_dbi,"dBi")+'</div>';
   }
-  if(etat&&etat.phase!=="fini"&&comp)
+  /* « reelle » vient après la phase complète : le classement est alors entier. */
+  if(etat&&etat.phase!=="fini"&&etat.phase!=="reelle"&&comp)
     v+='<p class="rouge"><b>Recherche '+(etat.phase==="arrete"?'arrêtée':'en cours')+' avant la fin de la phase complète :</b> '+
        finalistes.filter(f=>f.complet&&!f.complet.erreur).length+' finaliste(s) sur '+finalistes.length+
        ' simulé(s) en complet. Le classement ci-dessous est partiel.</p>';
+  if(plan&&plan.reduit)
+    v+='<p><b>Plan d\'essais réduit pour tenir le temps maxi.</b> '+esc(plan.texte||"Moins d'essais et de finalistes que demandé ont été simulés.")+'</p>';
 
   /* ---- les exports, portés par le document lui-même ---- */
   const exports={json:rrJson(etat,spec,carte)};
-  if(ret){ exports.s1p=rechExportS1p(ret); exports.csv=rechExportCsv(ret); exports.dxf=rechExportDxf(ret); }
-  const lib={s1p:"Touchstone .s1p", csv:"S11 + diagramme .csv", dxf:"Cuivre .dxf", json:"Toutes les données .json"};
+  if(ret){ exports.s1p=rechExportS1p(ret,reel); exports.csv=rechExportCsv(ret,reel); exports.dxf=rechExportDxf(ret); }
+  const surReel=reel&&rrRes(reel)?" (carte réelle)":"";
+  const lib={s1p:"Touchstone .s1p"+surReel, csv:"S11 + diagramme .csv"+surReel, dxf:"Cuivre .dxf", json:"Toutes les données .json"};
   let h='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
         '<title>Recherche d\'antenne — rapport</title><style>'+RR_STYLE+'</style></head><body><main>'+
         '<h1>Recherche automatique d\'antenne — rapport</h1>'+
@@ -530,45 +607,78 @@ function rechRapportHtml(etat,spec,carte){
           '<button type="button" data-export="'+k+'">'+lib[k]+'</button>').join("")+
         '<button type="button" onclick="print()">Imprimer</button></div>';
 
-  /* ---- 1. le cahier des charges ---- */
-  h+='<h2>1. Cahier des charges</h2>'+rrTable(["Exigence","Valeur"],[
+  /* ---- le cahier des charges ---- */
+  const a=k=>(spec.technos||[]).indexOf(k)>=0;
+  const nb=v=>Number.isFinite(v)?String(v):"—";
+  const dem=(plan&&plan.demandes)||{};
+  const nEss=plan&&plan.essais!=null?plan.essais:spec.essais==null?essais.length:spec.essais;
+  const nFin=plan&&plan.finalistes!=null?plan.finalistes:spec.finalistes==null?finalistes.length:spec.finalistes;
+  const zh=C&&C.zone&&C.zone.h>0?", "+rrNbc(C.zone.h,2)+" mm de hauteur libre au-dessus":"";
+  h+=h2('Cahier des charges')+rrTable(["Exigence","Valeur"],[
     rrLigne(["Bande à tenir", rrHz(spec.f1)+" – "+rrHz(spec.f2)+(proto?" ("+esc(proto.nom)+")":spec.protocole&&spec.protocole!=="libre"?" ("+esc(spec.protocole)+")":"")]),
     rrLigne(["S11 sur toute la bande", "≤ "+rrDb(spec.s11_db)]),
     rrLigne(["Rendement minimal", spec.rendement_db==null?"sans exigence":"≥ "+rrDb(spec.rendement_db)+" ("+rrNb(100*Math.pow(10,spec.rendement_db/10),0)+" %)"]),
     rrLigne(["Directivité maximale", spec.dir_max_dbi==null?"sans limite":"≤ "+rrDb(spec.dir_max_dbi,"dBi")]),
     rrLigne(["Gain réalisé minimal", spec.gain_min_dbi==null?"sans limite":"≥ "+rrDb(spec.gain_min_dbi,"dBi")]),
     rrLigne(["Technologies permises", esc(technos)]),
-    rrLigne(["Zone d'antenne", C&&C.zone?rrNbc(C.zone.x2-C.zone.x1,2)+" × "+rrNbc(C.zone.y2-C.zone.y1,2)+" mm, au bord "+esc(C.bord||"—")+
+    rrLigne(["Zone d'antenne", C&&C.zone?rrNbc(C.zone.x2-C.zone.x1,2)+" × "+rrNbc(C.zone.y2-C.zone.y1,2)+" mm"+zh+", au bord "+esc(C.bord||"—")+
              " d'une carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":C?"carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":"—"]),
-    rrLigne(["Plan d'essais", (spec.essais==null?essais.length:spec.essais)+" motifs en simulation rapide, "+
-             (spec.finalistes==null?finalistes.length:spec.finalistes)+" finalistes en simulation complète"])
-  ].concat((spec.technos||[]).indexOf("cms")>=0&&spec.cms?[rrLigne(["Bloc CMS générique",
-     rrNbc(spec.cms.L,2)+" × "+rrNbc(spec.cms.W,2)+" × "+rrNbc(spec.cms.H,2)+" mm, εr = "+rrNbc(spec.cms.er,1)])]:[]));
+    rrLigne(["Zone stricte", spec.stricte?"oui : tout le cuivre de l'antenne, pied d'alimentation compris, tient dans la zone"
+             :"non : le pied d'alimentation peut sortir de la zone"])]
+   .concat(spec.budget_s==null?[]:[rrLigne(["Temps maxi de la recherche", spec.budget_s>0?rrDuree(0,spec.budget_s*1000):"sans limite"])],
+    [rrLigne([plan?"Plan d'essais exécuté":"Plan d'essais", nb(nEss)+" motifs en simulation rapide, "+nb(nFin)+" finalistes en simulation complète"+
+             (plan?(plan.reduit?' — <b class="rouge">réduit</b> pour tenir le temps maxi':' — le plan demandé, sans réduction')+
+                   ' (demandé : '+nb(dem.essais==null?spec.essais:dem.essais)+' motifs, '+nb(dem.finalistes==null?spec.finalistes:dem.finalistes)+' finalistes)'+
+                   (plan.texte?'<br><span class="sous">'+esc(plan.texte)+'</span>':''):'')])],
+    a("cms")&&spec.cms?[rrLigne(["Antenne CMS : empreinte de la fiche du fabricant",
+      "corps "+rrNbc(spec.cms.L,2)+" × "+rrNbc(spec.cms.W,2)+" × "+rrNbc(spec.cms.H,2)+" mm, εr = "+rrNbc(spec.cms.er,1)+
+      (spec.cms.degL>0&&spec.cms.degW>0?" ; dégagement de masse "+rrNbc(spec.cms.degL,2)+" × "+rrNbc(spec.cms.degW,2)+" mm (le long du bord × profondeur)":"")+
+      (spec.cms.pastille>0?" ; pastille d'alimentation de "+rrNbc(spec.cms.pastille,2)+" mm":"")])]:[],
+    a("patch")&&spec.patch?[rrLigne(["Patch céramique : pavé",
+      rrNbc(spec.patch.L,2)+" × "+rrNbc(spec.patch.W,2)+" × "+rrNbc(spec.patch.H,2)+" mm, εr = "+rrNbc(spec.patch.er,1)])]:[]));
 
-  /* ---- 2. le verdict critère par critère ---- */
+  /* ---- le verdict critère par critère ---- */
   if(comp){
-    h+='<h2>2. Verdict critère par critère — '+esc(cand.nom||cand.id)+'</h2>';
+    h+=h2('Verdict critère par critère, sur la carte équivalente — '+esc(cand.nom||cand.id));
     h+=(comp.ecarts||[]).length?rrTable(["Critère","#Voulu","#Obtenu","Tenu"],comp.ecarts.map(e=>
         rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],[rrValeur(e.obtenu)],
                  e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok)])))
       :'<p class="sous">La notation n\'a rendu aucun détail par critère.</p>';
-    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],[
-      rrLigne(["Fréquence de résonance f₀",[rrHz(q.f0)]]),
-      rrLigne(["S11 à la résonance",[rrDb(q.s11_min_db)]]),
-      rrLigne(["S11 au pire dans la bande",[rrDb(q.s11_pire_db)]]),
-      rrLigne(["Bande sous −10 dB",[rrBande(q)]]),
-      rrLigne(["Rendement de rayonnement",[rrRend(q.rendement)]]),
-      rrLigne(["Directivité maximale",[q.dmax_dbi==null?"non mesurée":rrDb(q.dmax_dbi,"dBi")]]),
-      rrLigne(["Gain (IEEE, désadaptation exclue)",[q.gain_dbi==null?"non mesuré":rrDb(q.gain_dbi,"dBi")]]),
-      rrLigne(["Gain réalisé (désadaptation comprise)",[q.gain_realise_dbi==null?"non mesuré":rrDb(q.gain_realise_dbi,"dBi")]])]);
+    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],rrGrandeurs(q).map(g=>rrLigne([g[0],[g[1]]])));
     if(q.rendement==null)
       h+='<p class="sous">Rendement, directivité et gain absents : ce résultat ne porte pas de champ lointain exploitable. '+
          'Les critères qui en dépendent ne sont pas tenus pour acquis.</p>';
+
+    /* ---- la vérification sur la carte réelle : toujours dite, même absente ---- */
+    h+=h2('Vérification sur la carte réelle');
+    if(reel){
+      const tenu=e=>!e?"—":e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok);
+      const eq={}; for(const e of comp.ecarts||[])eq[e.critere]=e;
+      const lus=(reel.ecarts||[]).length?reel.ecarts:comp.ecarts||[];
+      h+='<p>Le motif retenu a été injecté dans la carte importée (son routage, ses plans de masse, ses pièces) et resimulé une fois, en réglages complets. '+
+         (reel.conforme?'<b class="oui">Il y tient tous les critères.</b>':'<b class="rouge">Il n\'y tient pas tous les critères.</b>')+'</p>';
+      if(lus.length)
+        h+=rrTable(["Critère","#Voulu","#Carte équivalente","Tenu","#Carte réelle","Tenu"],lus.map(function(e){
+          const o=eq[e.critere], r=(reel.ecarts||[]).length?e:null;
+          return rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],
+                          [o?rrValeur(o.obtenu):"—"],tenu(o),[r?rrValeur(r.obtenu):"—"],tenu(r)]);
+        }));
+      /* Les deux listes n'ont pas la même longueur si un seul côté porte un réseau : on apparie par libellé. */
+      const ge=rrGrandeurs(q), gr=rrGrandeurs(qr), de=(l,g)=>(l.find(x=>x[0]===g[0])||["","—"])[1];
+      h+=rrTable(["Grandeur mesurée","#Carte équivalente","#Carte réelle"],(gr.length>=ge.length?gr:ge).map(g=>
+           rrLigne([g[0],[de(ge,g)],[de(gr,g)]])));
+      if(isFinite(q.f0)&&isFinite(qr.f0)&&q.f0>0)
+        h+='<p class="sous">De la carte équivalente à la carte réelle, la résonance se déplace de '+rrNb((qr.f0-q.f0)/1e6,1)+' MHz ('+
+           rrNb(100*(qr.f0-q.f0)/q.f0,1)+' %)'+(isFinite(q.s11_pire_db)&&isFinite(qr.s11_pire_db)?' et le S11 au pire dans la bande de '+
+           rrNb(qr.s11_pire_db-q.s11_pire_db,1)+' dB':'')+'. Seul le motif retenu a été vérifié ainsi.</p>';
+    }else
+      h+='<p><b class="rouge">Le motif retenu n\'a pas été vérifié sur la carte réelle</b> : '+esc(reelRaison)+'. '+
+         'Tous les nombres de ce rapport viennent de la carte équivalente.</p>';
   }
 
   /* ---- 3. les finalistes ---- */
   const classes=finalistes.slice().sort((a,b)=>rrNote(b.complet)-rrNote(a.complet));
-  h+='<h2>3. Classement des finalistes (simulation complète)</h2>';
+  h+=h2('Classement des finalistes (simulation complète, carte équivalente)');
   h+=classes.length?rrTable(["#Rang","Motif","Technologie","#f₀","#S11 pire","Bande −10 dB","#Rendement","#Directivité","#Gain réalisé","#Note","Conforme"],
     classes.map(function(f,i){
       const c=f.complet, s=rrResume(c);
@@ -583,11 +693,17 @@ function rechRapportHtml(etat,spec,carte){
 
   /* ---- 4. les courbes ---- */
   if(res){
-    h+='<h2>4. Adaptation et rayonnement du motif retenu</h2><div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec)+'</div>';
+    h+=h2('Adaptation et rayonnement du motif retenu')+
+       rrReseauHtml("Réseau d'adaptation à câbler (calculé sur la carte réelle)",reel?qr:null)+
+       rrReseauHtml("Réseau d'adaptation"+(reel&&qr.reseau?" calculé sur la carte équivalente (pour mémoire)":""),q);
+    if(q.reseau||qr.reseau)
+      h+='<p class="sous">Réseau en L idéal, calculé sur l\'impédance simulée au centre de la bande puis appliqué à toute la courbe. '+
+         'Éléments dans l\'ordre où le calcul les donne ; composants sans pertes ni tolérance.</p>';
+    h+='<div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec,reel)+'</div>';
     const pol=rrSvgPolaire(nf);
     const nPlans=nf&&Array.isArray(nf.e_norm)?nf.e_norm.filter(e=>Array.isArray(e)&&e.length).length:0;
     h+='<div style="flex-basis:300px">'+(pol||'<p class="sous">Pas de diagramme de rayonnement : ce résultat ne porte pas de champ lointain.</p>')+
-       (pol?'<p class="sous">Champ normalisé à son maximum, en dB, à '+rrHz(nf.f)+' ; angle θ depuis la normale à la carte.'+
+       (pol?'<p class="sous">'+(reel?'Diagramme de la simulation sur carte équivalente. ':'')+'Champ normalisé à son maximum, en dB, à '+rrHz(nf.f)+' ; angle θ depuis la normale à la carte.'+
             (nPlans===1?' Un seul plan de coupe a été calculé : la directivité annoncée repose sur lui seul.':'')+'</p>':'')+'</div></div>';
   }
 
@@ -596,7 +712,7 @@ function rechRapportHtml(etat,spec,carte){
     const formes=rrFormes(dessin), zone=C.zone||null;
     const tout={x1:0, y1:0, x2:C.L, y2:C.W};
     const mg=Math.max(C.L,C.W)*0.02;
-    h+='<h2>5. Dessin coté du motif retenu</h2><div class="fig"><div>'+
+    h+=h2('Dessin coté du motif retenu')+'<div class="fig"><div>'+
        rrSvgDessin(formes,C,zone,dessin.ports,{x1:-mg, y1:-mg, x2:C.L+mg, y2:C.W+mg},
                    [{b:tout, c:"#374151", nom:"carte"}].concat(zone?[{b:zone, c:"#b42318", nom:"zone d'antenne (pointillé rouge)"}]:[]),"Carte équivalente")+'</div>';
     if(zone){
@@ -611,10 +727,11 @@ function rechRapportHtml(etat,spec,carte){
       h+='<div>'+rrSvgDessin(formes,C,zone,dessin.ports,{x1:zone.x1-z, y1:zone.y1-z, x2:zone.x2+z, y2:zone.y2+z},
            (isFinite(bm.x1)?[{b:bm, c:"#8a4b12", nom:"emprise du motif"}]:[]).concat([{b:zone, c:"#b42318", nom:"zone"}]),"Zone d'antenne")+'</div>';
     }
-    h+='</div><p class="sous">Cuivre du dessus en orange, autres couches en bleu, port d\'alimentation au point cerclé. Origine au coin bas-gauche de la carte.</p>';
+    h+='</div><p class="sous">Cuivre du dessus en orange, autres couches en bleu, port d\'alimentation au point cerclé. Origine au coin bas-gauche de la carte.'+
+       (cand&&/^(fil|fpc|lds|patch)$/.test(cand.techno)?' <b>Le cuivre porté en hauteur (fil, film, métallisation du boîtier, pavé) n\'est pas dessiné ici</b> : seul le cuivre de la carte l\'est.':'')+'</p>';
   }
   if(cand&&cand.cotes&&Object.keys(cand.cotes).length)
-    h+='<h2>6. Cotes du motif retenu</h2>'+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>
+    h+=h2('Cotes du motif retenu')+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>
         rrLigne([esc(k),[rrValeur(cand.cotes[k])],k===cand.accord?"cote de résonance (réaccordée)":""])))+
        '<p class="sous">Longueurs en millimètres ; les nombres de méandres ou de spires sont sans unité.'+
        (cand.note?' Ce qui distingue ce motif : '+esc(cand.note)+'.':'')+'</p>';
@@ -622,7 +739,7 @@ function rechRapportHtml(etat,spec,carte){
   /* ---- 7. l'empilage et les pièces ---- */
   const pile=(C&&C.pile)||(dessin&&dessin.pile)||[];
   if(pile.length)
-    h+='<h2>7. Empilage</h2>'+rrTable(["Couche","Nature","#Épaisseur","#εr","#tan δ"],pile.map(c=>
+    h+=h2('Empilage')+rrTable(["Couche","Nature","#Épaisseur","#εr","#tan δ"],pile.map(c=>
       rrLigne([esc(c.nom||"—"),c.k==="cu"?"cuivre":"diélectrique"+(c.mat?" ("+esc(c.mat)+")":""),
                [rrNbc(c.ep,3)+" mm"],[c.k==="cu"?"":rrNbc(c.er,2)],[c.k==="cu"?"":rrNbc(c.df,4)]])));
   const corps=[];
@@ -634,13 +751,13 @@ function rechRapportHtml(etat,spec,carte){
       corps.push(rrLigne([esc(p.nom||"—"),esc(c.nom||"—"),esc(m.nom||"—"),
         [m.m==="metal"||m.m==="ignore"?"":rrNbc(c.er,2)],[m.m==="metal"||m.m==="ignore"?"":rrNbc(c.df,4)]]));
     }
-  h+='<h2>8. Pièces mécaniques reprises</h2>'+(corps.length?rrTable(["Pièce","Corps","Matière","#εr","#tan δ"],corps)
+  h+=h2('Pièces mécaniques reprises')+(corps.length?rrTable(["Pièce","Corps","Matière","#εr","#tan δ"],corps)
      :'<p>Aucune pièce (boîtier, pile) n\'entre dans la simulation.</p>');
 
   /* ---- 9. les essais rapides ---- */
   const finIds={};
   for(const f of finalistes)finIds[String(f.cand.id).replace(/r$/,"")]=1;
-  h+='<h2>9. Essais rapides ('+essais.length+')</h2>';
+  h+=h2('Essais rapides ('+essais.length+')');
   h+=essais.length?rrTable(["#N°","Motif","Technologie","Ce qui le distingue","#f₀","#S11 min","#S11 pire en bande","#Note","Finaliste"],
     essais.map(function(e,i){
       const r=e.rapide, s=rrResume(r), f=finIds[e.cand.id];
@@ -653,20 +770,31 @@ function rechRapportHtml(etat,spec,carte){
 
   /* ---- 10. les réglages ---- */
   const bande=dessin&&dessin.bande;
-  h+='<h2>10. Réglages de simulation</h2>'+rrTable(["Phase","Arrêt","Maillage","Champ lointain","Sert à"],[
+  h+=h2('Réglages de simulation')+rrTable(["Phase","Arrêt","Maillage","Champ lointain","Sert à"],[
     rrLigne(["Rapide","−25 dB","grossier","éteint","trier les "+essais.length+" motifs sur leur S11"]),
-    rrLigne(["Complète","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)","juger les finalistes sur tous les critères"])])+
+    rrLigne(["Complète","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)","juger les finalistes sur tous les critères"])]
+    .concat(etat&&(etat.reelle||etat.phase==="reelle")?[rrLigne(["Carte réelle","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)",
+      "vérifier le seul motif retenu dans la carte importée"])]:[]))+
     '<p class="sous">Solveur openEMS (FDTD), port de '+rrNbc((((dessin&&dessin.ports)||[]).find(p=>p.excite)||{}).R||50,1)+' Ω'+
     (bande&&bande.f1&&bande.f2?', bande simulée '+rrHz(bande.f1)+' – '+rrHz(bande.f2):'')+'.</p>';
 
   /* ---- 11. les limites : TOUJOURS ---- */
-  h+='<h2>11. Limites de ce résultat</h2><ul class="limites">'+
+  const tk=cand&&cand.techno, aReseau=!!(q.reseau||qr.reseau);
+  h+=h2('Limites de ce résultat')+'<ul class="limites">'+
      '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et une masse pleine partout hors de la zone d\'antenne. '+
-     '<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
-     'Le motif retenu est à resimuler sur la carte réelle, puis à mesurer.</li>'+
-     (cand&&cand.techno==="cms"?'<li><b class="rouge">Modèle CMS générique, à recaler sur la fiche du fabricant.</b> Le composant est représenté par un bloc céramique '+
-       (spec.cms?'de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+', ':'')+
-       'posé sur un brin court : ce n\'est le modèle d\'aucune référence du commerce. Fréquence, bande et rendement sont indicatifs tant que l\'empreinte et le réseau d\'accord du fabricant n\'ont pas été repris.</li>':'')+
+     (reel?'Les essais rapides et le classement des finalistes en viennent : <b>le routage réel n\'y est pas repris</b>. Seul le motif retenu a ensuite été injecté dans la carte réelle et resimulé une fois ; '+
+           'les autres finalistes ne l\'ont pas été, et l\'un d\'eux pourrait s\'y comporter mieux. Le motif retenu reste à mesurer sur un prototype.'
+      :'<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
+       '<b>La vérification sur la carte réelle n\'a pas eu lieu</b> ('+esc(reelRaison)+') : le motif retenu est à resimuler sur la carte réelle, puis à mesurer.')+'</li>'+
+     (tk==="cms"?'<li><b class="rouge">Antenne CMS : empreinte de la fiche, rayonnant générique.</b> L\'empreinte et le dégagement de masse sont ceux saisis d\'après la fiche du fabricant'+
+       (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+
+       ', mais l\'élément rayonnant est un modèle générique (bloc céramique sur un brin court) : ce n\'est le modèle d\'aucune référence du commerce. '+
+       'Fréquence, bande et rendement sont indicatifs ; les valeurs du réseau d\'adaptation sont à reprendre sur la mesure du composant réel.</li>':'')+
+     (aReseau?'<li><b>Réseau d\'adaptation idéal.</b> Le S11 jugé est celui que donne un réseau en L à deux composants parfaits : sans pertes, sans tolérance, sans éléments parasites, sans arrondi aux valeurs normalisées. '+
+       'Des composants réels (pertes des inductances, ±5 % ou plus) dégradent le S11 et le rendement annoncés.</li>':'')+
+     ((tk==="fpc"||tk==="lds")?'<li><b>'+esc(rrTechno(tk))+'.</b> '+(cand.note?esc(cand.note)+(/[.!?]$/.test(cand.note)?'':'.')
+       :'Le support de l\'antenne (film, paroi du boîtier) et son contact vers la carte sont modélisés de façon simplifiée.')+'</li>':'')+
+     (plan&&plan.reduit?'<li><b>Plan d\'essais réduit.</b> Le temps maxi a fait simuler moins de motifs et de finalistes que demandé : un meilleur motif a pu ne pas être essayé.</li>':'')+
      (inacheve?'<li><b>Recherche inachevée.</b> Aucune simulation complète : ni rendement, ni directivité, ni gain n\'ont été calculés.</li>':'')+
      '<li>Les matières des pièces mécaniques portent des valeurs de littérature (εr, tan δ) ; la fiche du fournisseur prévaut.</li></ul>';
 

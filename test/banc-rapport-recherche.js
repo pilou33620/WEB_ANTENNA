@@ -7,7 +7,9 @@
    finalistes, résultats à la forme de solveur/src/depouillement.rs), et
    vérifie que le rapport dit tout ce qu'il doit dire, qu'il ne laisse fuir ni
    « undefined » ni « NaN », que les cas dégradés ne lèvent pas, et que les
-   quatre exports se relisent. Avec un dossier en argument, il y écrit les
+   quatre exports se relisent. Lot 2 : la vérification sur la carte réelle
+   (conforme, non conforme, absente, en échec, en cours), le réseau d'adaptation,
+   le plan réduit par le budget, les sept technologies. Avec un dossier en argument, il y écrit les
    rapports produits (pour les ouvrir dans un navigateur).
    ============================================================================= */
 const fs=require("fs");
@@ -59,7 +61,7 @@ const SPEC={s11_db:-10, rendement_db:-3, dir_max_dbi:5, gain_min_dbi:-2, technos
 const PILE=[{k:"cu", uid:1, nom:"Dessus", ep:0.035, role:"signal", mat:"cuivre"},
             {k:"die", uid:2, nom:"Âme 1", sorte:"core", ep:1.53, mat:"fr4", er:4.3, df:0.02},
             {k:"cu", uid:3, nom:"Dessous", ep:0.035, role:"masse", mat:"cuivre"}];
-const CARTE={L:40, W:25, pile:PILE, zone:{x1:28, y1:0, x2:40, y2:25}, bord:"droite", origine:[0,0],
+const CARTE={L:40, W:25, pile:PILE, zone:{x1:28, y1:0, x2:40, y2:25, h:6, hb:3}, bord:"droite", origine:[0,0],
              pieces:[{id:"p1", nom:"Boîtier", corps:[{nom:"Coque", materiau:"dielectrique", matiere:"ABS", er:2.8, df:0.006}]},
                      {id:"p2", nom:"Pile CR2032", corps:[{nom:"Godet", matiere:"metal"}]}]};
 
@@ -144,7 +146,12 @@ const H=rechRapportHtml(E,SPEC,CARTE);
 const T=texte(H);
 verifie("un document HTML entier", /^<!DOCTYPE html>/.test(H)&&/<\/html>$/.test(H));
 verifie("autonome : ni feuille de style ni script extérieurs", !/<link|src=|@import|url\(http/.test(H));
-verifie("le verdict « Conforme » en tête", /class="verdict ok"><b class="t">Conforme</, H.match(/<b class="t">[^<]*/));
+/* E est un état du lot 1 : ni plan, ni reelle, ni reseau. Le verdict ne peut donc pas dire « sur la carte réelle ». */
+verifie("état du lot 1 : « Conforme sur carte équivalente, NON vérifié sur la carte réelle »",
+        /class="verdict att"><b class="t">Conforme sur carte équivalente, NON vérifié sur la carte réelle</.test(H), H.match(/<b class="t">[^<]*/));
+verifie("état du lot 1 : la section de vérification dit qu'elle manque", T.includes("Vérification sur la carte réelle")&&
+        T.includes("n'a pas été vérifié sur la carte réelle")&&T.includes("Zone stricte"));
+verifie("plus de « dessous » dans la zone, même relue avec hb", !/hb|profondeur dessous/.test(T)&&T.includes("12 × 25 mm, 6 mm de hauteur libre au-dessus"));
 verifie("le motif retenu, sa technologie, ses cotes", T.includes("Motif ceramique n°20")&&T.includes("Composant CMS")&&T.includes("Cotes principales : L = 20,3"));
 verifie("chaque critère est jugé", CRITERES.every(c=>T.includes(c)));
 verifie("les cinq finalistes, classés", [1,2,3,4,5].every(n=>H.includes('<td class="n">'+n+'</td>'))&&
@@ -161,7 +168,7 @@ verifie("nombres à la française, fréquences en GHz", T.includes("2,4 GHz – 
         (T.match(/\d\.\d+ (dB|GHz|MHz|mm)/)||[""])[0]);
 verifie("une date lisible", /14 décembre 2026/.test(T));
 verifie("la limite « carte équivalente » est dite", T.includes("Carte équivalente.")&&T.includes("routage réel de la carte client n'est pas repris"));
-verifie("le retenu est en CMS : modèle générique annoncé", T.includes("Modèle CMS générique, à recaler sur la fiche du fabricant"));
+verifie("le retenu est en CMS : empreinte de la fiche, rayonnant générique", T.includes("Antenne CMS : empreinte de la fiche, rayonnant générique"));
 verifie("l'empilage et les matières des pièces", T.includes("Âme 1")&&T.includes("ABS")&&T.includes("Métal (conducteur parfait)"));
 verifie("les quatre boutons d'export, données dans le document", ["s1p","csv","dxf","json"].every(k=>H.includes('data-export="'+k+'"')));
 const porte=JSON.parse(H.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
@@ -187,7 +194,7 @@ let h=SORTIES.nonconforme=rend("aucun finaliste conforme",KO,SPEC,CARTE);
 verifie("« Non conforme », en rouge, en tête", /class="verdict ko"><b class="t">Non conforme</.test(h));
 verifie("le critère le plus loin du compte est nommé", /Critère le plus loin du compte : <b class="rouge">S11 sur la bande \(dB\)<\/b> — voulu −10, obtenu −6,5 \(écart 3,5\)/.test(h),
         (h.match(/Critère le plus loin[^.]*/)||[""])[0]);
-verifie("pas d'avertissement CMS pour un retenu en circuit imprimé", !texte(h).includes("Modèle CMS générique"));
+verifie("pas d'avertissement CMS pour un retenu en circuit imprimé", !texte(h).includes("rayonnant générique."));
 
 const ARR=etatComplet(); ARR.phase="arrete"; ARR.fin=null; ARR.finalistes=[]; ARR.meilleur=-1;
 ARR.essais=ARR.essais.slice(0,9); ARR.essais[8].rapide=null;
@@ -217,14 +224,154 @@ verifie("un seul plan : dit, et un seul tracé", texte(h).includes("Un seul plan
 const MEM=etatComplet();                       // localStorage a débordé : ni resultat ni dessin
 MEM.finalistes.forEach(f=>{ delete f.complet.resultat; delete f.complet.dessin; });
 h=rend("résultat et dessin perdus (relecture de localStorage)",MEM,SPEC,null);
-verifie("le verdict tient sur le seul résumé", /<b class="t">Conforme</.test(h)&&!h.includes("<svg "));
+verifie("le verdict tient sur le seul résumé", /<b class="t">Conforme sur carte équivalente/.test(h)&&!h.includes("<svg "));
 rend("aucune recherche",null,SPEC,null);
 rend("rien du tout",undefined,undefined,undefined);
 rend("dessin déjà déplié, carte absente",(function(){ const e=etatComplet();
   e.finalistes.forEach(f=>{ f.complet.dessin=JSON.parse(f.complet.dessin); }); return e; })(),SPEC,null);
 
-/* ---------- 3. les exports ---------- */
-console.log("3. Les exports");
+/* ---------- 3. le lot 2 ---------- */
+console.log("3. Carte réelle, réseau d'adaptation, budget, technologies nouvelles");
+const SPEC2=Object.assign({},SPEC,{technos:["pcb","fil","cms","fpc","lds","fente","patch"], stricte:true, budget_s:900,
+  cms:{L:3.2, W:1.6, H:1.1, er:20, degL:5, degW:3, pastille:0.5}, patch:{L:25, W:25, H:4, er:20}});
+const RAISON="pas de carte importée : la recherche est partie d'une carte dessinée";
+/* La vérification réelle, à la forme du contrat : {resume,note,conforme,ecarts,erreur,resultat}. */
+function reelle(pire,conforme){
+  const r=resultat(2.452e9,-19,2);
+  return {resume:resume(r,pire), note:conforme?30:-5, conforme, ecarts:ecarts(pire,10*Math.log10(0.72),conforme), resultat:r};
+}
+const RESEAU={topologie:"L série + C parallèle", s11_pire_db_brut:-5.6,
+              elements:[{type:"L", pos:"serie", valeur:3.3, unite:"nH"}, {type:"C", pos:"parallele", valeur:0.82, unite:"pF"}]};
+function avec(f){ const e=etatComplet(); e.plan={essais:20, finalistes:5, demandes:{essais:20, finalistes:5}, reduit:false, texte:""};
+                  e.reelle=null; f(e); return e; }
+const fuite=h=>(texte(h).match(/.{30}(undefined|NaN|null|\[object).{20}/)||[""])[0];
+
+const RC=avec(e=>{ e.reelle=reelle(-11.8,true); });
+h=SORTIES.reelle_conforme=rend("vérification réelle conforme",RC,SPEC2,CARTE);
+let t=texte(h);
+verifie("« Conforme sur la carte réelle », en vert", /class="verdict ok"><b class="t">Conforme sur la carte réelle</.test(h), h.match(/<b class="t">[^<]*/));
+verifie("les deux cartes côte à côte, critère par critère", /<th class="n">Carte équivalente<\/th><th>Tenu<\/th><th class="n">Carte réelle<\/th><th>Tenu<\/th>/.test(h)&&
+        t.includes("−13,2")&&t.includes("−11,8")&&t.includes("la résonance se déplace de 12,0 MHz"));
+verifie("la courbe de la carte réelle sur le graphe", h.includes('stroke="#c2410c" stroke-width="2.2"')&&t.includes("le même sur la carte réelle en orange"));
+verifie("la limite « carte équivalente » dit ce qui a été vérifié", t.includes("Seul le motif retenu a ensuite été injecté dans la carte réelle")&&
+        !t.includes("La vérification sur la carte réelle n'a pas eu lieu"));
+verifie("cahier des charges du lot 2 : stricte, temps maxi, empreinte CMS, patch, sept technologies",
+        t.includes("oui : tout le cuivre de l'antenne, pied d'alimentation compris")&&t.includes("Temps maxi de la recherche")&&t.includes("15 min")&&
+        t.includes("dégagement de masse 5 × 3 mm")&&t.includes("pastille d'alimentation de 0,5 mm")&&t.includes("25 × 25 × 4 mm, εr = 20")&&
+        ["Circuit imprimé","Fil ou métal embouti","Composant CMS","Film souple collé au boîtier (FPC)","Métallisation du boîtier (LDS)",
+         "Fente dans le plan de masse","Patch céramique"].every(x=>t.includes(x)));
+verifie("le plan exécuté est dit égal au plan demandé", t.includes("le plan demandé, sans réduction (demandé : 20 motifs, 5 finalistes)"));
+let px=JSON.parse(h.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
+verifie(".s1p et .csv du rapport : ceux de la carte réelle, et l'en-tête le dit", px.s1p.nom.endsWith("-carte-reelle.s1p")&&
+        px.s1p.contenu.includes("! verification finale sur la carte reelle")&&px.csv.contenu.startsWith("source;verification finale sur la carte reelle")&&
+        Math.abs(+px.s1p.contenu.split("\r\n").filter(l=>l[0]!=="!")[1].trim().split(/\s+/)[1]-RC.reelle.resultat.s11_re[0])<1e-12);
+verifie(".json du rapport : porte reelle et plan", (function(){ const j=JSON.parse(px.json.contenu);
+        return j.etat.reelle.conforme===true&&j.etat.reelle.resultat.f.length===81&&j.etat.plan.essais===20; })());
+verifie("un autre finaliste que le retenu garde sa simulation sur carte équivalente",
+        (function(){ global.RECH={etat:RC, spec:SPEC2, carte:CARTE};
+          const a=rechExportS1p(RC.finalistes[1]), b=rechExportS1p(), c=rechExportCsv();
+          delete global.RECH;
+          return a.contenu.includes("carte equivalente")&&b.contenu.includes("carte reelle")&&c.nom.includes("-carte-reelle-"); })());
+
+const RN=avec(e=>{ e.reelle=reelle(-7.4,false); });
+h=SORTIES.reelle_nonconforme=rend("réelle non conforme alors que l'équivalente l'était",RN,SPEC2,CARTE);
+t=texte(h);
+verifie("« Non conforme sur la carte réelle », en rouge", /class="verdict ko"><b class="t">Non conforme sur la carte réelle</.test(h), h.match(/<b class="t">[^<]*/));
+verifie("dit que l'équivalente tenait, et nomme le critère manqué sur la réelle", t.includes("tenait tout le cahier des charges sur la carte équivalente, mais ne le tient plus")&&
+        /Critère le plus loin du compte sur la carte réelle : <b class="rouge">S11 sur la bande \(dB\)<\/b> — voulu −10, obtenu −7,4 \(écart 2,6\)/.test(h),
+        (h.match(/Critère le plus loin[^.]*/)||[""])[0]);
+verifie("le classement garde le retenu conforme sur carte équivalente", compte(h,/class="retenu"/g)===1&&t.includes("Il n'y tient pas tous les critères"));
+
+const RA=avec(e=>{ e.reelle_raison=RAISON; });
+h=SORTIES.reelle_absente=rend("vérification réelle absente, avec sa raison",RA,SPEC2,CARTE);
+t=texte(h);
+verifie("« NON vérifié sur la carte réelle », en orange", /class="verdict att"><b class="t">Conforme sur carte équivalente, NON vérifié sur la carte réelle</.test(h));
+verifie("la raison est dite en tête, dans la section et dans les limites", compte(t,new RegExp(RAISON,"g"))===3, compte(t,new RegExp(RAISON,"g")));
+const RAK=avec(e=>{ e.reelle_raison=RAISON; e.meilleur=-1; e.finalistes.forEach(f=>{ f.complet.conforme=false; f.complet.ecarts=ecarts(-6,-1.4,false); f.complet.resume.s11_pire_db=-6; }); });
+h=rend("non conforme et non vérifié",RAK,SPEC2,CARTE);
+verifie("« Non conforme » reste rouge, et dit qu'il n'est pas vérifié", /class="verdict ko"><b class="t">Non conforme</.test(h)&&texte(h).includes("Non vérifié sur la carte réelle : "+RAISON));
+
+const RE=avec(e=>{ e.reelle={erreur:"le mailleur a refusé la carte : 3 polygones ouverts"}; });
+h=SORTIES.reelle_erreur=rend("vérification réelle en erreur",RE,SPEC2,CARTE);
+t=texte(h);
+verifie("« vérification sur la carte réelle en échec », et l'erreur est citée", /class="verdict att"><b class="t">Conforme sur carte équivalente, vérification sur la carte réelle en échec</.test(h)&&
+        t.includes("la simulation sur la carte réelle a échoué (le mailleur a refusé la carte : 3 polygones ouverts)"));
+px=JSON.parse(h.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
+verifie("en échec : les exports reviennent à la carte équivalente", px.s1p.contenu.includes("carte equivalente")&&!px.s1p.nom.includes("reelle"));
+
+const RP=avec(e=>{ e.phase="reelle"; e.fin=null; });
+h=rend("vérification réelle en cours",RP,SPEC2,CARTE);
+verifie("en cours : dit en cours, et le classement n'est pas dit partiel", /<b class="t">Conforme sur carte équivalente, vérification sur la carte réelle en cours</.test(h)&&
+        !texte(h).includes("Le classement ci-dessous est partiel"));
+
+/* Le retenu est un CMS avec son réseau d'adaptation ; la courbe adaptée vient de rechAdapter (doublure). */
+const AD=avec(e=>{ e.reelle_raison=RAISON;
+  Object.assign(e.finalistes[0].cand,{adapte:true});
+  e.finalistes[0].complet.resume.reseau=RESEAU; });
+h=rend("retenu avec réseau d'adaptation, courbe adaptée inconnue",AD,SPEC2,CARTE);
+verifie("sans courbe adaptée : la brute seule, en pointillé, et c'est dit", compte(h,/stroke="#1b62c4" stroke-width="1.4" stroke-dasharray="5 4"/g)===1&&
+        !h.includes('stroke="#1b62c4" stroke-width="2.2"')&&texte(h).includes("la courbe adaptée n'a pas été conservée"));
+global.rechAdapter=(r,f1,f2)=>({reseau:RESEAU, s11_db:r.s11_db.map(v=>v-6), s11_pire_db:-13.2});
+h=SORTIES.reseau=rend("retenu avec réseau d'adaptation",AD,SPEC2,CARTE);
+t=texte(h);
+verifie("le réseau : topologie, valeurs, brut contre adapté", t.includes("L série + C parallèle")&&t.includes("3,3 nH")&&t.includes("0,82 pF")&&
+        t.includes("−5,6 dB pour l'antenne seule, −13,2 dB avec le réseau")&&t.includes("en parallèle, vers la masse"));
+const sch=(h.match(/<pre class="schema">([\s\S]*?)<\/pre>/)||["",""])[1].split("\n");
+verifie("le schéma texte : série sur la ligne, parallèle pendu à la masse sous son nœud", sch.length===5&&
+        sch[0]==="Port ──[ L 3,3 nH ]──┬── Antenne"&&sch[1].indexOf("│")===sch[0].indexOf("┬")&&sch[2].includes("[ C 0,82 pF ]")&&sch[4].trim()==="masse", sch.join(" / "));
+verifie("courbe adaptée en trait plein, brute en pointillé", compte(h,/stroke="#1b62c4" stroke-width="1.4" stroke-dasharray="5 4"/g)===1&&
+        compte(h,/stroke="#1b62c4" stroke-width="2.2"/g)===1&&t.includes("Pointillé : S11 brut de l'antenne seule."));
+verifie("limites : réseau idéal, CMS empreinte de la fiche", t.includes("Réseau d'adaptation idéal.")&&t.includes("sans pertes, sans tolérance")&&
+        t.includes("Antenne CMS : empreinte de la fiche, rayonnant générique."));
+px=JSON.parse(h.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
+verifie(".s1p : dit que le S11 est brut, sans le réseau", px.s1p.contenu.includes("! S11 brut de l'antenne, SANS le reseau d'adaptation"));
+/* Réseau sur les deux cartes : celui de la carte réelle passe devant. */
+const AD2=avec(e=>{ e.finalistes[0].complet.resume.reseau=RESEAU; e.reelle=reelle(-12.1,true);
+  e.reelle.resume.reseau={topologie:"C série + L parallèle", s11_pire_db_brut:-4.9,
+    elements:[{type:"C", pos:"serie", valeur:1.2, unite:"pF"},{type:"L", pos:"parallele", valeur:5.6, unite:"nH"}]}; });
+h=SORTIES.reseau_reelle=rend("réseau d'adaptation recalculé sur la carte réelle",AD2,SPEC2,CARTE);
+verifie("les deux réseaux, celui de la carte réelle « à câbler » en premier", h.indexOf("à câbler (calculé sur la carte réelle)")>0&&
+        h.indexOf("à câbler (calculé sur la carte réelle)")<h.indexOf("calculé sur la carte équivalente (pour mémoire)")&&
+        texte(h).includes("sur la carte réelle : résonance".replace("sur","Sur"))&&texte(h).includes("avec réseau d'adaptation (−4,9 dB sans)"));
+/* Un réseau d'un seul côté : le tableau côte à côte ne se décale pas. */
+const AD3=avec(e=>{ e.finalistes[0].complet.resume.reseau=RESEAU; e.reelle=reelle(-12.1,true); });
+h=rend("réseau sur la seule carte équivalente",AD3,SPEC2,CARTE);
+verifie("la ligne « brut » ne prête pas à la carte réelle le nombre de l'autre",
+        /antenne seule \(brut\)<\/td><td class="n">−5,6 dB<\/td><td class="n">—<\/td>/.test(h));
+delete global.rechAdapter;
+
+const PR=avec(e=>{ e.reelle_raison=RAISON; e.essais=e.essais.slice(0,12); e.finalistes=e.finalistes.slice(2);
+  e.plan={essais:12, finalistes:3, demandes:{essais:20, finalistes:5}, reduit:true,
+          texte:"Temps maxi de 15 min : 12 essais au lieu de 20 et 3 finalistes au lieu de 5."}; });
+h=SORTIES.plan_reduit=rend("plan réduit par le budget",PR,SPEC2,CARTE);
+t=texte(h);
+verifie("exécuté contre demandé, et le texte du budget", t.includes("12 motifs en simulation rapide, 3 finalistes en simulation complète")&&
+        t.includes("(demandé : 20 motifs, 5 finalistes)")&&t.includes("12 essais au lieu de 20")&&t.includes("Plan d'essais réduit pour tenir le temps maxi.")&&
+        t.includes("un meilleur motif a pu ne pas être essayé")&&t.includes("Essais rapides (12)"));
+h=rend("plan sans demandes ni texte, budget sans limite",avec(e=>{ e.plan={essais:20, finalistes:5, reduit:true}; }),Object.assign({},SPEC2,{budget_s:0}),CARTE);
+verifie("budget 0 : « sans limite » ; plan lacunaire : les nombres du cahier des charges", texte(h).includes("sans limite")&&texte(h).includes("(demandé : 20 motifs, 5 finalistes)"));
+
+const NOTES={fpc:"méandre à 3 replis sur film ; le film de 25-50 µm et sa colle ne sont pas maillés",
+             lds:"F inversé sur la paroi intérieure du boîtier ; la courbure de la paroi est ignorée.",
+             fente:"fente coudée en L, port à 30 % de la longueur", patch:"patch de 22 mm, sonde décalée de 4 mm"};
+const NOMS={fpc:"Film souple collé au boîtier (FPC)", lds:"Métallisation du boîtier (LDS)", fente:"Fente dans le plan de masse", patch:"Patch céramique"};
+for(const k of ["fpc","lds","fente","patch"]){
+  const e=avec(x=>{ x.reelle_raison=RAISON; Object.assign(x.finalistes[0].cand,{techno:k, motif:k, nom:"Motif "+k, note:NOTES[k]}); });
+  h=SORTIES["techno_"+k]=rend("retenu en « "+k+" »",e,SPEC2,CARTE);
+  t=texte(h);
+  const lim=t.slice(t.indexOf("Limites de ce résultat"));
+  verifie("« "+k+" » : libellé en tête, note du motif"+(k==="fpc"||k==="lds"?", limite du modèle reprise de cand.note":", pas de limite CMS"),
+          t.includes("technologie : "+NOMS[k])&&t.includes(NOTES[k])&&!lim.includes("rayonnant générique.")&&
+          (k==="fpc"||k==="lds"?lim.includes(NOMS[k]+".")&&lim.includes(NOTES[k])&&!lim.includes(".."):!lim.includes(NOTES[k])), lim.slice(0,400));
+}
+verifie("technologie inconnue : son identifiant, sans lever", texte(rend("retenu d'une technologie inconnue",
+        avec(x=>{ x.finalistes[0].cand.techno="zzz"; }),SPEC2,CARTE)).includes("technologie : zzz"));
+/* Des champs nouveaux mal formés ne doivent pas faire tomber le rapport. */
+rend("plan, reelle et reseau mal formés",avec(e=>{ e.plan="12"; e.reelle={}; e.finalistes[0].complet.resume.reseau={}; }),{},CARTE);
+rend("reelle sans résumé ni résultat",avec(e=>{ e.reelle={conforme:true}; e.finalistes[0].complet.resume.reseau={elements:[null,{}]}; }),SPEC2,null);
+
+/* ---------- 4. les exports ---------- */
+console.log("4. Les exports"); delete global.RECH;
 const F=E.finalistes[0];
 function forme(x,ext){ return !!x&&typeof x.nom==="string"&&x.nom.endsWith(ext)&&typeof x.contenu==="string"&&x.contenu.length>0&&typeof x.mime==="string"&&x.mime.length>0; }
 
@@ -238,11 +385,11 @@ verifie(".s1p : le S11 relu est celui du résultat", Math.abs(+ls[1].trim().spli
 const csv=rechExportCsv(F);
 verifie(".csv : {nom,contenu,mime}", forme(csv,".csv"));
 const lc=csv.contenu.split("\r\n");
-verifie(".csv : S11 (81 lignes) puis diagramme (73 angles, 2 plans)", lc[0].startsWith("frequence_Hz;s11_dB")&&lc[82]===""&&
-        lc[84]==="theta_deg;phi_0_deg_dB;phi_90_deg_dB"&&lc.length===85+73, lc.length+" "+lc[84]);
-verifie(".csv : virgule décimale, colonnes constantes", !/\d\.\d/.test(csv.contenu)&&lc.slice(1,82).every(l=>l.split(";").length===7)&&
-        lc.slice(85).every(l=>l.split(";").length===3));
-verifie(".csv sans champ lointain : le S11 seul", rechExportCsv(SR.finalistes[0]).contenu.split("\r\n").length===82);
+verifie(".csv : S11 (81 lignes) puis diagramme (73 angles, 2 plans)", lc[0]==="source;simulation complete sur la carte equivalente (masse pleine hors zone)"&&lc[1].startsWith("frequence_Hz;s11_dB")&&lc[83]===""&&
+        lc[85]==="theta_deg;phi_0_deg_dB;phi_90_deg_dB"&&lc.length===86+73, lc.length+" "+lc[85]);
+verifie(".csv : virgule décimale, colonnes constantes", !/\d\.\d/.test(csv.contenu)&&lc.slice(1,83).every(l=>l.split(";").length===7)&&
+        lc.slice(86).every(l=>l.split(";").length===3));
+verifie(".csv sans champ lointain : le S11 seul", rechExportCsv(SR.finalistes[0]).contenu.split("\r\n").length===83);
 
 const dxf=rechExportDxf(F);
 verifie(".dxf : {nom,contenu,mime}", forme(dxf,".dxf"));

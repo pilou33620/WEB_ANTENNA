@@ -69,7 +69,7 @@ fn projets() {
     // le nom du fichier d'origine survit a l'aller-retour : il voyage jusque dans le document envoye au solveur
     assert_eq!(relu["fichier"].as_str(), Some("patch-2450.xml"));
     let cles: Vec<&String> = relu.as_objet().unwrap().keys().collect();
-    assert_eq!(cles, ["format", "version", "nom", "titre", "cree", "modifie", "outil", "source", "fichier", "dessin", "antenne", "affichage", "dossier", "carte", "resultats"]);
+    assert_eq!(cles, ["format", "version", "nom", "titre", "cree", "modifie", "outil", "source", "fichier", "dessin", "antenne", "affichage", "dossier", "carte", "resultats", "recherche"]);
 
     // lire un projet ne change pas le projet courant
     enregistrer(&doc(r#"{"nom": "Voisin"}"#)).unwrap();

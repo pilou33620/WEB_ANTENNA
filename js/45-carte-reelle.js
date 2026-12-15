@@ -1,0 +1,275 @@
+"use strict";
+/* =============================================================================
+   Antenne openEMS — 45-carte-reelle.js
+   La recherche automatique d'antenne, dernière étape : LA VÉRIFICATION SUR LA
+   CARTE RÉELLE. La recherche travaille sur une carte équivalente (41) ; le
+   motif retenu est ici injecté dans le document IPC-2581 d'origine, qui
+   revient à l'écran comme une carte importée, prête à être resimulée une fois.
+
+   CE QUI REND LA CHOSE POSSIBLE : `conModele` (20-conception.js) fabrique un
+   document au format du lecteur IPC-2581. Une carte importée est donc un
+   document de même forme, et y ajouter du cuivre, c'est y pousser des `plans`,
+   des `pistes` et des `percages` sous un net nouveau — rien d'autre.
+
+   « UN DESSIN ET UNE CARTE RÉELLE NE COHABITENT PAS » reste vrai : on ne
+   dessine pas SUR la carte importée. On SORT de conception, et c'est un
+   document augmenté — une carte comme une autre — qui passe par `poser`.
+
+   CE QUI EST FAIT AU DOCUMENT, dans l'unité du fichier (le motif, lui, est en
+   millimètres) :
+   - chaque découpe du motif (élément `trou`) est ôtée de TOUTES les couches
+     de cuivre, et la zone entière de la couche du dessus ;
+   - le cuivre du motif entre sous le net « ANTENNE_RECH » : dessus → couche
+     extérieure du dessus, dessous → la couche de référence ;
+   - la couche de référence est le premier cuivre SOUS le dessus qui porte du
+     net de masse à l'aplomb du port. Le port va du dessus à elle.
+
+   shortcut: une piste qui entre dans la zone perd ses SEGMENTS entiers (pas
+   coupés au bord), un arc, une pastille ou un perçage qui la touche part en
+   entier ; à affiner le jour où une carte réelle route serré contre la zone.
+   shortcut: seuls le net d'antenne et LE net de masse partent au solveur ;
+   les autres nets de la carte restent affichés mais ne sont pas simulés.
+
+   NON VÉRIFIÉ ICI : que la masse réelle soit continue autour de la zone (une
+   masse en îlots ne se comporte pas comme le rectangle plein de la carte
+   équivalente — c'est justement ce que cette simulation dira).
+   ============================================================================= */
+
+const RECH_NET_ANTENNE="ANTENNE_RECH";
+/* La carte capturée. `doc` est une CHAÎNE : mdlCharger écrit dans le document
+   qu'on lui donne, une chaîne ne se laisse pas abîmer. En mémoire seulement —
+   un rechargement de la page la perd, et rechReellePossible() le dit. */
+const RECH_REELLE={doc:null, nom:"", unites:"", bbox:null, netMasse:-1, couches:[], sur:null,
+                   pieces:[], carte3d:null, primitives:[], revetements:{}};
+
+function rechReelleClone(o){ return JSON.parse(JSON.stringify(o)); }
+function rechReelleKmm(doc){
+  return /INCH/i.test(doc.unites||"")?25.4:/MICRON/i.test(doc.unites||"")?1e-3:1;
+}
+
+/* À appeler tant que la carte importée est à l'écran. En conception, rien —
+   sauf oublier une capture qui n'a plus cours : le dessin à l'écran n'est pas
+   l'un des essais de la recherche, c'est donc d'une carte dessinée qu'on part. */
+function rechReelleCapturer(){
+  if(CON.actif){
+    if(typeof RECH_C!=="undefined"&&typeof conEtatDessin==="function"&&
+       (RECH_C.nous==null||RECH_C.nous!==conEtatDessin()))RECH_REELLE.doc=null;
+    return false;
+  }
+  if(!V.modele||!V.bbox){ RECH_REELLE.doc=null; return false; }
+  /* `_b` : la boîte que mdlBoitePlan range sur chaque plan — périmée dès qu'on le découpe. */
+  RECH_REELLE.doc=JSON.stringify(V.modele, (cle, v)=>cle==="_b"?undefined:v);
+  RECH_REELLE.nom=V.fichier;
+  RECH_REELLE.unites=V.modele.unites||"";
+  RECH_REELLE.bbox=Object.assign({}, V.bbox);
+  RECH_REELLE.netMasse=ANT.netMasse;
+  RECH_REELLE.couches=Array.from(ANT.couches);
+  RECH_REELLE.sur=rechReelleClone(V.sur);
+  RECH_REELLE.pieces=rechReelleClone(ANT.pieces||[]);
+  RECH_REELLE.carte3d=rechReelleClone(ANT.carte3d);
+  RECH_REELLE.primitives=rechReelleClone((ANT.primitives||[]).filter(o=>!o.motif));
+  RECH_REELLE.revetements=rechReelleClone(ANT.revetements||{});
+  return true;
+}
+
+/* La carte capturée est-elle celle dont RECH.carte est l'équivalente ? */
+function rechReelleMeme(carte){
+  const b=RECH_REELLE.bbox, k=rechReelleKmm({unites:RECH_REELLE.unites});
+  if(!carte||!b)return false;
+  const o=carte.origine||[0, 0], pres=(a, c)=>Math.abs(a-c)<1e-3;
+  return pres(o[0], b.x1*k)&&pres(o[1], b.y1*k)&&pres(carte.L, (b.x2-b.x1)*k)&&pres(carte.W, (b.y2-b.y1)*k);
+}
+
+function rechReellePossible(){
+  if(!RECH_REELLE.doc)return false;
+  return typeof RECH==="undefined"||!RECH.carte||rechReelleMeme(RECH.carte);
+}
+
+/* ==========================================================================
+   La découpe du cuivre existant
+   ========================================================================== */
+function rechReelleBoite(plat){
+  const b={x1:Infinity, y1:Infinity, x2:-Infinity, y2:-Infinity};
+  for(let i=0; i+1<plat.length; i+=2){
+    b.x1=Math.min(b.x1, plat[i]); b.x2=Math.max(b.x2, plat[i]);
+    b.y1=Math.min(b.y1, plat[i+1]); b.y2=Math.max(b.y2, plat[i+1]);
+  }
+  return b;
+}
+function rechReelleDisjoint(a, b){ return a.x2<=b.x1||a.x1>=b.x2||a.y2<=b.y1||a.y1>=b.y2; }
+
+/* Ôte `forme` (contour plat) du cuivre du document, sur les couches de
+   `couches` (Set d'index). Les versements reçoivent un trou coupé à leur bord
+   — le geste de conDecoupesPour —, un versement entièrement dedans disparaît. */
+function rechReelleOter(doc, forme, couches){
+  const B=rechReelleBoite(forme);
+  doc.plans=doc.plans.filter(function(g){
+    if(!couches.has(g.c))return true;
+    g.g=(g.g||[]).filter(function(ct){
+      if(!ct.o||ct.o.length<6||rechReelleDisjoint(rechReelleBoite(ct.o), B))return true;
+      const m=polyIntersection(ct.o, forme);
+      if(m===null)throw new Error("Découpe de la zone d'antenne dans le cuivre de « "+doc.couches[g.c]+
+                                  " » non calculable : la carte réelle ne peut pas être préparée.");
+      if(!m.length)return true;
+      const aire=p=>Math.abs(polyAire(p));
+      if(m.reduce((s, p)=>s+aire(p), 0)>=aire(ct.o)*(1-1e-6))return false;      // tout le versement est dans la zone
+      /* Un ancien trou tout entier dans la forme ne sert plus : le nouveau le couvre. */
+      const dedans=t=>{ const b=rechReelleBoite(t); return b.x1>=B.x1&&b.x2<=B.x2&&b.y1>=B.y1&&b.y2<=B.y2&&
+                                                           mdlDansPoly(forme, (b.x1+b.x2)/2, (b.y1+b.y2)/2); };
+      ct.t=(ct.t||[]).filter(t=>!dedans(t)).concat(m);
+      return true;
+    });
+    return g.g.length>0;
+  });
+  /* Les pistes : on garde les suites de segments qui ne touchent pas la boîte de la forme. */
+  const pistes=[];
+  doc.pistes.forEach(function(p){
+    if(!couches.has(p.c)){ pistes.push(p); return; }
+    const d=(p.w||0)/2;
+    let suite=[];
+    const fin=function(){ if(suite.length>=4)pistes.push(Object.assign({}, p, {p:suite})); suite=[]; };
+    for(let i=0; i+3<p.p.length; i+=2){
+      const s={x1:Math.min(p.p[i], p.p[i+2])-d, y1:Math.min(p.p[i+1], p.p[i+3])-d,
+               x2:Math.max(p.p[i], p.p[i+2])+d, y2:Math.max(p.p[i+1], p.p[i+3])+d};
+      if(rechReelleDisjoint(s, B)){
+        if(!suite.length)suite.push(p.p[i], p.p[i+1]);
+        suite.push(p.p[i+2], p.p[i+3]);
+      }else fin();
+    }
+    fin();
+  });
+  doc.pistes=pistes;
+  doc.arcs=(doc.arcs||[]).filter(function(a){
+    if(!couches.has(a.c)||typeof antArcEnPolyligne!=="function")return true;
+    const b=rechReelleBoite(antArcEnPolyligne(a)), d=(a.w||0)/2;
+    return rechReelleDisjoint({x1:b.x1-d, y1:b.y1-d, x2:b.x2+d, y2:b.y2+d}, B);
+  });
+}
+
+/* Pastilles et perçages dont le centre est dans l'une des formes : ils partent
+   en entier, toutes couches (une pastille ne se coupe pas). */
+function rechReelleOterPonctuels(doc, formes){
+  const dans=(x, y)=>formes.some(f=>mdlDansPoly(f, x, y));
+  doc.percages=doc.percages.filter(t=>!dans(t.x, t.y));
+  doc.pads=(doc.pads||[]).filter(p=>!dans(p.x, p.y));
+  (doc.composants||[]).forEach(function(c){
+    c.pads=(c.pads||[]).filter(function(p){
+      const q=mdlPlacer(p.x, p.y, c.x, c.y, c.r, !!c.m);
+      return !dans(q.x, q.y);
+    });
+  });
+}
+
+/* Un élément de dessin (mm) dans l'unité du fichier. */
+function rechReelleEchelle(el, s){
+  const e=rechReelleClone(el);
+  ["x1", "y1", "x2", "y2", "x", "y", "d", "cx", "cy", "r", "w"].forEach(c=>{ if(typeof e[c]==="number")e[c]*=s; });
+  if(e.pts)e.pts=e.pts.map(p=>[p[0]*s, p[1]*s]);
+  return e;
+}
+/* Une primitive 3D (mm) dans l'unité du fichier. Les cotes génératrices d'un
+   fil (`gen`) restent en mm : on les lâche plutôt que de laisser le panneau
+   retracer le fil à la mauvaise échelle. */
+function rechReellePrimitive(o, s){
+  const p=rechReelleClone(o);
+  if(s===1)return p;
+  ["a", "b", "c"].forEach(c=>{ if(Array.isArray(p[c]))p[c]=p[c].map(v=>+(v*s).toFixed(6)); });
+  if(p.pts)p.pts=p.pts.map(q=>q.map(v=>+(v*s).toFixed(6)));
+  ["r", "pas"].forEach(c=>{ if(typeof p[c]==="number")p[c]=+(p[c]*s).toFixed(6); });
+  delete p.gen;
+  return p;
+}
+
+/* ==========================================================================
+   Le document augmenté — sans rien toucher à l'écran : c'est ce que le banc
+   éprouve. Rend {doc, port (unité du fichier), dessus, reference, net,
+   primitives}. Lève une Error lisible.
+   ========================================================================== */
+function rechReelleDocument(motif, carte){
+  if(!RECH_REELLE.doc)throw new Error("Aucune carte réelle en mémoire : la recherche est partie d'une carte dessinée, ou la page a été rechargée.");
+  if(!rechReelleMeme(carte))throw new Error("La carte importée en mémoire n'est pas celle de cette recherche : vérification sur la carte réelle impossible.");
+  if(!motif||!Array.isArray(motif.elements)||!motif.port)throw new Error("Le motif retenu ne se laisse pas extraire de la carte équivalente.");
+  const doc=JSON.parse(RECH_REELLE.doc), s=1/rechReelleKmm(doc);
+  const iMasse=RECH_REELLE.netMasse;
+  if(!(iMasse>=0)||doc.nets[iMasse]==null)
+    throw new Error("Aucun net de masse reconnu sur « "+RECH_REELLE.nom+" » : désignez la masse à l'étape « Le cuivre » avant de lancer la recherche.");
+  /* Les cuivres, du dessus au dessous : les noms sont ceux de l'empilage de la carte équivalente. */
+  const cu=carte.pile.filter(e=>e.k==="cu").map(e=>doc.couches.indexOf(e.nom));
+  if(cu.length<2||cu.some(i=>i<0))throw new Error("L'empilage de la carte équivalente ne correspond plus aux couches de « "+RECH_REELLE.nom+" ».");
+  const dessus=cu[0];
+
+  const z=carte.zone, o=carte.origine||[0, 0];
+  const zone=conContour({type:"rect", x1:(z.x1+o[0])*s, y1:(z.y1+o[1])*s, x2:(z.x2+o[0])*s, y2:(z.y2+o[1])*s});
+  const els=motif.elements.map(el=>rechReelleEchelle(el, s));
+  const trous=els.filter(el=>el.trou&&el.type!=="via"&&el.type!=="piste").map(conContour).filter(Boolean);
+  rechReelleOter(doc, zone, new Set([dessus]));
+  trous.forEach(t=>rechReelleOter(doc, t, new Set(cu)));
+  rechReelleOterPonctuels(doc, [zone].concat(trous));
+
+  /* La référence : le premier cuivre sous le dessus qui porte la masse sous le port. */
+  const port={x:motif.port.x*s, y:motif.port.y*s, w:motif.port.w*s, l:motif.port.l*s};
+  const masseEn=ci=>doc.plans.some(g=>g.c===ci&&g.n===iMasse&&(g.g||[]).some(ct=>
+    mdlDansPoly(ct.o, port.x, port.y)&&!(ct.t||[]).some(t=>mdlDansPoly(t, port.x, port.y))));
+  const reference=cu.slice(1).find(masseEn);
+  if(reference==null)
+    throw new Error("Sous le port de l'antenne (x "+rechNb(motif.port.x)+", y "+rechNb(motif.port.y)+" mm), aucune couche de « "+
+                    RECH_REELLE.nom+" » ne porte le net de masse « "+doc.nets[iMasse]+" » : pas de plan de référence pour l'alimenter.");
+
+  let net=doc.nets.indexOf(RECH_NET_ANTENNE);
+  if(net<0)net=doc.nets.push(RECH_NET_ANTENNE)-1;
+  let pose=0;
+  els.forEach(function(el){
+    if(el.trou&&el.type!=="via")return;
+    const n=el.net==="GND"?iMasse:net, c=el.cu==="bas"?reference:dessus;
+    if(el.type==="via"){
+      if(el.d>0){ doc.percages.push({x:el.x, y:el.y, d:el.d, p:"PLATED", ps:"", n:n, sa:dessus, sb:reference}); pose++; }
+    }else if(el.type==="piste"){
+      if(el.pts&&el.pts.length>=2&&el.w>0){ doc.pistes.push({c:c, n:n, w:el.w, p:[].concat.apply([], el.pts)}); pose++; }
+    }else{
+      const ct=conContour(el);
+      if(ct&&ct.length>=6){ doc.plans.push({c:c, n:n, f:"", g:[{o:ct, t:[]}]}); pose++; }
+    }
+  });
+  const primitives=(motif.primitives||[]).map(p=>rechReellePrimitive(p, s));
+  if(!pose&&!primitives.length&&!trous.length)throw new Error("Le motif retenu n'a ni cuivre, ni fil, ni fente : rien à poser sur la carte réelle.");
+  if(doc.stats){ doc.stats.nets=doc.nets.length; doc.stats.pistes=doc.pistes.length;
+                 doc.stats.plans=doc.plans.length; doc.stats.percages=doc.percages.length; }
+  return {doc:doc, port:port, dessus:doc.couches[dessus], reference:doc.couches[reference],
+          couches:[dessus, reference], net:net, primitives:primitives, ligne:motif.ligne||null, s:s};
+}
+
+/* ==========================================================================
+   Poser : la carte réelle revient à l'écran, l'antenne dedans
+   ========================================================================== */
+function rechReellePoser(fin){
+  if(!fin||!fin.cand)throw new Error("Aucun candidat retenu à vérifier sur la carte réelle.");
+  if(typeof rechMotifSeul!=="function")throw new Error("Extraction du motif indisponible (rechMotifSeul) : vérification sur la carte réelle impossible.");
+  /* Tout ce qui peut échouer se calcule AVANT de toucher à l'écran. */
+  const r=rechReelleDocument(rechMotifSeul(RECH.carte, fin.cand, RECH.spec), RECH.carte);
+  /* `poser` sort de conception (20-conception.js) et remet ANT à neuf (19-demarrage.js). */
+  window.poser(r.doc, RECH_REELLE.nom);
+  /* L'empilage saisi à la main sur la carte d'origine : tel qu'il était à la capture. */
+  V.sur=rechReelleClone(RECH_REELLE.sur);
+  ltPreparer();
+  ANT.nets=new Set([r.net]);
+  ANT.formes=[];
+  ANT.netMasse=RECH_REELLE.netMasse;
+  ANT.couches=new Set(RECH_REELLE.couches.concat(r.couches).filter(i=>V.couches[i]&&V.couches[i].cuivre));
+  ANT.revetements=rechReelleClone(RECH_REELLE.revetements);
+  ANT.primitives=rechReelleClone(RECH_REELLE.primitives).concat(r.primitives);
+  if(typeof antPiecesRelire==="function"){
+    ANT.pieces=antPiecesRelire(rechReelleClone(RECH_REELLE.pieces));
+    ANT.carte3d=rechReelleClone(RECH_REELLE.carte3d);
+  }
+  const p=antPortNeuf();
+  p.pose=true; p.dir="z"; p.excite=true;
+  p.x=+r.port.x.toFixed(5); p.y=+r.port.y.toFixed(5);
+  p.w=+Math.max(r.port.w, 0.05*r.s).toFixed(5); p.l=+Math.max(r.port.l, 0.05*r.s).toFixed(5);
+  p.de=r.dessus; p.a=r.reference;
+  if(r.ligne&&r.ligne.d>0&&r.ligne.w>0){ p.ligne_d=+(r.ligne.d*r.s).toFixed(5); p.ligne_w=+(r.ligne.w*r.s).toFixed(5); }
+  ANT.ports=[p]; ANT.portActif=0;
+  const f=(RECH.spec.f1+RECH.spec.f2)/2;
+  ANT.bande.f1=RECH.spec.f1*0.85; ANT.bande.f2=RECH.spec.f2*1.15; ANT.bande.fcible=f;
+  if(typeof antMaj==="function")antMaj(true);
+  return r;
+}

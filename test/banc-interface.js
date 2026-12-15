@@ -3359,6 +3359,51 @@ verifie("rouverte : appliquee, rattachee a aucun projet, a enregistrer",
         applique&&applique.nom==="A"&&PRJ.nom===""&&PRJ.modifie&&PRJ.carteAEcrire);
 global.telecharger=telechargerG; global.Blob=BlobG;
 
+/* LA RECHERCHE D'ANTENNE DANS LE PROJET : capturee entiere, ecrite par sa
+   route a elle, et reposee sans se relancer. */
+extraire("28-projet.js","prjRecherche");
+extraire("28-projet.js","prjRechEcrire");
+extraire("28-projet.js","rechProjetGarder");
+extraire("28-projet.js","prjRechAppliquer");
+const postes=[];
+global.prjPost=async(route,doc)=>{ postes.push({route,doc}); return {}; };
+global.RECH={spec:{f1:1}, zone:{x1:0,y1:0,x2:5,y2:5,h:0}, carte:{L:40}, etat:{phase:"complet", essais:[{}], finalistes:[]}};
+global.rechRapportHtml=e=>"<html>"+e.phase+"</html>";
+PRJ.dispo=true; PRJ.nom="";
+verifie("recherche : sans projet ouvert, rechProjetGarder ne fait rien",
+        await rechProjetGarder()===null&&postes.length===0);
+PRJ.nom="A";
+await rechProjetGarder();
+verifie("recherche en cours : l'etat part par /recherche, sans rapport",
+        postes.length===1&&postes[0].route==="/api/projet/recherche"&&postes[0].doc.nom==="A"&&
+        postes[0].doc.recherche.etat===RECH.etat&&postes[0].doc.recherche.zone===RECH.zone&&!("rapport" in postes[0].doc));
+RECH.etat.phase="fini";
+await rechProjetGarder();
+verifie("recherche finie : le rapport HTML part avec", postes[1].doc.rapport==="<html>fini</html>");
+global.prjPost=async()=>{ throw new Error("disque plein"); };
+verifie("un echec d'ecriture n'arrete pas la recherche", await rechProjetGarder()===null);
+let repose=null, gardes=0;
+global.rechReposer=d=>{ repose=d; RECH.zone=d.zone; };
+global.rechGarder=()=>{};
+global.rechEtatGarder=()=>{ gardes++; };
+const getG=document.getElementById;
+document.getElementById=()=>null;
+prjRechAppliquer({spec:{f1:2}, zone:{x1:1}, carte:{L:50},
+                  etat:{phase:"complet", k:2, tache:{id:"t"}, essais:[{}]}});
+verifie("projet rouvert : spec et zone par rechReposer, carte et classement reposes",
+        repose.spec.f1===2&&repose.zone.x1===1&&RECH.carte.L===50&&RECH.etat.k===2&&gardes===1);
+verifie("... une recherche qui tournait revient arretee, avec sa reprise, sans tache",
+        RECH.etat.phase==="arrete"&&RECH.etat.reprise==="complet"&&RECH.etat.tache===null&&
+        Array.isArray(RECH.etat.finalistes));
+prjRechAppliquer(undefined);
+verifie("projet sans recherche : la zone et l'etat d'avant ne restent pas",
+        RECH.zone===null&&RECH.etat===null&&RECH.carte===null);
+global.RECH_C={enCours:true};
+prjRechAppliquer({etat:{phase:"fini", essais:[]}});
+verifie("recherche en cours dans la page : RECH n'est pas remplace", RECH.etat===null);
+document.getElementById=getG;
+delete global.RECH; delete global.RECH_C;
+
 }).then(()=>{
 console.log("");
 console.log(ok+" verifications, "+(ko.length?ko.length+" RATEES : "+ko.join(" | ")
