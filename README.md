@@ -1722,7 +1722,9 @@ des charges.
 5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le
    motif retenu y est injecté — la zone vidée de son cuivre sur toutes les couches, l'antenne
    posée sous le net `ANTENNE_RECH` — et resimulé une fois. C'est ce résultat-là qui fait le
-   verdict du rapport.
+   verdict du rapport. La carte ainsi augmentée reste à l'écran en fin de recherche ; enregistrer
+   le projet n'écrit alors que la recherche, et la carte d'origine du projet reste la sienne
+   (« Exporter .json » garde la carte augmentée).
 6. **Rapport** : un document HTML autonome et imprimable — verdict critère par critère, carte
    équivalente et carte réelle côte à côte, classement, réseau d'adaptation, courbe S₁₁, diagramme,
    dessin coté, cotes, empilage, pièces — avec ses exports `.s1p`, `.csv`, `.dxf` et `.json`.

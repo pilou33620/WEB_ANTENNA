@@ -414,8 +414,9 @@ function rrSvgPrim(o,i,j,X,Y){
    horizontal est celui qui va du bord de carte vers la masse. */
 function rrSvgProfil(prims,carte,zone,zc){
   const i=(carte.bord==="haut"||carte.bord==="bas")?1:0;
-  let zmax=zc+(zone.h||0);
-  for(const o of prims)for(const q of o.pts)zmax=Math.max(zmax,q[2]);
+  let zant=zc;
+  for(const o of prims)for(const q of o.pts)zant=Math.max(zant,q[2]);
+  const zmax=Math.max(zant,zc+(zone.h||0));
   const a=i?zone.y1:zone.x1, b=i?zone.y2:zone.x2, mg=Math.max(b-a,zmax)*0.25;
   const vue={x1:a-mg, x2:b+mg, y1:-zmax*0.15, y2:zmax*1.15};
   const W=470, m=46, k=Math.min((W-2*m)/(vue.x2-vue.x1), 260/(vue.y2-vue.y1));
@@ -427,12 +428,12 @@ function rrSvgProfil(prims,carte,zone,zc){
         '<rect x="'+X(a)+'" y="'+Y(zc+(zone.h||0))+'" width="'+((b-a)*k).toFixed(2)+'" height="'+Math.max((zone.h||0)*k,1).toFixed(2)+
         '" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
   for(const o of prims)s+=rrSvgPrim(o,i,2,X,Y);
-  const haut=zmax-zc, xl=X(b)+16;
+  const haut=zant-zc, xl=X(b)+16;
   if(haut>0.01)
-    s+='<g stroke="#8a4b12" fill="#8a4b12"><path d="M'+xl+' '+Y(zc)+'V'+Y(zmax)+'M'+(xl-4)+' '+Y(zc)+'h8M'+(xl-4)+' '+Y(zmax)+'h8" fill="none"/>'+
-       '<text stroke="none" x="'+(xl+6)+'" y="'+((Y(zc)+Y(zmax))/2+4).toFixed(1)+'">'+rrNbc(haut,2)+'</text></g>';
+    s+='<g stroke="#8a4b12" fill="#8a4b12"><path d="M'+xl+' '+Y(zc)+'V'+Y(zant)+'M'+(xl-4)+' '+Y(zc)+'h8M'+(xl-4)+' '+Y(zant)+'h8" fill="none"/>'+
+       '<text stroke="none" x="'+(xl+6)+'" y="'+((Y(zc)+Y(zant))/2+4).toFixed(1)+'">'+rrNbc(haut,2)+'</text></g>';
   return s+'<text x="'+m+'" y="16" font-weight="600">Vue de côté</text>'+
-         '<text x="'+m+'" y="30" fill="#6b7280">carte en coupe · volume de la zone (pointillé rouge) · hauteur au-dessus de la carte — cotes en mm</text></svg>';
+         '<text x="'+m+'" y="30" fill="#6b7280">zone en pointillé rouge · hauteur de l\'antenne sur la carte, en mm</text></svg>';
 }
 
 function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre,prims){
