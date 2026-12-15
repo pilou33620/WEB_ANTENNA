@@ -18,6 +18,11 @@
 #recherche .rechChamp i{font-style:normal;font-size:11px;opacity:.7}
 #recherche .rechChamp em{font-style:normal;color:var(--cyan)}
 #recherche .rechTechno{display:block;font-size:12px;margin:4px 0}
+#recherche .rechBloc{margin-top:6px;padding-top:4px;border-top:1px dashed var(--border2);font-size:12px}
+#recherche .rechBloc[hidden]{display:none}
+#recherche .rechBloc .rechNote{margin:4px 0 0}
+#recherche .rechPlan{font-size:12px;margin:4px 0 0;color:var(--yellow)}
+#recherche .rechPlan:empty{display:none}
 #recherche .rechCarte{font-size:11px;opacity:.7}
 #recherche .rechErreurs{margin:0 0 6px;padding-left:18px;font-size:12px;color:var(--yellow)}
 #recherche .rechAvis{margin:0 0 6px;padding-left:18px;font-size:12px;opacity:.85}
