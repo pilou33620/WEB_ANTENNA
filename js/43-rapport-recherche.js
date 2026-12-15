@@ -1,0 +1,631 @@
+"use strict";
+/* =============================================================================
+   Antenne openEMS — 43-rapport-recherche.js
+   Le rapport de la recherche automatique d'antenne, et ses exports.
+
+   CE QUE CE FICHIER REND. Un document HTML AUTONOME : une fois ouvert dans son
+   onglet, enregistré ou envoyé par courriel, il ne doit plus rien à la page —
+   styles, courbes (SVG) et données des exports voyagent dedans. C'est ce qu'on
+   remet au client avec le motif retenu.
+
+   IL DIT CE QU'IL NE SAIT PAS. Une recherche arrêtée avant la phase complète
+   n'a qu'un S11 grossier ; un finaliste sans champ lointain n'a pas de
+   rendement. Chaque nombre absent s'écrit « — » ou « non mesuré », jamais zéro,
+   et le verdict en tête ne s'écrit « Conforme » que si la simulation COMPLÈTE
+   du motif retenu tient TOUS les critères.
+
+   Ce qui vient d'ailleurs : rapEscHtml, rapGainRealise (31-rapport.js),
+   conContour (20-conception.js), antMatiere (33-pieces.js), telecharger
+   (06-ouverture.js), RECH et RECH_PROTOCOLES (40-cahier.js).
+   ============================================================================= */
+
+/* ---------- Écrire un nombre, une fréquence, une date ---------- */
+/* À la française, et SANS dépendre de l'unité d'affichage de la page (aF écrit
+   dans ANT.uniteF) : le rapport se lit hors de l'outil. */
+function rrNb(v,dec){
+  if(v==null||v===""||!isFinite(v))return "—";
+  return Number(v).toFixed(dec==null?2:dec).replace(".",",").replace("-","−");
+}
+/* Le même, sans zéros de queue : une cote « 12,5 » et non « 12,500 ». */
+function rrNbc(v,dec){
+  const t=rrNb(v,dec==null?3:dec);
+  return t.indexOf(",")<0?t:t.replace(/0+$/,"").replace(/,$/,"");
+}
+function rrHz(f){
+  if(f==null||!isFinite(f)||f<=0)return "—";
+  return f>=1e9?rrNbc(f/1e9,4)+" GHz":rrNbc(f/1e6,2)+" MHz";
+}
+function rrDb(v,u){ return v==null||!isFinite(v)?"—":rrNb(v,1)+" "+(u||"dB"); }
+function rrDate(d){
+  const t=d==null?null:new Date(d);
+  if(!t||isNaN(t))return "—";
+  return t.toLocaleString("fr-FR",{dateStyle:"long", timeStyle:"short"});
+}
+function rrDuree(a,b){
+  const s=(new Date(b)-new Date(a))/1000;
+  if(!isFinite(s)||s<0)return "—";
+  return s>=3600?Math.floor(s/3600)+" h "+Math.round(s%3600/60)+" min"
+       :s>=60?Math.round(s/60)+" min":Math.round(s)+" s";
+}
+/* Le rendement : le cahier des charges le demande en dB, le solveur le rend en
+   fraction. Les deux écritures côte à côte, pour qu'aucune ne soit à refaire. */
+function rrRendDb(r){ return r>0&&isFinite(r)?10*Math.log10(r):null; }
+function rrRend(r){
+  const d=rrRendDb(r);
+  return d==null?"non mesuré":rrNb(d,1)+" dB ("+rrNb(100*r,0)+" %)";
+}
+function rrValeur(v){
+  if(v==null||v==="")return "non mesuré";
+  if(typeof v==="number")return isFinite(v)?rrNbc(v,2):"non mesuré";
+  if(typeof v==="boolean")return v?"oui":"non";
+  return rapEscHtml(String(v));
+}
+
+const RR_TECHNOS={pcb:"Circuit imprimé", fil:"Fil ou métal embouti",
+                  cms:"Composant CMS (modèle générique)"};
+function rrTechno(t){ return RR_TECHNOS[t]||String(t||"—"); }
+
+/* ---------- Lire l'état ---------- */
+/* Le dessin d'un finaliste : conEtatDessin() rend une CHAÎNE, mais l'état relu
+   de localStorage peut l'avoir déjà dépliée. */
+function rrDessin(fin){
+  let d=fin&&fin.complet&&fin.complet.dessin;
+  if(typeof d==="string"){ try{ d=JSON.parse(d); }catch(_){ d=null; } }
+  return d&&Array.isArray(d.el)?d:null;
+}
+function rrResultat(fin){
+  const r=fin&&fin.complet&&fin.complet.resultat;
+  return r&&Array.isArray(r.f)&&Array.isArray(r.s11_db)&&r.f.length?r:null;
+}
+function rrResume(x){ return (x&&x.resume)||{}; }
+function rrNote(x){ return x&&!x.erreur&&isFinite(x.note)?x.note:-Infinity; }
+
+/* Le retenu. `meilleur` est l'index que la recherche a arrêté ; sans lui (−1 :
+   aucun conforme, ou recherche interrompue), on montre le mieux noté parmi
+   ceux qui ont une simulation complète — « le moins éloigné », pas « le bon ». */
+function rrRetenu(etat){
+  const fs=(etat&&etat.finalistes)||[];
+  if(fs[etat&&etat.meilleur])return fs[etat.meilleur];
+  let m=null;
+  for(const f of fs)if(f.complet&&!f.complet.erreur&&(!m||rrNote(f.complet)>rrNote(m.complet)))m=f;
+  return m;
+}
+/* Le critère manqué le plus loin du compte. Tous se comptent en dB ou en dBi :
+   les écarts se comparent tels quels. */
+function rrPireEcart(ecarts){
+  let pire=null, d=-1;
+  for(const e of ecarts||[]){
+    if(e.ok)continue;
+    const g=typeof e.voulu==="number"&&typeof e.obtenu==="number"&&isFinite(e.obtenu)
+          ?Math.abs(e.obtenu-e.voulu):0;
+    if(!pire||g>d){ pire=e; d=g; }
+  }
+  return pire&&{e:pire, ecart:d};
+}
+
+/* ---------- Le cuivre : contours fermés ---------- */
+/* Une piste devient son contour. shortcut: bouts droits et angles en onglet
+   (plafonnés à 2 largeurs) ; à reprendre si l'on exporte un jour des pistes à
+   bouts ronds. */
+function rrPisteContour(pts,w){
+  const p=(pts||[]).filter((q,i,t)=>!i||q[0]!==t[i-1][0]||q[1]!==t[i-1][1]);
+  if(p.length<2||!(w>0))return null;
+  const n=[];
+  for(let i=0;i+1<p.length;i++){
+    const dx=p[i+1][0]-p[i][0], dy=p[i+1][1]-p[i][1], l=Math.hypot(dx,dy);
+    n.push([-dy/l, dx/l]);
+  }
+  const g=[], d=[];
+  for(let i=0;i<p.length;i++){
+    const a=n[Math.max(i-1,0)], b=n[Math.min(i,n.length-1)];
+    let mx=a[0]+b[0], my=a[1]+b[1];
+    const l=Math.hypot(mx,my);
+    if(l<1e-9){ mx=a[0]; my=a[1]; }else{ mx/=l; my/=l; }
+    const k=w/2/Math.max(mx*a[0]+my*a[1],0.25);
+    g.push([p[i][0]+mx*k, p[i][1]+my*k]);
+    d.unshift([p[i][0]-mx*k, p[i][1]-my*k]);
+  }
+  return [].concat.apply([],g.concat(d));
+}
+function rrContour(el){
+  if(!el)return null;
+  if(el.type==="piste")return rrPisteContour(el.pts,el.w);
+  if(el.type==="via")return el.d>0?conContour({type:"disque", cx:el.x, cy:el.y, r:el.d/2}):null;
+  return conContour(el);
+}
+/* Les formes du dessin, chacune avec son contour et le nom de sa couche. */
+function rrFormes(d){
+  const noms={};
+  for(const c of (d&&d.pile)||[])if(c.k==="cu")noms[c.uid]=c.nom;
+  const cuivres=Object.keys(noms);
+  const out=[];
+  for(const el of (d&&d.el)||[]){
+    const p=rrContour(el);
+    if(!p||p.length<6||p.some(v=>!isFinite(v)))continue;
+    out.push({el:el, p:p, via:el.type==="via", trou:!!el.trou&&el.type!=="via",
+              couche:el.type==="via"?"Vias":(noms[el.cu]||String(el.cu==null?"Cuivre":el.cu)),
+              dessus:el.type==="via"||!cuivres.length||String(el.cu)===cuivres[0]});
+  }
+  return out;
+}
+function rrBoite(p){
+  const b={x1:Infinity, y1:Infinity, x2:-Infinity, y2:-Infinity};
+  for(let i=0;i+1<p.length;i+=2){
+    b.x1=Math.min(b.x1,p[i]); b.x2=Math.max(b.x2,p[i]);
+    b.y1=Math.min(b.y1,p[i+1]); b.y2=Math.max(b.y2,p[i+1]);
+  }
+  return b;
+}
+
+/* =============================================================================
+   Les exports — chacun rend {nom, contenu, mime}, ou null s'il n'a rien à écrire
+   ============================================================================= */
+function rrNomFichier(fin,ext){
+  const c=(fin&&fin.cand)||{};
+  return ("recherche-"+(c.id||"antenne")+"-"+(c.motif||"motif"))
+    .replace(/[^0-9a-zA-Z_.-]/g,"_")+ext;
+}
+function rrFinDefaut(fin){
+  return fin||(typeof RECH!=="undefined"&&RECH.etat?rrRetenu(RECH.etat):null);
+}
+
+/* Touchstone à un port, dans la convention d'antExportS1p (16-resultats.js) :
+   « # HZ S RI R <R du port> ». */
+function rechExportS1p(fin){
+  fin=rrFinDefaut(fin);
+  const r=rrResultat(fin), d=rrDessin(fin);
+  if(!r||!r.s11_re||!r.s11_im)return null;
+  const port=((d&&d.ports)||[]).find(p=>p.excite)||{};
+  const R=port.R>0?port.R:50;
+  const l=["! Antenne openEMS — recherche automatique — "+(fin.cand.nom||fin.cand.id||""),
+           "! "+new Date().toISOString(),
+           "! simulation complete sur la carte equivalente (masse pleine hors zone)",
+           "# HZ S RI R "+R];
+  for(let i=0;i<r.f.length;i++)l.push([r.f[i],r.s11_re[i],r.s11_im[i]].join("  "));
+  return {nom:rrNomFichier(fin,".s1p"), contenu:l.join("\r\n"), mime:"text/plain;charset=utf-8"};
+}
+
+/* Le .csv : les colonnes d'antExportCsv, puis le diagramme (une colonne par
+   plan φ, en dB sous le maximum). Point-virgule et virgule décimale : c'est ce
+   qu'un tableur français ouvre sans question. */
+function rechExportCsv(fin){
+  fin=rrFinDefaut(fin);
+  const r=rrResultat(fin);
+  if(!r)return null;
+  const fr=v=>v==null?"":String(v).replace(".",",");
+  const col=k=>Array.isArray(r[k])?r[k]:[];
+  const l=["frequence_Hz;s11_dB;s11_reel;s11_imag;Z_reel_ohm;Z_imag_ohm;ROE"];
+  for(let i=0;i<r.f.length;i++)
+    l.push([r.f[i],r.s11_db[i],col("s11_re")[i],col("s11_im")[i],
+            col("z_re")[i],col("z_im")[i],col("vswr")[i]].map(fr).join(";"));
+  const nf=r.nf2ff;
+  if(nf&&nf.theta&&nf.e_norm&&nf.e_norm.length){
+    const plans=nf.e_norm.map((e,i)=>i).filter(i=>Array.isArray(nf.e_norm[i]));
+    l.push("", "diagramme a "+fr(nf.f)+" Hz;dB sous le maximum"+
+               (nf.dmax_dbi!=null?";directivite max "+fr(nf.dmax_dbi)+" dBi":""),
+           "theta_deg"+plans.map(i=>";phi_"+fr((nf.phi||[])[i]==null?i:nf.phi[i])+"_deg_dB").join(""));
+    for(let k=0;k<nf.theta.length;k++)
+      l.push([nf.theta[k]].concat(plans.map(i=>
+        +(20*Math.log10(Math.max(nf.e_norm[i][k]||0,1e-6))).toFixed(3))).map(fr).join(";"));
+  }
+  return {nom:rrNomFichier(fin,"-s11-diagramme.csv"), contenu:l.join("\r\n"),
+          mime:"text/csv;charset=utf-8"};
+}
+
+/* DXF R12 ASCII, au plus court : une section ENTITIES, une POLYLINE fermée par
+   forme, un calque par couche de cuivre. Millimètres, origine au coin bas-gauche
+   de la carte, y vers le haut — le repère du dessin. Les découpes vont sur un
+   calque « …_DECOUPE », les vias sur « VIAS » : rien n'est soustrait ici. */
+function rrCalque(nom){
+  return String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^0-9a-zA-Z]+/g,"_").replace(/^_|_$/g,"").toUpperCase()||"CUIVRE";
+}
+function rechExportDxf(fin){
+  fin=rrFinDefaut(fin);
+  const formes=rrFormes(rrDessin(fin));
+  if(!formes.length)return null;
+  const n=v=>(+v).toFixed(4);
+  const l=["999","Antenne openEMS - recherche automatique - unites : mm","0","SECTION","2","ENTITIES"];
+  for(const f of formes){
+    const c=rrCalque(f.couche)+(f.trou?"_DECOUPE":"");
+    l.push("0","POLYLINE","8",c,"66","1","70","1");
+    for(let i=0;i+1<f.p.length;i+=2)
+      l.push("0","VERTEX","8",c,"10",n(f.p[i]),"20",n(f.p[i+1]),"30","0.0");
+    l.push("0","SEQEND","8",c);
+  }
+  l.push("0","ENDSEC","0","EOF");
+  return {nom:rrNomFichier(fin,".dxf"), contenu:l.join("\r\n")+"\r\n", mime:"application/dxf"};
+}
+
+function rrJson(etat,spec,carte){
+  return {nom:"recherche-antenne.json", mime:"application/json",
+          contenu:JSON.stringify({
+            _note:"Recherche automatique d'antenne (js/42-recherche.js) : cahier des charges, "+
+                  "carte équivalente, tous les essais rapides et les finalistes en simulation complète.",
+            ecrit:new Date().toISOString(), spec:spec||null, carte:carte||null, etat:etat||null}, null, 1)};
+}
+function rechExportJson(){
+  const R=typeof RECH!=="undefined"?RECH:{};
+  return rrJson(R.etat,R.spec,R.carte);
+}
+
+function rechTelecharger(x){
+  if(!x)return false;
+  telecharger(new Blob([x.contenu],{type:x.mime}), x.nom);
+  return true;
+}
+
+/* =============================================================================
+   Les figures (SVG en ligne)
+   ============================================================================= */
+const RR_COULEURS=["#1b62c4","#c2410c","#15803d","#7e22ce"];
+
+/* La courbe S11 du retenu, la bande à tenir et le seuil. Les autres finalistes
+   en gris : on voit d'un coup d'œil de combien le retenu les devance. */
+function rrSvgS11(retenu,autres,spec){
+  const r=rrResultat(retenu);
+  if(!r)return "";
+  const W=720, H=300, g=54, dr=40, h=16, b=38;
+  const f1=r.f[0], f2=r.f[r.f.length-1];
+  const fini=r.s11_db.filter(isFinite);
+  const bas=Math.min(-30, 5*Math.floor(Math.min.apply(null,fini.concat([spec.s11_db||-10]))/5));
+  const X=f=>+(g+(f-f1)/(f2-f1||1)*(W-g-dr)).toFixed(1);
+  const Y=v=>+(h+(0-Math.max(Math.min(v,0),bas))/(0-bas)*(H-h-b)).toFixed(1);
+  const trace=q=>q.f.map((f,i)=>isFinite(q.s11_db[i])?X(f)+","+Y(q.s11_db[i]):"").filter(Boolean).join(" ");
+  const borne=f=>Math.min(Math.max(f,f1),f2);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Courbe S11">';
+  if(spec.f1<f2&&spec.f2>f1)
+    s+='<rect x="'+X(borne(spec.f1))+'" y="'+h+'" width="'+(X(borne(spec.f2))-X(borne(spec.f1))).toFixed(1)+
+       '" height="'+(H-h-b)+'" fill="#1b62c4" opacity=".1"/>';
+  for(let v=0;v>=bas;v-=10)
+    s+='<line x1="'+g+'" x2="'+(W-dr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#d6d9de"/>'+
+       '<text x="'+(g-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+rrNb(v,0)+'</text>';
+  for(let i=0;i<=4;i++){
+    const f=f1+(f2-f1)*i/4;
+    s+='<line x1="'+X(f)+'" x2="'+X(f)+'" y1="'+h+'" y2="'+(H-b)+'" stroke="#eceef1"/>'+
+       '<text x="'+X(f)+'" y="'+(H-b+15)+'" text-anchor="middle">'+rrHz(f)+'</text>';
+  }
+  if(isFinite(spec.s11_db))
+    s+='<line x1="'+g+'" x2="'+(W-dr)+'" y1="'+Y(spec.s11_db)+'" y2="'+Y(spec.s11_db)+
+       '" stroke="#b42318" stroke-dasharray="6 4"/><text x="'+(W-dr-4)+'" y="'+(Y(spec.s11_db)-5)+
+       '" text-anchor="end" fill="#b42318">seuil '+rrDb(spec.s11_db)+'</text>';
+  for(const a of autres){
+    const q=rrResultat(a);
+    if(q&&a!==retenu)s+='<polyline points="'+trace(q)+'" fill="none" stroke="#9aa1ab" stroke-width="1"/>';
+  }
+  s+='<polyline points="'+trace(r)+'" fill="none" stroke="#1b62c4" stroke-width="2.2"/>';
+  s+='<text x="'+g+'" y="'+(H-4)+'">S11 (dB) — bande à tenir en bleu clair, autres finalistes en gris</text>';
+  return s+'</svg>';
+}
+
+/* Le diagramme polaire : les plans que le résultat porte, pas un de plus.
+   e_norm est une amplitude normalisée à 1 : 20 log, comme antFfDessiner. */
+function rrSvgPolaire(nf){
+  if(!nf||!Array.isArray(nf.theta)||!Array.isArray(nf.e_norm))return "";
+  const plans=nf.e_norm.map((e,i)=>i).filter(i=>Array.isArray(nf.e_norm[i])&&nf.e_norm[i].length);
+  if(!plans.length)return "";
+  const W=380, H=400, cx=W/2, cy=186, R=140, PLAGE=30;
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Diagramme de rayonnement">';
+  for(let i=1;i<=3;i++)
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(R*i/3).toFixed(1)+'" fill="none" stroke="#d6d9de"/>'+
+       '<text x="'+(cx+3)+'" y="'+(cy-R*i/3+11).toFixed(1)+'" fill="#6b7280">'+rrNb(-PLAGE+PLAGE*i/3,0)+'</text>';
+  for(let a=0;a<360;a+=30){
+    const t=a*Math.PI/180;
+    s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R*Math.sin(t)).toFixed(1)+'" y2="'+(cy-R*Math.cos(t)).toFixed(1)+
+       '" stroke="#eceef1"/><text x="'+(cx+(R+15)*Math.sin(t)).toFixed(1)+'" y="'+(cy-(R+15)*Math.cos(t)+4).toFixed(1)+
+       '" text-anchor="middle">'+a+'°</text>';
+  }
+  plans.forEach(function(ip,k){
+    const pts=[];
+    for(let i=0;i<nf.theta.length;i++){
+      const db=20*Math.log10(Math.max(nf.e_norm[ip][i]||0,1e-6));
+      const r=R*Math.max(0,db+PLAGE)/PLAGE, t=nf.theta[i]*Math.PI/180;
+      pts.push((cx+r*Math.sin(t)).toFixed(1)+","+(cy-r*Math.cos(t)).toFixed(1));
+    }
+    const c=RR_COULEURS[k%RR_COULEURS.length];
+    s+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+c+'" stroke-width="2"/>'+
+       '<rect x="'+(14+k*92)+'" y="'+(H-22)+'" width="14" height="4" fill="'+c+'"/>'+
+       '<text x="'+(33+k*92)+'" y="'+(H-16)+'">φ = '+rrNbc((nf.phi||[])[ip]==null?ip:nf.phi[ip],1)+'°</text>';
+  });
+  return s+'</svg>';
+}
+
+/* Le dessin coté. `vue` = la fenêtre en mm ; `cotes` = les boîtes à coter
+   (largeur dessous, hauteur à gauche). y vers le haut, comme la carte. */
+function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre){
+  /* Une zone étroite et haute ne doit pas remplir la page : hauteur plafonnée. */
+  const W=470, m=46, k=Math.min((W-2*m)/Math.max(vue.x2-vue.x1,1e-6), 400/Math.max(vue.y2-vue.y1,1e-6));
+  const H=Math.round(2*m+(vue.y2-vue.y1)*k);
+  const X=x=>+(m+(x-vue.x1)*k).toFixed(2), Y=y=>+(m+(vue.y2-y)*k).toFixed(2);
+  const id="rr"+Math.round(vue.x1*1000)+"_"+Math.round(vue.x2*1000);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+rapEscHtml(titre)+'">'+
+        '<clipPath id="'+id+'"><rect x="'+m+'" y="'+m+'" width="'+((vue.x2-vue.x1)*k).toFixed(1)+'" height="'+(H-2*m)+'"/></clipPath>'+
+        '<g clip-path="url(#'+id+')">'+
+        '<rect x="'+X(0)+'" y="'+Y(carte.W)+'" width="'+(carte.L*k).toFixed(2)+'" height="'+(carte.W*k).toFixed(2)+
+        '" fill="#e7efe4" stroke="#55705a"/>';
+  /* Le dessous d'abord, puis le dessus, puis les découpes et les vias. */
+  const rang=f=>f.via?3:f.trou?2:f.dessus?1:0;
+  for(const f of formes.slice().sort((a,b)=>rang(a)-rang(b))){
+    const pts=[];
+    for(let i=0;i+1<f.p.length;i+=2)pts.push(X(f.p[i])+","+Y(f.p[i+1]));
+    s+='<polygon points="'+pts.join(" ")+'" fill="'+(f.via?"#374151":f.trou?"#e7efe4":f.dessus?"#c8772a":"#5b8fd6")+
+       '" fill-opacity="'+(f.via||f.trou?1:f.dessus?0.85:0.4)+'"/>';
+  }
+  if(zone)
+    s+='<rect x="'+X(zone.x1)+'" y="'+Y(zone.y2)+'" width="'+((zone.x2-zone.x1)*k).toFixed(2)+'" height="'+
+       ((zone.y2-zone.y1)*k).toFixed(2)+'" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
+  for(const p of ports||[])
+    if(isFinite(p.x)&&isFinite(p.y))
+      s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="4" fill="#fff" stroke="#111" stroke-width="1.5"/>'+
+         '<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="1.2" fill="#111"/>';
+  s+='</g>';
+  cotes.forEach(function(c,i){
+    const b=c.b, d=12+15*i;
+    const xa=X(Math.max(b.x1,vue.x1)), xb=X(Math.min(b.x2,vue.x2));
+    const ya=Y(Math.min(b.y2,vue.y2)), yb=Y(Math.max(b.y1,vue.y1));
+    const yl=H-m+d, xl=m-d;
+    s+='<g stroke="'+c.c+'" fill="'+c.c+'"><path d="M'+xa+' '+yl+'H'+xb+'M'+xa+' '+(yl-4)+'v8M'+xb+' '+(yl-4)+
+       'v8M'+xl+' '+ya+'V'+yb+'M'+(xl-4)+' '+ya+'h8M'+(xl-4)+' '+yb+'h8" fill="none"/>'+
+       '<text stroke="none" x="'+((xa+xb)/2).toFixed(1)+'" y="'+(yl-3)+'" text-anchor="middle">'+rrNbc(b.x2-b.x1,2)+'</text>'+
+       '<text stroke="none" transform="translate('+(xl-3)+' '+((ya+yb)/2).toFixed(1)+') rotate(-90)" text-anchor="middle">'+
+       rrNbc(b.y2-b.y1,2)+'</text></g>';
+  });
+  s+='<text x="'+m+'" y="16" font-weight="600">'+rapEscHtml(titre)+'</text>'+
+     '<text x="'+m+'" y="30" fill="#6b7280">'+cotes.map(c=>c.nom).join(" · ")+' — cotes en mm</text>';
+  return s+'</svg>';
+}
+
+/* =============================================================================
+   Le document
+   ============================================================================= */
+const RR_STYLE=
+"*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#1a1d21;font:14px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"+
+"main{max-width:1040px;margin:0 auto;padding:28px 32px 48px;background:#fff}"+
+"h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 10px;padding-bottom:5px;border-bottom:2px solid #1a1d21}"+
+"p{margin:6px 0}.sous{color:#6b7280;font-size:13px}"+
+".verdict{margin:18px 0 6px;padding:14px 18px;border-left:8px solid;border-radius:4px}"+
+".verdict b.t{display:block;font-size:24px;line-height:1.2}"+
+".verdict.ok{background:#e8f5ec;border-color:#15803d}.verdict.ok b.t{color:#15803d}"+
+".verdict.ko{background:#fdecea;border-color:#b42318}.verdict.ko b.t,.rouge{color:#b42318}"+
+".verdict.att{background:#fff4e0;border-color:#b45309}.verdict.att b.t{color:#b45309}"+
+"table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}"+
+"th,td{border:1px solid #d6d9de;padding:4px 8px;text-align:left;vertical-align:top}"+
+"th{background:#f3f4f6;font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}"+
+"tr.retenu td{background:#eef4fd;font-weight:600}tr.fin td:first-child{box-shadow:inset 3px 0 #1b62c4}"+
+".oui{color:#15803d;font-weight:600}.non{color:#b42318;font-weight:600}"+
+".fig{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.fig>div{flex:1 1 300px;min-width:0}"+
+"svg{width:100%;height:auto;display:block}svg text{font:11px system-ui,sans-serif;fill:#374151}"+
+".limites{background:#f8f9fb;border:1px solid #d6d9de;border-radius:4px;padding:10px 16px}.limites li{margin:5px 0}"+
+".outils{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}"+
+"button{font:inherit;padding:6px 12px;border:1px solid #1a1d21;border-radius:4px;background:#fff;cursor:pointer}"+
+"button:hover{background:#1a1d21;color:#fff}"+
+"@media print{body{background:#fff}main{padding:0;max-width:none}.outils{display:none}h2{break-after:avoid}table,svg,.verdict{break-inside:avoid}}";
+
+function rrTable(tetes,lignes){
+  return '<table><thead><tr>'+tetes.map(t=>'<th'+(t[0]==="#"?' class="n">'+t.slice(1):'>'+t)+'</th>').join("")+
+         '</tr></thead><tbody>'+lignes.join("")+'</tbody></table>';
+}
+function rrLigne(cases,cls){
+  return '<tr'+(cls?' class="'+cls+'"':'')+'>'+cases.map(c=>
+    Array.isArray(c)?'<td class="n">'+c[0]+'</td>':'<td>'+c+'</td>').join("")+'</tr>';
+}
+function rrOuiNon(v){ return v?'<span class="oui">oui</span>':'<span class="non">non</span>'; }
+function rrBande(q){
+  return q.bp_f1!=null&&q.bp_f2!=null?rrHz(q.bp_f1)+" – "+rrHz(q.bp_f2):"aucune";
+}
+
+function rechRapportHtml(etat,spec,carte){
+  const esc=rapEscHtml;
+  spec=spec||{};
+  const essais=(etat&&etat.essais)||[], finalistes=(etat&&etat.finalistes)||[];
+  const ret=rrRetenu(etat);
+  const comp=ret&&ret.complet&&!ret.complet.erreur?ret.complet:null;
+  const res=rrResultat(ret), dessin=rrDessin(ret), nf=res&&res.nf2ff;
+  const cand=(ret&&ret.cand)||null;
+  const q=rrResume(comp);
+  const C=carte||(dessin&&dessin.carte&&{L:dessin.carte.L, W:dessin.carte.W})||null;
+  const proto=(typeof RECH_PROTOCOLES!=="undefined"&&RECH_PROTOCOLES.find(p=>p.id===spec.protocole))||null;
+  const technos=(spec.technos||[]).map(rrTechno).join(", ")||"—";
+  const inacheve=!etat||(etat.phase!=="fini"&&!comp);
+
+  /* ---- le verdict ---- */
+  let v;
+  if(!etat)
+    v='<div class="verdict att"><b class="t">Aucune recherche</b>Aucune recherche n\'a été lancée : ce document ne porte que le cahier des charges.</div>';
+  else if(!comp){
+    const prov=essais.filter(e=>e.rapide&&!e.rapide.erreur).sort((a,b)=>rrNote(b.rapide)-rrNote(a.rapide))[0];
+    v='<div class="verdict att"><b class="t">Recherche inachevée</b>'+
+      (etat.phase==="arrete"?'La recherche a été arrêtée':'La recherche n\'est pas terminée')+
+      ' avant qu\'un finaliste ait reçu sa simulation complète : <b>aucun verdict de conformité ne peut être rendu</b>. '+
+      'Les essais rapides ci-dessous ne jugent que le S11, sur un maillage grossier, sans champ lointain.'+
+      (prov?'<br>Meilleur essai rapide à ce stade : <b>'+esc(prov.cand.nom||prov.cand.id)+'</b> ('+esc(rrTechno(prov.cand.techno))+
+            '), S11 au pire dans la bande '+rrDb(rrResume(prov.rapide).s11_pire_db)+'.':'')+'</div>';
+  }else{
+    const pire=rrPireEcart(comp.ecarts);
+    const cotes=Object.keys(cand.cotes||{}).slice(0,5).map(k=>esc(k)+" = "+rrValeur(cand.cotes[k])).join(" ; ");
+    v='<div class="verdict '+(comp.conforme?"ok":"ko")+'"><b class="t">'+(comp.conforme?"Conforme":"Non conforme")+'</b>'+
+      (comp.conforme?'Le motif retenu tient tous les critères du cahier des charges en simulation complète.'
+        :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné.'+
+         (pire?' Critère le plus loin du compte : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
+               ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':''))+
+      '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+
+      (cotes?'<br>Cotes principales : '+cotes+'.':'')+
+      '<br>Résonance '+rrHz(q.f0)+' · S11 au pire dans la bande '+rrDb(q.s11_pire_db)+' · rendement '+rrRend(q.rendement)+
+      ' · gain réalisé '+rrDb(q.gain_realise_dbi,"dBi")+'</div>';
+  }
+  if(etat&&etat.phase!=="fini"&&comp)
+    v+='<p class="rouge"><b>Recherche '+(etat.phase==="arrete"?'arrêtée':'en cours')+' avant la fin de la phase complète :</b> '+
+       finalistes.filter(f=>f.complet&&!f.complet.erreur).length+' finaliste(s) sur '+finalistes.length+
+       ' simulé(s) en complet. Le classement ci-dessous est partiel.</p>';
+
+  /* ---- les exports, portés par le document lui-même ---- */
+  const exports={json:rrJson(etat,spec,carte)};
+  if(ret){ exports.s1p=rechExportS1p(ret); exports.csv=rechExportCsv(ret); exports.dxf=rechExportDxf(ret); }
+  const lib={s1p:"Touchstone .s1p", csv:"S11 + diagramme .csv", dxf:"Cuivre .dxf", json:"Toutes les données .json"};
+  let h='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+        '<title>Recherche d\'antenne — rapport</title><style>'+RR_STYLE+'</style></head><body><main>'+
+        '<h1>Recherche automatique d\'antenne — rapport</h1>'+
+        '<p class="sous">'+(etat?'Lancée le '+rrDate(etat.debut)+(etat.fin?' · terminée le '+rrDate(etat.fin)+' (durée '+rrDuree(etat.debut,etat.fin)+')':'')+' · ':'')+
+        'Rapport écrit le '+rrDate(Date.now())+' · Antenne openEMS</p>'+v+
+        '<div class="outils">'+["s1p","csv","dxf","json"].filter(k=>exports[k]).map(k=>
+          '<button type="button" data-export="'+k+'">'+lib[k]+'</button>').join("")+
+        '<button type="button" onclick="print()">Imprimer</button></div>';
+
+  /* ---- 1. le cahier des charges ---- */
+  h+='<h2>1. Cahier des charges</h2>'+rrTable(["Exigence","Valeur"],[
+    rrLigne(["Bande à tenir", rrHz(spec.f1)+" – "+rrHz(spec.f2)+(proto?" ("+esc(proto.nom)+")":spec.protocole&&spec.protocole!=="libre"?" ("+esc(spec.protocole)+")":"")]),
+    rrLigne(["S11 sur toute la bande", "≤ "+rrDb(spec.s11_db)]),
+    rrLigne(["Rendement minimal", spec.rendement_db==null?"sans exigence":"≥ "+rrDb(spec.rendement_db)+" ("+rrNb(100*Math.pow(10,spec.rendement_db/10),0)+" %)"]),
+    rrLigne(["Directivité maximale", spec.dir_max_dbi==null?"sans limite":"≤ "+rrDb(spec.dir_max_dbi,"dBi")]),
+    rrLigne(["Gain réalisé minimal", spec.gain_min_dbi==null?"sans limite":"≥ "+rrDb(spec.gain_min_dbi,"dBi")]),
+    rrLigne(["Technologies permises", esc(technos)]),
+    rrLigne(["Zone d'antenne", C&&C.zone?rrNbc(C.zone.x2-C.zone.x1,2)+" × "+rrNbc(C.zone.y2-C.zone.y1,2)+" mm, au bord "+esc(C.bord||"—")+
+             " d'une carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":C?"carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":"—"]),
+    rrLigne(["Plan d'essais", (spec.essais==null?essais.length:spec.essais)+" motifs en simulation rapide, "+
+             (spec.finalistes==null?finalistes.length:spec.finalistes)+" finalistes en simulation complète"])
+  ].concat((spec.technos||[]).indexOf("cms")>=0&&spec.cms?[rrLigne(["Bloc CMS générique",
+     rrNbc(spec.cms.L,2)+" × "+rrNbc(spec.cms.W,2)+" × "+rrNbc(spec.cms.H,2)+" mm, εr = "+rrNbc(spec.cms.er,1)])]:[]));
+
+  /* ---- 2. le verdict critère par critère ---- */
+  if(comp){
+    h+='<h2>2. Verdict critère par critère — '+esc(cand.nom||cand.id)+'</h2>';
+    h+=(comp.ecarts||[]).length?rrTable(["Critère","#Voulu","#Obtenu","Tenu"],comp.ecarts.map(e=>
+        rrLigne([esc(e.critere),[rrValeur(e.voulu)],[rrValeur(e.obtenu)],rrOuiNon(e.ok)])))
+      :'<p class="sous">La notation n\'a rendu aucun détail par critère.</p>';
+    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],[
+      rrLigne(["Fréquence de résonance f₀",[rrHz(q.f0)]]),
+      rrLigne(["S11 à la résonance",[rrDb(q.s11_min_db)]]),
+      rrLigne(["S11 au pire dans la bande",[rrDb(q.s11_pire_db)]]),
+      rrLigne(["Bande sous −10 dB",[rrBande(q)]]),
+      rrLigne(["Rendement de rayonnement",[rrRend(q.rendement)]]),
+      rrLigne(["Directivité maximale",[q.dmax_dbi==null?"non mesurée":rrDb(q.dmax_dbi,"dBi")]]),
+      rrLigne(["Gain (IEEE, désadaptation exclue)",[q.gain_dbi==null?"non mesuré":rrDb(q.gain_dbi,"dBi")]]),
+      rrLigne(["Gain réalisé (désadaptation comprise)",[q.gain_realise_dbi==null?"non mesuré":rrDb(q.gain_realise_dbi,"dBi")]])]);
+    if(q.rendement==null)
+      h+='<p class="sous">Rendement, directivité et gain absents : ce résultat ne porte pas de champ lointain exploitable. '+
+         'Les critères qui en dépendent ne sont pas tenus pour acquis.</p>';
+  }
+
+  /* ---- 3. les finalistes ---- */
+  const classes=finalistes.slice().sort((a,b)=>rrNote(b.complet)-rrNote(a.complet));
+  h+='<h2>3. Classement des finalistes (simulation complète)</h2>';
+  h+=classes.length?rrTable(["#Rang","Motif","Technologie","#f₀","#S11 pire","Bande −10 dB","#Rendement","#Directivité","#Gain réalisé","#Note","Conforme"],
+    classes.map(function(f,i){
+      const c=f.complet, s=rrResume(c);
+      if(!c||c.erreur)
+        return rrLigne([[i+1],esc(f.cand.nom||f.cand.id)+' <span class="sous">'+esc(f.cand.id)+'</span>',esc(rrTechno(f.cand.techno)),
+          '<span class="sous">'+(c?"échec : "+esc(c.erreur):"simulation complète non faite")+'</span>',["—"],"—",["—"],["—"],["—"],["—"],"—"]);
+      return rrLigne([[i+1],esc(f.cand.nom||f.cand.id)+' <span class="sous">'+esc(f.cand.id)+'</span>',esc(rrTechno(f.cand.techno)),
+        [rrHz(s.f0)],[rrDb(s.s11_pire_db)],rrBande(s),[s.rendement==null?"—":rrNb(rrRendDb(s.rendement),1)+" dB"],
+        [rrDb(s.dmax_dbi,"dBi")],[rrDb(s.gain_realise_dbi,"dBi")],[rrNb(c.note,2)],rrOuiNon(c.conforme)],f===ret?"retenu":"");
+    }))+'<p class="sous">La ligne surlignée est le motif retenu. Chaque finaliste a été réaccordé une fois (cote de résonance × f₀ mesurée / f visée) avant sa simulation complète.</p>'
+    :'<p>Aucun finaliste : la recherche n\'a pas atteint la phase complète.</p>';
+
+  /* ---- 4. les courbes ---- */
+  if(res){
+    h+='<h2>4. Adaptation et rayonnement du motif retenu</h2><div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec)+'</div>';
+    const pol=rrSvgPolaire(nf);
+    const nPlans=nf&&Array.isArray(nf.e_norm)?nf.e_norm.filter(e=>Array.isArray(e)&&e.length).length:0;
+    h+='<div style="flex-basis:300px">'+(pol||'<p class="sous">Pas de diagramme de rayonnement : ce résultat ne porte pas de champ lointain.</p>')+
+       (pol?'<p class="sous">Champ normalisé à son maximum, en dB, à '+rrHz(nf.f)+' ; angle θ depuis la normale à la carte.'+
+            (nPlans===1?' Un seul plan de coupe a été calculé : la directivité annoncée repose sur lui seul.':'')+'</p>':'')+'</div></div>';
+  }
+
+  /* ---- 5. le dessin coté ---- */
+  if(dessin&&C){
+    const formes=rrFormes(dessin), zone=C.zone||null;
+    const tout={x1:0, y1:0, x2:C.L, y2:C.W};
+    const mg=Math.max(C.L,C.W)*0.02;
+    h+='<h2>5. Dessin coté du motif retenu</h2><div class="fig"><div>'+
+       rrSvgDessin(formes,C,zone,dessin.ports,{x1:-mg, y1:-mg, x2:C.L+mg, y2:C.W+mg},
+                   [{b:tout, c:"#374151", nom:"carte"}].concat(zone?[{b:zone, c:"#b42318", nom:"zone d'antenne (pointillé rouge)"}]:[]),"Carte équivalente")+'</div>';
+    if(zone){
+      /* Le motif = le cuivre contenu dans la zone ; la masse reste dehors. */
+      const e=1e-6, bm={x1:Infinity, y1:Infinity, x2:-Infinity, y2:-Infinity};
+      for(const f of formes){
+        const b=rrBoite(f.p);
+        if(f.trou||b.x1<zone.x1-e||b.x2>zone.x2+e||b.y1<zone.y1-e||b.y2>zone.y2+e)continue;
+        bm.x1=Math.min(bm.x1,b.x1); bm.y1=Math.min(bm.y1,b.y1); bm.x2=Math.max(bm.x2,b.x2); bm.y2=Math.max(bm.y2,b.y2);
+      }
+      const z=Math.max(zone.x2-zone.x1,zone.y2-zone.y1)*0.12;
+      h+='<div>'+rrSvgDessin(formes,C,zone,dessin.ports,{x1:zone.x1-z, y1:zone.y1-z, x2:zone.x2+z, y2:zone.y2+z},
+           (isFinite(bm.x1)?[{b:bm, c:"#8a4b12", nom:"emprise du motif"}]:[]).concat([{b:zone, c:"#b42318", nom:"zone"}]),"Zone d'antenne")+'</div>';
+    }
+    h+='</div><p class="sous">Cuivre du dessus en orange, autres couches en bleu, port d\'alimentation au point cerclé. Origine au coin bas-gauche de la carte.</p>';
+  }
+  if(cand&&cand.cotes&&Object.keys(cand.cotes).length)
+    h+='<h2>6. Cotes du motif retenu</h2>'+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>
+        rrLigne([esc(k),[rrValeur(cand.cotes[k])],k===cand.accord?"cote de résonance (réaccordée)":""])))+
+       '<p class="sous">Longueurs en millimètres ; les nombres de méandres ou de spires sont sans unité.'+
+       (cand.note?' Ce qui distingue ce motif : '+esc(cand.note)+'.':'')+'</p>';
+
+  /* ---- 7. l'empilage et les pièces ---- */
+  const pile=(C&&C.pile)||(dessin&&dessin.pile)||[];
+  if(pile.length)
+    h+='<h2>7. Empilage</h2>'+rrTable(["Couche","Nature","#Épaisseur","#εr","#tan δ"],pile.map(c=>
+      rrLigne([esc(c.nom||"—"),c.k==="cu"?"cuivre":"diélectrique"+(c.mat?" ("+esc(c.mat)+")":""),
+               [rrNbc(c.ep,3)+" mm"],[c.k==="cu"?"":rrNbc(c.er,2)],[c.k==="cu"?"":rrNbc(c.df,4)]])));
+  const corps=[];
+  for(const p of (C&&C.pieces)||[])
+    for(const c of p.corps||[]){
+      /* Deux formes possibles : celle d'antPiecesDoc (matière déjà nommée) ou
+         celle d'ANT.pieces (un identifiant d'ANT_MATIERES). */
+      const m=c.materiau?{nom:c.matiere, m:c.materiau}:typeof antMatiere==="function"?antMatiere(c.matiere):{nom:c.matiere};
+      corps.push(rrLigne([esc(p.nom||"—"),esc(c.nom||"—"),esc(m.nom||"—"),
+        [m.m==="metal"||m.m==="ignore"?"":rrNbc(c.er,2)],[m.m==="metal"||m.m==="ignore"?"":rrNbc(c.df,4)]]));
+    }
+  h+='<h2>8. Pièces mécaniques reprises</h2>'+(corps.length?rrTable(["Pièce","Corps","Matière","#εr","#tan δ"],corps)
+     :'<p>Aucune pièce (boîtier, pile) n\'entre dans la simulation.</p>');
+
+  /* ---- 9. les essais rapides ---- */
+  const finIds={};
+  for(const f of finalistes)finIds[String(f.cand.id).replace(/r$/,"")]=1;
+  h+='<h2>9. Essais rapides ('+essais.length+')</h2>';
+  h+=essais.length?rrTable(["#N°","Motif","Technologie","Ce qui le distingue","#f₀","#S11 min","#S11 pire en bande","#Note","Finaliste"],
+    essais.map(function(e,i){
+      const r=e.rapide, s=rrResume(r), f=finIds[e.cand.id];
+      const tete=[[i+1],esc(e.cand.nom||e.cand.id)+' <span class="sous">'+esc(e.cand.id)+'</span>',esc(rrTechno(e.cand.techno)),esc(e.cand.note||"")];
+      if(!r||r.erreur)
+        return rrLigne(tete.concat(['<span class="sous">'+(r?"échec : "+esc(r.erreur):"non simulé")+'</span>',["—"],["—"],["—"],""]));
+      return rrLigne(tete.concat([[rrHz(s.f0)],[rrDb(s.s11_min_db)],[rrDb(s.s11_pire_db)],[rrNb(r.note,2)],f?"oui":""]),f?"fin":"");
+    }))+'<p class="sous">Simulation rapide : champ lointain éteint, arrêt à −25 dB, maillage grossier. La note ne juge ici que le S11.</p>'
+    :'<p>Aucun essai n\'a été simulé.</p>';
+
+  /* ---- 10. les réglages ---- */
+  const bande=dessin&&dessin.bande;
+  h+='<h2>10. Réglages de simulation</h2>'+rrTable(["Phase","Arrêt","Maillage","Champ lointain","Sert à"],[
+    rrLigne(["Rapide","−25 dB","grossier","éteint","trier les "+essais.length+" motifs sur leur S11"]),
+    rrLigne(["Complète","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)","juger les finalistes sur tous les critères"])])+
+    '<p class="sous">Solveur openEMS (FDTD), port de '+rrNbc((((dessin&&dessin.ports)||[]).find(p=>p.excite)||{}).R||50,1)+' Ω'+
+    (bande&&bande.f1&&bande.f2?', bande simulée '+rrHz(bande.f1)+' – '+rrHz(bande.f2):'')+'.</p>';
+
+  /* ---- 11. les limites : TOUJOURS ---- */
+  h+='<h2>11. Limites de ce résultat</h2><ul class="limites">'+
+     '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et une masse pleine partout hors de la zone d\'antenne. '+
+     '<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
+     'Le motif retenu est à resimuler sur la carte réelle, puis à mesurer.</li>'+
+     (cand&&cand.techno==="cms"?'<li><b class="rouge">Modèle CMS générique, à recaler sur la fiche du fabricant.</b> Le composant est représenté par un bloc céramique '+
+       (spec.cms?'de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+', ':'')+
+       'posé sur un brin court : ce n\'est le modèle d\'aucune référence du commerce. Fréquence, bande et rendement sont indicatifs tant que l\'empreinte et le réseau d\'accord du fabricant n\'ont pas été repris.</li>':'')+
+     (inacheve?'<li><b>Recherche inachevée.</b> Aucune simulation complète : ni rendement, ni directivité, ni gain n\'ont été calculés.</li>':'')+
+     '<li>Les matières des pièces mécaniques portent des valeurs de littérature (εr, tan δ) ; la fiche du fournisseur prévaut.</li></ul>';
+
+  /* « < » échappé : un « </script> » dans une donnée fermerait le bloc. */
+  h+='<script type="application/json" id="rrExports">'+JSON.stringify(exports).replace(/</g,"\\u003c")+'</script>'+
+     '<script>(function(){var x=JSON.parse(document.getElementById("rrExports").textContent);'+
+     'document.querySelectorAll("[data-export]").forEach(function(b){b.onclick=function(){var e=x[b.dataset.export];if(!e)return;'+
+     'var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([e.contenu],{type:e.mime}));a.download=e.nom;'+
+     'document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},10000);};});})();</script>';
+  return h+'</main></body></html>';
+}
+
+/* Le rapport dans son onglet. Si le navigateur refuse la fenêtre, le fichier
+   part en téléchargement : on ne perd pas le rapport pour un bloqueur. */
+function rechRapportOuvrir(){
+  const R=typeof RECH!=="undefined"?RECH:{};
+  const html=rechRapportHtml(R.etat,R.spec,R.carte);
+  const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+  if(!window.open(url,"_blank"))
+    rechTelecharger({nom:"recherche-antenne-rapport.html", contenu:html, mime:"text/html;charset=utf-8"});
+  setTimeout(function(){ URL.revokeObjectURL(url); },60000);
+}
