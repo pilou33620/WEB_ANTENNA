@@ -446,6 +446,7 @@ const RR_STYLE=
 ".verdict.ok{background:#e8f5ec;border-color:#15803d}.verdict.ok b.t{color:#15803d}"+
 ".verdict.ko{background:#fdecea;border-color:#b42318}.verdict.ko b.t,.rouge{color:#b42318}"+
 ".verdict.att{background:#fff4e0;border-color:#b45309}.verdict.att b.t{color:#b45309}"+
+".tab{overflow-x:auto}"+
 "table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}"+
 "th,td{border:1px solid #d6d9de;padding:4px 8px;text-align:left;vertical-align:top}"+
 "th{background:#f3f4f6;font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}"+
@@ -461,8 +462,9 @@ const RR_STYLE=
 "@media print{body{background:#fff}main{padding:0;max-width:none}.outils{display:none}h2{break-after:avoid}table,svg,.verdict{break-inside:avoid}}";
 
 function rrTable(tetes,lignes){
-  return '<table><thead><tr>'+tetes.map(t=>'<th'+(t[0]==="#"?' class="n">'+t.slice(1):'>'+t)+'</th>').join("")+
-         '</tr></thead><tbody>'+lignes.join("")+'</tbody></table>';
+  /* Dans un cadre qui défile : un tableau large ne doit pas élargir la page d'un téléphone. */
+  return '<div class="tab"><table><thead><tr>'+tetes.map(t=>'<th'+(t[0]==="#"?' class="n">'+t.slice(1):'>'+t)+'</th>').join("")+
+         '</tr></thead><tbody>'+lignes.join("")+'</tbody></table></div>';
 }
 function rrLigne(cases,cls){
   return '<tr'+(cls?' class="'+cls+'"':'')+'>'+cases.map(c=>
@@ -475,13 +477,16 @@ function rrBande(q){
 
 /* Les grandeurs d'un résumé, une ligne [libellé, valeur] chacune : la même
    liste sert à la carte équivalente et à la carte réelle, côte à côte. */
-function rrGrandeurs(q){
-  const rs=q.reseau;
-  return [["Fréquence de résonance f₀",rrHz(q.f0)],
-          ["S11 à la résonance",rrDb(q.s11_min_db)],
-          ["S11 au pire dans la bande"+(rs?" (avec le réseau d'adaptation)":""),rrDb(q.s11_pire_db)]]
-    .concat(rs?[["S11 au pire dans la bande, antenne seule (brut)",rrDb(rs.s11_pire_db_brut)]]:[],
-         [["Bande sous −10 dB",rrBande(q)],
+/* `reseau` = un réseau d'adaptation est en jeu (ici ou sur l'autre carte) : la
+   ligne « brut » paraît, et f₀, le creux et la bande sont dits de l'antenne
+   NUE — c'est ce que rechResume (42) garde, le réaccord en a besoin. */
+function rrGrandeurs(q,reseau){
+  const rs=q.reseau, nue=reseau?", antenne seule":"";
+  return [["Fréquence de résonance f₀"+nue,rrHz(q.f0)],
+          ["S11 à la résonance"+nue,rrDb(q.s11_min_db)],
+          ["S11 au pire dans la bande"+(reseau?", avec le réseau d'adaptation":""),rs||!reseau?rrDb(q.s11_pire_db):"sans réseau"]]
+    .concat(reseau?[["S11 au pire dans la bande, antenne seule (brut)",rs?rrDb(rs.s11_pire_db_brut):rrDb(q.s11_pire_db)]]:[],
+         [["Bande sous −10 dB"+nue,rrBande(q)],
           ["Rendement de rayonnement",rrRend(q.rendement)],
           ["Directivité maximale",q.dmax_dbi==null?"non mesurée":rrDb(q.dmax_dbi,"dBi")],
           ["Gain (IEEE, désadaptation exclue)",q.gain_dbi==null?"non mesuré":rrDb(q.gain_dbi,"dBi")],
@@ -491,11 +496,12 @@ function rrElement(e){
   return (e.type==="L"?"L":e.type==="C"?"C":String(e.type||"?"))+" "+rrNbc(e.valeur,2)+" "+(e.unite||"");
 }
 /* Le schéma du réseau, en texte : les éléments en série sur la ligne, ceux en
-   parallèle pendus à la masse, DANS L'ORDRE où l'état les donne.
+   parallèle pendus à la masse. rechAdapter (42) range `elements` DE L'ANTENNE
+   VERS LA SOURCE : on les retourne, le port se lit à gauche.
    shortcut: deux éléments en parallèle voisins se chevaucheraient ; un réseau
    en L n'en a qu'un — à reprendre si l'on passe au réseau en π. */
 function rrReseauSchema(rs){
-  const els=(rs.elements||[]).filter(Boolean);
+  const els=(rs.elements||[]).filter(Boolean).reverse();
   if(!els.length)return "";
   let l1="Port ──", bas=["","","",""];
   const pose=(i,col,t)=>{ bas[i]=bas[i].padEnd(Math.max(col,0))+t; };
@@ -513,14 +519,14 @@ function rrReseauSchema(rs){
 function rrReseauHtml(titre,q){
   const rs=q&&q.reseau;
   if(!rs)return "";
-  const els=(rs.elements||[]).filter(Boolean), sch=rrReseauSchema(rs);
+  const els=(rs.elements||[]).filter(Boolean).reverse(), sch=rrReseauSchema(rs);
   return '<h3>'+titre+'</h3><p>Topologie : <b>'+rapEscHtml(rs.topologie||"non précisée")+'</b>. '+
     'S11 au pire dans la bande : <b>'+rrDb(rs.s11_pire_db_brut)+'</b> pour l\'antenne seule, <b>'+rrDb(q.s11_pire_db)+
     '</b> avec le réseau.</p>'+(sch?'<pre class="schema">'+rapEscHtml(sch)+'</pre>':'')+
     (els.length?rrTable(["Élément","Position","#Valeur"],els.map(e=>rrLigne([
       e.type==="L"?"Inductance":e.type==="C"?"Condensateur":rapEscHtml(String(e.type||"—")),
       e.pos==="serie"?"en série":e.pos==="parallele"?"en parallèle, vers la masse":rapEscHtml(String(e.pos||"—")),
-      [rrNbc(e.valeur,2)+" "+rapEscHtml(e.unite||"")]]))):'<p class="sous">Le calcul n\'a rendu aucun élément.</p>');
+      [rrNbc(e.valeur,2)+" "+rapEscHtml(e.unite||"")]]))):'<p class="sous">Aucun composant à poser.</p>');
 }
 
 function rechRapportHtml(etat,spec,carte){
@@ -644,7 +650,7 @@ function rechRapportHtml(etat,spec,carte){
         rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],[rrValeur(e.obtenu)],
                  e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok)])))
       :'<p class="sous">La notation n\'a rendu aucun détail par critère.</p>';
-    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],rrGrandeurs(q).map(g=>rrLigne([g[0],[g[1]]])));
+    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],rrGrandeurs(q,!!q.reseau).map(g=>rrLigne([g[0],[g[1]]])));
     if(q.rendement==null)
       h+='<p class="sous">Rendement, directivité et gain absents : ce résultat ne porte pas de champ lointain exploitable. '+
          'Les critères qui en dépendent ne sont pas tenus pour acquis.</p>';
@@ -663,10 +669,8 @@ function rechRapportHtml(etat,spec,carte){
           return rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],
                           [o?rrValeur(o.obtenu):"—"],tenu(o),[r?rrValeur(r.obtenu):"—"],tenu(r)]);
         }));
-      /* Les deux listes n'ont pas la même longueur si un seul côté porte un réseau : on apparie par libellé. */
-      const ge=rrGrandeurs(q), gr=rrGrandeurs(qr), de=(l,g)=>(l.find(x=>x[0]===g[0])||["","—"])[1];
-      h+=rrTable(["Grandeur mesurée","#Carte équivalente","#Carte réelle"],(gr.length>=ge.length?gr:ge).map(g=>
-           rrLigne([g[0],[de(ge,g)],[de(gr,g)]])));
+      const rz=!!(q.reseau||qr.reseau), ge=rrGrandeurs(q,rz), gr=rrGrandeurs(qr,rz);
+      h+=rrTable(["Grandeur mesurée","#Carte équivalente","#Carte réelle"],ge.map((g,i)=>rrLigne([g[0],[g[1]],[gr[i][1]]])));
       if(isFinite(q.f0)&&isFinite(qr.f0)&&q.f0>0)
         h+='<p class="sous">De la carte équivalente à la carte réelle, la résonance se déplace de '+rrNb((qr.f0-q.f0)/1e6,1)+' MHz ('+
            rrNb(100*(qr.f0-q.f0)/q.f0,1)+' %)'+(isFinite(q.s11_pire_db)&&isFinite(qr.s11_pire_db)?' et le S11 au pire dans la bande de '+
@@ -698,7 +702,7 @@ function rechRapportHtml(etat,spec,carte){
        rrReseauHtml("Réseau d'adaptation"+(reel&&qr.reseau?" calculé sur la carte équivalente (pour mémoire)":""),q);
     if(q.reseau||qr.reseau)
       h+='<p class="sous">Réseau en L idéal, calculé sur l\'impédance simulée au centre de la bande puis appliqué à toute la courbe. '+
-         'Éléments dans l\'ordre où le calcul les donne ; composants sans pertes ni tolérance.</p>';
+         'Schéma et tableau se lisent du port (la source) vers l\'antenne ; composants sans pertes ni tolérance.</p>';
     h+='<div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec,reel)+'</div>';
     const pol=rrSvgPolaire(nf);
     const nPlans=nf&&Array.isArray(nf.e_norm)?nf.e_norm.filter(e=>Array.isArray(e)&&e.length).length:0;

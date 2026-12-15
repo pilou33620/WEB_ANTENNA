@@ -362,8 +362,9 @@ async function rechEstimer(cands){
      4. si 3 essais + 1 finaliste dépassent encore, ce minimum est lancé quand
         même, et `depasse` et le texte le disent.
    budget_s = 0 : sans limite, rien n'est réduit. Fonction pure. */
+function rechBudget(spec){ return spec.budget_s==null?RECH_BUDGET_S:Math.max(0, +spec.budget_s||0); }
 function rechPlan(spec, n, moyR, moyC, reelle){
-  const budget=spec.budget_s==null?RECH_BUDGET_S:Math.max(0, +spec.budget_s||0);
+  const budget=rechBudget(spec);
   const dem={essais:Math.max(0, spec.essais|0), finalistes:Math.max(1, spec.finalistes|0)};
   const chiffre=moyR>0&&moyC>0, vr=reelle&&chiffre?moyC:0, min=Math.min(RECH_MIN_ESSAIS, n);
   const cout=(a, b)=>a*moyR+b*moyC+vr, tient=(reste, un)=>Math.floor(reste/un+1e-9);
@@ -443,7 +444,7 @@ async function rechLancer(neuve){
   // le budget : chiffrer d'abord (sans limite de temps, rien à chiffrer), réduire ensuite
   RECH_C.enCours=true; RECH_C.stop=false;
   try{
-    const est=spec.budget_s===0?{moyR:0, moyC:0}:await rechEstimer(cands);
+    const est=rechBudget(spec)?await rechEstimer(cands):{moyR:0, moyC:0};
     plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null);
     if(plan.essais<cands.length){
       // redemandés à 41-candidats.js plutôt que tronqués : la répartition par techno est la sienne

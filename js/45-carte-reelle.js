@@ -36,6 +36,7 @@
    ============================================================================= */
 
 const RECH_NET_ANTENNE="ANTENNE_RECH";
+const RECH_REELLE_JEU=0.3;      // mm d'isolement entre le pied d'alimentation et le cuivre existant, hors zone
 /* La carte capturée. `doc` est une CHAÎNE : mdlCharger écrit dans le document
    qu'on lui donne, une chaîne ne se laisse pas abîmer. En mémoire seulement —
    un rechargement de la page la perd, et rechReellePossible() le dit. */
@@ -102,7 +103,7 @@ function rechReelleDisjoint(a, b){ return a.x2<=b.x1||a.x1>=b.x2||a.y2<=b.y1||a.
    `couches` (Set d'index). Les versements reçoivent un trou coupé à leur bord
    — le geste de conDecoupesPour —, un versement entièrement dedans disparaît. */
 function rechReelleOter(doc, forme, couches){
-  const B=rechReelleBoite(forme);
+  const B=rechReelleBoite(forme), touches=new Set();
   doc.plans=doc.plans.filter(function(g){
     if(!couches.has(g.c))return true;
     g.g=(g.g||[]).filter(function(ct){
@@ -111,6 +112,7 @@ function rechReelleOter(doc, forme, couches){
       if(m===null)throw new Error("Découpe de la zone d'antenne dans le cuivre de « "+doc.couches[g.c]+
                                   " » non calculable : la carte réelle ne peut pas être préparée.");
       if(!m.length)return true;
+      touches.add(g.n);
       const aire=p=>Math.abs(polyAire(p));
       if(m.reduce((s, p)=>s+aire(p), 0)>=aire(ct.o)*(1-1e-6))return false;      // tout le versement est dans la zone
       /* Un ancien trou tout entier dans la forme ne sert plus : le nouveau le couvre. */
@@ -134,7 +136,7 @@ function rechReelleOter(doc, forme, couches){
       if(rechReelleDisjoint(s, B)){
         if(!suite.length)suite.push(p.p[i], p.p[i+1]);
         suite.push(p.p[i+2], p.p[i+3]);
-      }else fin();
+      }else{ fin(); touches.add(p.n); }
     }
     fin();
   });
@@ -142,8 +144,11 @@ function rechReelleOter(doc, forme, couches){
   doc.arcs=(doc.arcs||[]).filter(function(a){
     if(!couches.has(a.c)||typeof antArcEnPolyligne!=="function")return true;
     const b=rechReelleBoite(antArcEnPolyligne(a)), d=(a.w||0)/2;
-    return rechReelleDisjoint({x1:b.x1-d, y1:b.y1-d, x2:b.x2+d, y2:b.y2+d}, B);
+    const garde=rechReelleDisjoint({x1:b.x1-d, y1:b.y1-d, x2:b.x2+d, y2:b.y2+d}, B);
+    if(!garde)touches.add(a.n);
+    return garde;
   });
+  return touches;
 }
 
 /* Pastilles et perçages dont le centre est dans l'une des formes : ils partent
@@ -183,7 +188,7 @@ function rechReellePrimitive(o, s){
 /* ==========================================================================
    Le document augmenté — sans rien toucher à l'écran : c'est ce que le banc
    éprouve. Rend {doc, port (unité du fichier), dessus, reference, net,
-   primitives}. Lève une Error lisible.
+   primitives, avis}. Lève une Error lisible.
    ========================================================================== */
 function rechReelleDocument(motif, carte){
   if(!RECH_REELLE.doc)throw new Error("Aucune carte réelle en mémoire : la recherche est partie d'une carte dessinée, ou la page a été rechargée.");
@@ -204,7 +209,6 @@ function rechReelleDocument(motif, carte){
   const trous=els.filter(el=>el.trou&&el.type!=="via"&&el.type!=="piste").map(conContour).filter(Boolean);
   rechReelleOter(doc, zone, new Set([dessus]));
   trous.forEach(t=>rechReelleOter(doc, t, new Set(cu)));
-  rechReelleOterPonctuels(doc, [zone].concat(trous));
 
   /* La référence : le premier cuivre sous le dessus qui porte la masse sous le port. */
   const port={x:motif.port.x*s, y:motif.port.y*s, w:motif.port.w*s, l:motif.port.l*s};
@@ -214,6 +218,23 @@ function rechReelleDocument(motif, carte){
   if(reference==null)
     throw new Error("Sous le port de l'antenne (x "+rechNb(motif.port.x)+", y "+rechNb(motif.port.y)+" mm), aucune couche de « "+
                     RECH_REELLE.nom+" » ne porte le net de masse « "+doc.nets[iMasse]+" » : pas de plan de référence pour l'alimenter.");
+
+  /* HORS DE LA ZONE, le pied d'alimentation tombe sur la carte telle qu'elle est : le cuivre
+     existant de sa couche lui cède la place, à RECH_REELLE_JEU près — sans quoi une masse
+     coulée sur le dessus le court-circuiterait. Ce qui est ôté là est DIT (`avis`). */
+  const Z=rechReelleBoite(zone), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
+  els.forEach(function(el){
+    if(el.trou||el.type==="via"||el.net==="GND")return;
+    const b=conBoite(el);
+    if(b.x1>=Z.x1&&b.x2<=Z.x2&&b.y1>=Z.y1&&b.y2<=Z.y2&&el.cu!=="bas")return;
+    const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
+    gardes.push(garde);
+    rechReelleOter(doc, garde, new Set([el.cu==="bas"?reference:dessus])).forEach(n=>cedes.add(n));
+  });
+  rechReelleOterPonctuels(doc, [zone].concat(trous, gardes));
+  const avis=[];
+  if(cedes.size)avis.push("Hors de la zone, le pied d'alimentation a fait ôter du cuivre existant ("+
+    Array.from(cedes).map(n=>"« "+(doc.nets[n]!=null?doc.nets[n]:"sans net")+" »").join(", ")+") : à reprendre au routage.");
 
   let net=doc.nets.indexOf(RECH_NET_ANTENNE);
   if(net<0)net=doc.nets.push(RECH_NET_ANTENNE)-1;
@@ -235,7 +256,7 @@ function rechReelleDocument(motif, carte){
   if(doc.stats){ doc.stats.nets=doc.nets.length; doc.stats.pistes=doc.pistes.length;
                  doc.stats.plans=doc.plans.length; doc.stats.percages=doc.percages.length; }
   return {doc:doc, port:port, dessus:doc.couches[dessus], reference:doc.couches[reference],
-          couches:[dessus, reference], net:net, primitives:primitives, ligne:motif.ligne||null, s:s};
+          couches:[dessus, reference], net:net, primitives:primitives, ligne:motif.ligne||null, s:s, avis:avis};
 }
 
 /* ==========================================================================
@@ -271,5 +292,7 @@ function rechReellePoser(fin){
   const f=(RECH.spec.f1+RECH.spec.f2)/2;
   ANT.bande.f1=RECH.spec.f1*0.85; ANT.bande.f2=RECH.spec.f2*1.15; ANT.bande.fcible=f;
   if(typeof antMaj==="function")antMaj(true);
+  if(typeof hint==="function")hint("Carte réelle « "+RECH_REELLE.nom+" » : antenne injectée dans la zone (net "+RECH_NET_ANTENNE+
+                                   "), port "+r.dessus+" → "+r.reference+"."+(r.avis.length?" "+r.avis.join(" "):""));
   return r;
 }

@@ -6,12 +6,22 @@
    tire la « carte équivalente », la liste des motifs à essayer, et sait en
    poser un en mode conception, prêt à simuler (42-recherche.js enchaîne).
 
-   AUCUN MOTIF N'EST INVENTÉ ICI. Chaque candidat est un gabarit de
-   22-antennes.js — monopôle, IFA, MIFA, brin coudé, hélice — tracé par SON
-   `tracer()`, avec ses cotes. Ce fichier ne fait que trois choses au tracé :
-   il jette la masse du gabarit (la masse est la carte du client), il tourne
-   le reste par quarts de tour pour que le bord de masse du gabarit tombe sur
-   le bord intérieur de la zone, et il le glisse le long de ce bord.
+   LES MOTIFS IMPRIMÉS ET LES FILS NE SONT PAS INVENTÉS ICI. Ce sont les
+   gabarits de 22-antennes.js — monopôle, IFA, MIFA, brin coudé, hélice —
+   tracés par LEUR `tracer()`, avec leurs cotes. Ce fichier ne fait que trois
+   choses à leur tracé : il jette la masse du gabarit (la masse est la carte
+   du client), il tourne le reste par quarts de tour pour que le bord de masse
+   du gabarit tombe sur le bord intérieur de la zone, et il le glisse le long
+   de ce bord.
+
+   TROIS MOTIFS SONT TRACÉS ICI, faute de gabarit (RECH_PROPRES) : la puce CMS
+   à l'empreinte de sa fiche, la fente quart d'onde dans la masse et le patch
+   sur pavé céramique. Leurs cotes de départ sont les formules d'usage, dites
+   à côté de chacune ; c'est le réaccord qui les rattrape.
+
+   LES TECHNOLOGIES DES AUTRES FICHIERS (film collé, métallisation du boîtier :
+   44-antennes-boitier.js) entrent par RECH_MOTIFS_PLUS : elles rendent leurs
+   candidats, posent leur antenne et la réaccordent elles-mêmes.
 
    LA MASSE est un rectangle L × W sur la DEUXIÈME couche de cuivre — celle
    contre laquelle `conPoser` pose le port —, la zone en découpe.
@@ -24,11 +34,17 @@
    est hors zone, sur la carte, et il est compté (`pied`). Les antennes en
    volume (fils) sont ENTIÈREMENT dans la zone, pastille comprise : la masse
    avance alors sous la pastille, de sa largeur.
+   ZONE STRICTE (spec.stricte) : le motif imprimé est avancé de son pied, comme
+   un fil de sa pastille — tout son cuivre est dans la zone, la masse avance
+   dessous d'autant — et ce qui ne peut pas l'être (fente qui sort de la zone,
+   alimentation d'une puce CMS) est rejeté : `pied` vaut toujours 0.
 
-   NON VÉRIFIÉ : qu'un fil ou le bloc CMS passe sous le boîtier quand une pièce
-   couvre la zone (les pièces sont des maillages quelconques) — seule la
-   hauteur `h` de la zone borne le volume. `hb` (sous la carte) est ignoré :
-   aucun motif existant ne se pose dessous.
+   LES PIÈCES. Ce qui dépasse de la carte (fil, bloc, pavé) est échantillonné
+   en points, et un candidat dont un point tombe DANS la matière d'une pièce
+   est rejeté (rechCollision : parité des traversées, le boîtier est creux).
+   shortcut: des points, pas des volumes — une paroi plus mince que le pas
+   d'échantillonnage (0,5 mm sur un fil, 1 mm dans un bloc) peut passer entre
+   deux points ; à reprendre par un vrai test segment-triangle si cela arrive.
    ============================================================================= */
 
 const RECH_JEU=0.2;          // mm de garde entre le cuivre du motif et le bord de la zone
@@ -37,15 +53,28 @@ const RECH_BORDS=["haut", "bas", "gauche", "droite"];
 const RECH_MOTIFS={
   pcb:["ifa", "mifa", "monopole"],
   fil:["brin", "helice"],
-  cms:["cms"]
+  cms:["cms"],
+  fente:["fente"],
+  patch:["patch"]
 };
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
-                 brin:"Brin coudé (fil)", helice:"Hélice (fil)", cms:"Céramique CMS (modèle générique)"};
+                 brin:"Brin coudé (fil)", helice:"Hélice (fil)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
+                 fente:"Fente quart d'onde dans la masse", patch:"Patch céramique"};
 /* La cote que le réaccord multiplie par f0/f_cible : celle qui fixe la résonance. */
-const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", cms:"Lm"};
+const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", cms:"Lm", fente:"Ls", patch:"a"};
+/* Les technologies venues d'ailleurs (44-antennes-boitier.js). Chaque entrée :
+   {techno, candidats(carte, spec) → [candidats sans id] (la liste peut porter
+   une `raison`), poser(carte, cand, spec) — l'antenne SEULE, rechPoserBase est
+   déjà passé —, accorder(cand, k, carte, spec) → candidat | null, k = f0/f_cible}. */
+const RECH_MOTIFS_PLUS=[];
+function rechPlus(techno){ return RECH_MOTIFS[techno]?null:RECH_MOTIFS_PLUS.find(e=>e.techno===techno)||null; }
 
 function rechClone(o){ return JSON.parse(JSON.stringify(o)); }
 function rechNb(v){ return String(+(+v).toFixed(2)).replace(".", ","); }
+/* Le dessus de la carte, compté de son dessous : là où se pose ce qui dépasse. */
+function rechZHaut(pile){
+  return +pile.slice(pile.findIndex(e=>e.k==="cu")+1).reduce((s, e)=>s+(e.k==="cu"?0:e.ep), 0).toFixed(4);
+}
 
 /* ==========================================================================
    La carte équivalente
@@ -89,7 +118,7 @@ function rechCarteCapturer(){
   }
   const borne=(v, max)=>+Math.min(Math.max(v, 0), max).toFixed(4);
   const z={x1:borne(zs.x1-ox, L), y1:borne(zs.y1-oy, W), x2:borne(zs.x2-ox, L), y2:borne(zs.y2-oy, W),
-           h:Math.max(+zs.h||0, 0), hb:Math.max(+zs.hb||0, 0)};
+           h:Math.max(+zs.h||0, 0)};
   if(!(z.x2-z.x1>RECH_BORD_TOL)||!(z.y2-z.y1>RECH_BORD_TOL))
     throw new Error("La zone d'antenne est vide ou hors de la carte ("+rechNb(L)+" × "+rechNb(W)+" mm).");
   /* Le bord touché. En coin, celui que la zone longe le plus : le motif s'étire le long du bord. */
@@ -160,11 +189,171 @@ function rechRegles(cand, g, c, spec){
     if(q.d+q.wf/2>q.Lx)throw new Error("empreinte de "+rechNb(q.Lx)+" mm plus courte que l'écart d'alimentation");
   }else if(cand.motif==="helice"){
     if(q.N<1.5)throw new Error("moins d'une spire et demie : ce n'est plus une hélice à cette fréquence");
-  }else if(cand.motif==="cms"){
-    const b=spec.cms||{};
-    if(!(b.L>0&&b.W>0&&b.H>0&&b.er>=1))throw new Error("bloc céramique mal défini (L, W, H, εr)");
   }
 }
+
+/* ==========================================================================
+   Les pièces : un point est-il DANS la matière ?
+   --------------------------------------------------------------------------
+   `points3d` en mm dans le repère de la carte équivalente, z = 0 sur la face
+   du dessus. Un boîtier est creux et sa boîte englobante contient la carte :
+   on compte donc, corps par corps, les triangles traversés par la demi-droite
+   qui monte du point (parité), dans le repère du fichier de la pièce —
+   p' = R·(p − c) + c + t s'inverse en p = Rᵀ·(p' − c − t) + c (33-pieces.js).
+   Rend null, ou {piece, corps} : les noms de ce que le premier point touche.
+   ========================================================================== */
+function rechCollision(carte, points3d){
+  const pieces=(carte&&carte.pieces)||[];
+  if(!pieces.length||!points3d||!points3d.length||typeof antCorpsTab!=="function")return null;
+  const zh=rechZHaut(carte.pile);
+  for(const p of pieces){
+    const corps=(p.corps||[]).filter(c=>c.matiere!=="ignore"&&c.boite);
+    if(!corps.length)continue;
+    const R=antRotation(p.rotation||[0, 0, 0]), t=p.position||[0, 0, 0];
+    const b=[Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for(const c of p.corps||[])if(c.boite)for(let k=0; k<3; k++){
+      b[k]=Math.min(b[k], c.boite[k]); b[k+3]=Math.max(b[k+3], c.boite[k+3]);
+    }
+    const ctr=[(b[0]+b[3])/2, (b[1]+b[4])/2, (b[2]+b[5])/2];      // antPieceCentre : corps ignorés compris
+    for(const pt of points3d){
+      const w=[pt[0]-ctr[0]-t[0], pt[1]-ctr[1]-t[1], pt[2]+zh-ctr[2]-t[2]];
+      /* Décalé d'un rien : un point posé pile sur une arête ou une diagonale de
+         face compterait deux triangles, ou aucun. */
+      const x=R[0][0]*w[0]+R[1][0]*w[1]+R[2][0]*w[2]+ctr[0]+1.31e-4;
+      const y=R[0][1]*w[0]+R[1][1]*w[1]+R[2][1]*w[2]+ctr[1]+0.73e-4;
+      const z=R[0][2]*w[0]+R[1][2]*w[1]+R[2][2]*w[2]+ctr[2];
+      for(const c of corps){
+        const q=c.boite;
+        if(x<q[0]||x>q[3]||y<q[1]||y>q[4]||z<q[2]||z>q[5])continue;
+        const tab=antCorpsTab(c), P=tab.pos, I=tab.idx;
+        let n=0;
+        for(let i=0; i<I.length; i+=3){
+          const a=3*I[i], d=3*I[i+1], e=3*I[i+2];
+          const ax=P[a], ay=P[a+1], bx=P[d], by=P[d+1], cx=P[e], cy=P[e+1];
+          if((x<ax&&x<bx&&x<cx)||(x>ax&&x>bx&&x>cx)||(y<ay&&y<by&&y<cy)||(y>ay&&y>by&&y>cy))continue;
+          const det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
+          if(!det)continue;
+          const u=((x-ax)*(cy-ay)-(cx-ax)*(y-ay))/det, v=((bx-ax)*(y-ay)-(x-ax)*(by-ay))/det;
+          if(u<0||v<0||u+v>1)continue;
+          if(P[a+2]+u*(P[d+2]-P[a+2])+v*(P[e+2]-P[a+2])>z)n++;
+        }
+        if(n&1)return {piece:p.nom||"pièce", corps:c.nom||"corps"};
+      }
+    }
+  }
+  return null;
+}
+
+/* Les points de ce qui dépasse de la carte : l'axe des fils tous les 0,5 mm
+   (et leur sommet, rayon compris), une grille au millimètre dans les blocs. */
+function rechPoints(fils, prims){
+  const pts=[];
+  const fil=function(l, r){
+    for(let i=1; i<l.length; i++){
+      const a=l[i-1], b=l[i], n=Math.max(1, Math.ceil(Math.hypot(b[0]-a[0], b[1]-a[1], b[2]-a[2])/0.5));
+      for(let k=(i>1?1:0); k<=n; k++)pts.push([0, 1, 2].map(j=>a[j]+(b[j]-a[j])*k/n));
+    }
+    const haut=l.reduce((m, q)=>q[2]>m[2]?q:m, l[0]);
+    pts.push([haut[0], haut[1], haut[2]+r]);
+  };
+  fils.forEach(function(gen){ const tr=antFilTrace(gen); fil(tr.pts, tr.r); });
+  prims.forEach(function(o){
+    if(o.type==="fil"){ fil(o.pts, o.r); return; }
+    const n=[0, 1, 2].map(k=>Math.min(12, Math.max(1, Math.ceil((o.b[k]-o.a[k])/1))));
+    for(let i=0; i<=n[0]; i++)for(let j=0; j<=n[1]; j++)for(let k=0; k<=n[2]; k++)
+      pts.push([o.a[0]+(o.b[0]-o.a[0])*i/n[0], o.a[1]+(o.b[1]-o.a[1])*j/n[1], o.a[2]+(o.b[2]-o.a[2])*k/n[2]]);
+  });
+  return pts;
+}
+
+/* ==========================================================================
+   Les trois motifs tracés ici
+   --------------------------------------------------------------------------
+   Chacun rend, DANS LE REPÈRE DE LA ZONE (u le long du bord, v = 0 au bord
+   intérieur, v = R.p au bord de la carte) : {formes, port, trous — les
+   découpes de la masse, qui remplacent celle de la zone entière —, blocs
+   {u1,v1,u2,v2,z1,z2,…}, sondes {u,v,z1,z2,r}}. L'origine en u est libre :
+   rechTracer glisse le tout le long du bord.
+   ========================================================================== */
+const RECH_PROPRES={
+  /* LA PUCE CMS, à l'empreinte de sa fiche : un dégagement de masse degL × degW
+     contre le bord de la carte, le corps céramique au milieu, la pastille
+     d'alimentation à un bout du corps, reliée au port posé juste derrière le
+     dégagement, sur la masse. Le rayonnant est GÉNÉRIQUE : un ruban droit de
+     la largeur de la pastille sous la céramique (le vrai est un méandre noyé,
+     que la fiche ne donne pas) ; il est électriquement court, c'est le réseau
+     d'adaptation qui l'accorde (`adapte`). */
+  cms:function(R, q, spec){
+    const b=spec.cms||{};
+    if(!(b.L>0&&b.W>0&&b.H>0&&b.er>=1))throw new Error("bloc céramique mal défini (L, W, H, εr)");
+    if(!(q.degL>0&&q.degW>0&&q.Lm>0&&q.wr>0))throw new Error("cote nulle ou négative");
+    if(b.L>q.degL||b.W>q.degW-2*RECH_JEU)
+      throw new Error("corps de "+rechNb(b.L)+" × "+rechNb(b.W)+" mm plus grand que le dégagement de "+rechNb(q.degL)+" × "+rechNb(q.degW)+" mm");
+    const v1=R.p-q.degW, vc=R.p-q.degW/2, ua=(q.degL-b.L)/2, vp=v1-0.3-q.wr/2;
+    if(ua+q.Lm>q.degL-RECH_JEU)
+      throw new Error("brin de "+rechNb(q.Lm)+" mm trop long pour un dégagement de "+rechNb(q.degL)+" mm");
+    return {formes:[gRect("haut", "ANTENNE", ua, vc-q.wr/2, ua+q.Lm, vc+q.wr/2),
+                    gRect("haut", "ANTENNE", ua, vp-q.wr/2, ua+q.wr, vc)],
+            port:{x:ua+q.wr/2, y:vp, w:q.wr, l:q.wr},
+            trous:[{u1:0, v1:v1, u2:q.degL, v2:R.p}],
+            blocs:[{nom:"céramique CMS (rayonnant générique)", materiau:"dielectrique", er:+b.er, df:+b.df||0.001, priorite:5,
+                    u1:ua, v1:vc-b.W/2, u2:ua+b.L, v2:vc+b.W/2, z1:0, z2:+b.H}]};
+  },
+  /* LA FENTE : ouverte sur le bord de la carte, fermée au fond, longue d'un
+     quart d'onde (Ls, comptée sur son axe). Droite, elle s'enfonce dans la
+     carte ; coudée, elle tourne à 1,8 mm du bord intérieur de la zone et finit
+     le long du bord. Le port est EN TRAVERS de la fente, à kp·Ls du fond : un
+     ruban sur la face du dessus, soudé à la masse par un via d'un côté, le
+     port vertical de l'autre. */
+  fente:function(R, q){
+    if(!(q.Ls>0&&q.ws>0&&q.wf>0&&q.kp>0&&q.kp<1))throw new Error("cote nulle ou négative");
+    const la=1.6, dv=0.6, s=q.kp*q.Ls;
+    if(!q.coude){
+      const v1=R.p-q.Ls, vf=v1+s;
+      return {formes:[gRect("haut", "ANTENNE", -la, vf-q.wf/2, q.ws+la, vf+q.wf/2), gVia("ANTENNE", -la/2, vf, dv)],
+              port:{x:q.ws+la/2, y:vf, w:q.wf, l:q.wf}, trous:[{u1:0, v1:v1, u2:q.ws, v2:R.p}]};
+    }
+    const m=la+RECH_JEU, a=R.p-m, Lb=q.Ls-a+q.ws, uf=Lb-s;
+    if(a<2*q.ws)throw new Error("zone de "+rechNb(R.p)+" mm de profondeur : pas de place pour couder une fente de "+rechNb(q.ws)+" mm");
+    if(Lb<3*q.ws)throw new Error("fente de "+rechNb(q.Ls)+" mm : elle tient droite, le coude n'a plus de bras");
+    if(uf-q.wf/2<q.ws+0.5)throw new Error("port à "+rechNb(s)+" mm du fond : il tomberait dans le coude");
+    return {formes:[gRect("haut", "ANTENNE", uf-q.wf/2, m-la, uf+q.wf/2, m+q.ws+la), gVia("ANTENNE", uf, m+q.ws+la/2, dv)],
+            port:{x:uf, y:m-la/2, w:q.wf, l:q.wf},
+            trous:[{u1:0, v1:m, u2:q.ws, v2:R.p}, {u1:0, v1:m, u2:Lb, v2:m+q.ws}]};
+  },
+  /* LE PATCH CÉRAMIQUE : le pavé posé sur un plan de masse de la face du dessus,
+     à son empreinte, cousu par des vias à la masse de la carte — qui reste
+     PLEINE dessous. Le patch est un carré de côté `a` sur le pavé, la sonde un
+     fil vertical décalé de `ds` du centre, qui traverse le plan du dessus par
+     une épargne et arrive sur une pastille : le port est sous elle.
+     Une découpe percerait aussi la pastille (elle retire TOUT le cuivre de sa
+     couche) : le plan du dessus est donc fait de quatre rectangles autour de
+     l'épargne. */
+  patch:function(R, q, spec){
+    const b=spec.patch||{};
+    if(!(b.L>0&&b.W>0&&b.H>0&&b.er>=1))throw new Error("pavé céramique mal défini (L, W, H, εr)");
+    if(!(q.a>0&&q.ds>=0))throw new Error("cote nulle ou négative");
+    const bu=q.tourne?b.W:b.L, bv=q.tourne?b.L:b.W, rs=0.4, pp=1.2, ep=pp/2+0.4;
+    if(bv>R.p-2*RECH_JEU)throw new Error("pavé de "+rechNb(bv)+" mm pour "+rechNb(R.p)+" mm de profondeur de zone");
+    if(q.a>Math.min(bu, bv))
+      throw new Error("patch de "+rechNb(q.a)+" mm de côté plus grand que le pavé de "+rechNb(b.L)+" × "+rechNb(b.W)+" mm : céramique trop petite pour cette bande");
+    if(q.ds+ep>q.a/2)throw new Error("sonde à "+rechNb(q.ds)+" mm du centre : hors d'un patch de "+rechNb(q.a)+" mm");
+    const v1=(R.p-bv)/2, v2=v1+bv, uc=bu/2, vc=(v1+v2)/2, vs=vc-q.ds;
+    const formes=[gRect("haut", "GND", 0, v1, uc-ep, v2), gRect("haut", "GND", uc+ep, v1, bu, v2),
+                  gRect("haut", "GND", uc-ep-0.1, v1, uc+ep+0.1, vs-ep), gRect("haut", "GND", uc-ep-0.1, vs+ep, uc+ep+0.1, v2),
+                  gRect("haut", "ANTENNE", uc-pp/2, vs-pp/2, uc+pp/2, vs+pp/2)];
+    /* La couture : un via tous les 6 mm au plus sur le pourtour du plan du dessus. */
+    const nu=Math.max(1, Math.ceil((bu-1.6)/6)), nv=Math.max(1, Math.ceil((bv-1.6)/6));
+    for(let i=0; i<=nu; i++)[v1+0.8, v2-0.8].forEach(v=>formes.push(gVia("GND", 0.8+(bu-1.6)*i/nu, v, 0.6)));
+    for(let j=1; j<nv; j++)[0.8, bu-0.8].forEach(u=>formes.push(gVia("GND", u, v1+0.8+(bv-1.6)*j/nv, 0.6)));
+    return {formes:formes, port:{x:uc, y:vs, w:pp, l:pp}, trous:[],
+            blocs:[{nom:"pavé céramique du patch", materiau:"dielectrique", er:+b.er, df:+b.df||0.001, priorite:5,
+                    u1:0, v1:v1, u2:bu, v2:v2, z1:0, z2:+b.H},
+                   {nom:"patch", materiau:"metal", er:1, df:0, priorite:20,
+                    u1:uc-q.a/2, v1:vc-q.a/2, u2:uc+q.a/2, v2:vc+q.a/2, z1:+b.H, z2:+b.H}],
+            sondes:[{nom:"sonde du patch", u:uc, v:vs, z1:0, z2:+b.H, r:rs}]};
+  }
+};
 
 /* ==========================================================================
    Le tracé d'un candidat dans la zone
@@ -174,18 +363,29 @@ function rechRegles(cand, g, c, spec){
    fournit ce que `rechPoser` pose. Lève une Error lisible sinon.
    ========================================================================== */
 function rechTracer(carte, cand, spec){
-  const R=rechRepere(carte), z=carte.zone, q=cand.cotes, cms=cand.motif==="cms";
-  const g=conGabarit(cms?"monopole":cand.motif);
-  if(!g)throw new Error("motif inconnu : "+cand.motif);
-  const t=rechAvec(carte, spec, function(c){ rechRegles(cand, g, c, spec); return g.tracer(c, rechClone(q)); });
+  const R=rechRepere(carte), z=carte.zone, q=cand.cotes, propre=RECH_PROPRES[cand.motif];
+  const g=propre?null:conGabarit(cand.motif);
+  if(!propre&&!g)throw new Error("motif inconnu : "+cand.motif);
+  const t=rechAvec(carte, spec, function(c){
+    if(propre)return propre(R, q, spec, c);
+    rechRegles(cand, g, c, spec);
+    return g.tracer(c, rechClone(q));
+  });
+  const formes=propre?t.formes:t.formes.filter(fo=>fo.net!=="GND");
   /* Tous les gabarits ont leur bord de masse en y = Lg. Un fil est avancé de
-     sa pastille : tout son volume est alors dans la zone, la masse dessous. */
-  const v0=t.fils?q.wp:0, dy=v0-q.Lg;
+     sa pastille : tout son volume est alors dans la zone, la masse dessous.
+     En zone stricte, un motif imprimé est avancé de même, de tout son pied. */
+  let v0=0, dy=0;
+  if(!propre){
+    if(t.fils)v0=q.wp;
+    else if(spec.stricte)v0=Math.max(0, q.Lg-Math.min.apply(null, formes.filter(fo=>!fo.trou).map(fo=>conBoite(fo).y1)));
+    dy=v0-q.Lg;
+  }
   const B={u1:Infinity, v1:Infinity, u2:-Infinity, v2:-Infinity, z2:0, zmin:Infinity};
   const etend=function(x1, y1, x2, y2){
     B.u1=Math.min(B.u1, x1); B.v1=Math.min(B.v1, y1); B.u2=Math.max(B.u2, x2); B.v2=Math.max(B.v2, y2);
   };
-  const loc=t.formes.filter(fo=>fo.net!=="GND").map(function(fo){
+  const loc=formes.map(function(fo){
     const el=Object.assign({}, fo);
     if(fo.pts)el.pts=fo.pts.map(a=>a.slice());
     conDeplacer(el, 0, dy);
@@ -206,13 +406,9 @@ function rechTracer(carte, cand, spec){
     });
     return gen;
   });
-  let boite=null;
-  if(cms){
-    const b=spec.cms;
-    boite={u1:t.port.x-b.W/2, v1:0, u2:t.port.x+b.W/2, v2:b.L, H:b.H};
-    etend(boite.u1, boite.v1, boite.u2, boite.v2);
-    B.z2=Math.max(B.z2, b.H);
-  }
+  (t.blocs||[]).forEach(function(b){ etend(b.u1, b.v1, b.u2, b.v2); B.z2=Math.max(B.z2, b.z2); });
+  /* Une découpe de la masse va jusqu'au bord de la carte : elle ne compte que le long du bord, et côté masse. */
+  (t.trous||[]).forEach(function(tr){ B.u1=Math.min(B.u1, tr.u1); B.u2=Math.max(B.u2, tr.u2); B.v1=Math.min(B.v1, tr.v1); });
   const nom=RECH_NOMS[cand.motif];
   if(B.u2-B.u1>R.a-2*RECH_JEU)
     throw new Error(nom+" : "+rechNb(B.u2-B.u1)+" mm le long du bord pour "+rechNb(R.a)+" mm de zone");
@@ -224,6 +420,8 @@ function rechTracer(carte, cand, spec){
   if(t.fils&&B.v1<0)throw new Error(nom+" : le fil déborde de la zone côté masse");
   if(-B.v1>R.masse-RECH_JEU)
     throw new Error(nom+" : l'alimentation entre de "+rechNb(Math.max(-B.v1, v0))+" mm dans la masse, qui n'en a que "+rechNb(R.masse));
+  if(spec.stricte&&B.v1<-1e-6)
+    throw new Error(nom+" : zone stricte, et le motif sortirait de la zone de "+rechNb(-B.v1)+" mm côté masse");
   const pos=(cand.place&&cand.place.pos)||"centre";
   const du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
   const elements=loc.map(function(el){
@@ -239,14 +437,27 @@ function rechTracer(carte, cand, spec){
     gen.pied=[+p[0].toFixed(4), +p[1].toFixed(4), 0];
     gen.azim=(gen.azim-90+R.azim+360)%360;
   });
+  /* Ce qui dépasse de la carte, hors les fils des gabarits : des primitives, z compté du dessus de la carte. */
+  const n4=v=>+v.toFixed(4);
+  const prims=(t.blocs||[]).map(function(b){
+    const r=R.rect(b.u1+du, b.v1, b.u2+du, b.v2);
+    return {nom:b.nom, type:"boite", materiau:b.materiau, er:b.er, df:b.df, priorite:b.priorite, motif:true,
+            a:[n4(r.x1), n4(r.y1), n4(b.z1)], b:[n4(r.x2), n4(r.y2), n4(b.z2)]};
+  }).concat((t.sondes||[]).map(function(s){
+    const p=R.pt(s.u+du, s.v);
+    return {nom:s.nom, type:"fil", materiau:"metal", er:1, df:0, priorite:20, motif:true, r:s.r, pas:+(5*s.r).toFixed(4),
+            pts:[[n4(p[0]), n4(p[1]), n4(s.z1)], [n4(p[0]), n4(p[1]), n4(s.z2)]]};
+  }));
+  const choc=(carte.pieces&&carte.pieces.length)?rechCollision(carte, rechPoints(fils, prims)):null;
+  if(choc)throw new Error(nom+" : il couperait la pièce « "+choc.piece+" » (corps « "+choc.corps+" »)");
   return {
-    elements:elements, fils:fils, ligne:t.ligne,
+    elements:elements, fils:fils, ligne:t.ligne||null, prims:prims,
     port:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
-    boite:boite?Object.assign(R.rect(boite.u1+du, boite.v1, boite.u2+du, boite.v2), {H:boite.H}):null,
     /* L'emprise de ce qui est DANS la zone, et de combien le pied d'alimentation en sort côté masse. */
     emprise:Object.assign(R.rect(B.u1+du, Math.max(B.v1, 0), B.u2+du, B.v2), {z:+B.z2.toFixed(4)}),
     pied:+Math.max(-B.v1, 0).toFixed(4),
-    trou:R.rect(0, v0, R.a, R.p)
+    /* Ce qu'il faut ôter de la masse : la zone (moins ce que la masse avance sous le motif), ou les découpes du motif. */
+    trous:propre?t.trous.map(tr=>R.rect(tr.u1+du, tr.v1, tr.u2+du, tr.v2)):[R.rect(0, v0, R.a, R.p)]
   };
 }
 
