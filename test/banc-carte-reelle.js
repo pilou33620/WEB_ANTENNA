@@ -104,6 +104,8 @@ function carteReelle(opt){
 }
 const ZONE={x1:OX+5, y1:OY+28, x2:OX+55, y2:OY+40, h:10};
 function recherche(motif){
+  /* rechMotifSeul laisse la carte équivalente à l'écran, en conception : la carte réelle d'abord. */
+  if(CON.actif&&RECH_REELLE.doc)window.poser(JSON.parse(RECH_REELLE.doc), "carte.xml");
   RECH.zone=Object.assign({}, ZONE);
   RECH.carte=rechCarteCapturer();
   const l=rechCandidats(RECH.carte, RECH.spec);
@@ -211,6 +213,7 @@ ANT.primitives=[{nom:"vis", type:"cylindre", r:1, a:[0, 0, 0], b:[0, 0, 5]}, {no
 V.sur.gap_er["x"]=3.3;
 rechReelleCapturer();
 const candB=recherche("brin");
+ANT.port.ligne_d=0;
 /* Comme pendant la recherche : la carte équivalente est à l'écran, en conception (RECH_C : 42-recherche.js). */
 CON.actif=true; CON.elements=[gRect(1, "GND", 0, 0, 1, 1)];
 global.RECH_C={nous:conEtatDessin()};

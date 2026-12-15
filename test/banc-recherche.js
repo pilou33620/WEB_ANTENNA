@@ -8,7 +8,10 @@
    rechCandidats, rechAccorder, rechCarteCapturer) sont des DOUBLURES conformes
    au contrat, qui rendent des résultats fabriqués. Ce qui est éprouvé, c'est
    le déroulé : 20 essais → 5 finalistes → le meilleur, l'erreur qui n'arrête
-   rien, l'arrêt, la reprise, la note sur des cas chiffrés à la main.
+   rien, l'arrêt, la reprise, la note sur des cas chiffrés à la main ; puis le
+   lot 2 : le réseau d'adaptation contre le calcul analytique, le budget, la
+   vérification sur la carte réelle (doublures de 45-carte-reelle.js), l'appel
+   de rechProjetGarder.
    ============================================================================= */
 const fs=require("fs");
 const path=require("path");
@@ -45,20 +48,20 @@ function charger(nom){
 
 /* -- l'agent A : l'état partagé ------------------------------------------- */
 const SPEC={s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, technos:["pcb","fil","cms"],
-            protocole:"ble", f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5, cms:{L:3.2,W:1.6,H:1.1,er:20}};
+            protocole:"ble", f1:2.4e9, f2:2.4835e9, essais:20, finalistes:5, budget_s:0, cms:{L:3.2,W:1.6,H:1.1,er:20}};
 global.RECH={spec:JSON.parse(JSON.stringify(SPEC)), zone:{x1:0,y1:30,x2:20,y2:40}, carte:null, etat:null};
 global.rechSpecErreurs=()=>[];
-global.rechEnCours=()=>!!RECH.etat&&["rapide","accord","complet"].includes(RECH.etat.phase);   // celle de A
+global.rechEnCours=()=>!!RECH.etat&&["rapide","accord","complet","reelle"].includes(RECH.etat.phase);   // celle de A
 let nRendre=0;
 global.rechRendre=()=>{ nRendre++; };
 
 /* -- l'agent B : la carte, les candidats, la pose ------------------------- */
 const FC=(SPEC.f1+SPEC.f2)/2;
-let nCapture=0, POSE=null, ACCORDS=[];
-global.rechCarteCapturer=()=>{ nCapture++; return {L:20,W:40,pile:CON.pile,zone:{x1:0,y1:30,x2:20,y2:40},bord:"haut",pieces:[],origine:[0,0]}; };
-global.rechCandidats=(carte,spec)=>Array.from({length:spec.essais},(_,j)=>{
+let nCapture=0, POSE=null, ACCORDS=[], DEMANDES=[], ADAPTE=false, ORDRE=[];
+global.rechCarteCapturer=()=>{ nCapture++; ORDRE.push("carte"); return {L:20,W:40,pile:CON.pile,zone:{x1:0,y1:30,x2:20,y2:40},bord:"haut",pieces:[],origine:[0,0]}; };
+global.rechCandidats=(carte,spec)=>Array.from({length:(DEMANDES.push(spec.essais),spec.essais)},(_,j)=>{
   const i=j+1, id="c"+String(i).padStart(2,"0");
-  return {id, techno:["pcb","fil","cms"][j%3], motif:"m"+(j%4), nom:"Candidat "+id, cotes:{L:20+i}, accord:"L",
+  return {id, adapte:ADAPTE&&j%3===2||undefined, techno:["pcb","fil","cms"][j%3], motif:"m"+(j%4), nom:"Candidat "+id, cotes:{L:20+i}, accord:"L",
           note:"essai "+i, f0:FC*(1+(i-10)*0.01), profondeur:25-0.1*i};
 });
 global.rechPoser=(carte,cand,spec)=>{
@@ -76,11 +79,24 @@ global.rechAccorder=(cand,f0,fcible)=>{
 
 /* -- le serveur ----------------------------------------------------------- */
 const RENDEMENT={c10r:0.4, c09r:0.7, c08r:0.9, c12r:0.6, c11:0.65};
+/* Une charge constante Z = R + jX vue d'un port R0 : la courbe entière, z et S11 complexes. */
+function charge(R,X,R0,sansS){
+  const f=[], r={f, s11_db:[], z_re:[], z_im:[], s11_re:[], s11_im:[], f0:FC};
+  for(let k=-40;k<=40;k++){
+    f.push(FC+k*5e6);
+    const d=(R+R0)*(R+R0)+X*X, re=((R-R0)*(R+R0)+X*X)/d, im=(X*(R+R0)-X*(R-R0))/d;
+    r.z_re.push(R); r.z_im.push(X); r.s11_re.push(re); r.s11_im.push(im); r.s11_db.push(20*Math.log10(Math.hypot(re,im)));
+  }
+  r.s11_min_db=r.s11_db[0];
+  if(sansS){ delete r.s11_re; delete r.s11_im; }
+  return r;
+}
+let ZCHARGE=null;                    // [R,X] : le serveur rend cette charge au lieu d'une résonance
 function resultat(cand,complet){
   const f=[], s=[];
   for(let k=0;k<=180;k++){ const x=2.0e9+k*5e6; f.push(x); s.push(-cand.profondeur/(1+Math.pow((x-cand.f0)/60e6,2))); }
   let i0=0; s.forEach((v,k)=>{ if(v<s[i0])i0=k; });
-  const r={f, s11_db:s, f0:f[i0], s11_min_db:s[i0]};
+  const r=ZCHARGE?charge(ZCHARGE[0],ZCHARGE[1],50):{f, s11_db:s, f0:f[i0], s11_min_db:s[i0]};
   if(complet){
     const rend=RENDEMENT[cand.id]||0.5;
     r.nf2ff={rendement:rend, dmax_dbi:2.1, gain_dbi:2.1+10*Math.log10(rend), gain_realise_dbi:2.0+10*Math.log10(rend), e_norm:[[1,0.5]]};
@@ -108,14 +124,15 @@ global.oeSuivre=async(surAvance)=>{
 };
 global.oeArreter=async()=>{ nArrets++; };
 let DUREE={rapide:30, complet:200};
-global.oePreparer=async()=>({estimation:{duree_s:ANT.nf2ff.actif?DUREE.complet:DUREE.rapide}});
+let nPrepare=0;
+global.oePreparer=async()=>({estimation:(nPrepare++,0)||{duree_s:ANT.nf2ff.actif?DUREE.complet:DUREE.rapide}});
 let nResRendus=0;
 global.antResultatsRendre=()=>{ nResRendus++; };
 
 charger("39-campagne.js");          // campEsc
 charger("42-recherche.js");
 
-const raz=()=>{ LANCES=[]; SUIVIS=[]; ACCORDS=[]; surSuivi=null; nConfirm=0; };
+const raz=()=>{ LANCES=[]; SUIVIS=[]; ACCORDS=[]; DEMANDES=[]; ORDRE=[]; surSuivi=null; nConfirm=0; nPrepare=0; };
 const attendre=async()=>{ for(let i=0;i<10000&&rechEnCours();i++)await new Promise(r=>setImmediate(r)); };
 const ids=l=>l.map(x=>x.cand.id).join(" ");
 
@@ -181,6 +198,10 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   await rechLancer();
   let e=RECH.etat;
   verifie("la recherche va au bout", e.phase==="fini"&&!rechEnCours()&&e.fin&&e.tache===null, e.phase);
+  verifie("sans 45-carte-reelle.js : pas de vérification réelle, et la raison est dite", e.reelle===null&&/pas installée/.test(e.reelle_raison)&&
+          /Vérification sur la carte réelle : NON faite — .*pas installée/.test(SUIVI.innerHTML), e.reelle_raison);
+  verifie("budget_s = 0 : rien n'est chiffré au lancement, rien n'est réduit", nPrepare===0&&e.plan.essais===20&&e.plan.finalistes===5&&
+          e.plan.reduit===false&&e.plan.demandes.essais===20&&e.plan.demandes.finalistes===5&&/^Sans limite de temps/.test(e.plan.texte), e.plan.texte);
   verifie("20 essais rapides, tous notés", e.essais.length===20&&e.essais.every(x=>x.rapide));
   verifie("19 lancés en rapide (c03 refusé à la pose), 5 en complet", LANCES.filter(l=>!l.complet).length===19&&
           LANCES.filter(l=>l.complet).length===5, LANCES.length);
@@ -306,14 +327,19 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   console.log("7. Le devis");
   let d=await rechChiffrer();
   verifie("20×30 s + 5×200 s = 1600 s", d.rapide_s===600&&d.complet_s===1000&&d.total_s===1600, JSON.stringify([d.rapide_s,d.complet_s]));
-  verifie("dit comme une estimation, avec l'avertissement des 15 min", /estimation/.test(d.texte)&&/ATTENTION/.test(d.texte)&&
-          /finalistes/.test(d.texte.split("ATTENTION")[1]), d.texte);
+  verifie("dit comme une estimation ; sans limite de temps, pas d'avertissement", /estimation/.test(d.texte)&&/Sans limite de temps/.test(d.texte)&&
+          d.plan.reduit===false&&d.plan.essais===20, d.texte);
+  RECH.spec.budget_s=900;
+  d=await rechChiffrer();
+  verifie("900 s pour 1600 s : le devis rend le plan réduit (5 essais, 3 finalistes, 750 s)", d.plan.essais===5&&d.plan.finalistes===3&&d.plan.reduit&&
+          d.total_s===750&&d.rapide_s===150&&d.complet_s===600&&/réduit à 5 essai/.test(d.texte), d.texte);
   DUREE={rapide:40, complet:60};
   d=await rechChiffrer();
-  verifie("20×40 + 5×60 = 1100 s > 15 min : 15 essais y tiendraient", d.total_s===1100&&/Avec 15 essais au lieu de 20/.test(d.texte), d.texte);
+  verifie("20×40 + 5×60 = 1100 s > 15 min : 15 essais, les 5 finalistes gardés", d.total_s===900&&d.plan.essais===15&&d.plan.finalistes===5, d.texte);
   DUREE={rapide:30, complet:60};
   d=await rechChiffrer();
-  verifie("900 s tout juste : pas d'avertissement", d.total_s===900&&!/ATTENTION/.test(d.texte));
+  verifie("900 s tout juste : rien n'est réduit", d.total_s===900&&d.plan.reduit===false&&/suffit/.test(d.texte)&&!/ATTENTION/.test(d.texte), d.texte);
+  RECH.spec.budget_s=0;
   raz(); await rechChiffrer();
   verifie("le chiffrage ne lance rien", LANCES.length===0&&SUIVIS.length===0);
   global.rechSpecErreurs=()=>["la zone ne touche aucun bord"];
@@ -329,6 +355,229 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
   verifie("relue en phase active mais sans tâche : rangée « arrete », rien ne repart seul", RECH.etat.phase==="arrete"&&RECH.etat.reprise==="rapide"&&
           RECH.etat.k===3&&LANCES.length===0&&!rechEnCours());
+
+  /* ----------------------------------------------------------------------- */
+  console.log("8. Le réseau d'adaptation, contre le calcul analytique");
+  const W=2*Math.PI*FC, cinv=z=>{ const m=z[0]*z[0]+z[1]*z[1]; return [z[0]/m,-z[1]/m]; };
+  /* Le S11 (dB) d'une charge R+jX derrière les éléments RENDUS (valeurs arrondies), de l'antenne
+     vers la source, recalculé ici sans rien reprendre de 42-recherche.js. */
+  function s11Avec(els,R,X,R0,w){
+    let z=[R,X];
+    els.forEach(el=>{
+      const x=el.type==="L"?(w||W)*el.valeur*1e-9:-1/((w||W)*el.valeur*1e-12);       // la réactance de l'élément
+      if(el.pos==="serie")z=[z[0],z[1]+x];
+      else{ const y=cinv(z); z=cinv([y[0],y[1]-1/x]); }
+    });
+    return 20*Math.log10(Math.hypot(z[0]-R0,z[1])/Math.hypot(z[0]+R0,z[1]));
+  }
+  const val=(el,type,v)=>el.type===type&&proche(el.valeur,v,1e-3)&&el.unite===(type==="L"?"nH":"pF");
+  // 20 + j0 Ω sous 50 Ω : R < R0, série côté antenne ; |x| = √(20·30) = 24,4949 Ω, |b| = √(30/20)/50 = 24,4949 mS
+  let a=rechAdapter(charge(20,0,50),SPEC.f1,SPEC.f2), el=a.reseau.elements;
+  const x20=Math.sqrt(600), b20=Math.sqrt(1.5)/50;
+  verifie("20 Ω : deux éléments, série côté antenne puis parallèle côté source", el.length===2&&el[0].pos==="serie"&&el[1].pos==="parallele"&&
+          /^[LC] série \+ [LC] parallèle$/.test(a.reseau.topologie)&&el[0].type!==el[1].type, a.reseau.topologie);
+  verifie("20 Ω : L et C sont ceux du calcul (1,597 nH + 1,597 pF, ou 2,661 pF + 2,661 nH)", el[0].type==="L"?
+          val(el[0],"L",x20/W*1e9)&&val(el[1],"C",b20/W*1e12)&&proche(el[0].valeur,1.597,1e-3):
+          val(el[0],"C",1/(W*x20)*1e12)&&val(el[1],"L",1/(W*b20)*1e9)&&proche(el[0].valeur,2.661,1e-3), JSON.stringify(el));
+  verifie("20 Ω : S11 adapté sous −40 dB au centre de bande (rendu, et recalculé ici avec les valeurs arrondies)",
+          a.s11_db.length===81&&a.s11_db[40]<-40&&s11Avec(el,20,0,50)<-40, a.s11_db[40]+" / "+s11Avec(el,20,0,50));
+  verifie("20 Ω : pire S11 brut −7,36 dB, l'adapté est celui de la courbe rendue et bien meilleur", proche(a.reseau.s11_pire_db_brut,20*Math.log10(30/70),1e-9)&&
+          a.s11_pire_db===rechPireS11({f:charge(20,0,50).f,s11_db:a.s11_db},SPEC.f1,SPEC.f2)&&a.s11_pire_db<-25, a.s11_pire_db);
+  verifie("les éléments varient avec f : à −200 MHz le S11 adapté remonte, et vaut celui du réseau à cette fréquence", a.s11_db[0]>a.s11_db[40]+20&&
+          proche(a.s11_db[0],s11Avec(el,20,0,50,2*Math.PI*(FC-200e6)),0.05), a.s11_db[0]+" / "+s11Avec(el,20,0,50,2*Math.PI*(FC-200e6)));
+  verifie("R0 retiré du résultat lui-même (50 Ω), Z et f de calcul dits", proche(a.reseau.z0,50,1e-9)&&a.reseau.f===FC&&a.reseau.z[0]===20&&a.reseau.z[1]===0);
+  // 100 − j50 Ω : R > R0, parallèle côté antenne. G = 8 mS, B = +4 mS ; b = ±√(G(G0−G)) − B = +5,798 / −13,798 mS ; x = ±50·√1,5 = ±61,237 Ω
+  a=rechAdapter(charge(100,-50,50),SPEC.f1,SPEC.f2); el=a.reseau.elements;
+  const q100=Math.sqrt(0.008*0.012), x100=50*Math.sqrt(1.5);
+  verifie("100 − j50 Ω : parallèle côté antenne puis série côté source", el.length===2&&el[0].pos==="parallele"&&el[1].pos==="serie"&&
+          /^[LC] parallèle \+ [LC] série$/.test(a.reseau.topologie), a.reseau.topologie);
+  verifie("100 − j50 Ω : L et C sont ceux du calcul (0,378 pF + 3,991 nH, ou 4,724 nH + 1,064 pF)", el[0].type==="C"?
+          val(el[0],"C",(q100-0.004)/W*1e12)&&val(el[1],"L",x100/W*1e9)&&proche(el[0].valeur,0.378,1e-3)&&proche(el[1].valeur,3.991,1e-3):
+          val(el[0],"L",1/(W*(q100+0.004))*1e9)&&val(el[1],"C",1/(W*x100)*1e12)&&proche(el[0].valeur,4.724,1e-3), JSON.stringify(el));
+  verifie("100 − j50 Ω : S11 adapté sous −40 dB au centre (rendu et recalculé), brut −6,99 dB", a.s11_db[40]<-40&&s11Avec(el,100,-50,50)<-40&&
+          proche(a.reseau.s11_pire_db_brut,20*Math.log10(Math.hypot(50,50)/Math.hypot(150,50)),1e-9), a.s11_db[40]+" / "+s11Avec(el,100,-50,50));
+  a=rechAdapter(charge(50,0,50),SPEC.f1,SPEC.f2);
+  verifie("50 Ω déjà adaptée : aucun élément, et c'est dit ; S11 sous −40 dB partout", a.reseau.elements.length===0&&/déjà adaptée/.test(a.reseau.topologie)&&
+          a.s11_db.every(v=>v<-40)&&a.s11_pire_db<-40, JSON.stringify(a.reseau));
+  a=rechAdapter(charge(50,30,50),SPEC.f1,SPEC.f2); el=a.reseau.elements;
+  verifie("50 + j30 Ω : un seul élément, une capacité série de 1/(ω·30) = 2,173 pF", el.length===1&&el[0].pos==="serie"&&val(el[0],"C",1/(W*30)*1e12)&&
+          proche(el[0].valeur,2.173,1e-3)&&a.s11_db[40]<-40, JSON.stringify(el));
+  a=rechAdapter(charge(30,10,75),SPEC.f1,SPEC.f2);
+  verifie("port à 75 Ω : la référence est lue dans le résultat, l'adaptation se fait sur 75 Ω", proche(a.reseau.z0,75,1e-9)&&
+          s11Avec(a.reseau.elements,30,10,75)<-40&&s11Avec(a.reseau.elements,30,10,50)>-20, a.reseau.z0);
+  verifie("sans S11 complexe dans le résultat : 50 Ω par défaut", rechAdapter(charge(30,10,75,true),SPEC.f1,SPEC.f2).reseau.z0===50);
+  verifie("sans impédance, R ≤ 0 ou bande non couverte : null", rechAdapter(r1,SPEC.f1,SPEC.f2)===null&&rechAdapter(null,1,2)===null&&
+          rechAdapter(charge(0,10,50),SPEC.f1,SPEC.f2)===null&&rechAdapter(charge(20,0,50),1.0e9,2.4e9)===null);
+
+  /* ----------------------------------------------------------------------- */
+  console.log("9. Un candidat adapte:true est jugé sur son S11 adapté");
+  const rc=charge(20,0,50), brut=20*Math.log10(30/70);
+  n=rechNote(rc,SPEC,"rapide");
+  verifie("sans adapte : jugé sur le brut (−7,36 dB), non conforme", proche(n.ecarts[0].obtenu,brut,1e-9)&&n.conforme===false&&rechResume(rc,SPEC).reseau===undefined);
+  n=rechNote(rc,SPEC,"rapide",true);
+  a=rechAdapter(rc,SPEC.f1,SPEC.f2);
+  let q=rechResume(rc,SPEC,true);
+  verifie("adapte : jugé sur le pire S11 adapté, conforme ; la note est sa marge", n.ecarts[0].obtenu===a.s11_pire_db&&n.conforme===true&&
+          proche(n.note,SPEC.s11_db-a.s11_pire_db,1e-9), n.note);
+  verifie("adapte : resume.reseau dit la topologie, les éléments et le pire S11 brut ; f0 reste celle de l'antenne nue", q.s11_pire_db===a.s11_pire_db&&
+          q.reseau.elements.length===2&&proche(q.reseau.s11_pire_db_brut,brut,1e-9)&&q.reseau.topologie===a.reseau.topologie&&q.f0===FC);
+  n=rechNote(r1,SPEC,"rapide",true);
+  verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
+  ADAPTE=true; ZCHARGE=[20,0];
+  Object.assign(RECH.spec,{essais:9, finalistes:3, rendement_db:-4});
+  raz(); await rechLancer(true);
+  e=RECH.etat;
+  verifie("dans la boucle : même charge pour tous, seuls les adapte:true (c06, c09) tiennent le S11", e.phase==="fini"&&
+          e.essais[5].rapide.conforme===true&&e.essais[5].rapide.resume.reseau.elements.length===2&&e.essais[8].rapide.conforme===true&&
+          e.essais[0].rapide.conforme===false&&e.essais[0].rapide.resume.reseau===undefined, JSON.stringify(e.essais.map(x=>x.rapide.conforme)));
+  let m=e.finalistes[e.meilleur];
+  verifie("le retenu est un candidat adapté (c09r), conforme, son résumé complet porte le réseau", m.cand.id==="c09r"&&m.cand.adapte===true&&m.complet.conforme===true&&
+          m.complet.resume.reseau.elements.length===2&&m.complet.resume.s11_pire_db<-10&&proche(m.complet.resume.reseau.s11_pire_db_brut,brut,1e-9), m.cand.id);
+  verifie("le résultat gardé reste le BRUT (la courbe adaptée se recalcule par rechAdapter)", proche(m.complet.resultat.s11_db[40],brut,1e-9));
+  verifie("le suivi montre le réseau d'adaptation et marque les S11 adaptés", /Réseau d'adaptation de « Candidat c09 », de l'antenne vers la source : [LC] série [\d,]+ (nH|pF) \+ [LC] parallèle [\d,]+ (nH|pF) — S11 pire −?-?[\d,]+ dB adapté, -7,4 dB brut/.test(SUIVI.innerHTML)&&
+          / \*<\/td>/.test(SUIVI.innerHTML)&&/\* S11 derrière un réseau/.test(SUIVI.innerHTML), SUIVI.innerHTML.replace(/<table[\s\S]*<\/table>/,""));
+  ADAPTE=false; ZCHARGE=null;
+  Object.assign(RECH.spec,{essais:20, finalistes:5, rendement_db:-3});
+
+  /* ----------------------------------------------------------------------- */
+  console.log("10. Le budget");
+  const B=(budget_s,essais,finalistes)=>Object.assign({},SPEC,{budget_s,essais:essais||20,finalistes:finalistes||5});
+  let p=rechPlan(B(900),20,30,200,false);
+  verifie("900 s, 20×30 + 5×200 = 1600 s : les essais d'abord (20 → 5, plancher = finalistes), puis les finalistes (5 → 3) : 750 s", p.essais===5&&p.finalistes===3&&
+          p.reduit===true&&p.depasse===false&&p.total_s===750&&p.demandes.essais===20&&p.demandes.finalistes===5&&/réduit à 5 essai\(s\) rapide\(s\), 3 finaliste/.test(p.texte), p.texte);
+  p=rechPlan(B(900),20,40,60,false);
+  verifie("900 s, 20×40 + 5×60 = 1100 s : 15 essais suffisent, les finalistes ne bougent pas", p.essais===15&&p.finalistes===5&&p.total_s===900&&p.reduit);
+  p=rechPlan(B(900),20,30,60,true);
+  verifie("la vérification réelle compte pour une simulation complète : 600+300+60 = 960 s → 18 essais, 900 s", p.essais===18&&p.finalistes===5&&p.reelle_s===60&&
+          p.total_s===900&&/1 vérification sur la carte réelle/.test(p.texte), p.texte);
+  p=rechPlan(B(900),20,30,60,false);
+  verifie("900 s tout juste : rien n'est réduit, et c'est dit", p.essais===20&&p.finalistes===5&&p.reduit===false&&/suffit/.test(p.texte));
+  p=rechPlan(B(400),20,30,200,false);
+  verifie("400 s : essais 20 → 5, finalistes 5 → 1, puis essais encore 5 → 3 (3×30 + 200 = 290 s)", p.essais===3&&p.finalistes===1&&p.total_s===290&&!p.depasse, JSON.stringify([p.essais,p.finalistes]));
+  p=rechPlan(B(100),20,30,200,true);
+  verifie("100 s : le minimum (3 essais, 1 finaliste, la réelle) dépasse — gardé, et dit", p.essais===3&&p.finalistes===1&&p.depasse===true&&p.reduit===true&&
+          p.total_s===490&&/ATTENTION : même le minimum/.test(p.texte)&&/lancé quand même/.test(p.texte), p.texte);
+  p=rechPlan(B(1),2,30,200,false);
+  verifie("planchers : 2 candidats seulement → 2 essais, 1 finaliste ; jamais plus de finalistes que d'essais", p.essais===2&&p.finalistes===1&&
+          rechPlan(B(0,2,5),2,30,200,false).finalistes===2&&/ne donne que 2 candidat/.test(p.texte), p.texte);
+  p=rechPlan(B(0),20,30,200,true);
+  verifie("budget_s = 0 : rien n'est réduit, quelle que soit la durée", p.essais===20&&p.finalistes===5&&p.reduit===false&&p.depasse===false&&p.total_s===1800&&/^Sans limite/.test(p.texte));
+  p=rechPlan(B(900),20,0,0,false);
+  verifie("rien de chiffré : le budget n'est pas appliqué, et c'est dit", p.essais===20&&p.reduit===false&&/NON appliqué/.test(p.texte));
+  verifie("budget_s absent (ancien cahier des charges) : 900 s", rechPlan(Object.assign(B(0),{budget_s:undefined}),20,30,200,false).budget_s===900);
+  DUREE={rapide:30, complet:200};
+  RECH.spec.budget_s=900;
+  raz(); await rechLancer(true);
+  e=RECH.etat;
+  verifie("au lancement : chiffré (pcb et fil ; cms refusé à la pose), candidats redemandés à 5", nPrepare===4&&DEMANDES.join()==="20,5"&&e.essais.length===5, DEMANDES.join()+" / "+nPrepare);
+  verifie("RECH.etat.plan : 5 essais, 3 finalistes, contre 20 et 5 demandés ; la recherche les suit", e.phase==="fini"&&e.plan.essais===5&&e.plan.finalistes===3&&
+          e.plan.reduit&&e.plan.demandes.essais===20&&e.plan.demandes.finalistes===5&&e.finalistes.length===3&&
+          LANCES.filter(l=>!l.complet).length===4&&LANCES.filter(l=>l.complet).length===3, JSON.stringify(e.plan));
+  verifie("le suivi montre le plan réduit", /Temps maxi de 15 min : le plan demandé .* réduit à 5 essai/.test(SUIVI.innerHTML));
+  d=await rechChiffrer();
+  let memePlan=true; try{ assert.deepStrictEqual(d.plan,e.plan); }catch(_){ memePlan=false; }
+  verifie("rechChiffrer rend le même plan", memePlan&&d.total_s===750, JSON.stringify(d.plan));
+  RECH.spec.budget_s=100;
+  raz(); await rechLancer(true);
+  e=RECH.etat;
+  verifie("le minimum dépasse : 3 essais et 1 finaliste sont lancés quand même, et le plan le dit", e.phase==="fini"&&e.essais.length===3&&e.finalistes.length===1&&
+          e.plan.depasse===true&&/ATTENTION/.test(e.plan.texte)&&/ATTENTION : même le minimum/.test(SUIVI.innerHTML)&&e.meilleur===0, e.plan.texte);
+  RECH.spec.budget_s=0;
+
+  /* ----------------------------------------------------------------------- */
+  console.log("11. La vérification sur la carte réelle, et le projet");
+  let POSES_R=[], reellePossible=true, reelleErreur=null, PROJET=[];
+  global.rechReelleCapturer=()=>{ ORDRE.push("reelle"); };
+  global.rechReellePossible=()=>reellePossible;
+  global.rechReellePoser=fin=>{
+    if(reelleErreur)throw new Error(reelleErreur);
+    POSES_R.push(fin.cand.id);
+    CON.actif=false; CON.elements=[];                    // on sort de conception : la carte importée, augmentée du motif
+    POSE=Object.assign({},fin.cand,{profondeur:fin.cand.profondeur-2});
+  };
+  global.rechProjetGarder=()=>{ PROJET.push(RECH.etat.phase); };
+  CON.actif=false; CON.elements=[]; V.modele={};         // une carte importée est à l'écran
+  raz(); await rechLancer(true);
+  e=RECH.etat; m=e.finalistes[e.meilleur];
+  verifie("la carte importée est mise de côté AVANT la capture de la carte équivalente", nConfirm===1&&ORDRE.join()==="reelle,carte", ORDRE.join());
+  verifie("faite : le retenu (c08r) est posé sur la carte réelle et simulé une fois, aux réglages d'usine", POSES_R.join()==="c08r"&&LANCES.length===19+5+1&&
+          LANCES[24].complet&&LANCES[24].reglages.a.energie===-40&&LANCES[24].reglages.m.res_air===0, POSES_R.join()+" "+LANCES.length);
+  verifie("faite : RECH.etat.reelle est noté comme une phase complète", e.phase==="fini"&&e.reelle&&e.reelle.erreur===null&&e.reelle.conforme===true&&
+          e.reelle.note>0&&e.reelle.ecarts.length===4&&e.reelle.ecarts[1].ok===true&&e.reelle.resume.rendement===0.9&&e.reelle.resultat.nf2ff&&
+          e.reelle_raison===null, JSON.stringify(e.reelle&&[e.reelle.erreur,e.reelle.conforme,e.reelle.note]));
+  verifie("faite : son résultat est le sien (S11 moins creusé), pas celui de la carte équivalente", e.reelle.resultat!==m.complet.resultat&&
+          proche(e.reelle.resume.s11_min_db,m.complet.resume.s11_min_db+2,1e-9));
+  verifie("à la fin, l'écran est reposé sur la carte équivalente avec le résultat du retenu", CON.actif===true&&POSE.id==="c08r"&&ANT.resultat===m.complet.resultat);
+  verifie("le suivi dit la vérification réelle", /Vérification sur la carte réelle : conforme \(f₀ \d+ MHz, S11 pire -[\d,]+ dB, efficacité -0,5 dB\)/.test(SUIVI.innerHTML),
+          SUIVI.innerHTML.replace(/<table[\s\S]*<\/table>/,""));
+  verifie("rechProjetGarder est appelé à chaque changement de phase et à la fin", PROJET.join()==="rapide,complet,reelle,fini", PROJET.join());
+  egal=true; try{ assert.deepStrictEqual(JSON.parse(JSON.stringify(e)),e); }catch(_){ egal=false; }
+  verifie("l'état avec `reelle` et `plan` fait l'aller-retour JSON, et il est gardé", egal&&JSON.parse(STOCK["antenne.recherche.etat"]).reelle.conforme===true);
+  RECH.spec.budget_s=900; DUREE={rapide:30, complet:60};
+  d=await rechChiffrer();
+  verifie("le devis compte la vérification réelle quand elle aura lieu (18 essais au lieu de 20)", d.plan.essais===18&&d.reelle_s===60&&d.total_s===900, d.texte);
+  RECH.spec.budget_s=0;
+
+  reelleErreur="le net de masse est introuvable\ndétail";
+  raz(); PROJET=[]; await rechLancer(true);
+  e=RECH.etat;
+  verifie("pose refusée : notée dans reelle.erreur, la recherche finit quand même avec son retenu", e.phase==="fini"&&e.reelle.erreur==="le net de masse est introuvable"&&
+          e.reelle.resultat===null&&e.reelle.conforme===false&&e.finalistes[e.meilleur].cand.id==="c08r"&&LANCES.length===24&&
+          /Vérification sur la carte réelle : en erreur — le net de masse est introuvable/.test(SUIVI.innerHTML)&&PROJET[PROJET.length-1]==="fini", JSON.stringify(e.reelle));
+  reelleErreur=null;
+  raz(); surSuivi=async k=>k===25?"arrete":null;         // le solveur s'arrête sur la carte réelle
+  await rechLancer(true);
+  e=RECH.etat;
+  verifie("calcul échoué sur la carte réelle : noté, la recherche finit", e.phase==="fini"&&e.reelle.erreur==="arrete"&&e.meilleur>=0&&POSE.id==="c08r"&&CON.actif===true);
+
+  reellePossible=false; POSES_R=[];
+  raz(); await rechLancer(true);
+  e=RECH.etat;
+  verifie("carte importée plus en mémoire : reelle null, la raison est dite", e.phase==="fini"&&e.reelle===null&&/plus en mémoire/.test(e.reelle_raison)&&
+          POSES_R.length===0&&LANCES.length===24&&/NON faite — la carte importée n'est plus en mémoire/.test(SUIVI.innerHTML), e.reelle_raison);
+  reellePossible=true;
+  V.fichier="dessin.xml";                                // une autre carte, DESSINÉE : l'écran est en conception à la capture
+  raz(); await rechLancer(true);
+  e=RECH.etat;
+  verifie("partie d'une carte dessinée : pas de vérification réelle, même si une carte importée traîne en mémoire", e.phase==="fini"&&e.reelle===null&&
+          /pas de carte importée : la recherche est partie d'une carte dessinée/.test(e.reelle_raison)&&POSES_R.length===0, e.reelle_raison);
+  V.fichier="client.xml"; CON.actif=false; CON.elements=[];
+
+  raz();
+  surSuivi=async k=>{ if(k===25){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };
+  await rechLancer(true);
+  e=RECH.etat;
+  const p3=JSON.parse(photo);
+  verifie("coupée pendant la vérification réelle : phase « reelle », tâche et retenu gardés", p3.phase==="reelle"&&p3.tache&&p3.finalistes[p3.meilleur].cand.id==="c08r"&&
+          e.phase==="arrete"&&e.reprise==="reelle"&&!rechEnCours(), JSON.stringify([p3.phase,p3.tache,e.phase]));
+  COURANT={cand:Object.assign({},e.finalistes[e.meilleur].cand,{profondeur:22.2}), complet:true};
+  STOCK["antenne.recherche.etat"]=photo;
+  RECH.etat=null; RECH.carte=null; ANT.tache=null; ANT.resultat=null; POSES_R=[]; reellePossible=false;   // la mémoire de 45 est perdue
+  raz();
+  (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
+  await attendre();
+  e=RECH.etat;
+  verifie("reprise après rechargement : le suivi de la tâche reprend, sans reposer ni relancer, et la vérification est notée", e.phase==="fini"&&SUIVIS[0]===p3.tache&&
+          LANCES.length===0&&POSES_R.length===0&&e.reelle&&e.reelle.erreur===null&&e.reelle.conforme===true&&e.reelle.resultat.nf2ff&&
+          e.finalistes[e.meilleur].cand.id==="c08r", JSON.stringify([e.phase,e.reelle&&e.reelle.erreur]));
+  STOCK["antenne.recherche.etat"]=JSON.stringify(Object.assign({},p3,{tache:null}));
+  RECH.etat=null; RECH.carte=null; raz();
+  (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
+  verifie("relue en phase « reelle » sans tâche : rangée « arrete », rien ne repart seul", RECH.etat.phase==="arrete"&&RECH.etat.reprise==="reelle"&&LANCES.length===0);
+  await rechLancer();
+  e=RECH.etat;
+  verifie("« Lancer » la finit : la carte importée n'étant plus en mémoire, la raison est dite", e.phase==="fini"&&e.reelle===null&&/rechargée/.test(e.reelle_raison)&&
+          LANCES.length===0&&e.finalistes[e.meilleur].cand.id==="c08r", e.reelle_raison);
+  reellePossible=true;
+  raz(); surSuivi=async k=>{ if(k===25){ await rechArreter(); return "arrete"; } };
+  await rechLancer(true);
+  e=RECH.etat;
+  verifie("« Arrêter » pendant la vérification réelle : arrêtée, rien n'est noté", e.phase==="arrete"&&e.reprise==="reelle"&&e.reelle===null&&e.tache===null&&
+          /Vérification du retenu sur la carte réelle — arrêtée/.test(SUIVI.innerHTML), e.phase);
+  surSuivi=null; POSES_R=[];
+  await rechLancer();
+  e=RECH.etat;
+  verifie("« Lancer » refait la vérification réelle seule", e.phase==="fini"&&POSES_R.join()==="c08r"&&LANCES.length===26&&e.reelle.conforme===true, LANCES.length);
 
   console.log("\n"+ok+" vérification(s) réussie(s), "+ko.length+" ratée(s)");
   if(ko.length){ ko.forEach(n=>console.log("  RATE "+n)); process.exit(1); }

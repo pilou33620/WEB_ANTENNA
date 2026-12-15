@@ -265,8 +265,13 @@ function rechReelleDocument(motif, carte){
 function rechReellePoser(fin){
   if(!fin||!fin.cand)throw new Error("Aucun candidat retenu à vérifier sur la carte réelle.");
   if(typeof rechMotifSeul!=="function")throw new Error("Extraction du motif indisponible (rechMotifSeul) : vérification sur la carte réelle impossible.");
-  /* Tout ce qui peut échouer se calcule AVANT de toucher à l'écran. */
-  const r=rechReelleDocument(rechMotifSeul(RECH.carte, fin.cand, RECH.spec), RECH.carte);
+  /* rechMotifSeul POSE le candidat en conception pour le relire (41-candidats.js) : si la
+     suite échoue, c'est lui — la carte équivalente — qui reste à l'écran, rien n'est perdu. */
+  const motif=rechMotifSeul(RECH.carte, fin.cand, RECH.spec);
+  /* La ligne d'alimentation que la pose vient de déclarer au port (mm) : même plan de
+     référence de l'impédance que sur la carte équivalente. */
+  if(!motif.ligne&&ANT.port&&ANT.port.ligne_d>0)motif.ligne={d:ANT.port.ligne_d, w:ANT.port.ligne_w};
+  const r=rechReelleDocument(motif, RECH.carte);
   /* `poser` sort de conception (20-conception.js) et remet ANT à neuf (19-demarrage.js). */
   window.poser(r.doc, RECH_REELLE.nom);
   /* L'empilage saisi à la main sur la carte d'origine : tel qu'il était à la capture. */
