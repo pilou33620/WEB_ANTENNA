@@ -143,3 +143,4 @@ target/
 
 # Cache le lanceur Windows sous Linux (ecrit par demarrer_*.sh)
 .hidden
+scripts/verif_gabarits/rapport.txt
