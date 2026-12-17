@@ -182,8 +182,8 @@ function rechRegles(cand, g, c, spec){
     if(q.wb+q.d+q.wf>q.La)throw new Error("bras de "+rechNb(q.La)+" mm plus court que l'écart d'alimentation");
     if(q.ha<q.wb)throw new Error("hauteur de "+rechNb(q.ha)+" mm : le bras toucherait la masse");
   }else if(cand.motif==="mifa"){
-    const quart=CON_C0/(4*c.f*Math.sqrt(c.eeffAir))*(q.kd||100)/100;
-    const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n);
+    const quart=conMifaQuart(c)*(q.kd||100)/100;
+    const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n*CON_MIFA_DENT);
     if(hm<0.3)throw new Error("empreinte de "+rechNb(q.Lx)+" mm : plus de méandre, c'est un IFA droit");
     if(q.Lx/q.n/2-q.wb<q.wb/2)throw new Error(q.n+" replis sur "+rechNb(q.Lx)+" mm : brins trop serrés");
     if(q.d+q.wf/2>q.Lx)throw new Error("empreinte de "+rechNb(q.Lx)+" mm plus courte que l'écart d'alimentation");
@@ -509,8 +509,12 @@ function rechJeux(motif, carte, spec, c){
     const Lmax=R.a-2*RECH_JEU-d.wb-0.01, Lx0=+Math.min(d.Lx, Lmax).toFixed(3);
     const quart=CON_C0/(4*f*Math.sqrt(c.eeffAir));
     const Lx1=+Math.min(quart*0.55, Lmax).toFixed(3);
+    const Lx2=+Math.min(conMifaQuart(c)*0.7, Lmax).toFixed(3);
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
-     [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"]].forEach(function(v){
+     [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"],
+     /* la zone entière, ou 70 % de la longueur électrique : la partie droite compte en entier, les dents pour un
+        quart (mesuré) — dans une zone courte, c'est l'empreinte qui fait la fréquence */
+     [Lx2, 3, 0.7, "debut"], [Lx2, 4, 0.5, "debut"], [Lx2, 6, 0.5, "debut"], [Lx2, 8, 0.5, "debut"]].forEach(function(v){
       const ha=+(d.ha*v[2]).toFixed(3);
       jeu({Lx:v[0], n:v[1], ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
           "empreinte "+rechNb(v[0])+" mm en "+v[1]+" replis à "+rechNb(ha)+" mm de la masse, "+ou[v[3]]);

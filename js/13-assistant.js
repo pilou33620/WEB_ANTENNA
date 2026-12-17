@@ -1506,6 +1506,8 @@ ${typeof antFilsHtml==="function"?antFilsHtml():""}
   <button class="tb" id="bVerif"${peut?"":" disabled"} title="Un calcul coupé à une minute environ, même géométrie, sans diagramme : il dit si le port est en court-circuit, en circuit ouvert, ou s'il excite bien l'antenne — avant d'engager le grand calcul.">🔎 Vérifier le port</button>
   <button class="tb on" id="bLancer2"${peut?"":" disabled"}>▶ Lancer openEMS</button>
   <button class="tb danger" id="bArret2" style="display:none">■ Arrêter la simulation</button>
+  <button class="tb" id="bRecaler"${antRecalage()?"":" disabled"} title="Le dessin est un gabarit et son creux mesuré n'est pas sur la fréquence visée : sa longueur est corrigée de l'écart mesuré. Relancez ensuite le calcul.">⟲ Recaler le gabarit sur la mesure</button>
+  <label title="Après chaque calcul d'un gabarit non retouché, corriger sa longueur d'après le creux mesuré et recalculer, jusqu'à trois fois, tant que l'écart dépasse 1 %."><input type="checkbox" id="cRecalAuto"${ANT.recalageAuto!==false?" checked":""}> recaler et recalculer automatiquement</label>
 </div>
 <div id="antVerif">${antVerifHtml()}</div>
 <div class="sim-assist-box" id="assistSimBox" style="display:none"></div>
@@ -1569,6 +1571,10 @@ ANT_LIER.calcul=function(box){
      rallumé. Un bouton éteint ne déclenche rien de toute façon. */
   const l=box.querySelector("#bLancer2");
   if(l)l.onclick=antLancer;
+  const br=box.querySelector("#bRecaler");
+  if(br)br.onclick=function(){ const dit=antRecaler(); typeof wsHint==="function"&&wsHint(dit?dit+". Relancez le calcul.":"Rien à recaler."); antAssistantRendre(); };
+  const cr=box.querySelector("#cRecalAuto");
+  if(cr)cr.onchange=function(){ ANT.recalageAuto=cr.checked; };
   const bv=box.querySelector("#bVerif");
   if(bv)bv.onclick=antVerifPort;
   const a2=box.querySelector("#bArret2");
@@ -1626,6 +1632,33 @@ function antDefautMaillage(){
   return res&&res.panne==="court"?"un court-circuit au port":"";
 }
 
+/* LE RECALAGE D'UN GABARIT SUR SA SIMULATION (mode expert) : aucune formule de gabarit n'est juste
+   à toute fréquence et sur tout substrat ; la mesure, si. Quand le dessin EST un gabarit (non
+   retouché à la main) et que le calcul montre un vrai creux du S11 à plus de 1 % de la cible, la
+   cote d'accord du motif (RECH_ACCORD, celle de la recherche automatique) est multipliée par
+   f mesurée / f visée. → {k, cote, f0, fc}, ou null s'il n'y a rien à recaler.
+   shortcut: un creux hors de la bande simulée n'est pas recalé — élargir la bande à la main. */
+function antRecalage(){
+  const r=ANT.resultat, id=typeof CON!=="undefined"?CON.gabarit:null, fc=id?CON.fcible:0;
+  const cote=id&&typeof RECH_ACCORD!=="undefined"?RECH_ACCORD[id]:null;
+  if(!r||!cote||!(fc>0)||!(r.f0>0)||!(CON.gabaritP&&CON.gabaritP[cote]>0))return null;
+  if(!(ANT.tache&&ANT.tache.etat==="fini")||!conGabaritConforme())return null;
+  const res=typeof antResonance==="function"?antResonance(r):null;
+  if(!res||!res.reelle||res.bord)return null;   // un creux au bord de la bande n'est pas mesuré
+  const k=r.f0/fc;
+  return Math.abs(k-1)>0.01?{k:k, cote:cote, f0:r.f0, fc:fc}:null;
+}
+/* Repose le gabarit recalé ; rend ce qui a été fait, en mots, ou "" si rien n'a changé. */
+function antRecaler(){
+  const c=antRecalage();
+  if(!c)return "";
+  const p=Object.assign({}, CON.gabaritP), avant=p[c.cote], nb=v=>String(+(+v).toFixed(3)).replace(".", ",");
+  p[c.cote]=+(avant*c.k).toFixed(3);
+  if(!conGabaritPoser(CON.gabarit, p))return "";
+  return "gabarit recalé sur la mesure : creux à "+nb(c.f0/1e6)+" MHz pour "+nb(c.fc/1e6)+" MHz visés, "+
+    (typeof conSymbole==="function"?conSymbole({id:c.cote}):c.cote)+" "+nb(avant)+" → "+nb(p[c.cote]);
+}
+
 async function antLancer(){
   if(ANT.envoi||(ANT.verif&&ANT.verif.encours))return;
   ANT.envoi=true; antBoutonsEtat();
@@ -1661,6 +1694,28 @@ async function antLancer(){
       await oeSuivre(function(){ antJournalRendre(); antBoutonsEtat(); });
     }catch(e){ typeof wsHint==="function"&&wsHint("Relance refusée : "+(e.message||e)); }
   }
+  /* RECALAGE AUTOMATIQUE (case cochée d'usine) : jusqu'à trois reprises, tant que le creux mesuré
+     est à plus de 1 % de la cible. La cote recalée reste dans le dessin, et c'est dit. */
+  let ecart=Infinity; const recales=[];
+  for(let passe=0; passe<3&&ANT.recalageAuto!==false; passe++){
+    /* un écart qui ne se referme pas (cote sans effet, résonance d'autre chose que le motif) :
+       on s'arrête là plutôt que d'allonger sans fin */
+    const c=antRecalage();
+    if(!c||Math.abs(c.k-1)>=ecart)break;
+    ecart=Math.abs(c.k-1);
+    const dit=antRecaler();
+    if(!dit)break;
+    typeof wsHint==="function"&&wsHint("Calcul refait : "+dit+".");
+    try{
+      await antMaillageRegler();
+      await oeLancer();
+      antAssistantRendre(); antJournalRendre(); antBoutonsEtat();
+      await oeSuivre(function(){ antJournalRendre(); antBoutonsEtat(); });
+    }catch(e){ typeof wsHint==="function"&&wsHint("Relance refusée : "+(e.message||e)); break; }
+    recales.push(dit);
+  }
+  /* après la boucle : antMaillageRegler réécrit ANT.controle à chaque passe */
+  if(recales.length)ANT.controle=(ANT.controle?ANT.controle+" ; ":"")+recales.join(" ; ");
   antJournalRendre();
   antBoutonsEtat();
   antResultatsRendre();

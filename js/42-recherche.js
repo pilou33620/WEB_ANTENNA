@@ -208,18 +208,19 @@ function rechResume(r, spec, adapte){
     const anti=res.anti;
     if(anti){
       q.anti=anti;
-      q.alerte="l'antenne résonne à "+d(anti.f/1e6, 0)+" MHz mais présente "+d(anti.r, 0)+" Ω au port (50 Ω attendus) : point d'alimentation mal placé, le S11 ne plonge pas";
+      q.alerte="résonance PARALLÈLE à "+d(anti.f/1e6, 0)+" MHz ("+d(anti.r, 0)+" Ω au port) : le S11 n'y plonge pas. Pour un F inversé, le creux d'adaptation est plus haut, vers "+
+        d(anti.f*RECH_CREUX_F/1e6, 0)+" MHz (mesuré : 20 à 40 % au-dessus)";
     }else if(res.hors&&(res.hors.parallele||res.hors.serie)&&!res.au_dessus&&!res.panne){
       /* hors bande, sans qu'on sache ici la nature du motif : les deux lectures sont gardées,
          rechHorsBande(cand, q) choisira */
       q.hors=res.hors;
       q.alerte="aucune résonance dans la bande simulée (impédance "+z+") ; résonance estimée hors bande : "+
-        [res.hors.parallele?"vers "+d(res.hors.parallele/1e6, 0)+" MHz pour un F inversé":"", res.hors.serie?"vers "+d(res.hors.serie/1e6, 0)+" MHz pour un monopôle ou un brin":""].filter(Boolean).join(", ");
+        [res.hors.parallele?"vers "+d(res.hors.parallele/1e6, 0)+" MHz (parallèle ; creux d'adaptation vers "+d(res.hors.parallele*RECH_CREUX_F/1e6, 0)+" MHz) pour un F inversé":"", res.hors.serie?"vers "+d(res.hors.serie/1e6, 0)+" MHz pour un monopôle ou un brin":""].filter(Boolean).join(", ");
     }else if(res.au_dessus){
       q.hors=res.hors;
       q.f_estimee=res.au_dessus;
       q.alerte="aucune résonance dans la bande simulée : au port, une self qui monte (impédance "+d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+
-        "j Ω). Pour un F inversé, c'est une résonance AU-DESSUS de la bande, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz : motif trop court";
+        "j Ω). Pour un F inversé, c'est une résonance parallèle AU-DESSUS de la bande, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz, et un creux d'adaptation plus haut encore : motif trop court";
     }else
     q.alerte=res.panne==="court"?"PORT EN COURT-CIRCUIT (impédance d'entrée "+z+(res.L_nH!=null?", une self de "+d(res.L_nH, 2)+" nH":"")+
         ") : le port touche la masse, l'antenne n'est pas mesurée — ce résultat ne juge pas le motif"
@@ -525,44 +526,36 @@ function rechFinalistes(){
   e.phase="complet";
 }
 
-/* LA RETOUCHE D'UN FINALISTE D'APRÈS SA SIMULATION COMPLÈTE — mesurée, plus estimée :
-   - la longueur, quand la résonance mesurée (S11, sinon résonance parallèle, sinon estimée) est à
-     plus de 1 % de la cible ;
-   - l'écart alimentation / court-circuit d'un F inversé, quand la résistance à la résonance est
-     loin de 50 Ω : elle varie comme le carré de cet écart.
-     shortcut: loi en d² d'une prise sur un résonateur, sans la boucle du pied ; à remplacer par
-     une loi mesurée si les essais montrent qu'elle vise mal.
+/* LA RETOUCHE D'UN FINALISTE D'APRÈS SA SIMULATION COMPLÈTE — mesurée, plus estimée : la
+   longueur, quand le creux mesuré du S11 (sinon le creux estimé du motif, rechHorsBande) est à
+   plus de 1 % de la cible. L'écart d'alimentation n'est plus touché : la loi en d² visait la
+   résonance parallèle, où un F inversé ne s'adapte pas (mesuré).
    → le candidat retouché (avec `retouche`, le texte de ce qui a changé), ou null. */
 /* Les motifs dont le port voit une résonance PARALLÈLE (pied de court-circuit) : pour eux seuls
    une self qui monte veut dire « trop court ». Un monopôle trop LONG montre la même self. */
 function rechParallele(cand){ return !!cand&&(cand.motif==="ifa"||cand.motif==="mifa"); }
-/* La résonance estimée hors bande qui vaut pour CE motif : lecture parallèle pour un F inversé,
-   série pour un monopôle, un brin ou une hélice ; aucune pour les autres (patch, fente, CMS). */
+/* MESURÉ sur openEMS : un F inversé s'adapte à 50 Ω au creux du S11, AU-DESSUS de sa résonance
+   parallèle (≈ 1 kΩ, S11 plat) : 1,22 à 1,41 fois pour 8 MIFA, plus de 1,65 pour l'IFA droit.
+   C'est le creux qu'on amène sur la cible ; ce facteur n'est qu'un premier pas prudent, la
+   retouche suivante mesure le creux sur une bande élargie. */
+const RECH_CREUX_F=1.32;
+/* Le creux estimé hors bande qui vaut pour CE motif : lecture parallèle × RECH_CREUX_F pour un
+   F inversé, série pour un monopôle, un brin ou une hélice ; aucune pour les autres. */
 function rechHorsBande(cand, q){
   const h=(q&&q.hors)||{};
-  if(rechParallele(cand))return h.parallele||q.f_estimee||null;
+  if(rechParallele(cand)){ const fp=(q.anti&&q.anti.f)||h.parallele||q.f_estimee; return fp?fp*RECH_CREUX_F:null; }
   return cand&&["monopole", "brin", "helice"].includes(cand.motif)?h.serie||null:null;
 }
 
 function rechRetoucher(cand, q, carte, spec){
   spec=spec||RECH.spec; carte=carte||RECH.carte;
   const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
-  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:rechHorsBande(cand, q);
+  const fm=!q.sans_resonance?q.f0:rechHorsBande(cand, q);
   let n=null;
   if(fm>0&&Math.abs(fm/fc-1)>0.01){
     for(const part of [1, 0.75, 0.5, 0.25]){
       try{ n=rechAccorder(cand, fc+(fm-fc)*part, fc, carte, spec); }catch(_){ n=null; }
       if(n){ dits.push("longueur × "+nb(1+(fm/fc-1)*part)+" (résonance mesurée à "+nb(fm/1e6)+" MHz)"); break; }
-    }
-  }
-  const c=(n||cand).cotes||{};
-  if(q.anti&&rechParallele(cand)&&c.d>0&&(q.anti.r>100||q.anti.r<25)){
-    const d=+Math.max(c.d*Math.sqrt(50/q.anti.r), (c.wb||0)+0.3).toFixed(3);
-    if(Math.abs(d-c.d)>0.01){
-      const m=rechClone(n||cand); m.cotes.d=d;
-      let ok=true;
-      try{ if(carte&&spec)rechTracer(carte, m, spec); }catch(_){ ok=false; }
-      if(ok){ n=m; dits.push("écart d'alimentation "+nb(c.d)+" → "+nb(d)+" mm ("+nb(q.anti.r)+" Ω mesurés à la résonance)"); }
     }
   }
   if(!n||!dits.length)return null;
@@ -770,19 +763,27 @@ async function rechDerouler(){
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
       x[phase]=fiche;
       if(complet&&fiche.resultat&&!fiche.conforme){
-        /* UNE retouche mesurée, resimulée ; la meilleure des deux fiches reste. */
-        const n=rechRetoucher(x.cand, fiche.resume);
-        if(n){
+        /* Jusqu'à TROIS retouches mesurées, chacune resimulée, tant que la note monte : la loi
+           longueur → fréquence n'est linéaire pour aucun motif, c'est la mesure qui converge. */
+        let arret=false;
+        for(let passe=0; passe<3&&!x[phase].conforme; passe++){
+          const avant=x[phase], n=rechRetoucher(x.cand, avant.resume);
+          if(!n)break;
           const f2=await rechCalcul(function(){
             rechPoserEssai(n, phase);
+            /* aucun creux vu : on regarde plus large (0,6 à 1,6 × la bande) pour le MESURER —
+               le creux d'un F inversé est 1,2 à 1,7 fois au-dessus de sa résonance parallèle */
+            if(avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
             e.fiche={dessin:Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))})};
           }, phase, n.adapte);
-          if(!f2)break;
-          if(f2.resultat&&f2.note>fiche.note){
-            f2.dessin=e.fiche?e.fiche.dessin:null; f2.resume.retouche=n.retouche+" — mieux, gardé";
+          if(!f2){ arret=true; break; }
+          const dit=(avant.resume.retouche?avant.resume.retouche+" ; puis ":"")+n.retouche;
+          if(f2.resultat&&f2.note>avant.note){
+            f2.dessin=e.fiche?e.fiche.dessin:null; f2.resume.retouche=dit+" — mieux, gardé";
             x.cand=n; x[phase]=f2;
-          }else fiche.resume.retouche=n.retouche+" — essayé, pas mieux : motif d'origine gardé";
+          }else{ avant.resume.retouche=dit+" — essayé, pas mieux : motif précédent gardé"; break; }
         }
+        if(arret)break;
         rechAdapterImprime(x);
       }
       e.tache=null; e.fiche=null; e.k++;

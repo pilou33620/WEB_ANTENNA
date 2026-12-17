@@ -470,7 +470,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
       const F=[650e6, 760e6, 870e6, 980e6, 1130e6], fait=(zf)=>{ const z=F.map(zf); return {f:F, s11_db:F.map(()=>-0.3), z_re:z.map(q=>q[0]), z_im:z.map(q=>q[1]), f0:F[4], s11_min_db:-0.3, z0_re:z[4][0], z0_im:z[4][1]}; };
       const par=(f0)=>f=>{ const b=30/1000*(f/f0-f0/f), g=1/1000, d=g*g+b*b; return [g/d, -b/d]; }, ser=(f0)=>f=>[20, 300*(f/f0-f0/f)];
       const long=rechResume(fait(par(520e6)), SPEC), court2=rechResume(fait(ser(1734e6)), SPEC), mlong=rechResume(fait(ser(520e6)), SPEC);
-      verifie("F inversé trop long : résonance estimée EN DESSOUS de la bande (520 MHz)", proche(rechHorsBande({motif:"mifa"}, long), 520e6, 5e6)&&long.panne===""&&/hors bande/.test(long.alerte), long.alerte);
+      verifie("F inversé trop long : résonance parallèle estimée à 520 MHz, creux d'adaptation 1,32 fois plus haut", proche(rechHorsBande({motif:"mifa"}, long), 520e6*RECH_CREUX_F, 7e6)&&long.panne===""&&/hors bande/.test(long.alerte), long.alerte);
       verifie("monopôle trop court : estimée au-dessus (1 734 MHz) ; trop long : en dessous (520 MHz)",
               proche(rechHorsBande({motif:"monopole"}, court2), 1734e6, 5e6)&&proche(rechHorsBande({motif:"brin"}, mlong), 520e6, 5e6));
       verifie("la lecture suit le motif, et un patch n'en reçoit aucune", rechHorsBande({motif:"mifa"}, mlong)>1.3e9&&rechHorsBande({motif:"patch"}, mlong)===null);
@@ -489,7 +489,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const fc=(RECH.spec.f1+RECH.spec.f2)/2;
     global.rechAccorder=(c, f0)=>{ vus.push(f0/fc); return f0/fc>1.3?null:Object.assign({}, c, {id:c.id+"r"}); };
     RECH.spec.finalistes=1;
-    RECH.etat={essais:[{cand:{id:"m1", motif:"mifa"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
+    RECH.etat={essais:[{cand:{id:"m1", motif:"mifa"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5/RECH_CREUX_F}}}], plan:null};
     rechFinalistes();
     verifie("résonance estimée à 1,5 × la cible : essais à 1,5 puis 1,375 puis 1,25, et le motif est allongé",
             vus.length===3&&proche(vus[0],1.5,1e-9)&&proche(vus[1],1.375,1e-9)&&proche(vus[2],1.25,1e-9)&&RECH.etat.finalistes[0].cand.id==="m1r", JSON.stringify(vus));
@@ -503,17 +503,17 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     (0, eval)(src.slice(src.indexOf("const ANT_SEUIL_RESONANCE_DB"), src.indexOf("/* Ce que l'avis dit quand rien ne résonne")).replace(/^const /gm, "var "));
     const fm=[920.4e6, 947.1e6, 973.8e6, 1000.5e6];
     const q=rechResume({f:fm, s11_db:[-0.32, -0.41, -0.51, -0.63], z_re:[39.77, 131.37, 1108.53, 334.43], z_im:[319.98, 507.56, 819.59, -592], f0:1000.5e6, s11_min_db:-0.63, z0_re:334.43, z0_im:-592}, SPEC);
-    verifie("résonance parallèle mesurée : ≈ 989 MHz, 1 109 Ω, dite comme un point d'alimentation mal placé",
-            q.anti&&proche(q.anti.f, 989.3e6, 1e6)&&proche(q.anti.r, 1108.53, 1e-6)&&q.panne===""&&/989 MHz.*1109 Ω.*alimentation/.test(q.alerte), q.alerte);
+    verifie("résonance parallèle mesurée : ≈ 989 MHz, 1 109 Ω, et le creux d'adaptation annoncé 1,32 fois plus haut",
+            q.anti&&proche(q.anti.f, 989.3e6, 1e6)&&proche(q.anti.r, 1108.53, 1e-6)&&q.panne===""&&/989 MHz.*1109 Ω.*creux d'adaptation.*1306 MHz/.test(q.alerte), q.alerte);
     const g=[global.rechAccorder, global.rechClone, global.rechTracer], fc=(SPEC.f1+SPEC.f2)/2;
     global.rechAccorder=(c, f0, f)=>Object.assign({}, c, {id:c.id+"r", cotes:Object.assign({}, c.cotes, {kd:c.cotes.kd*f0/f})});
     global.rechClone=c=>JSON.parse(JSON.stringify(c)); global.rechTracer=()=>({});
     const n=rechRetoucher({id:"m1", motif:"mifa", techno:"pcb", cotes:{kd:129, d:4.65, wb:0.4}}, q, {}, SPEC);
-    verifie("retouche : longueur × f mesurée / f visée, écart d'alimentation × √(50/R) borné à wb + 0,3",
-            n&&n.id==="m1s"&&proche(n.cotes.kd, 129*q.anti.f/fc, 1e-6)&&proche(n.cotes.d, 4.65*Math.sqrt(50/1108.53), 2e-3)&&/longueur.*écart d'alimentation 4,65 → 0,99 mm/.test(n.retouche), n&&n.retouche);
-    verifie("retouche : rien à changer → null ; un monopôle ne touche pas à son écart",
+    verifie("retouche : longueur × creux estimé (parallèle × 1,32) / f visée, écart d'alimentation intact",
+            n&&n.id==="m1s"&&proche(n.cotes.kd, 129*q.anti.f*RECH_CREUX_F/fc, 1e-6)&&n.cotes.d===4.65&&/^longueur × /.test(n.retouche), n&&n.retouche);
+    verifie("retouche : rien à changer → null ; un monopôle sans creux mesuré n'est pas retouché",
             rechRetoucher({id:"x", motif:"mifa", cotes:{d:1}}, {f0:fc, s11_min_db:-20}, {}, SPEC)===null&&
-            rechRetoucher({id:"y", motif:"monopole", cotes:{Lm:30, d:4}}, q, {}, SPEC).cotes.d===4);
+            rechRetoucher({id:"y", motif:"monopole", cotes:{Lm:30, d:4}}, q, {}, SPEC)===null);
     delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);

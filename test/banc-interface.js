@@ -430,7 +430,7 @@ verifie("le bras dessine de l'IFA mesure sc + ha + La - wb/2",
    cotes pres. C'est ce que les proportions classiques promettent : `La` est
    choisie pour boucler le compte, et si la formule de `conIfaClassique` et
    celle de `tracer` cessaient de s'accorder, c'est ici que ca se verrait. */
-const quartIfa=CON_C0/(4*cx.f*Math.sqrt(CON_IFA_EEFF));
+const quartIfa=CON_C0/(4*cx.f*Math.sqrt(CON_IFA_EEFF))*conMince(cx,CON_IFA_P_MINCE);   // substrat mince : voir conMince
 /* SAUF LA CORRECTION MESUREE DU BRAS (x 1,018, octobre 2026) : le
    developpe dessine depasse le quart d'onde de ce que le bras a gagne. */
 verifie("le developpe de l'IFA vaut le quart d'onde du motif, plus la correction du bras",
@@ -464,14 +464,24 @@ verifie("l'IFA pose des vias de couture de masse le long du bord",
         tIfa.formes.some(f=>f.type==="via"&&f.net==="GND"));
 
 /* -- le MIFA : replier ne raccourcit pas le fil -------------------------- */
-/* Le developpe d'usine est 129 % du quart d'onde (CON_MIFA_KD) ; la geometrie se verifie a 100 %. */
-verifie("le MIFA d'usine vise 129 % du quart d'onde, et s'estime alors sur la cible",
-        conGabaritDefauts(CON_MOTIF_MIFA,cx).kd===129&&CON_MIFA_KD===129);
+/* La longueur ELECTRIQUE d'usine est le quart d'onde MESURE (conMifaQuart : substrat mince =
+   moins de charge), les dents comptees pour 0,24 (mesure openEMS). */
+const quartMifa=conMifaQuart(cx);
+verifie("le MIFA d'usine vise son quart d'onde mesure, dents comptees pour 0,24",
+        conGabaritDefauts(CON_MOTIF_MIFA,cx).kd===100&&CON_MIFA_DENT===0.24&&quartMifa>quart&&quartMifa<quart*Math.sqrt(cx.eeffAir));
+verifie("substrat mince : identite au point de calage (2,45 GHz, 1,53 mm), +12 % a 868 MHz pour un monopole, borne a 1,3",
+        Math.abs(conMince({f:2.45e9,h:1.53},0.16)-1)<1e-9&&Math.abs(conMince({f:868e6,h:1.53},0.16)-1.12)<0.01&&
+        conMince({f:50e6,h:0.1},0.30)===1.3);
+{ const g=f=>{ const q=conMifaQuart({f:f, h:1.6, eeffAir:2.65}); return Math.pow(CON_C0/(4*f*q),2); };
+  verifie("permittivite effective mesuree : 1,51 a 868 MHz, 2,15 a 2,45 GHz, 2,52 a 5,5 GHz (a 3 %)",
+          Math.abs(g(868e6)/1.51-1)<0.03&&Math.abs(g(2.45e9)/2.15-1)<0.03&&Math.abs(g(5.5e9)/2.52-1)<0.03,
+          [g(868e6),g(2.45e9),g(5.5e9)].map(v=>v.toFixed(3)).join(" ")); }
 const pMifa=Object.assign(conGabaritDefauts(CON_MOTIF_MIFA,cx),{kd:100});
 const tMifa=CON_MOTIF_MIFA.tracer(cx,pMifa);
-verifie("le developpe dessine du meandre vaut aussi le quart d'onde",
-        Math.abs(mesure(tMifa)-quart)<0.01,
-        mesure(tMifa).toFixed(4)+" pour "+quart.toFixed(4)+" mm");
+const elecMifa=function(t,p){ const b=p.sc+p.ha+p.Lx; return b+CON_MIFA_DENT*(mesure(t)-b); };
+verifie("la longueur electrique du meandre vaut le quart d'onde",
+        Math.abs(elecMifa(tMifa,pMifa)-quartMifa)<0.01,
+        elecMifa(tMifa,pMifa).toFixed(4)+" pour "+quartMifa.toFixed(4)+" mm");
 verifie("le meandre tient sur une carte plus courte que l'IFA droit",
         tMifa.carte.L<tIfa.carte.L*0.8,
         tMifa.carte.L.toFixed(2)+" contre "+tIfa.carte.L.toFixed(2)+" mm");
@@ -479,21 +489,21 @@ verifie("le meandre tient sur une carte plus courte que l'IFA droit",
    MIFA redevient alors l'IFA droit, et c'est la continuite qui prouve que
    les deux comptent la meme longueur. */
 const tPlat=CON_MOTIF_MIFA.tracer(cx,
-  Object.assign({},pMifa,{Lx:quart-pMifa.ha-pMifa.sc}));
+  Object.assign({},pMifa,{Lx:quartMifa-pMifa.ha-pMifa.sc}));
 verifie("une empreinte egale au quart d'onde annule le meandre",
-        Math.abs(mesure(tPlat)-quart)<0.01&&tPlat.formes
+        Math.abs(mesure(tPlat)-quartMifa)<0.01&&tPlat.formes
           .filter(f=>f.type==="piste")[0].pts.length===3,
         mesure(tPlat).toFixed(4)+" mm");
 /* Doubler les replis ne change pas le fil, seulement sa forme. */
 const tN4=CON_MOTIF_MIFA.tracer(cx,Object.assign({},pMifa,{n:4}));
-verifie("doubler les replis ne change pas le developpe",
-        Math.abs(mesure(tN4)-quart)<0.01, mesure(tN4).toFixed(4)+" mm");
+verifie("doubler les replis ne change pas la longueur electrique",
+        Math.abs(elecMifa(tN4,pMifa)-quartMifa)<0.01, elecMifa(tN4,pMifa).toFixed(4)+" mm");
 /* Le developpe vise (kd) allonge les dents, pas l'empreinte : c'est la cote
    qui chiffre le couplage entre dents. */
 const tK=CON_MOTIF_MIFA.tracer(cx,Object.assign({},pMifa,{kd:140}));
-verifie("kd = 140 % allonge le developpe de 40 % a empreinte fixe",
-        Math.abs(mesure(tK)-1.4*quart)<0.01&&tK.carte.L===tMifa.carte.L,
-        mesure(tK).toFixed(4)+" pour "+(1.4*quart).toFixed(4)+" mm");
+verifie("kd = 140 % allonge la longueur electrique de 40 % a empreinte fixe",
+        Math.abs(elecMifa(tK,pMifa)-1.4*quartMifa)<0.01&&tK.carte.L===tMifa.carte.L,
+        elecMifa(tK,pMifa).toFixed(4)+" pour "+(1.4*quartMifa).toFixed(4)+" mm");
 verifie("le MIFA a un decroche de masse sous l'alimentation",
         tMifa.formes.some(f=>f.cu==="bas"&&f.trou&&f.type==="rect"));
 verifie("le port du MIFA est au fond du decroche",
@@ -1593,6 +1603,24 @@ extraire("13-assistant.js","antDefautMaillage");
   verifie("mode expert : cuivre ignoré ou port en court-circuit appellent une relance, un calcul sain ou échoué non",
           /cuivre ignoré/.test(cu) && /court-circuit/.test(court) && sain==="" && echec==="");
   ANT.resultat=g[0]; ANT.tache=g[1]; ANT.modele=g[2]; global.antResonance=g[3]; }
+
+extraire("13-assistant.js","antRecalage");
+extraire("13-assistant.js","antRecaler");
+{ const g=[ANT.resultat, ANT.tache, global.antResonance, global.conGabaritConforme, global.conGabaritPoser, global.RECH_ACCORD, CON.gabarit, CON.gabaritP, CON.fcible];
+  let pose=null;
+  global.RECH_ACCORD={monopole:"Lm"}; global.conGabaritConforme=()=>true; global.conGabaritPoser=(id,p)=>{ pose=p; return true; };
+  CON.gabarit="monopole"; CON.gabaritP={Lm:40, wr:1}; CON.fcible=433e6;
+  ANT.tache={etat:"fini"}; ANT.resultat={f0:470e6}; global.antResonance=()=>({reelle:true});
+  const dit=antRecaler();
+  verifie("mode expert : creux mesuré à 470 MHz pour 433 visés → la cote d'accord × 470/433, et c'est dit",
+          pose&&Math.abs(pose.Lm-40*470/433)<1e-3&&pose.wr===1&&/470 MHz pour 433 MHz/.test(dit), dit);
+  ANT.resultat={f0:434e6}; const pres=antRecalage();
+  ANT.resultat={f0:470e6}; global.antResonance=()=>({reelle:false}); const sans=antRecalage();
+  global.antResonance=()=>({reelle:true}); global.conGabaritConforme=()=>false; const retouche=antRecalage();
+  verifie("mode expert : pas de recalage à moins de 1 %, sans vrai creux, ni sur un dessin retouché à la main",
+          pres===null&&sans===null&&retouche===null);
+  ANT.resultat=g[0]; ANT.tache=g[1]; global.antResonance=g[2]; global.conGabaritConforme=g[3]; global.conGabaritPoser=g[4]; global.RECH_ACCORD=g[5];
+  CON.gabarit=g[6]; CON.gabaritP=g[7]; CON.fcible=g[8]; }
 
 const elements = {};
 function fakeEl(id){

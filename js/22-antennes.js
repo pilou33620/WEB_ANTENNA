@@ -34,6 +34,18 @@
 /* La vitesse de la lumière en mm/s : toutes les longueurs de ce fichier sont
    en millimètres, comme le dessin. */
 const CON_C0=2.99792458e11;
+/* LE SUBSTRAT MINCE CHARGE MOINS (mesuré sur openEMS, FR-4 1,6 mm, 868 MHz / 2,45 GHz / 5,5 GHz) :
+   la part du champ dans le diélectrique suit g = 1 − exp(−(h / (λ₀/4)) / 0,046). Les facteurs
+   des gabarits imprimés ont été calés à 2,45 GHz sur 1,6 mm : conMince rend ce qu'il faut
+   multiplier leur longueur pour une autre fréquence ou une autre épaisseur, à la puissance p
+   mesurée par motif (monopôle et dipôle 0,16 : +12 % à 868 MHz ; IFA 0,25, à ±4 %).
+   shortcut: deux points par motif, un seul substrat ; borné à ±30 %, à recaler sur d'autres
+   mesures (433 MHz, substrats minces) — la recherche du mode client, elle, mesure et retouche. */
+function conChargeSubstrat(c){ return 1-Math.exp(-c.h*4*c.f/CON_C0/0.046); }
+function conMince(c,p){
+  const ref=1-Math.exp(-1.53*4*2.45e9/CON_C0/0.046);   // le calage : 2,45 GHz, 1,53 mm de FR-4
+  return Math.min(1.3,Math.max(0.77,Math.pow(ref/conChargeSubstrat(c),p)));
+}
 
 /* ==========================================================================
    Le substrat vu par les formules
@@ -425,7 +437,7 @@ const CON_MOTIF_MONOPOLE={
        Lm = 1,29 fois le quart d'onde.
        ponytail: UN SEUL cas mesuré (2,45 GHz, FR-4) ; d'autres fréquences et
        substrats diront si le facteur tient. */
-    const Lm=Lq*1.29;
+    const Lm=Lq*1.29*conMince(c,0.16);
     return {
       Lm:Lm, wr:wr,
       Lg:Math.max(Lm*0.8,10),
@@ -436,7 +448,7 @@ const CON_MOTIF_MONOPOLE={
   },
   tracer:function(c,p){
     const Lb=p.Lb, Wb=p.Lg+p.Lm+p.marge, xc=Lb/2;
-    const festim=1.29*CON_C0/(4*p.Lm*Math.sqrt(c.eeffAir));   // la correction mesurée, voir `defauts`
+    const festim=1.29*conMince(c,0.16)*CON_C0/(4*p.Lm*Math.sqrt(c.eeffAir));   // la correction mesurée, voir `defauts`
     return {
       carte:{L:Lb, W:Wb},
       formes:[
@@ -564,6 +576,10 @@ const CON_MOTIF_MONOPOLE={
    longueur du bras, `tracer` pour annoncer la résonance de ce bras-là. Deux
    copies du nombre, et l'aperçu annoncerait autre chose qu'il ne dessine. */
 const CON_IFA_EEFF=1.20;
+/* l'exposant de conMince pour l'IFA, mesuré : sans correction +24 % à 868 MHz ; 0,30 donne
+   −8,7 % à 868 MHz et +2,1 % à 1 575 MHz ; 0,21 donne −0,2 % à 868 MHz. Aucun exposant n'annule
+   les deux : 0,25 les tient à ±4 % (le bras s'allonge plus que le développé). */
+const CON_IFA_P_MINCE=0.25;
 
 /* Les proportions classiques du F inversé imprimé, pour une fréquence et un
    substrat donnés. UNE SEULE FONCTION POUR LES DEUX USAGES — ce que la fiche
@@ -585,7 +601,7 @@ function conIfaClassique(c){
   const ha=+(lam/20).toFixed(2);
   /* Le développé visé, puis le bras qui reste à loger pour y arriver —
      compté sur l'axe du cuivre, d'où le demi-brin rendu. */
-  const dev=lam/(4*Math.sqrt(CON_IFA_EEFF));
+  const dev=lam/(4*Math.sqrt(CON_IFA_EEFF))*conMince(c,CON_IFA_P_MINCE);
   return {
     lam:lam, dev:dev,
     La:+(dev-sc-ha+wb/2).toFixed(2),
@@ -624,12 +640,17 @@ function conIfaClassique(c){
    ponytail: UN SEUL cas mesuré (2,45 GHz, FR-4) ; l'adaptation reste
    modeste (Z ≈ 33 + 19j), un croisement plus fin la gagnerait. */
 const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
-/* LE DÉVELOPPÉ D'USINE DU MIFA, en % du quart d'onde calculé avec (εr+1)/2 : cette permittivité
-   surestime la charge du diélectrique sous une piste sans masse — le monopôle le corrige déjà de
-   1,29 (mesuré) — et les replis raccourcissent encore. À 100 %, quatre essais openEMS à 868 MHz
-   ont résonné entre 1,1 et 1,4 GHz.
-   shortcut: le facteur du monopôle repris tel quel, à recaler sur une mesure du MIFA lui-même. */
-const CON_MIFA_KD=129;
+/* LA LONGUEUR ÉLECTRIQUE DU MIFA, mesurée sur openEMS (11 variantes, 868 MHz à 5,5 GHz, FR-4
+   1,6 mm) : le creux du S11 tombe au quart d'onde de Le = sc + ha + Lx + 0,24 × dents.
+   - Les dents serrées se neutralisent (courants opposés) : elles comptent pour un quart.
+   - Le substrat charge d'autant moins qu'il est mince devant l'onde : εe = 1 + (εr−1)/2 × g,
+     g = 1 − exp(−(h/λ₀/4)/0,046) — 0,33 à 868 MHz, 0,68 à 2,45 GHz, 0,92 à 5,5 GHz (±1 %).
+   Le creux d'adaptation (≈ 50 Ω) est 20 à 40 % AU-DESSUS de la résonance parallèle (≈ 1 kΩ).
+   shortcut: loi calée sur un seul empilage, à recaler si un autre substrat s'en écarte. */
+const CON_MIFA_KD=100, CON_MIFA_DENT=0.24;
+function conMifaQuart(c){
+  return CON_C0/(4*c.f*Math.sqrt(1+(c.eeffAir-1)*conChargeSubstrat(c)));
+}
 /* Les proportions classiques, bras et écart corrigés de la mesure : ce que
    proposent les défauts, et ce que le tracé prend pour un champ non fourni. */
 function conIfaCorrige(c){
@@ -727,7 +748,7 @@ const CON_MOTIF_IFA={
        mesurée du bras (× CON_IFA_K_BRAS, voir `conIfaCorrige`) : avec l'écart
        d porté à CON_IFA_K_ECART fois λ₀/40, c'est ce développé-là qui résonne
        à la cible. */
-    const festim=CON_C0/(4*(dev-La*(1-1/CON_IFA_K_BRAS))*Math.sqrt(CON_IFA_EEFF));
+    const festim=conMince(c,CON_IFA_P_MINCE)*CON_C0/(4*(dev-La*(1-1/CON_IFA_K_BRAS))*Math.sqrt(CON_IFA_EEFF));
 
     const formes=[
       /* Plan de masse inférieur (continu sous toute la zone de masse) */
@@ -881,9 +902,9 @@ const CON_MOTIF_MIFA={
     /* Le développé visé, en % du quart d'onde : à empreinte fixe, c'est la
        hauteur des dents qu'il fait varier. La cote à balayer pour chiffrer le
        couplage entre dents (HISTORIQUE.md § 1, « Plans de mesure »). */
-    {id:"kd", nom:"développé visé", sym:"kd", unite:"%",
-     aide:"en % du quart d'onde : au-dessus de 100, des dents plus hautes "+
-          "pour la même empreinte — ce que le couplage entre brins réclame"}
+    {id:"kd", nom:"longueur électrique visée", sym:"kd", unite:"%",
+     aide:"en % du quart d'onde, les dents comptées pour un quart (mesuré) : "+
+          "plus haut, des dents plus hautes et une résonance plus basse"}
   ],
   defauts:function(c){
     const quart=CON_C0/(4*c.f*Math.sqrt(c.eeffAir));
@@ -915,13 +936,13 @@ const CON_MOTIF_MIFA={
     };
   },
   tracer:function(c,p){
-    const quart=CON_C0/(4*c.f*Math.sqrt(c.eeffAir))*(p.kd||100)/100;
+    const quart=conMifaQuart(c)*(p.kd||100)/100;
     const n=Math.max(1,Math.round(p.n));
     const pas=p.Lx/n;
     /* La hauteur des dents est ce qui reste à loger : elle peut tomber à zéro
        (l'empreinte suffit déjà) mais jamais en dessous — un méandre négatif
        n'existe pas, et la fiche dit alors que le développé est trop court. */
-    const hm=Math.max(0,(quart-p.ha-p.sc-p.Lx)/(2*n));
+    const hm=Math.max(0,(quart-p.ha-p.sc-p.Lx)/(2*n*CON_MIFA_DENT));
 
     const x0=p.marge, yg=p.Lg, yb=yg+p.ha, ys=yg-p.sc;
     const ed=Math.max(p.ed!=null?+p.ed:p.sc,0.2);
@@ -953,13 +974,15 @@ const CON_MOTIF_MIFA={
     const Lb=p.Lx+2*p.marge+p.wb;
     const Wb=p.Lg+p.ha+hm+p.wb+p.marge;
     const dev=p.sc+p.ha+p.Lx+2*n*hm;
-    const festim=CON_MIFA_KD/100*CON_C0/(4*dev*Math.sqrt(c.eeffAir));
+    const elec=p.sc+p.ha+p.Lx+CON_MIFA_DENT*2*n*hm;
+    const festim=c.f*conMifaQuart(c)/elec;
     /* L'écartement entre deux brins voisins : c'est le demi-pas moins la
        largeur du bras, et c'est le nombre qui dit si le méandre est sain. */
     const ecart=pas/2-p.wb;
 
     const lignes=[
-      ["Développé visé (kd × λ/4)", conLong(quart,3)],
+      ["Longueur électrique visée (kd × λ/4)", conLong(quart,3)],
+      ["Longueur électrique dessinée (sc + ha + Lx + 0,24 × dents)", conLong(elec,3)],
       ["Développé dessiné (sc + ha + Lx + 2·n·hm)", conLong(dev,3)],
       ["Court-circuit → alimentation", conLong(p.d,3)],
       ["Décroché de masse (ed × (wf + 2·gd))",
@@ -1061,7 +1084,7 @@ const CON_MOTIF_DIPOLE={
        chevauchement h. L'adaptation, elle, était juste : 48 Ω partout.
        ponytail: UN SEUL cas mesuré ; d'autres fréquences et substrats diront
        si le facteur tient. */
-    const La=Lq*1.165;
+    const La=Lq*1.165*conMince(c,0.16);
     return {
       La:La,
       wd:conBorne(c,Math.max(Lq/12,1.0)),
@@ -1072,7 +1095,7 @@ const CON_MOTIF_DIPOLE={
   tracer:function(c,p){
     const Lb=2*p.La+2*p.marge, Wb=p.wd+4*p.marge;
     const xc=Lb/2, yc=Wb/2;
-    const festim=1.165*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // la correction mesurée, voir `defauts`
+    const festim=1.165*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // la correction mesurée, voir `defauts`
     return {
       carte:{L:Lb, W:Wb},
       formes:[
@@ -1165,7 +1188,7 @@ const CON_MOTIF_RESEAU={
     }
     /* L'élément central d'abord : c'est lui le port 1, celui du « S₁₁ ». */
     const centre=ports.splice(4,1)[0];
-    const festim=1.165*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // les bras du dipôle, corrigés comme lui
+    const festim=1.165*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // les bras du dipôle, corrigés comme lui
     /* Le dépointage attendu : le faisceau part là où les retards de phase
        compensent le chemin, k·p·sin θ + Δφ = 0. Au-delà de |sin θ| = 1 il
        n'y a plus de lobe principal réel — on le dit plutôt que d'afficher NaN. */
