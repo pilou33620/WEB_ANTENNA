@@ -145,6 +145,10 @@ verifie("technos = fil seul : brin et hélice",
         (rechCandidats(cH, spec({technos:["fil"]}))));
 verifie("plusieurs jeux de cotes par motif",
         (l=>["ifa", "mifa"].every(m=>l.filter(x=>x.motif===m).length>=3))(rechCandidats(cH, spec({technos:["pcb"]}))));
+{ /* La zone d'un client réel : 35,22 × 11,97 mm à 868 MHz, pistes de 0,2 à 0,4 mm, imprimé seul. */
+  const l=rechCandidats(carteAvec({x1:0, y1:28.03, x2:35.22, y2:40, h:0}), spec({f1:863e6, f2:870e6, technos:["pcb"], piste_min:0.2, piste_max:0.4}));
+  verifie("zone courte de 35 × 12 mm à 868 MHz : des MIFA taillés pour la zone, replis calculés sur la profondeur",
+          l.filter(x=>x.motif==="mifa"&&/taillé pour la zone/.test(x.note)&&x.cotes.n>=6).length>=2, l.length+" candidat(s) "+(l.raison||"")); }
 const petite=rechCandidats(carteAvec({x1:25, y1:38, x2:30, y2:40, h:1}), spec({f1:863e6, f2:870e6}));
 verifie("zone trop petite pour la bande : liste vide et raison lisible",
         petite.length===0&&typeof petite.raison==="string"&&petite.raison.length>20, petite.raison);

@@ -509,15 +509,28 @@ function rechJeux(motif, carte, spec, c){
     const Lmax=R.a-2*RECH_JEU-d.wb-0.01, Lx0=+Math.min(d.Lx, Lmax).toFixed(3);
     const quart=CON_C0/(4*f*Math.sqrt(c.eeffAir));
     const Lx1=+Math.min(quart*0.55, Lmax).toFixed(3);
-    const Lx2=+Math.min(conMifaQuart(c)*0.7, Lmax).toFixed(3);
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
-     [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"],
-     /* la zone entière, ou 70 % de la longueur électrique : la partie droite compte en entier, les dents pour un
-        quart (mesuré) — dans une zone courte, c'est l'empreinte qui fait la fréquence */
-     [Lx2, 3, 0.7, "debut"], [Lx2, 4, 0.5, "debut"], [Lx2, 6, 0.5, "debut"], [Lx2, 8, 0.5, "debut"]].forEach(function(v){
+     [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"]].forEach(function(v){
       const ha=+(d.ha*v[2]).toFixed(3);
       jeu({Lx:v[0], n:v[1], ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
           "empreinte "+rechNb(v[0])+" mm en "+v[1]+" replis à "+rechNb(ha)+" mm de la masse, "+ou[v[3]]);
+    });
+    /* TAILLÉS POUR LA ZONE : la partie droite compte en entier, les dents pour un quart (mesuré).
+       L'empreinte prend donc toute la zone (ou 70 % de la longueur électrique), et le nombre de
+       replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
+       gardent une demi-largeur de piste entre eux. Plus bas sur la masse = plus de place pour
+       les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
+    const wz=lp(d.wb), Q=conMifaQuart(c);
+    /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
+    const Lx2=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3);
+    [0.7, 0.5, 0.35, 0.25].forEach(function(k){
+      const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
+      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
+      if(!(haut>0.3)||!(dents>0))return;
+      const n=Math.max(2, Math.ceil(dents/(2*haut)));
+      if(Lx2/n/2-wz<wz/2)return;
+      jeu({Lx:Lx2, n:n, ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
+          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone");
     });
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
