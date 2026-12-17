@@ -2342,10 +2342,49 @@ FDTD) et `nf2ff` (le champ lointain), avec leurs bibliothèques. Aucun Python : 
 
 | Poste | L'outil | Les simulations |
 |---|---|---|
-| Raspberry Pi, Linux, macOS | `git clone https://github.com/pilou33620/WEB_ANTENNA.git`, puis `./demarrer_WEB_ANTENNA.sh` | installer openEMS de sorte que `openEMS` et `nf2ff` soient dans le `PATH` (paquet de la distribution, ou compilation d'[openEMS-project](https://github.com/thliebig/openEMS-project)), ou les poser dans `openEMS/` à la racine du dépôt. Sans eux, « Lancer » reste éteint et le reste marche |
+| Raspberry Pi, Linux | `git clone https://github.com/pilou33620/WEB_ANTENNA.git`, puis `./demarrer_WEB_ANTENNA.sh` | installer openEMS de sorte que `openEMS` et `nf2ff` soient dans le `PATH` (paquet de la distribution, ou compilation d'[openEMS-project](https://github.com/thliebig/openEMS-project)), ou les poser dans `openEMS/` à la racine du dépôt. Sans eux, « Lancer » reste éteint et le reste marche |
+| macOS | le même `git clone`, puis `./demarrer_WEB_ANTENNA.sh` | compiler openEMS, une fois : `./scripts/openems_mac.sh installer` (ci-dessous) |
 | Windows | le même `git clone`, puis double-clic sur `demarrer_WEB_ANTENNA.cmd` | l'archive binaire dans `openEMS/` : ci-dessous, ou le bouton « Installer openEMS » de WEB·SUITE |
 
 Par WEB·SUITE (`scripts/installer.sh`, `scripts\installer.cmd`), l'outil se télécharge avec les autres et écoute sur le port 8732.
+
+### macOS : compiler openEMS, une fois
+
+openEMS n'est pas publié en binaire pour Mac, et sa formule Homebrew est abandonnée : il se
+compile. Il faut les outils d'Apple (`xcode-select --install`) et [Homebrew](https://brew.sh),
+puis, depuis le dossier de WEB_ANTENNA :
+
+```bash
+./scripts/openems_mac.sh installer      # 10 à 30 minutes
+./scripts/openems_mac.sh nettoyer       # ensuite : retire ce qui n'a servi qu'à compiler
+```
+
+`installer` ajoute par Homebrew ce qui manque (`cmake`, `boost`, `hdf5`, et un `bash` récent — celui
+de macOS, le 3.2, ne sait pas lancer le script de compilation d'openEMS), télécharge les sources dans
+`~/openEMS-Project`, installe openEMS dans `~/opt/openEMS`, et pose deux raccourcis dans `openEMS/` à
+la racine de l'outil. Ce dossier est celui que le serveur regarde en premier : openEMS est donc
+trouvé même quand l'outil est lancé hors du Terminal (par WEB·SUITE), là où le `PATH` de Homebrew
+n'est pas toujours connu.
+
+`nettoyer` propose de supprimer les sources, le `bash` de Homebrew et les téléchargements, une
+question par suppression. Il **garde** `~/opt/openEMS` et les bibliothèques dont openEMS a besoin
+pour tourner (`boost`, `hdf5` et leurs dépendances), et les liste. `desinstaller` retire tout,
+openEMS compris. Un paquet qui était déjà sur le poste avant `installer`, ou dont un autre paquet
+se sert, n'est pas proposé à la suppression.
+
+À la main, c'est la même chose :
+
+```bash
+brew install cmake boost hdf5 bash
+git clone --recursive https://github.com/thliebig/openEMS-Project.git ~/openEMS-Project
+cd ~/openEMS-Project
+/opt/homebrew/bin/bash ./update_openEMS.sh ~/opt/openEMS --disable-GUI
+mkdir -p <WEB_ANTENNA>/openEMS
+ln -sf ~/opt/openEMS/bin/openEMS ~/opt/openEMS/bin/nf2ff <WEB_ANTENNA>/openEMS/
+```
+
+Essayé sur un Mac mini Apple Silicon en décembre 2026 (Boost 1.92, HDF5 2.3) pour la compilation ;
+le script, lui, n'a tourné que sur un Homebrew simulé.
 
 ### Windows : l'archive binaire dans `openEMS/`
 
