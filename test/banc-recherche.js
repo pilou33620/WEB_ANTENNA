@@ -675,6 +675,14 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   e=RECH.etat;
   verifie("« Lancer » refait la vérification réelle seule", e.phase==="fini"&&POSES_R.join()==="c08r"&&LANCES.length===26&&e.reelle.conforme===true, LANCES.length);
 
+  { /* La retouche mesurée est SIMULÉE : un calcul lancé pour le motif retouché, pas le suivi du calcul fini. */
+    const vraie=rechRetoucher;
+    global.rechRetoucher=cand=>/s$/.test(cand.id)?null:Object.assign({},cand,{id:cand.id+"s", retouche:"longueur × 0,9"});
+    raz(); await rechLancer(true);
+    global.rechRetoucher=vraie;
+    verifie("retouche mesurée : le motif retouché est bien lancé au solveur", LANCES.some(l=>/s$/.test(l.cand.id)&&l.complet), LANCES.map(l=>l.cand.id).join());
+  }
+
   console.log("\n"+ok+" vérification(s) réussie(s), "+ko.length+" ratée(s)");
   if(ko.length){ ko.forEach(n=>console.log("  RATE "+n)); process.exit(1); }
 })().catch(err=>{ console.log("  RATE le banc a planté : "+(err&&err.stack||err)); process.exit(1); });

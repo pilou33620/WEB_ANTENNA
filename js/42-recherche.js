@@ -769,6 +769,7 @@ async function rechDerouler(){
         for(let passe=0; passe<3&&!x[phase].conforme; passe++){
           const avant=x[phase], n=rechRetoucher(x.cand, avant.resume);
           if(!n)break;
+          e.tache=null;   // sinon rechCalcul « reprend le suivi » du calcul fini au lieu de simuler la retouche
           const f2=await rechCalcul(function(){
             rechPoserEssai(n, phase);
             /* aucun creux vu : on regarde plus large (0,6 à 1,6 × la bande) pour le MESURER —
