@@ -518,15 +518,26 @@ pub const AXE_LIGNES_MAX: usize = 2000;
 /// consequence -- les pistes qu'ils raccordent se touchent deja au noeud. Les compter permet au
 /// solveur de ne s'alarmer que des AUTRES cuivres ignores.
 pub(super) fn _cuivres_ponctuels(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usize {
-    // une arete le long de `t` (milieu dans [a, b]) portee par une ligne de `u` dans [c, d]
-    let arete = |t: &[f64], a: f64, b: f64, u: &[f64], c: f64, d: f64| {
-        let i = _place(u, c);
-        i < u.len() && u[i] <= d && t.windows(2).any(|w| (a..=b).contains(&((w[0] + w[1]) / 2.0)))
+    // pair-impair sur le contour et ses trous : le VRAI polygone, pas sa boite -- un raccord
+    // octogonal ecorne exactement le coin ou tomberait le milieu d'arete
+    let dans = |p: &Poly, x: f64, y: f64| {
+        std::iter::once(&p.o).chain(&p.t).filter(|r| {
+            (0..r.len()).filter(|&k| {
+                let (a, b) = (r[k], r[(k + 1) % r.len()]);
+                (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0
+            }).count() % 2 == 1
+        }).count() == 1
     };
+    let entre = |t: &[f64], a: f64, b: f64| { let i = _place(t, a); i..t[i..].iter().take_while(|v| **v <= b).count() + i };
     cuivre.iter().flat_map(|b| &b.polys).filter(|p| {
         etendue(p).is_some_and(|[x0, x1, y0, y1]| {
-            let dedans = |t: &[f64], a: f64, b: f64| t.get(_place(t, a)).is_some_and(|v| *v <= b);
-            dedans(mx, x0, x1) && dedans(my, y0, y1) && !arete(mx, x0, x1, my, y0, y1) && !arete(my, y0, y1, mx, x0, x1)
+            let (lx, ly) = (entre(mx, x0, x1), entre(my, y0, y1));
+            // une arete en x : milieu de deux lignes x voisines, sur une ligne y ; et l'inverse
+            let ax = (lx.start.saturating_sub(1)..lx.end.min(mx.len() - 1))
+                .any(|i| ly.clone().any(|j| dans(p, (mx[i] + mx[i + 1]) / 2.0, my[j])));
+            let ay = (ly.start.saturating_sub(1)..ly.end.min(my.len() - 1))
+                .any(|j| lx.clone().any(|i| dans(p, mx[i], (my[j] + my[j + 1]) / 2.0)));
+            !lx.is_empty() && !ly.is_empty() && !ax && !ay
         })
     }).count()
 }
