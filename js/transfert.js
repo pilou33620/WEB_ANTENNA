@@ -26,7 +26,7 @@
    du même protocole, et un seul fichier.
 
      WebSuiteTransfert.envoyer(cible, fabriquer, dire)
-        cible : "pcb" | "antenna" | "3d" ; fabriquer : () => {nom, contenu,
+        cible : "pcb" | "antenna" | "antenna-client" | "3d" ; fabriquer : () => {nom, contenu,
         type?, role?} (ou une promesse ; null = rien à envoyer) ; dire(texte).
         L'onglet s'ouvre tout de suite (le geste de l'utilisateur l'autorise),
         le fichier se fabrique pendant que la cible démarre.
@@ -37,7 +37,9 @@
 (function(racine){
   const CIBLES={
     pcb:    {nom:"WEB_CAO (éditeur PCB)", id:"web_cao",     port:8000, chemin:"editeur-pcb/editeur-pcb.html"},
-    antenna:{nom:"WEB_ANTENNA",           id:"web_antenna", port:8732, chemin:""},
+    antenna:{nom:"WEB_ANTENNA",           id:"web_antenna", port:8732, chemin:"?mode=expert"},   // le mode dit : pas de « Que voulez-vous faire ? » sur la carte reçue
+    // la même page en mode client (huit étapes guidées) ; elle s'annonce comme "antenna"
+    "antenna-client":{nom:"WEB_ANTENNA (mode client)", id:"web_antenna", port:8732, chemin:"?mode=client", outil:"antenna"},
     "3d":   {nom:"WEB_3D (conception)",   id:"web_3d",      port:8139, chemin:"conception.html"}
   };
   const ANCRE="#websuite-recevoir";
@@ -118,7 +120,7 @@
       };
       const ecoute=function(e){
         const d=e.data;
-        if(e.source!==w||e.origin!==attendu||!d||d.cible!==cle)return;
+        if(e.source!==w||e.origin!==attendu||!d||d.cible!==(c.outil||cle))return;
         if(d.t==="websuite-ici"&&!ici){
           ici=true;
           armer(DELAI,function(){ finir(false,c.nom+" s'est ouvert mais n'est pas prêt à recevoir : recommencez."); });
