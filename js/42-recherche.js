@@ -209,7 +209,14 @@ function rechResume(r, spec, adapte){
     if(anti){
       q.anti=anti;
       q.alerte="l'antenne résonne à "+d(anti.f/1e6, 0)+" MHz mais présente "+d(anti.r, 0)+" Ω au port (50 Ω attendus) : point d'alimentation mal placé, le S11 ne plonge pas";
+    }else if(res.hors&&(res.hors.parallele||res.hors.serie)&&!res.au_dessus&&!res.panne){
+      /* hors bande, sans qu'on sache ici la nature du motif : les deux lectures sont gardées,
+         rechHorsBande(cand, q) choisira */
+      q.hors=res.hors;
+      q.alerte="aucune résonance dans la bande simulée (impédance "+z+") ; résonance estimée hors bande : "+
+        [res.hors.parallele?"vers "+d(res.hors.parallele/1e6, 0)+" MHz pour un F inversé":"", res.hors.serie?"vers "+d(res.hors.serie/1e6, 0)+" MHz pour un monopôle ou un brin":""].filter(Boolean).join(", ");
     }else if(res.au_dessus){
+      q.hors=res.hors;
       q.f_estimee=res.au_dessus;
       q.alerte="aucune résonance dans la bande simulée : au port, une self qui monte (impédance "+d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+
         "j Ω). Pour un F inversé, c'est une résonance AU-DESSUS de la bande, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz : motif trop court";
@@ -507,8 +514,8 @@ function rechFinalistes(){
       if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
       /* Résonance estimée au-dessus de la bande : on allonge d'autant ; si la zone ne le loge
          pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
-      else if(q.f_estimee&&rechParallele(x.cand))for(const part of [1, 0.75, 0.5, 0.25]){
-        cand=rechAccorder(x.cand, fc+(q.f_estimee-fc)*part, fc);
+      else if(rechHorsBande(x.cand, q))for(const part of [1, 0.75, 0.5, 0.25]){
+        cand=rechAccorder(x.cand, fc+(rechHorsBande(x.cand, q)-fc)*part, fc);
         if(cand)break;
       }
     }catch(_){}
@@ -529,11 +536,18 @@ function rechFinalistes(){
 /* Les motifs dont le port voit une résonance PARALLÈLE (pied de court-circuit) : pour eux seuls
    une self qui monte veut dire « trop court ». Un monopôle trop LONG montre la même self. */
 function rechParallele(cand){ return !!cand&&(cand.motif==="ifa"||cand.motif==="mifa"); }
+/* La résonance estimée hors bande qui vaut pour CE motif : lecture parallèle pour un F inversé,
+   série pour un monopôle, un brin ou une hélice ; aucune pour les autres (patch, fente, CMS). */
+function rechHorsBande(cand, q){
+  const h=(q&&q.hors)||{};
+  if(rechParallele(cand))return h.parallele||q.f_estimee||null;
+  return cand&&["monopole", "brin", "helice"].includes(cand.motif)?h.serie||null:null;
+}
 
 function rechRetoucher(cand, q, carte, spec){
   spec=spec||RECH.spec; carte=carte||RECH.carte;
   const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
-  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:rechParallele(cand)?q.f_estimee:null;
+  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:rechHorsBande(cand, q);
   let n=null;
   if(fm>0&&Math.abs(fm/fc-1)>0.01){
     for(const part of [1, 0.75, 0.5, 0.25]){

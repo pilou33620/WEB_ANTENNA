@@ -466,6 +466,15 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const haut=rechResume({f:fm, s11_db:[-0.13, -0.13, -0.45], z_re:[0.47, 0.54, 2.68], z_im:[24.72, 33.88, 52.04], f0:1000.5e6, s11_min_db:-0.45, z0_re:2.68, z0_im:52.04}, SPEC);
     verifie("self qui monte : résonance estimée au-dessus de la bande (≈ 1,36 GHz), et ce n'est pas un court-circuit",
             haut.panne===""&&haut.sans_resonance===true&&proche(haut.f_estimee, 1361e6, 5e6)&&/self qui monte.*AU-DESSUS.*136\d MHz.*trop court/.test(haut.alerte), haut.alerte+" "+haut.f_estimee);
+    { /* Hors bande dans les deux sens, lu selon la nature du motif (courbes RLC de f0 connue). */
+      const F=[650e6, 760e6, 870e6, 980e6, 1130e6], fait=(zf)=>{ const z=F.map(zf); return {f:F, s11_db:F.map(()=>-0.3), z_re:z.map(q=>q[0]), z_im:z.map(q=>q[1]), f0:F[4], s11_min_db:-0.3, z0_re:z[4][0], z0_im:z[4][1]}; };
+      const par=(f0)=>f=>{ const b=30/1000*(f/f0-f0/f), g=1/1000, d=g*g+b*b; return [g/d, -b/d]; }, ser=(f0)=>f=>[20, 300*(f/f0-f0/f)];
+      const long=rechResume(fait(par(520e6)), SPEC), court2=rechResume(fait(ser(1734e6)), SPEC), mlong=rechResume(fait(ser(520e6)), SPEC);
+      verifie("F inversé trop long : résonance estimée EN DESSOUS de la bande (520 MHz)", proche(rechHorsBande({motif:"mifa"}, long), 520e6, 5e6)&&long.panne===""&&/hors bande/.test(long.alerte), long.alerte);
+      verifie("monopôle trop court : estimée au-dessus (1 734 MHz) ; trop long : en dessous (520 MHz)",
+              proche(rechHorsBande({motif:"monopole"}, court2), 1734e6, 5e6)&&proche(rechHorsBande({motif:"brin"}, mlong), 520e6, 5e6));
+      verifie("la lecture suit le motif, et un patch n'en reçoit aucune", rechHorsBande({motif:"mifa"}, mlong)>1.3e9&&rechHorsBande({motif:"patch"}, mlong)===null);
+    }
     verifie("self droite (vrai court-circuit) : aucune résonance estimée", antResonanceAuDessus({f:fm, z_im:[2.49, 2.94, 3.4]})===null&&court.f_estimee===undefined);
     const bord=rechResume({f:fb, s11_db:fb.map(()=>-0.4), f0:1000.5e6, s11_min_db:-0.41, z0_re:40, z0_im:-159}, SPEC);
     verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
@@ -505,7 +514,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("retouche : rien à changer → null ; un monopôle ne touche pas à son écart",
             rechRetoucher({id:"x", motif:"mifa", cotes:{d:1}}, {f0:fc, s11_min_db:-20}, {}, SPEC)===null&&
             rechRetoucher({id:"y", motif:"monopole", cotes:{Lm:30, d:4}}, q, {}, SPEC).cotes.d===4);
-    delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus;
+    delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
   ADAPTE=true; ZCHARGE=[20,0];

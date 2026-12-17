@@ -429,6 +429,26 @@ function antResonanceAuDessus(r){
   return fp>f[n-1]&&fp<3*f[n-1]?fp:null;
 }
 
+/* LA RÉSONANCE HORS DE LA BANDE SIMULÉE, estimée sur les deux bouts de la réactance, selon la
+   nature du motif — que le port ne dit pas, d'où les deux lectures rendues côte à côte :
+   - `parallele` (F inversé, pied de court-circuit) : X = a·f / (1 − (f/fp)²). Self qui monte plus
+     vite que f → fp au-dessus ; capacité → fp en dessous (motif trop long).
+   - `serie` (monopôle, brin) : X = 2πf·L − 1/(2πf·C). Capacité → f0 au-dessus (trop court) ;
+     self → f0 en dessous (trop long).
+   Chaque lecture est null quand elle sort de ]bande/3, 3 × bande[ ou tombe DANS la bande : un vrai
+   court-circuit (self droite) et un vrai port ouvert (capacité pure) n'en donnent aucune. */
+function antResonanceHorsBande(r){
+  const f=(r&&r.f)||[], x=(r&&r.z_im)||[], n=Math.min(f.length, x.length), out={parallele:null, serie:null};
+  if(n<3||!(f[0]>0)||!(f[n-1]>f[0])||!(x[0]*x[n-1]>0))return out;
+  const a=f[0], b=f[n-1], dehors=v=>v>0&&isFinite(v)&&v>a/3&&v<3*b&&(v<a*0.98||v>b*1.02)?v:null;
+  const rho=(x[n-1]/x[0])*(a/b);
+  if(Math.abs(rho-1)>0.05)out.parallele=dehors(Math.sqrt((rho*b*b-a*a)/(rho-1)));
+  /* x·f = L'·f² − C' aux deux bouts ; f0² = C'/L' */
+  const L=(x[n-1]*b-x[0]*a)/(b*b-a*a), C=L*a*a-x[0]*a;
+  if(L>0&&C>0)out.serie=dehors(Math.sqrt(C/L));
+  return out;
+}
+
 /* LA RÉSONANCE PARALLÈLE VUE AU PORT : la réactance passe de la self à la capacité, la résistance
    y culmine. C'est là qu'un F inversé résonne ; son S11 n'y plonge que si cette résistance vaut
    celle du port — sinon le point d'alimentation est mal placé. → {f, r} ou null. */
@@ -441,7 +461,7 @@ function antAntiResonance(r){
 }
 
 function antResonance(r){
-  const out={reelle:false, bord:false, panne:"", L_nH:null, au_dessus:null, anti:null};
+  const out={reelle:false, bord:false, panne:"", L_nH:null, au_dessus:null, anti:null, hors:null};
   if(!r||r.f0==null||r.s11_min_db==null||!isFinite(r.s11_min_db))return out;
   const f=r.f||[];
   if(f.length>1){
@@ -453,6 +473,7 @@ function antResonance(r){
     const re=r.z0_re, im=r.z0_im;
     out.anti=antAntiResonance(r);
     out.au_dessus=out.anti?null:antResonanceAuDessus(r);
+    out.hors=out.anti?null:antResonanceHorsBande(r);
     if(out.anti||out.au_dessus){
       /* pas une panne : le pied de court-circuit d'un F inversé, vu sous la résonance */
     }else if(re<5&&im>-5&&im<50){   // un court-circuit est une petite SELF : une petite capacité n'en est pas un
