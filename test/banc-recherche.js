@@ -422,6 +422,18 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("adapte : resume.reseau dit la topologie, les éléments et le pire S11 brut ; f0 reste celle de l'antenne nue", q.s11_pire_db===a.s11_pire_db&&
           q.reseau.elements.length===2&&proche(q.reseau.s11_pire_db_brut,brut,1e-9)&&q.reseau.topologie===a.reseau.topologie&&q.f0===FC);
   n=rechNote(r1,SPEC,"rapide",true);
+  { /* Le port en court-circuit se dit, pour tout projet : relevé du calcul qui l'a fait écrire. */
+    const src=fs.readFileSync(path.join(JS, "16-resultats.js"), "utf8");
+    (0, eval)(src.slice(src.indexOf("const ANT_SEUIL_RESONANCE_DB"), src.indexOf("/* Ce que l'avis dit quand rien ne résonne")).replace(/^const /gm, "var "));
+    const fb=[733e6, 800e6, 867e6, 934e6, 1000.5e6];
+    const court=rechResume({f:fb, s11_db:fb.map(()=>-0.01), z_re:fb.map(()=>0.02), z_im:fb.map(()=>3.4), f0:1000.5e6, s11_min_db:-0.01, z0_re:0.02, z0_im:3.4}, SPEC);
+    verifie("port en court-circuit : dit en clair, avec l'impédance", court.panne==="court"&&court.sans_resonance===true&&/COURT-CIRCUIT.*3,4j Ω/.test(court.alerte), court.alerte);
+    const bord=rechResume({f:fb, s11_db:fb.map(()=>-0.4), f0:1000.5e6, s11_min_db:-0.41, z0_re:40, z0_im:-159}, SPEC);
+    verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
+    const bon=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5}, SPEC);
+    verifie("résonance vraie : aucune alerte", bon.alerte===undefined&&!bon.sans_resonance);
+    delete global.antResonance;
+  }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
   ADAPTE=true; ZCHARGE=[20,0];
   Object.assign(RECH.spec,{essais:9, finalistes:3, rendement_db:-4});
