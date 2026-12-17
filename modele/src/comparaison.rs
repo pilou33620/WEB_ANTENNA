@@ -38,6 +38,10 @@ pub fn rendu(mode: &str, doc: &Json, avec_geo: bool) -> Json {
         "tableau_s" => modele::tableau_s(doc).map(|s| s.json),
         _ => modele::normaliser(doc).map(|m| {
             let mut json = pieces::sans_geometrie(&m).clone();
+            // une cle que le Python de reference n'a jamais rendue
+            if let Json::Objet(o) = &mut json {
+                o.shift_remove("cuivre_absent");
+            }
             if let (true, Json::Objet(o)) = (avec_geo, &mut json) {
                 o.insert("_geo".into(), geo(&m));
             }

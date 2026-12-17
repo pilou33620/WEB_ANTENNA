@@ -1170,9 +1170,9 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     poser(&mut modele, "ports_colles_mm", colle);
     // APRES LE MAILLAGE, ET SUR LUI : un ecart n'est franc ou soude que selon
     // les lignes qui tombent dedans. Voir `_ponts_de_maille`.
-    let ponctuels = maillage::_cuivres_ponctuels(&cuivre, &mx, &my);
-    if ponctuels != 0 {
-        poser(&mut modele, "cuivre_ponctuel", ponctuels);
+    let absents = maillage::_cuivres_absents(&cuivre, &mx, &my);
+    if absents != 0 {
+        poser(&mut modele, "cuivre_absent", absents);
     }
     let sites = ponts::ponts(&cuivre, &mx, &my, res_die, true);
     poser(&mut modele, "ponts_maille", Json::Liste(sites.iter().map(ponts::Site::json).collect()));

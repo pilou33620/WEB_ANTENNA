@@ -1063,8 +1063,9 @@ impl Tache {
         }
         // DU CUIVRE DESSINE QUE LE SOLVEUR N'A PAS SIMULE : aucune ligne de maillage ne le traverse.
         // Le modele y veille (`_axer_cuivre`) ; ceci est le filet, lu sur ce qu'openEMS a dit.
-        // Les raccords plus petits que la maille (`cuivre_ponctuel` du modele) sont ignores sans dommage.
-        i.cuivre_ignore = (i.cuivre_ignore - i.modele["cuivre_ponctuel"].as_i64().unwrap_or(0)).max(0);
+        // Le decompte d'openEMS compte aussi des cuivres bien presents (raccords, superpositions) :
+        // il ne fait que CONFIRMER ceux que le modele sait absents de la grille (`cuivre_absent`).
+        i.cuivre_ignore = i.cuivre_ignore.min(i.modele["cuivre_absent"].as_i64().unwrap_or(0));
         if i.cuivre_ignore > 0 {
             if let Json::Objet(o) = &mut r {
                 o.insert("cuivre_ignore".into(), i.cuivre_ignore.into());

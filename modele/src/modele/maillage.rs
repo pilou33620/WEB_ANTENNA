@@ -513,11 +513,12 @@ pub const AXE_LARGEUR_MIN_MM: f64 = 0.1;
 pub const AXE_LIGNES_MAX: usize = 2000;
 
 /// Pose une ligne dans l'axe de chaque cuivre sans ligne. Rend (lignes en x, lignes en y).
-/// LES CUIVRES PLUS PETITS QUE LA MAILLE DANS LES DEUX SENS (un raccord d'angle de piste, une
-/// pastille) QUI TIENNENT POURTANT UN NOEUD DE LA GRILLE : aucun milieu d'arete n'y tombe, openEMS les dit « Unused primitive » et c'est sans
-/// consequence -- les pistes qu'ils raccordent se touchent deja au noeud. Les compter permet au
-/// solveur de ne s'alarmer que des AUTRES cuivres ignores.
-pub(super) fn _cuivres_ponctuels(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usize {
+/// LES CUIVRES QUE LA GRILLE MANQUE ENTIEREMENT : aucun milieu d'arete dedans, et pas meme un
+/// noeud. openEMS n'en simule rien. Son propre decompte (« Unused primitive ») ne peut pas servir
+/// d'alarme : il compte aussi les raccords d'angle plus petits que la maille et tout polygone
+/// dont un voisin superpose a deja pris les aretes -- des cuivres bien presents dans le calcul.
+/// C'est donc ce compte-ci, fait sur le vrai polygone, que le solveur rend.
+pub(super) fn _cuivres_absents(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usize {
     // pair-impair sur le contour et ses trous : le VRAI polygone, pas sa boite -- un raccord
     // octogonal ecorne exactement le coin ou tomberait le milieu d'arete
     let dans = |p: &Poly, x: f64, y: f64| {
@@ -537,7 +538,7 @@ pub(super) fn _cuivres_ponctuels(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usi
                 .any(|i| ly.clone().any(|j| dans(p, (mx[i] + mx[i + 1]) / 2.0, my[j])));
             let ay = (ly.start.saturating_sub(1)..ly.end.min(my.len() - 1))
                 .any(|j| lx.clone().any(|i| dans(p, mx[i], (my[j] + my[j + 1]) / 2.0)));
-            !lx.is_empty() && !ly.is_empty() && !ax && !ay
+            (lx.is_empty() || ly.is_empty()) && !ax && !ay
         })
     }).count()
 }
@@ -1716,10 +1717,10 @@ mod essais_axe {
         assert!(bx.iter().filter(|x| (10.5..13.5).contains(*x)).all(|x| by.windows(2).any(|w| dans(*x, (w[0] + w[1]) / 2.0))), "{bx:?}");
         assert!(bx.len() < 40 && by.len() < 40 && p.o.len() == 4);
         assert_eq!(_affiner_biais(&biais, &mut bx, &mut by), (0, 0), "deja resserree : rien de plus");
-        // un raccord d'angle sur un noeud est « ponctuel » ; le ruban de 0,05 mm sans ligne ne l'est pas
-        assert_eq!(_cuivres_ponctuels(&cuivre, &mx, &my), 0);
+        // un raccord d'angle sur un noeud n'est pas « absent » ; le ruban de 0,05 mm sans ligne l'est
+        assert_eq!(_cuivres_absents(&cuivre, &mx, &my), 1);
         let coin = [Bloc { polys: vec![rect(5.797, 44.2609, 6.197, 44.6609)], ..cuivre[0].clone() }];
-        assert_eq!(_cuivres_ponctuels(&coin, &mx, &my), 1);
+        assert_eq!(_cuivres_absents(&coin, &mx, &my), 0);
         // le copeau de 0,05 mm reste ignore ; un second passage ne pose plus rien
         assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (0, 0));
     }
