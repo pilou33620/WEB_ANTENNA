@@ -489,6 +489,51 @@ fn _bande_lignes(a: f64, b: f64, pas: f64) -> Vec<f64> {
     out
 }
 
+// ==========================================================================
+// Une ligne sur chaque cuivre
+// --------------------------------------------------------------------------
+// UN CUIVRE SANS LIGNE DE MAILLAGE N'EXISTE PAS POUR LE SOLVEUR. openEMS ne
+// fait du metal que des aretes de la grille : un ruban qu'aucune ligne ne
+// traverse dans sa largeur n'en contient aucune, et il est ecarte sans bruit
+// (« Unused primitive » au fond du journal). Quand l'affinage en travers des
+// pistes ne tient pas dans le budget -- un maillage d'essai rapide, des pistes
+// de 0,4 mm --, le maillage de fond passait seul, et l'antenne entiere
+// disparaissait : le port ne voyait qu'un bout de piste ouvert (2 - 150j ohms
+// a 868 MHz, S11 a 0 dB), que rien ne distinguait d'une antenne desaccordee.
+//
+// LE MINIMUM GARANTI : une ligne DANS L'AXE de tout cuivre que la grille ne
+// traverse pas. Une cellule de large ne donne pas l'impedance du ruban, mais
+// le ruban est la, a sa longueur : la resonance se lit. Les cellules creees
+// font au moins la moitie de sa largeur ; en dessous de AXE_LARGEUR_MIN_MM le
+// cuivre reste ignore (un copeau ne doit pas commander le pas de temps).
+// shortcut: jugé sur la boite englobante, comme `_largeur_cuivre_min` ; une
+// piste en biais plus large que sa boite n'est pas vue, a reprendre en rejouant
+// la regle des aretes (comme `ponts`) si de telles cartes arrivent.
+pub const AXE_LARGEUR_MIN_MM: f64 = 0.1;
+pub const AXE_LIGNES_MAX: usize = 2000;
+
+/// Pose une ligne dans l'axe de chaque cuivre sans ligne. Rend (lignes en x, lignes en y).
+pub(super) fn _axer_cuivre(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
+    let mut n = (0, 0);
+    for poly in cuivre.iter().flat_map(|b| &b.polys) {
+        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
+        for (a, b, t, k) in [(x0, x1, &mut *mx, &mut n.0), (y0, y1, &mut *my, &mut n.1)] {
+            let l = b - a;
+            if l < AXE_LARGEUR_MIN_MM || *k >= AXE_LIGNES_MAX {
+                continue;
+            }
+            // une ligne compte si elle est franchement dedans, pas posee sur un bord
+            let i = _place(t, a + l * 0.1);
+            if i < t.len() && t[i] <= b - l * 0.1 {
+                continue;
+            }
+            t.insert(_place(t, (a + b) / 2.0), (a + b) / 2.0);
+            *k += 1;
+        }
+    }
+    n
+}
+
 /// Au-dela de tant de lignes sur un axe, le maillage n'est pas construit (voir `_maillage`).
 pub const LIGNES_MAX_AXE: f64 = 5.0e6;
 
@@ -1558,5 +1603,26 @@ pub fn _estimation(mx: &[f64], my: &[f64], mz: &[f64], res_die: f64) -> Json {
         // ce reglage par le banc de vitesse (voir `debit_suppose`).
         "fils" => p.fils_effectif(),
         "mcps_ramene" => p.vus.iter().any(|(_, fils)| p.facteur_fils(*fils) != 1.0),
+    }
+}
+
+#[cfg(test)]
+mod essais_axe {
+    use super::*;
+
+    /// Un meandre de pistes de 0,4 mm sous une maille de plusieurs millimetres (essai rapide
+    /// d'une recherche a 868 MHz) : chaque brin recoit sa ligne, un cuivre deja traverse non.
+    #[test]
+    fn chaque_cuivre_etroit_recoit_une_ligne() {
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| Poly { o: vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)], t: vec![], m: false, mixte: false };
+        let cuivre = [Bloc { couche: "Top".into(), z0: 0.0, z1: 0.035, ep: 0.035, ep_geo: 0.0, sigma: 5.8e7, role: String::new(),
+                             polys: vec![rect(5.797, 34.23, 6.197, 41.725), rect(5.997, 44.2609, 10.8675, 44.6609),
+                                         rect(0.0, 0.0, 36.0, 35.0), rect(20.0, 40.0, 20.05, 45.0)] }];
+        let (mut mx, mut my) = (vec![0.0, 4.0, 8.0, 12.0, 36.0], vec![0.0, 30.0, 35.0, 40.0, 44.0, 47.0]);
+        assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (1, 1));
+        assert!(mx.contains(&5.997) && my.iter().any(|y| (y - 44.4609).abs() < 1e-9));
+        assert!(mx.windows(2).all(|w| w[0] < w[1]) && my.windows(2).all(|w| w[0] < w[1]));
+        // le copeau de 0,05 mm reste ignore ; un second passage ne pose plus rien
+        assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (0, 0));
     }
 }

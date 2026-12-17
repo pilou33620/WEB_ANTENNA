@@ -1144,7 +1144,12 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
                          "triangles" => n_triangles},
     };
 
-    let (mx, my, mz) = _mailler(&mut modele, &cuivre, &pieces, &bande, res_air, res_die)?;
+    let (mut mx, mut my, mz) = _mailler(&mut modele, &cuivre, &pieces, &bande, res_air, res_die)?;
+    // Aucun cuivre sans ligne : voir `_axer_cuivre`.
+    let axes = maillage::_axer_cuivre(&cuivre, &mut mx, &mut my);
+    if axes != (0, 0) {
+        poser(&mut modele, "cuivre_axe", obj! {"x" => axes.0, "y" => axes.1});
+    }
     poser(&mut modele, "maillage", obj! {"x" => nombres(mx), "y" => nombres(my), "z" => nombres(mz.iter().copied())});
     // LES ECARTS QUE CETTE GRILLE SOUDERAIT, ouverts avant tout le reste : le
     // collage des ports, l'estimation et le pas de temps doivent voir la

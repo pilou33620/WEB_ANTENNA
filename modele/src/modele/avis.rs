@@ -461,6 +461,17 @@ fn _avis_coax_contacts(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
     out
 }
 
+fn _avis_cuivre_axe(m: &Json) -> Vec<Json> {
+    let n = ent(&m["cuivre_axe"]["x"]) + ent(&m["cuivre_axe"]["y"]);
+    if n == 0 {
+        return Vec::new();
+    }
+    vec![avis(
+        "attention",
+        format!("{n} cuivre(s) plus etroit(s) que la maille, tenu(s) par une seule ligne"),
+        "Aucune ligne de maillage ne les traversait : openEMS les aurait ignores, et une antenne faite de ces          pistes aurait disparu du calcul. Une ligne a ete posee dans l'axe de chacun. Ils sont donc simules          a leur longueur -- la resonance se lit --, mais sur une seule cellule de large : l'impedance d'un          ruban demande un maillage plus fin en travers (pas du dielectrique plus petit).")]
+}
+
 fn _avis_ecarts_ouverts(m: &Json) -> Vec<Json> {
     let b = &m["ecarts_ouverts"];
     let n = ent(&b["x"]) + ent(&b["y"]);
@@ -828,6 +839,7 @@ pub(super) fn _avis(m: &Json) -> Vec<Json> {
     out.extend(_avis_ports_court_circuit(m, &cuivre));
     out.extend(_avis_coax_contacts(m, &cuivre));
     out.extend(_avis_fils_antenne(m, &cuivre));
+    out.extend(_avis_cuivre_axe(m));
     out.extend(_avis_ecarts_ouverts(m));
     out.extend(_avis_ponts_de_maille(m));
 
