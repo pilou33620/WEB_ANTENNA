@@ -47,6 +47,8 @@ struct Type {
 #[derive(Default)]
 struct Entete {
     table: Option<(u64, u64)>,
+    /// Les liens d'un groupe range « compact » (en-tete de version 2) : nom, adresse.
+    liens: Vec<(String, u64)>,
     dims: Option<Vec<usize>>,
     genre: Option<Type>,
     /// Ou sont les donnees : (adresse, taille) dans le fichier, ou les octets eux-memes.
@@ -135,7 +137,12 @@ impl Fichier {
     fn objet(&self, chemin: &str) -> Res<u64> {
         let mut a = self.racine;
         for nom in chemin.split('/').filter(|s| !s.is_empty()) {
-            let (arbre, tas) = self.entete(a)?.table.ok_or_else(|| format!("{chemin} : « {nom} » n'est pas dans un groupe a table de symboles"))?;
+            let e = self.entete(a)?;
+            if let Some((_, lien)) = e.liens.iter().find(|(n, _)| n == nom) {
+                a = *lien;
+                continue;
+            }
+            let (arbre, tas) = e.table.ok_or_else(|| format!("{chemin} : « {nom} » introuvable (ni lien, ni table de symboles)"))?;
             // le tas local : « HEAP », version, 3 reserves, taille, liste libre, adresse des donnees
             let pt = self.pos(tas)?;
             if self.octets(pt, 4)? != b"HEAP" {
@@ -183,42 +190,67 @@ impl Fichier {
         }
     }
 
-    /// Les messages d'un en-tete d'objet (version 1), blocs de continuation compris.
+    /// Les messages d'un en-tete d'objet, blocs de continuation compris. Version 1, ou
+    /// version 2 (« OHDR ») : celle qu'ecrit HDF5 2.x par defaut -- nf2ff.h5 sur un Mac ou
+    /// Homebrew fournit la bibliotheque, et sans elle ni rendement ni diagramme.
     fn entete(&self, adresse: u64) -> Res<Entete> {
         let p = self.pos(adresse)?;
-        if self.octets(p, 4)? == b"OHDR" {
-            return Err("en-tete d'objet HDF5 de version 2 : non pris en charge (fichier ecrit au format « latest »)".into());
-        }
-        if self.d[p] != 1 {
-            return Err(format!("en-tete d'objet HDF5 de version {} : non pris en charge", self.d[p]));
-        }
-        let mut reste = self.ent(p + 2, 2)? as usize;
-        let mut blocs = vec![(p + 16, self.ent(p + 8, 4)? as usize)];
         let mut e = Entete::default();
+        let mut blocs;
+        let v2 = self.octets(p, 4)? == b"OHDR";
+        // (octets du genre, de la taille, puis jusqu'aux donnees) d'un message
+        let (tg, avant);
+        let mut reste = usize::MAX;
+        if v2 {
+            let (version, drapeaux) = (self.ent(p + 4, 1)?, self.ent(p + 5, 1)?);
+            if version != 2 {
+                return Err(format!("en-tete d'objet HDF5 de version {version} : non pris en charge"));
+            }
+            // les quatre dates, puis les seuils compact/dense, selon les drapeaux
+            let q = p + 6 + if drapeaux & 0x20 != 0 { 16 } else { 0 } + if drapeaux & 0x10 != 0 { 4 } else { 0 };
+            let n = 1usize << (drapeaux & 3);
+            blocs = vec![(q + n, self.ent(q, n)? as usize)];
+            (tg, avant) = (1, if drapeaux & 4 != 0 { 6 } else { 4 });
+        } else {
+            if self.d[p] != 1 {
+                return Err(format!("en-tete d'objet HDF5 de version {} : non pris en charge", self.d[p]));
+            }
+            reste = self.ent(p + 2, 2)? as usize;
+            blocs = vec![(p + 16, self.ent(p + 8, 4)? as usize)];
+            (tg, avant) = (2, 8);
+        }
         let mut k = 0;
         while k < blocs.len() && reste > 0 {
+            if k > 1024 {
+                return Err("en-tete d'objet HDF5 sans fin".into());
+            }
             let (mut q, taille) = blocs[k];
             let fin = q + taille;
-            while q + 8 <= fin && reste > 0 {
-                let genre = self.ent(q, 2)?;
-                let n = self.ent(q + 2, 2)? as usize;
-                let partage = self.d[q + 4] & 2 != 0;
-                let m = self.octets(q + 8, n)?;
+            while q + avant <= fin && reste > 0 {
+                let genre = self.ent(q, tg)?;
+                let n = self.ent(q + tg, 2)? as usize;
+                let partage = self.ent(q + tg + 2, 1)? & 2 != 0;
+                let m = self.octets(q + avant, n)?;
                 reste -= 1;
-                q += 8 + n;
+                q += avant + n;
+                if n == 0 {
+                    continue;
+                }
                 if partage && matches!(genre, 1 | 3 | 8 | 12) {
                     return Err("message HDF5 partage : non pris en charge".into());
                 }
                 match genre {
                     0x01 => e.dims = Some(self.espace(m)?),
                     0x03 => e.genre = Some(type_de(m)?),
+                    0x06 => e.liens.extend(self.lien(m)?),
                     0x08 => {
-                        if m[0] != 3 {
+                        // La version 4 range « compact » et « contigu » comme la 3.
+                        if !(m[0] == 3 || m[0] == 4) || m.len() < 2 {
                             return Err(format!("rangement HDF5 de version {} : non pris en charge", m[0]));
                         }
                         match m[1] {
                             0 => {
-                                let t = u16::from_le_bytes([m[2], m[3]]) as usize;
+                                let t = lire(m, 2, 2)? as usize;
                                 e.compact = Some(m.get(4..4 + t).ok_or("donnees compactes tronquees")?.to_vec());
                             }
                             1 => e.contigu = Some((lire(m, 2, self.to)?, lire(m, 2 + self.to, self.tl)?)),
@@ -226,7 +258,11 @@ impl Fichier {
                         }
                     }
                     0x0C => e.attributs.push(self.attribut_de(m)?),
-                    0x10 => blocs.push((self.pos(lire(m, 0, self.to)?)?, lire(m, self.to, self.tl)? as usize)),
+                    0x10 => {
+                        let (a, l) = (self.pos(lire(m, 0, self.to)?)?, lire(m, self.to, self.tl)? as usize);
+                        // version 2 : le bloc s'ouvre sur « OCHK » et se ferme sur une somme de controle
+                        blocs.push(if v2 { (a + 4, l.saturating_sub(8)) } else { (a, l) });
+                    }
                     0x11 => e.table = Some((lire(m, 0, self.to)?, lire(m, self.to, self.tl)?)),
                     _ => {}
                 }
@@ -234,6 +270,23 @@ impl Fichier {
             k += 1;
         }
         Ok(e)
+    }
+
+    /// Un message « lien » : le nom et l'adresse d'un lien dur ; rien pour un lien d'un autre genre.
+    fn lien(&self, m: &[u8]) -> Res<Option<(String, u64)>> {
+        let drapeaux = *m.get(1).ok_or("lien HDF5 tronque")?;
+        let mut k = 2;
+        let mut genre = 0;
+        if drapeaux & 8 != 0 {
+            genre = lire(m, k, 1)?;
+            k += 1;
+        }
+        k += if drapeaux & 4 != 0 { 8 } else { 0 } + if drapeaux & 16 != 0 { 1 } else { 0 };
+        let tn = 1usize << (drapeaux & 3);
+        let n = lire(m, k, tn)? as usize;
+        k += tn;
+        let nom = String::from_utf8_lossy(m.get(k..k + n).ok_or("lien HDF5 tronque")?).into_owned();
+        Ok(if genre == 0 { Some((nom, lire(m, k + n, self.to)?)) } else { None })
     }
 
     /// Un message « espace » : les dimensions.
