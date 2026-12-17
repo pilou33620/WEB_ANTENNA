@@ -235,8 +235,10 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
         // court-circuite, et la page n'est pas seule a devoir le dire : un
         // balayage deplace le cuivre sans repasser par son verdict.
         if !p["coax"].vrai() && matches!(txt(&p["dir"]), "x" | "y") && p["de"].vrai() {
-            let x = (f(&p["x1"]) + f(&p["x2"])) / 2.0;
-            let y = (f(&p["y1"]) + f(&p["y2"])) / 2.0;
+          // les deux bras d'un port coplanaire symetrique se jugent chacun
+          for q in std::iter::once(p).chain(p["bras2"].vrai().then_some(&p["bras2"])) {
+            let x = (f(&q["x1"]) + f(&q["x2"])) / 2.0;
+            let y = (f(&q["y1"]) + f(&q["y2"])) / 2.0;
             let vu = _cuivre_sous(cuivre, txt(&p["de"]), x, y);
             if vu.antenne || vu.masse {
                 out.push(avis(
@@ -249,6 +251,7 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
                              reduisez sa longueur.",
                             x, y, if vu.antenne { "de l'antenne" } else { "de la masse" }, txt(&p["de"]))));
             }
+          }
             continue;
         }
         if p["coax"].vrai() || txt(&p["dir"]) != "z" || !p["de"].vrai() || !p["a"].vrai() || p["de"] == p["a"] {

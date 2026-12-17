@@ -535,10 +535,13 @@ ANT_CORPS.cuivre=function(){
     }).join("");
 
   return `
-<p class="intro">Désignez l'antenne sur la carte — cliquez son cuivre, ou
-   <kbd>Ctrl</kbd>+clic pour en prendre plusieurs morceaux —, puis appuyez sur
-   « Prendre la sélection ». Ce qui est cliqué entre par son net quand le
-   fichier en déclare un, et pièce par pièce sinon.</p>
+<p class="intro">Désignez l'antenne sur la carte — <b>cliquez son cuivre, il
+   entre aussitôt</b>. Ce qui est cliqué entre par son net quand le fichier en
+   déclare un, et pièce par pièce sinon ; la masse, elle, n'entre jamais par
+   un clic.</p>
+<label class="ck"><input type="checkbox" id="antPriseDirecte"${ANT_PRISE_DIRECTE?" checked":""}>
+  Le clic sur la carte ajoute à l'antenne
+  <small>Décoché : le clic ne fait que sélectionner, et « Prendre la sélection » fait entrer.</small></label>
 
 ${sansNets?'<p class="alerte">Ce fichier ne déclare pas de connectivité : tout '+
   'son cuivre est dans un fourre-tout, et prendre ce « net » reviendrait à '+
@@ -610,6 +613,7 @@ function antCuivreRecapHtml(){
 }
 
 ANT_LIER.cuivre=function(box){
+  box.querySelector("#antPriseDirecte").onchange=function(){ ANT_PRISE_DIRECTE=this.checked; };
   box.querySelector("#bPrendre").onclick=function(){
     const prise=antPriseDeLaSelection();
     if(!prise.nets.size&&!prise.formes.length){
@@ -1024,6 +1028,10 @@ ${ANT.ports.length>1?(function(){
      toujours « couche de l'antenne » → « plan de masse ».`}</p>
 
 ${coax?`
+<div class="champ">
+  <label>Connecteur <small>remplit les deux rayons et le diélectrique ; le clic sur la carte se recale au centre de la pastille</small></label>
+  <select id="antPcoaxType"><option value="">cotes libres</option>${ANT_COAX_TYPES.map(t=>'<option value="'+t.id+'"'+(antCoaxType(p)===t.id?" selected":"")+">"+aEsc(t.nom)+"</option>").join("")}</select>
+</div>
 <div class="champ ligne">
   <span><label>Rayon de l'âme</label><input type="text" inputmode="decimal" spellcheck="false" id="antPra" value="${mdlNb(p.ra)}"></span>
   <span><label>Rayon de la gaine</label><input type="text" inputmode="decimal" spellcheck="false" id="antPrb" value="${mdlNb(p.rb)}"></span>
@@ -1056,6 +1064,22 @@ ${coax?`
     </select></span>
   ${p.dir==="x"||p.dir==="y"?`<span><label>Écart enjambé</label><input type="text" inputmode="decimal" spellcheck="false" id="antPecart" value="${mdlNb(p.ecart)}"></span>
   <span class="unite">${antUnite()}</span>`:""}
+</div>
+<div class="champ"><label>Forme de la source</label>
+  <select id="antPforme">${p.dir==="z"
+    ?`<option value="">fil — une arête au point marqué</option>
+      <option value="ny"${p.nappe==="y"?" selected":""}>nappe sur la largeur — piste le long de X (expérimental)</option>
+      <option value="nx"${p.nappe==="x"?" selected":""}>nappe sur la largeur — piste le long de Y (expérimental)</option>`
+    :`<option value="">un bras — de l'antenne à la masse</option>
+      <option value="cpw"${p.cpw===true?" selected":""}>coplanaire symétrique — ruban entre deux masses (expérimental)</option>`}
+  </select>
+  ${p.dir==="z"&&p.nappe?`<p class="note">La source s'étale sur la <b>Largeur</b>
+     ci-dessous, en travers de la piste : donnez-lui la largeur de la piste.
+     Le courant n'a plus à converger vers un seul fil.</p>`:""}
+  ${p.dir!=="z"&&p.cpw===true?`<p class="note">Posez le point <b>au milieu du
+     ruban</b>. La <b>Largeur</b> est celle du ruban, l'<b>Écart enjambé</b>
+     celui de chaque fente : deux bras partent des bords du ruban vers les deux
+     masses. Un seul bras n'exciterait qu'une fente.</p>`:""}
 </div>
 ${p.dir==="x"||p.dir==="y"?`<p class="note">Dans le plan, le port enjambe la
    fente entre l'antenne et sa masse, <b>sur la couche « de »</b> : ses deux
@@ -1196,6 +1220,8 @@ ANT_LIER.port=function(box){
     exc.blur();   // une case cochée garde le foyer, et un champ au foyer n'est jamais refait
     antAssistantRendre(true);
   };
+  const pct=box.querySelector("#antPcoaxType");
+  if(pct)pct.onchange=function(){ if(pct.value){ antCoaxPoser(ANT.port,pct.value); antMaj(true); antAssistantRendre(true); } };
   const pm=box.querySelector("#antPmode");
   if(pm)pm.onchange=function(){ antExcPoser(pm.value); antMaj(true); antAssistantRendre(true); };
 
@@ -1239,6 +1265,13 @@ ANT_LIER.port=function(box){
     };
   };
   s("#antPde","de"); s("#antPa","a"); s("#antPdir","dir");
+  const forme=box.querySelector("#antPforme");
+  if(forme)forme.onchange=function(){
+    const v=this.value;
+    ANT.port.nappe=v==="nx"?"x":v==="ny"?"y":"";
+    ANT.port.cpw=v==="cpw";
+    this.blur(); antAssistantRendre(true); antMaj(true);
+  };
   const t=box.querySelector("#antPtype");
   if(t)t.onchange=function(){
     ANT.port.type=this.value;

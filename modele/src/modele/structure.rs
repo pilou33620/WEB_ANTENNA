@@ -1057,6 +1057,19 @@ fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64
                 "Les deux couches du port se touchent : hauteur nulle.",
                 &format!("Verifiez l'epaisseur du dielectrique entre « {} » et « {} ».", txt(&ca["nom"]), txt(&cb["nom"]))));
         }
+        // LA NAPPE : la source s'etale sur la largeur du ruban, EN TRAVERS de
+        // la piste (`nappe` nomme cet axe), et garde une epaisseur nulle le
+        // long de la piste. Son aire horizontale reste nulle -- aucun courant
+        // de deplacement ne s'ajoute a la mesure -- mais le courant n'a plus a
+        // converger vers une seule arete. Absente : le fil d'avant, inchange.
+        let demi = _nb_pos(&p["w"], 0.3) * k_mm / 2.0;
+        match _texte(&p["nappe"], 2).to_lowercase().as_str() {
+            "x" => return Ok(obj! {"x1" => x - demi, "x2" => x + demi, "y1" => y, "y2" => y,
+                                   "z1" => z0, "z2" => z1, "nappe" => "x"}),
+            "y" => return Ok(obj! {"x1" => x, "x2" => x, "y1" => y - demi, "y2" => y + demi,
+                                   "z1" => z0, "z2" => z1, "nappe" => "y"}),
+            _ => {}
+        }
         return Ok(obj! {"x1" => x, "x2" => x, "y1" => y, "y2" => y,
                         "z1" => z0, "z2" => z1});
     }
@@ -1068,6 +1081,21 @@ fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64
     // laquelle la tension existe, la degenerer supprimerait le port -- mais la
     // largeur s'efface. L'epaisseur en z est celle du conducteur, nulle des
     // que le cuivre est modelise en feuille.
+    // LE PORT COPLANAIRE SYMETRIQUE : le ruban central, de largeur `w`, est
+    // relie aux DEUX masses qui le bordent, par deux bras opposes de longueur
+    // `ecart`. Un seul bras n'exciterait qu'une fente -- un mode de fente, pas
+    // le mode coplanaire. Le premier bras est le volume du port ; le second
+    // est dans `bras2`. Chaque bras va DU RUBAN VERS LA MASSE.
+    if p["cpw"].vrai() {
+        let demi = _nb_pos(&p["w"], 0.3) * k_mm / 2.0;
+        let (a, b) = (demi, demi + ecart);
+        if direction == "x" {
+            return Ok(obj! {"x1" => x + a, "x2" => x + b, "y1" => y, "y2" => y, "z1" => z0, "z2" => z1,
+                            "bras2" => obj! {"x1" => x - a, "x2" => x - b, "y1" => y, "y2" => y, "z1" => z0, "z2" => z1}});
+        }
+        return Ok(obj! {"x1" => x, "x2" => x, "y1" => y + a, "y2" => y + b, "z1" => z0, "z2" => z1,
+                        "bras2" => obj! {"x1" => x, "x2" => x, "y1" => y - a, "y2" => y - b, "z1" => z0, "z2" => z1}});
+    }
     if direction == "x" {
         return Ok(obj! {"x1" => x - ecart / 2.0, "x2" => x + ecart / 2.0,
                         "y1" => y, "y2" => y,

@@ -639,6 +639,10 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         x_obl.extend([f(&p["x1"]), f(&p["x2"])]);
         y_obl.extend([f(&p["y1"]), f(&p["y2"])]);
         z_obl.extend([f(&p["z1"]), f(&p["z2"])]);
+        if p["bras2"].vrai() {
+            x_obl.extend([f(&p["bras2"]["x1"]), f(&p["bras2"]["x2"])]);
+            y_obl.extend([f(&p["bras2"]["y1"]), f(&p["bras2"]["y2"])]);
+        }
         let q = if p["msl"].vrai() { &p["msl"] } else { &p["msl_maillage"] };
         if q.vrai() {
             // LE PORT MICRORUBAN A BESOIN DE LIGNES LE LONG DU RUBAN : ses
@@ -1066,8 +1070,19 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
             let dir = txt(&p["dir"]).to_string();
             cotes.retain(|cv| cv.0 != dir);
         }
+        // Le centre d'une nappe est au milieu de sa largeur, ou il n'y a pas de ligne.
+        if p["nappe"].vrai() {
+            let axe = txt(&p["nappe"]).to_string();
+            cotes.retain(|cv| cv.0 != axe);
+        }
         for (cle, lignes) in cotes {
             coller(p, cle, lignes);
+        }
+        if p["bras2"].vrai() {
+            let q = champ(p, "bras2");
+            for (cle, lignes) in [("x1", &mx), ("x2", &mx), ("y1", &my), ("y2", &my), ("z1", &mz), ("z2", &mz)] {
+                coller(q, cle, lignes);
+            }
         }
         if p["msl"].vrai() {
             let en_x = txt(&p["msl"]["axe"]) == "x";

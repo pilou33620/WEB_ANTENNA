@@ -301,6 +301,39 @@ fn plusieurs_ports() {
     assert!(r1 > 0.0 && (retards[0].parse::<f64>().unwrap() - r1).abs() < 1e-6 * r1 && retards[1] == "0", "{retards:?}");
 }
 
+/// Le document, son premier port retouche.
+fn port_retouche(nom: &str, champs: &[(&str, Json)]) -> Json {
+    let mut d = doc(nom);
+    if let Json::Objet(o) = &mut d {
+        if let Some(Json::Liste(t)) = o.get_mut("ports") {
+            if let Json::Objet(p) = &mut t[0] {
+                for (c, v) in champs {
+                    p.insert((*c).into(), v.clone());
+                }
+            }
+        }
+    }
+    d
+}
+
+#[test]
+fn port_en_nappe_et_port_coplanaire() {
+    // LA NAPPE : le port vertical s'etale en travers de la piste, sur sa largeur.
+    let (m, _) = generer(&port_retouche("banc-0049", &[("dir", "z".into()), ("nappe", "x".into())]));
+    let p = &m["ports"][0];
+    assert!(p["x2"].as_f64().unwrap() - p["x1"].as_f64().unwrap() > 1e-3 && p["y1"].as_f64() == p["y2"].as_f64(), "{p:?}");
+    // LE PORT COPLANAIRE : deux bras opposes, de 2R chacun, mesures ensemble.
+    let (m, s) = generer(&port_retouche("banc-0049", &[("dir", "x".into()), ("cpw", true.into())]));
+    let p = &m["ports"][0];
+    assert!(p["x1"].as_f64().unwrap() > p["bras2"]["x1"].as_f64().unwrap() && p["x2"].as_f64().unwrap() > p["x1"].as_f64().unwrap()
+            && p["bras2"]["x2"].as_f64().unwrap() < p["bras2"]["x1"].as_f64().unwrap(), "{p:?}");
+    assert_eq!(noms(&s.xml, "LumpedElement"), ["port_resist_1A", "port_resist_1B", "port_resist_2"]);
+    assert_eq!(noms(&s.xml, "Excitation"), ["port_excite_1A", "port_excite_1B"]);
+    assert_eq!(s.ports[0].u, ["port_ut_1A", "port_ut_1B"]);
+    let r = attributs(&s.xml, "LumpedElement", "R");
+    assert_eq!(r[0].parse::<f64>().unwrap(), 2.0 * r[2].parse::<f64>().unwrap());
+}
+
 #[test]
 fn port_coaxial() {
     let (m, s) = generer(&doc("banc-0056"));

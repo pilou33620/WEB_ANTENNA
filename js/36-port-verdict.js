@@ -92,7 +92,9 @@ function antCuivreRetenuEn(nomCouche,x,y){
    un ✓ dans le panneau ne peuvent pas se contredire. */
 function antPortBornesPlan(p){
   const k=1/antKmm(), d=0.01*k;
-  const e=(p.ecart>0?p.ecart:0.2*k)/2;
+  const g=p.ecart>0?p.ecart:0.2*k;
+  /* coplanaire : les bornes extérieures sont au-delà des deux fentes */
+  const e=p.cpw===true?(p.w>0?p.w:0.3*k)/2+g:g/2;
   const ux=p.dir==="x"?1:0, uy=p.dir==="y"?1:0;
   return [-1,1].map(function(sg){
     return {x:p.x+sg*ux*e, y:p.y+sg*uy*e,
@@ -120,6 +122,29 @@ function antPortVerdict(p){
   const nom=function(n){ return n==="antenne"?"l'antenne":n==="masse"?"la masse":"rien"; };
 
   if(p.type==="coaxial")return antPortVerdictCoax(p,nom);
+
+  /* LE PORT COPLANAIRE SYMÉTRIQUE : le ruban au centre, une masse au bout de
+     chaque bras, et rien dans les deux fentes. */
+  if((p.dir==="x"||p.dir==="y")&&p.cpw===true){
+    const g=p.ecart>0?p.ecart:0.2*k, d=(p.w>0?p.w:0.3*k)/2+g/2;
+    const ux=p.dir==="x"?1:0, uy=p.dir==="y"?1:0;
+    const centre=antCuivreRetenuEn(p.de,p.x,p.y);
+    const [b1,b2]=antPortBornesPlan(p).map(b=>b.touche);
+    const fentes=[-1,1].map(sg=>antCuivreRetenuEn(p.de,p.x+sg*ux*d,p.y+sg*uy*d));
+    out.push({ok:centre==="antenne",t:centre==="antenne"
+      ?"Le centre du port est sur le ruban de l'antenne."
+      :"Le centre du port touche "+nom(centre)+" : un port coplanaire se pose au MILIEU du ruban."});
+    out.push({ok:b1==="masse"&&b2==="masse",t:b1==="masse"&&b2==="masse"
+      ?"Les deux bras arrivent sur la masse, de chaque côté du ruban."
+      :"Les bras arrivent sur "+nom(b1)+" et "+nom(b2)+" : il faut la masse des DEUX côtés. "+
+       "Vérifiez la Largeur (celle du ruban) et l'Écart (celui d'une fente)."});
+    if(fentes[0]||fentes[1])
+      out.push({ok:false,t:"Une fente est pleine de cuivre au milieu d'un bras : "+
+        "la Largeur est plus petite que le ruban, ou l'Écart plus grand que la fente."});
+    out.push({ok:null,t:"Port coplanaire à deux bras : forme EXPÉRIMENTALE, pas encore "+
+      "recoupée sur un vrai openEMS."});
+    return out;
+  }
 
   if(p.dir==="x"||p.dir==="y"){
     const e=(p.ecart>0?p.ecart:0.2*k)/2;

@@ -357,6 +357,7 @@ function fin(e){
                                      pnlDetail();dessiner();return;}
   const isDbl=!!(e&&e.detail>=2);
   selPoser(s,porteeDe(s,e.shiftKey),ajouter,isDbl);
+  if(typeof antPriseDirecte==="function")antPriseDirecte(s);
   pnlComps(); pnlNets();
   V.survol=s; pnlDetail(); dessiner();
 }

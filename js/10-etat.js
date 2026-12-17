@@ -318,6 +318,39 @@ function antPortAjouter(){
   return true;
 }
 
+/* LES CONNECTEURS COURANTS, en millimètres. Ce sont des coaxiaux à 49 – 50 Ω
+   de même âme que le connecteur, diélectrique PTFE : la vraie pièce a ses
+   propres cotes et sa propre matière, ce modèle n'en garde que l'âme et
+   l'impédance — ce que la carte voit. */
+const ANT_COAX_TYPES=[
+  {id:"sma",  nom:"SMA traversant — âme 1,27 mm", ra:0.635, rb:2.05,  er:2.05},
+  {id:"mmcx", nom:"MMCX — âme 0,8 mm",            ra:0.4,   rb:1.3,   er:2.05},
+  {id:"ufl",  nom:"U.FL / MHF1 — âme 0,5 mm",     ra:0.25,  rb:0.81,  er:2.05},
+  {id:"sonde",nom:"Via ou sonde de test — 0,3 mm",ra:0.15,  rb:0.49,  er:2.05}
+];
+function antCoaxType(p){
+  const k=antKmm();
+  const t=ANT_COAX_TYPES.find(t=>Math.abs(p.ra*k-t.ra)<1e-3&&Math.abs(p.rb*k-t.rb)<1e-3&&Math.abs(p.er-t.er)<1e-3);
+  return t?t.id:"";
+}
+function antCoaxPoser(p,id){
+  const t=ANT_COAX_TYPES.find(t=>t.id===id), k=antKmm();
+  if(!t)return;
+  p.ra=+(t.ra/k).toFixed(5); p.rb=+(t.rb/k).toFixed(5); p.er=t.er;
+}
+
+/* UN COAXIAL S'ENFILE DANS UNE PASTILLE OU UN PERÇAGE : le clic se recale sur
+   le centre le plus proche, à moins d'un millimètre. Au-delà, on garde le
+   point cliqué — c'est qu'il n'y a pas de pastille, et on ne devine pas. */
+function antCoaxAccrocher(wx,wy){
+  const r=1/antKmm();
+  let mieux=null;
+  const voir=function(x,y){ const d=Math.hypot(x-wx,y-wy); if(d<=r&&(!mieux||d<mieux.d))mieux={x:x,y:y,d:d}; };
+  for(const t of (V.modele&&V.modele.percages)||[])voir(t.x,t.y);
+  for(const c of V.couches||[])if(c.cuivre)for(const q of c.pads)voir(q.x,q.y);
+  return mieux;
+}
+
 function antPortRetirer(i){
   if(ANT.ports.length<2)return false;
   const partait=ANT.ports[i].excite;
@@ -345,6 +378,10 @@ function antPortDoc(p,i){
     d.ligne={longueur:p.ligne_d, largeur:p.ligne_w};
     // le MSLPort seul : l'essai « maillage » est devenu le défaut, « grossier » n'a servi qu'à la campagne
     if(p.msl===true)d.msl=true;
+    /* Deux formes de source expérimentales : la nappe (port vertical étalé
+       en travers de la piste) et le port coplanaire à deux bras. */
+    if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
+    if(p.dir!=="z"&&p.cpw===true)d.cpw=true;
   }
   return d;
 }
@@ -571,6 +608,28 @@ function antPriseDeLaSelection(){
   }
   if(!nets.size&&!formes.length&&V.net>=0)nets.add(V.net);
   return {nets:nets,formes:formes};
+}
+
+/* LE CLIC AJOUTE À L'ANTENNE, à l'étape « Le cuivre » : c'est le geste qu'on
+   fait naturellement, et l'oubli du bouton « Prendre la sélection » laissait
+   un modèle sans antenne. La masse n'entre pas par ce chemin — cliquer le
+   plan de masse pour le regarder ne doit pas le souder à l'antenne — et la
+   case de l'étape coupe ce raccourci. Rend vrai si quelque chose est entré. */
+let ANT_PRISE_DIRECTE=true;
+function antPriseDirecte(s){
+  if(!ANT_PRISE_DIRECTE||!s||s.type==="composant"||(ANT_ETAPES[ANT.etape]||{}).id!=="cuivre")return false;
+  if(typeof CON!=="undefined"&&CON.actif)return false;
+  if(typeof wsPlaceOf==="function"&&wsPlaceOf("assistant")==="hidden")return false;
+  const n=antNetDe(s), f=antFormeDe(s);
+  let pris=false;
+  if(n>=0&&n===ANT.netMasse){
+    typeof wsHint==="function"&&wsHint("C'est le net de masse : il n'entre pas dans l'antenne.");
+    return false;
+  }
+  if(n>=0&&!antNetFourreTout(n)){ pris=!ANT.nets.has(n); ANT.nets.add(n); }
+  else if(f)pris=antAjouterFormes([f])>0;
+  if(pris)antMaj(true);
+  return pris;
 }
 
 /* Ajouter sans doubler : cliquer deux fois la même piste ne doit pas la faire

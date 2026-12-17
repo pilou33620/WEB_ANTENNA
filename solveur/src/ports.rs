@@ -93,7 +93,19 @@ pub fn poser(csx: &mut Csx, m: &Json, subs: &[usize], lignes: &[Vec<f64>; 3]) ->
             // selon le sens du champ electrique a l'entree.
             let a = [lit(f(&p["x1"]), DEC), lit(f(&p["y1"]), DEC), lit(f(&p["z1"]), DEC)];
             let b = [lit(f(&p["x2"]), DEC), lit(f(&p["y2"]), DEC), lit(f(&p["z2"]), DEC)];
-            out.push(localise(csx, n, r, a, b, axe(txt(&p["dir"])), excite, retard(p))?);
+            let ny = axe(txt(&p["dir"]));
+            let q = &p["bras2"];
+            if q.vrai() {
+                // PORT COPLANAIRE SYMETRIQUE : deux bras de 2R en parallele font R. La
+                // tension est la moyenne des deux, le courant leur somme (depouillement.rs).
+                let a2 = [lit(f(&q["x1"]), DEC), lit(f(&q["y1"]), DEC), lit(f(&q["z1"]), DEC)];
+                let b2 = [lit(f(&q["x2"]), DEC), lit(f(&q["y2"]), DEC), lit(f(&q["z2"]), DEC)];
+                let (ua, ia) = bras(csx, n, "A", 2.0 * r, a, b, ny, excite, retard(p))?;
+                let (ub, ib) = bras(csx, n, "B", 2.0 * r, a2, b2, ny, excite, retard(p))?;
+                out.push(PortMesure { n, excite: excite != 0.0, u: vec![ua, ub], i: vec![ia, ib], genre: GenrePort::Localise { r } });
+                continue;
+            }
+            out.push(localise(csx, n, r, a, b, ny, excite, retard(p))?);
             continue;
         }
 
@@ -153,31 +165,41 @@ pub fn poser(csx: &mut Csx, m: &Json, subs: &[usize], lignes: &[Vec<f64>; 3]) ->
 /// sonde de courant au milieu.
 #[allow(clippy::too_many_arguments)]
 pub fn localise(csx: &mut Csx, n: i64, r: f64, a: P3, b: P3, ny: usize, excite: f64, retard: f64) -> Result<PortMesure, ErreurModele> {
+    let (u, i) = bras(csx, n, "", r, a, b, ny, excite, retard)?;
+    Ok(PortMesure { n, excite: excite != 0.0, u: vec![u], i: vec![i], genre: GenrePort::Localise { r } })
+}
+
+/// Un bras de port localise, de `a` vers `b`. `suffixe` distingue les deux bras d'un port
+/// coplanaire symetrique ; vide, les noms sont ceux du port a un bras. Rend les noms des
+/// sondes de tension et de courant.
+#[allow(clippy::too_many_arguments)]
+fn bras(csx: &mut Csx, n: i64, suffixe: &str, r: f64, a: P3, b: P3, ny: usize, excite: f64, retard: f64) -> Result<(String, String), ErreurModele> {
     let sens = signe(b[ny] - a[ny]);
     if sens == 0.0 {
         return Err(refus(format!("Le port {n} n'a aucune longueur dans le sens de son excitation."),
                          "Ses deux bornes sont a la meme cote : verifiez les couches « de » et « a » du port."));
     }
-    let res = if r > 0.0 { csx.resistance(&format!("port_resist_{n}"), ny, r) } else { csx.metal(&format!("port_resist_{n}")) };
+    let res = if r > 0.0 { csx.resistance(&format!("port_resist_{n}{suffixe}"), ny, r) } else { csx.metal(&format!("port_resist_{n}{suffixe}")) };
     csx.boite(res, 50, a, b);
     if excite != 0.0 {
         let mut vec = [0.0; 3];
         vec[ny] = -sens * excite;
-        let e = csx.excitation(&format!("port_excite_{n}"), vec, retard);
+        let e = csx.excitation(&format!("port_excite_{n}{suffixe}"), vec, retard);
         csx.boite(e, 50, a, b);
     }
     let milieu = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2])];
     let (mut u1, mut u2) = (milieu, milieu);
     u1[ny] = a[ny];
     u2[ny] = b[ny];
-    let u = csx.sonde(&format!("port_ut_{n}"), 0, -1.0, -1);
+    let (nom_u, nom_i) = (format!("port_ut_{n}{suffixe}"), format!("port_it_{n}{suffixe}"));
+    let u = csx.sonde(&nom_u, 0, -1.0, -1);
     csx.boite(u, 0, u1, u2);
     let (mut i1, mut i2) = (a, b);
     i1[ny] = milieu[ny];
     i2[ny] = milieu[ny];
-    let i = csx.sonde(&format!("port_it_{n}"), 1, sens, ny as i64);
+    let i = csx.sonde(&nom_i, 1, sens, ny as i64);
     csx.boite(i, 0, i1, i2);
-    Ok(PortMesure { n, excite: excite != 0.0, u: vec![format!("port_ut_{n}")], i: vec![format!("port_it_{n}")], genre: GenrePort::Localise { r } })
+    Ok((nom_u, nom_i))
 }
 
 /// `MSLPort` : pose SUR la ligne d'alimentation, du point d'alimentation au pied de

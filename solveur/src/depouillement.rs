@@ -189,6 +189,10 @@ pub fn calculer_port(p: &PortMesure, dossier: &Path, freq: &[f64]) -> Result<Por
     let moyenne = |a: &[C], b: &[C]| -> Vec<C> { a.iter().zip(b).map(|(x, y)| (*x + *y) * 0.5).collect() };
     // (tension, courant, impedance de reference, constante de propagation, deport en unites de dessin)
     let (mut uf, mut i_f, z_ref, beta, deport): (Vec<C>, Vec<C>, Vec<C>, Option<Vec<f64>>, f64) = match &p.genre {
+        // Deux bras (port coplanaire symetrique) : la tension est leur moyenne, le courant
+        // leur somme -- ils sont en parallele.
+        GenrePort::Localise { r } if u.len() == 2 && i.len() == 2 =>
+            (moyenne(&u[0], &u[1]), i[0].iter().zip(&i[1]).map(|(x, y)| *x + *y).collect(), vec![c(*r, 0.0); n], None, 0.0),
         GenrePort::Localise { r } => (u[0].clone(), i[0].clone(), vec![c(*r, 0.0); n], None, 0.0),
         GenrePort::Coaxial { z0, er, deport } => {
             // Une tension, deux courants moyennes. La constante de propagation du mode TEM

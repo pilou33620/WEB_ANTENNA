@@ -438,6 +438,10 @@ function antPosePortInstaller(){
    plan de masse le plus proche en dessous. C'est la configuration de toutes
    les antennes imprimées ; les deux listes restent là pour les autres. */
 function antPortEn(wx,wy){
+  if(ANT.port.type==="coaxial"&&typeof antCoaxAccrocher==="function"){
+    const a=antCoaxAccrocher(wx,wy);
+    if(a){ wx=a.x; wy=a.y; }
+  }
   ANT.port.x=+wx.toFixed(4);
   ANT.port.y=+wy.toFixed(4);
   ANT.port.pose=true;
