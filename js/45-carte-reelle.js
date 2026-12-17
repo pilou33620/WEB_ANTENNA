@@ -41,7 +41,10 @@ const RECH_REELLE_JEU=0.3;      // mm d'isolement entre le pied d'alimentation e
    qu'on lui donne, une chaîne ne se laisse pas abîmer. En mémoire seulement —
    un rechargement de la page la perd, et rechReellePossible() le dit. */
 const RECH_REELLE={doc:null, nom:"", unites:"", bbox:null, netMasse:-1, couches:[], sur:null,
-                   pieces:[], carte3d:null, primitives:[], revetements:{}};
+                   pieces:[], carte3d:null, primitives:[], revetements:{},
+                   /* Les fentes ôtées à la dernière pose, pour l'envoi au PCB (49-transfert.js) :
+                      {modele, trous (unité du fichier), couches}. */
+                   fentes:null};
 
 function rechReelleClone(o){ return JSON.parse(JSON.stringify(o)); }
 function rechReelleKmm(doc){
@@ -263,7 +266,8 @@ function rechReelleDocument(motif, carte){
   if(doc.stats){ doc.stats.nets=doc.nets.length; doc.stats.pistes=doc.pistes.length;
                  doc.stats.plans=doc.plans.length; doc.stats.percages=doc.percages.length; }
   return {doc:doc, port:port, dessus:doc.couches[dessus], reference:doc.couches[reference],
-          couches:[dessus, reference], net:net, primitives:primitives, ligne:motif.ligne||null, s:s, avis:avis};
+          couches:[dessus, reference], net:net, primitives:primitives, ligne:motif.ligne||null, s:s, avis:avis,
+          trous:trous, cuivres:cu};
 }
 
 /* ==========================================================================
@@ -281,6 +285,7 @@ function rechReellePoser(fin){
   const r=rechReelleDocument(motif, RECH.carte);
   /* `poser` sort de conception (20-conception.js) et remet ANT à neuf (19-demarrage.js). */
   window.poser(r.doc, RECH_REELLE.nom);
+  RECH_REELLE.fentes={modele:r.doc, trous:r.trous, couches:r.cuivres};
   /* L'empilage saisi à la main sur la carte d'origine : tel qu'il était à la capture. */
   V.sur=rechReelleClone(RECH_REELLE.sur);
   ltPreparer();

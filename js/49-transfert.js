@@ -11,6 +11,9 @@
          RECH_NET_ANTENNE, et lui seul : le reste vient déjà du PCB ;
        - sur une carte dessinée (mode conception), tout le cuivre, sauf les
          surfaces des couches de masse : le PCB a déjà la sienne.
+     Les fentes de l'antenne partent en `decoupes` (le PCB en fait des
+     découpes de zone) : les trous des plans de masse dessinés, ou les fentes
+     que la recherche a ôtées de toutes les couches de la carte réelle.
      Une carte importée sans motif n'a pas d'antenne à rendre : on le dit.
    Vers WEB_3D : une esquisse DXF (LWPOLYLINE fermées, mm) du contour de la
      carte et des surfaces de l'antenne, que la conception ouvre en esquisse :
@@ -19,9 +22,6 @@
    Reçu de WEB_3D : un STEP, importé en pièce à l'étape « Autour »
      (antPiecesImporter) ; un corps nommé « ANTENNE … » y devient l'antenne.
      Sans carte ouverte, la pièce attend la première carte.
-
-   shortcut: une fente de masse (slot) n'est pas rendue au PCB avec les surfaces de masse ; la
-   dessiner là-bas, ou rendre ses découpes le jour où une antenne à fente passe par ici.
    ============================================================================= */
 
 function trfEchelle(){ return V.unite==="in"?25.4:V.unite==="um"?0.001:1; }
@@ -42,17 +42,22 @@ function trfCuivre(dire){
   const rang=c=>cuivre(c)?cuivre(c).rangCu:0;
   const net=n=>(m.nets||[])[n]||"";
   const d={format:"web_suite-cuivre-1", source:V.fichier||"", cuivres:V.couches.filter(c=>c.cuivre).length,
-           surfaces:[], pistes:[], vias:[]};
+           surfaces:[], pistes:[], vias:[], decoupes:[]};
   for(const p of m.plans||[]){
     if(!garde(p.n))continue;
-    if(dessin&&cuivre(p.c)&&/GROUND/i.test(cuivre(p.c).type))continue;     // la masse dessinée reste ici
+    if(dessin&&cuivre(p.c)&&/GROUND/i.test(cuivre(p.c).type)){     // la masse dessinée reste ici, ses fentes partent
+      for(const g of p.g||[])for(const t of g.t||[])d.decoupes.push({cu:rang(p.c), o:mm(t)});
+      continue;
+    }
     for(const g of p.g||[])d.surfaces.push({cu:rang(p.c), net:net(p.n), o:mm(g.o), t:(g.t||[]).map(mm)});
   }
   for(const p of m.pistes||[])
     if(garde(p.n))d.pistes.push({cu:rang(p.c), net:net(p.n), w:+(p.w*k).toFixed(4), p:mm(p.p)});
   for(const q of m.percages||[])
     if(garde(q.n)&&q.p!=="NON_PLATED")d.vias.push({x:+(q.x*k).toFixed(4), y:+(q.y*k).toFixed(4), d:+(q.d*k).toFixed(4), net:net(q.n)});
-  if(!d.surfaces.length&&!d.pistes.length&&!d.vias.length){ dire("Pas de cuivre d'antenne à envoyer."); return null; }
+  const f=typeof RECH_REELLE!=="undefined"&&RECH_REELLE.fentes&&RECH_REELLE.fentes.modele===m?RECH_REELLE.fentes:null;
+  if(f)for(const t of f.trous)for(const c of f.couches)d.decoupes.push({cu:rang(c), o:mm(t)});
+  if(!d.surfaces.length&&!d.pistes.length&&!d.vias.length&&!d.decoupes.length){ dire("Pas de cuivre d'antenne à envoyer."); return null; }
   return d;
 }
 

@@ -34,6 +34,12 @@ let d=trfCuivre();
 verifie("carte réelle : seul le net de la recherche part",d&&d.surfaces.length===1&&d.pistes.length===1&&d.vias.length===1,JSON.stringify(d));
 verifie("carte réelle : pouces convertis en mm",d&&d.surfaces[0].o[2]===25.4&&d.pistes[0].w===0.254&&d.vias[0].d===0.3048&&d.surfaces[0].t[0][2]===10.16);
 verifie("carte réelle : rang de couche et compte de cuivres",d&&d.surfaces[0].cu===0&&d.cuivres===2&&d.surfaces[0].net==="ANTENNE_RECH");
+verifie("carte réelle : sans pose retenue, pas de fente",d&&d.decoupes.length===0);
+global.RECH_REELLE={fentes:{modele:V.modele, trous:[[0.1,0.1,0.2,0.1,0.2,0.2]], couches:[0,2]}};
+d=trfCuivre();
+verifie("carte réelle : la fente de la pose part sur chaque cuivre, en mm",d&&d.decoupes.length===2&&d.decoupes[1].cu===1&&d.decoupes[0].o[2]===5.08,JSON.stringify(d&&d.decoupes));
+RECH_REELLE.fentes.modele={};
+verifie("carte réelle : la fente d'une autre pose ne part pas",trfCuivre().decoupes.length===0);
 
 /* la même carte sans motif : rien à rendre, et on le dit */
 V.modele.nets=["GND","SIG"]; dits.length=0;
@@ -42,10 +48,11 @@ verifie("carte importée sans motif : rien n'est envoyé",trfCuivre()===null&&/P
 /* une carte dessinée : tout son cuivre, sauf les surfaces de la couche de masse */
 V.unite="mm";
 V.modele={format:"conception-1", nets:["ANT","GND"], contour:{o:[0,0,30,0,30,20,0,20],t:[]},
-  plans:[{c:0,n:0,g:[{o:carre,t:[]}]},{c:2,n:1,g:[{o:carre,t:[]}]}],
+  plans:[{c:0,n:0,g:[{o:carre,t:[]}]},{c:2,n:1,g:[{o:[0,0,30,0,30,20,0,20],t:[[10,9,20,9,20,11,10,11]]}]}],
   pistes:[{c:0,n:0,w:1,p:[0,0,5,0]}], percages:[{x:1,y:1,d:0.4,p:"PLATED",n:1}]};
 d=trfCuivre();
 verifie("carte dessinée : la masse dessinée reste, le reste part",d&&d.surfaces.length===1&&d.surfaces[0].net==="ANT"&&d.pistes.length===1&&d.vias.length===1,JSON.stringify(d));
+verifie("carte dessinée : la fente du plan de masse part en découpe, sur sa couche",d&&d.decoupes.length===1&&d.decoupes[0].cu===1&&d.decoupes[0].o[0]===10,JSON.stringify(d&&d.decoupes));
 
 /* l'esquisse DXF : le contour et les surfaces de l'antenne, en LWPOLYLINE fermées */
 const dxf=trfDxf();

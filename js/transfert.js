@@ -4,13 +4,22 @@
    --------------------------------------------------------------------------
    Source : web_suite/lanceur/transfert.js. Copie identique dans
    WEB_CAO/commun/, WEB_ANTENNA/js/ et WEB_3D/js/ (la CI de web_suite compare).
+   Chaque page qui reçoit le charge avec son nom d'outil, dans l'attribut
+   data-outil de sa balise : "pcb", "antenna" ou "3d".
 
    Le geste : l'outil source ouvre l'outil cible dans un nouvel onglet, avec
-   l'ancre #websuite-recevoir. La cible, une fois prête, le dit à son ouvreur
+   l'ancre #websuite-recevoir. La cible s'annonce dès le chargement de ce
+   fichier (« websuite-ici »), puis, une fois prête à recevoir, le redit
    (« websuite-pret ») ; la source lui poste alors le fichier
    (« websuite-fichier » : nom, contenu texte ou ArrayBuffer, type, rôle).
    Le fichier passe d'onglet à onglet : aucun serveur ne le voit, rien n'est
    écrit sur le disque avant que l'utilisateur n'enregistre dans la cible.
+
+   LE PORT. Chaque outil a son port dans le catalogue de web_suite ; s'il est
+   occupé, le lanceur prend l'un des 19 suivants. Quand rien ne s'annonce sur
+   le port habituel, la source sonde donc ces 19 ports et y conduit l'onglet,
+   un par un, jusqu'à ce que l'outil attendu s'annonce. Les plages des outils
+   ne se recouvrent pas, et l'annonce porte le nom de l'outil.
 
    Les outils servent chacun sur leur port, sur le même hôte : la cible
    n'accepte qu'un message de l'onglet qui l'a ouverte, venu du même hôte et
@@ -33,16 +42,17 @@
   };
   const ANCRE="#websuite-recevoir";
   const MAXI=200*1024*1024;      // 200 Mo : un STEP de carte avec ses modèles tient large
-  const DELAI=30000;             // ms pour que la cible réponde « prête »
+  const DELAI=60000;             // ms entre l'annonce de la cible et « prête » (noyau 3D, carte lue)
+  const ESSAI=8000;              // ms pour qu'une page s'annonce sur un port
+  const PLAGE=20;                // le lanceur essaie le port du catalogue et les 19 suivants
+  const doc=racine.document, script=doc&&doc.currentScript;
+  const ICI=(script&&script.dataset&&script.dataset.outil)||"";
 
-  function adresse(cle,loc){
+  function adresse(cle,loc,port){
     const c=CIBLES[cle];
     // Ouvert par le relais du lanceur (Tailscale Funnel) : seuls les chemins /o/<id>/ sont joignables.
     if(loc.pathname.indexOf("/o/")===0)return loc.protocol+"//"+loc.host+"/o/"+c.id+"/"+c.chemin+ANCRE;
-    /* shortcut: le port par défaut du catalogue de web_suite ; si le lanceur a dû en prendre un
-       autre (port occupé), la cible ne répond pas et on le dit. Demander le port au lanceur le jour
-       où cela gêne. */
-    return loc.protocol+"//"+loc.hostname+":"+c.port+"/"+c.chemin+ANCRE;
+    return loc.protocol+"//"+loc.hostname+":"+(port||c.port)+"/"+c.chemin+ANCRE;
   }
 
   function memeHote(origine,loc){
@@ -50,45 +60,78 @@
     catch(_){ return false; }
   }
 
+  /* Les ports de la plage où quelque chose écoute, dans l'ordre. Une requête « no-cors » ne lit
+     rien de la réponse : elle aboutit si un serveur répond, échoue si le port est fermé. */
+  function ecoutants(c,loc){
+    const essais=[];
+    for(let p=c.port+1;p<c.port+PLAGE;p++){
+      const url=loc.protocol+"//"+loc.hostname+":"+p+"/";
+      const arret=typeof AbortController==="function"?new AbortController():null;
+      const t=arret&&setTimeout(function(){ arret.abort(); },1500);
+      essais.push(racine.fetch(url,{mode:"no-cors",cache:"no-store",signal:arret&&arret.signal})
+        .then(function(){ return p; },function(){ return 0; })
+        .then(function(r){ clearTimeout(t); return r; }));
+    }
+    return Promise.all(essais).then(function(l){ return l.filter(Boolean); });
+  }
+
   function envoyer(cle,fabriquer,dire){
-    const c=CIBLES[cle];
+    const c=CIBLES[cle], loc=racine.location;
     dire=dire||function(t){ racine.alert(t); };
     if(!c){ dire("Outil inconnu : "+cle); return Promise.resolve(false); }
-    const url=adresse(cle,racine.location);
-    const attendu=new URL(url).origin;
+    let url=adresse(cle,loc), attendu=new URL(url).origin;
     const w=racine.open(url,"_blank");
     if(!w){ dire("Le navigateur a bloqué l'ouverture de "+c.nom+" : autorisez les fenêtres pour cette page, puis recommencez."); return Promise.resolve(false); }
     return new Promise(function(resolve){
-      let pret=false, fichier=null, fini=false;
+      let ici=false, pret=false, fichier=null, fini=false, minuteur=null, suite=null;
       const fermer=function(){ try{ w.close(); }catch(_){} };
+      const armer=function(ms,f){ clearTimeout(minuteur); minuteur=setTimeout(f,ms); };
       const finir=function(ok,msg){
         if(fini)return;
         fini=true; racine.removeEventListener("message",ecoute); clearTimeout(minuteur);
+        if(!ok)fermer();
         if(msg)dire(msg);
         resolve(ok);
+      };
+      const muet=function(){
+        finir(false,c.nom+" ne répond pas ("+url.replace(ANCRE,"")+", ni sur les ports suivants) : lancez-le depuis WEB·SUITE, puis recommencez.");
+      };
+      /* Rien ne s'est annoncé : le port suivant où un serveur écoute, s'il en reste. */
+      const autrePort=function(){
+        if(ici||fini)return;
+        if(loc.pathname.indexOf("/o/")===0){ muet(); return; }
+        (suite?Promise.resolve(suite):ecoutants(c,loc).then(function(l){ return (suite=l); })).then(function(l){
+          if(ici||fini)return;
+          if(!l.length){ muet(); return; }
+          url=adresse(cle,loc,l.shift()); attendu=new URL(url).origin;
+          try{ w.location.href=url; }catch(_){ muet(); return; }
+          armer(ESSAI,autrePort);
+        });
       };
       const livrer=function(){
         if(!pret||!fichier)return;
         const contenu=fichier.contenu;
         w.postMessage({t:"websuite-fichier", nom:String(fichier.nom||"projet"), contenu:contenu,
-                       type:fichier.type||"", role:fichier.role||"", source:String(racine.document&&racine.document.title||"")},
+                       type:fichier.type||"", role:fichier.role||"", source:String(doc&&doc.title||"")},
                       attendu, contenu instanceof ArrayBuffer?[contenu]:[]);
         finir(true,"« "+fichier.nom+" » envoyé à "+c.nom+" (nouvel onglet).");
       };
       const ecoute=function(e){
-        if(e.source!==w||e.origin!==attendu||!e.data||e.data.t!=="websuite-pret")return;
-        pret=true; clearTimeout(minuteur); livrer();
+        const d=e.data;
+        if(e.source!==w||e.origin!==attendu||!d||d.cible!==cle)return;
+        if(d.t==="websuite-ici"&&!ici){
+          ici=true;
+          armer(DELAI,function(){ finir(false,c.nom+" s'est ouvert mais n'est pas prêt à recevoir : recommencez."); });
+        }else if(d.t==="websuite-pret"){
+          ici=pret=true; clearTimeout(minuteur); livrer();
+        }
       };
       racine.addEventListener("message",ecoute);
-      const minuteur=setTimeout(function(){
-        fermer();
-        finir(false,c.nom+" ne répond pas ("+url.replace(ANCRE,"")+") : lancez-le depuis WEB·SUITE, puis recommencez.");
-      },DELAI);
+      armer(ESSAI,autrePort);
       Promise.resolve().then(fabriquer).then(function(f){
-        if(!f){ fermer(); finir(false); return; }
+        if(!f){ finir(false); return; }
         fichier=f; livrer();
       },function(err){
-        fermer();
         finir(false,"Envoi vers "+c.nom+" impossible : "+((err&&err.message)||err));
       });
     });
@@ -96,7 +139,7 @@
 
   function recevoir(traiter){
     const loc=racine.location, ouvreur=racine.opener;
-    if(loc.hash!==ANCRE||!ouvreur)return false;
+    if(loc.hash!==ANCRE||!ouvreur||!ICI)return false;
     racine.history.replaceState(null,"",loc.pathname+loc.search);   // un rechargement ne réattend pas
     let recu=false;
     racine.addEventListener("message",function(e){
@@ -112,8 +155,14 @@
         return traiter(f,{role:typeof d.role==="string"?d.role:"", source:String(d.source||"").slice(0,80)});
       }).catch(function(err){ racine.alert("Fichier reçu « "+nom+" » : "+((err&&err.message)||err)); });
     });
-    ouvreur.postMessage({t:"websuite-pret"},"*");     // ne porte rien : n'importe qui peut l'entendre
+    ouvreur.postMessage({t:"websuite-pret",cible:ICI},"*");     // ne porte que le nom de l'outil
     return true;
+  }
+
+  /* Dès le chargement : l'outil attendu est bien là, même si recevoir() n'est appelé qu'après
+     un démarrage long (noyau 3D, carte du projet). */
+  if(racine.location&&racine.location.hash===ANCRE&&racine.opener&&ICI){
+    try{ racine.opener.postMessage({t:"websuite-ici",cible:ICI},"*"); }catch(_){}
   }
 
   racine.WebSuiteTransfert={envoyer:envoyer, recevoir:recevoir, adresse:adresse, CIBLES:CIBLES};
