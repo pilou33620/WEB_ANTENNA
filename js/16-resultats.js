@@ -415,8 +415,22 @@ function antBandePassante(r){
 
    Rend {reelle, bord, panne, L_nH} — `panne` vaut "court", "ouvert" ou "". */
 const ANT_SEUIL_RESONANCE_DB=-3;
+/* UNE ANTENNE SIMULÉE SOUS SA RÉSONANCE (un F inversé trop court) montre au port une self qui
+   monte PLUS VITE que la fréquence : X(f) = a·f / (1 − (f/fp)²). Les deux bouts de la courbe
+   donnent fp, la résonance qu'on ne voit pas parce qu'elle est au-dessus de la bande simulée.
+   null quand la réactance n'est pas une self qui monte ainsi (un vrai court-circuit est une self
+   droite : fp à l'infini), ou quand fp sort de ]fin de bande, 3 × fin de bande[. */
+function antResonanceAuDessus(r){
+  const f=(r&&r.f)||[], x=(r&&r.z_im)||[], n=Math.min(f.length, x.length);
+  if(n<3||!(x[0]>0)||!(x[n-1]>0)||!(f[0]>0)||!(f[n-1]>f[0]))return null;
+  const rho=(x[n-1]/x[0])*(f[0]/f[n-1]);
+  if(!(rho>1.05))return null;
+  const fp=Math.sqrt((rho*f[n-1]*f[n-1]-f[0]*f[0])/(rho-1));
+  return fp>f[n-1]&&fp<3*f[n-1]?fp:null;
+}
+
 function antResonance(r){
-  const out={reelle:false, bord:false, panne:"", L_nH:null};
+  const out={reelle:false, bord:false, panne:"", L_nH:null, au_dessus:null};
   if(!r||r.f0==null||r.s11_min_db==null||!isFinite(r.s11_min_db))return out;
   const f=r.f||[];
   if(f.length>1){
@@ -426,7 +440,10 @@ function antResonance(r){
   out.reelle=r.s11_min_db<=ANT_SEUIL_RESONANCE_DB;
   if(!out.reelle&&r.z0_re!=null&&r.z0_im!=null){
     const re=r.z0_re, im=r.z0_im;
-    if(re<5&&Math.abs(im)<50){
+    out.au_dessus=antResonanceAuDessus(r);
+    if(out.au_dessus){
+      /* pas une panne : le pied de court-circuit d'un F inversé, vu sous la résonance */
+    }else if(re<5&&Math.abs(im)<50){
       out.panne="court";
       if(im>0&&r.f0>0)out.L_nH=im/(2*Math.PI*r.f0)*1e9;
     }else if(re>350||im<-300)out.panne="ouvert";

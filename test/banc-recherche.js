@@ -182,8 +182,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
 
   /* ----------------------------------------------------------------------- */
   console.log("2. Les réglages de chaque phase");
-  ANT.bande.f2=2.85e9;
   rechReglages("rapide");
+  verifie("rapide : bande élargie à 0,75–1,3 fois la bande visée", proche(ANT.bande.f1, RECH.spec.f1*0.75, 1)&&proche(ANT.bande.f2, RECH.spec.f2*1.3, 1));
+  { const g=RECH.spec.f1; RECH.spec.f1=0; ANT.bande.f2=2.85e9; rechReglages("rapide"); RECH.spec.f1=g; }   // le pas, à une bande connue
   verifie("rapide : arrêt −25 dB, champ lointain éteint, garde-fou au modèle", ANT.arret.energie===-25&&ANT.arret.nmax===0&&ANT.nf2ff.actif===false);
   verifie("rapide : pas d'air λ/12 à f2 (8,766 mm), fond λ/12/√4,4 (4,179 mm)", proche(ANT.maillage.res_air,8.7659,1e-3)&&
           proche(ANT.maillage.res_die,4.179,1e-3)&&ANT.maillage.tiers===true, JSON.stringify(ANT.maillage));
@@ -460,6 +461,12 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const fb=[733e6, 800e6, 867e6, 934e6, 1000.5e6];
     const court=rechResume({f:fb, s11_db:fb.map(()=>-0.01), z_re:fb.map(()=>0.02), z_im:fb.map(()=>3.4), f0:1000.5e6, s11_min_db:-0.01, z0_re:0.02, z0_im:3.4}, SPEC);
     verifie("port en court-circuit : dit en clair, avec l'impédance", court.panne==="court"&&court.sans_resonance===true&&/COURT-CIRCUIT.*3,4j Ω/.test(court.alerte), court.alerte);
+    /* Relevé d'un essai openEMS réel (MIFA trop court, 868 MHz visés) : la self monte plus vite que f. */
+    const fm=[733.6e6, 867e6, 1000.5e6];
+    const haut=rechResume({f:fm, s11_db:[-0.13, -0.13, -0.45], z_re:[0.47, 0.54, 2.68], z_im:[24.72, 33.88, 52.04], f0:1000.5e6, s11_min_db:-0.45, z0_re:2.68, z0_im:52.04}, SPEC);
+    verifie("self qui monte : résonance estimée au-dessus de la bande (≈ 1,36 GHz), et ce n'est pas un court-circuit",
+            haut.panne===""&&haut.sans_resonance===true&&proche(haut.f_estimee, 1361e6, 5e6)&&/AU-DESSUS.*136\d MHz.*trop court/.test(haut.alerte), haut.alerte+" "+haut.f_estimee);
+    verifie("self droite (vrai court-circuit) : aucune résonance estimée", antResonanceAuDessus({f:fm, z_im:[2.49, 2.94, 3.4]})===null&&court.f_estimee===undefined);
     const bord=rechResume({f:fb, s11_db:fb.map(()=>-0.4), f0:1000.5e6, s11_min_db:-0.41, z0_re:40, z0_im:-159}, SPEC);
     verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
     const bon=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5}, SPEC);
@@ -468,6 +475,16 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("cuivre ignoré par openEMS : dit, et pas de réaccord", /ignoré 26/.test(troue.alerte)&&troue.sans_resonance===true);
     delete global.antResonance;
   }
+  { /* Résonance estimée au-dessus de la bande : réaccord quand même, par paliers si la zone refuse. */
+    const g=[RECH.etat, global.rechAccorder, RECH.spec.finalistes], vus=[];
+    const fc=(RECH.spec.f1+RECH.spec.f2)/2;
+    global.rechAccorder=(c, f0)=>{ vus.push(f0/fc); return f0/fc>1.3?null:Object.assign({}, c, {id:c.id+"r"}); };
+    RECH.spec.finalistes=1;
+    RECH.etat={essais:[{cand:{id:"m1"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
+    rechFinalistes();
+    verifie("résonance estimée à 1,5 × la cible : essais à 1,5 puis 1,375 puis 1,25, et le motif est allongé",
+            vus.length===3&&proche(vus[0],1.5,1e-9)&&proche(vus[1],1.375,1e-9)&&proche(vus[2],1.25,1e-9)&&RECH.etat.finalistes[0].cand.id==="m1r", JSON.stringify(vus));
+    RECH.etat=g[0]; global.rechAccorder=g[1]; RECH.spec.finalistes=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
   ADAPTE=true; ZCHARGE=[20,0];
   Object.assign(RECH.spec,{essais:9, finalistes:3, rendement_db:-4});

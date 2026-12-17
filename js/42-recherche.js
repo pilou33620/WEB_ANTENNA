@@ -49,7 +49,7 @@ const RECH_NOTE_NULLE=-1e9;
    Le serveur prend un pas saisi tel quel (modele/src/modele/mod.rs : « une
    valeur saisie reste une valeur saisie ») et continue d'affiner EN TRAVERS
    des pistes étroites (_mailler) : il commente, il ne refuse pas. */
-const RECH_RAPIDE={energie:-25, cellules_par_lambda:12};
+const RECH_RAPIDE={energie:-25, cellules_par_lambda:12, bande:[0.75, 1.3]};   // plus large, le modèle de pertes (juste à une fréquence) s'écarte de plus de 40 %
 /* Ce qu'un dB de marge pèse dans la note complète, critère par critère. */
 const RECH_ECHELLE={s11:10, rendement:3, directivite:3, gain:3};
 /* Phase rapide : dB de note perdus par unité d'écart relatif |f0−fc|/fc
@@ -71,6 +71,10 @@ const RECH_ACTIVES=["rapide", "accord", "complet", "reelle"];
 function rechReglages(phase){
   ANT.arret.nmax=0;                               // le garde-fou reste au modèle
   if(phase==="rapide"){
+    /* BANDE LARGE POUR TRIER : un motif mal dimensionné résonne à 20–40 % de la cible, et un
+       essai qui ne voit pas la résonance ne peut pas le réaccorder. (rechPoser remet la bande
+       étroite, 0,85–1,15, à chaque pose : les phases complètes la gardent.) */
+    if(RECH.spec&&RECH.spec.f1>0){ ANT.bande.f1=RECH.spec.f1*RECH_RAPIDE.bande[0]; ANT.bande.f2=RECH.spec.f2*RECH_RAPIDE.bande[1]; }
     ANT.arret.energie=RECH_RAPIDE.energie;
     ANT.nf2ff.actif=false;
     const er=Math.max.apply(null, [1].concat((typeof CON!=="undefined"&&CON.pile||[])
@@ -201,6 +205,11 @@ function rechResume(r, spec, adapte){
     const z=d(r.z0_re, 1)+(r.z0_im>=0?" + ":" − ")+d(Math.abs(r.z0_im), 1)+"j Ω";
     q.sans_resonance=true;
     q.panne=res.panne;
+    if(res.au_dessus){
+      q.f_estimee=res.au_dessus;
+      q.alerte="résonance AU-DESSUS de la bande simulée, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz (au port, une self qui monte : impédance "+
+        d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+"j Ω) : le motif est trop court";
+    }else
     q.alerte=res.panne==="court"?"PORT EN COURT-CIRCUIT (impédance d'entrée "+z+(res.L_nH!=null?", une self de "+d(res.L_nH, 2)+" nH":"")+
         ") : le port touche la masse, l'antenne n'est pas mesurée — ce résultat ne juge pas le motif"
       :res.panne==="ouvert"?"PORT EN CIRCUIT OUVERT (impédance d'entrée "+z+") : le port ne touche pas l'antenne — ce résultat ne juge pas le motif"
@@ -489,7 +498,16 @@ function rechFinalistes(){
     const x=e.essais[i];
     let cand=null;
     /* Sans résonance, f0 n'est qu'un bord de bande : réaccorder d'après lui allongerait au hasard. */
-    try{ if(!x.rapide.resume.sans_resonance)cand=rechAccorder(x.cand, x.rapide.resume.f0, fc); }catch(_){}
+    const q=x.rapide.resume;
+    try{
+      if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
+      /* Résonance estimée au-dessus de la bande : on allonge d'autant ; si la zone ne le loge
+         pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
+      else if(q.f_estimee)for(const part of [1, 0.75, 0.5, 0.25]){
+        cand=rechAccorder(x.cand, fc+(q.f_estimee-fc)*part, fc);
+        if(cand)break;
+      }
+    }catch(_){}
     return {cand:cand||x.cand, rapide:x.rapide, complet:null};
   });
   e.k=0;

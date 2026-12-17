@@ -624,6 +624,12 @@ function conIfaClassique(c){
    ponytail: UN SEUL cas mesuré (2,45 GHz, FR-4) ; l'adaptation reste
    modeste (Z ≈ 33 + 19j), un croisement plus fin la gagnerait. */
 const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
+/* LE DÉVELOPPÉ D'USINE DU MIFA, en % du quart d'onde calculé avec (εr+1)/2 : cette permittivité
+   surestime la charge du diélectrique sous une piste sans masse — le monopôle le corrige déjà de
+   1,29 (mesuré) — et les replis raccourcissent encore. À 100 %, quatre essais openEMS à 868 MHz
+   ont résonné entre 1,1 et 1,4 GHz.
+   shortcut: le facteur du monopôle repris tel quel, à recaler sur une mesure du MIFA lui-même. */
+const CON_MIFA_KD=129;
 /* Les proportions classiques, bras et écart corrigés de la mesure : ce que
    proposent les défauts, et ce que le tracé prend pour un champ non fourni. */
 function conIfaCorrige(c){
@@ -905,7 +911,7 @@ const CON_MOTIF_MIFA={
       wf:wb,
       dVia:dVia,
       marge:Math.max(3*c.h,2),
-      kd:100
+      kd:CON_MIFA_KD
     };
   },
   tracer:function(c,p){
@@ -947,7 +953,7 @@ const CON_MOTIF_MIFA={
     const Lb=p.Lx+2*p.marge+p.wb;
     const Wb=p.Lg+p.ha+hm+p.wb+p.marge;
     const dev=p.sc+p.ha+p.Lx+2*n*hm;
-    const festim=CON_C0/(4*dev*Math.sqrt(c.eeffAir));
+    const festim=CON_MIFA_KD/100*CON_C0/(4*dev*Math.sqrt(c.eeffAir));
     /* L'écartement entre deux brins voisins : c'est le demi-pas moins la
        largeur du bras, et c'est le nombre qui dit si le méandre est sain. */
     const ecart=pas/2-p.wb;

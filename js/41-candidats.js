@@ -512,7 +512,7 @@ function rechJeux(motif, carte, spec, c){
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
      [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"]].forEach(function(v){
       const ha=+(d.ha*v[2]).toFixed(3);
-      jeu({Lx:v[0], n:v[1], ha:ha, kd:100, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
+      jeu({Lx:v[0], n:v[1], ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
           "empreinte "+rechNb(v[0])+" mm en "+v[1]+" replis à "+rechNb(ha)+" mm de la masse, "+ou[v[3]]);
     });
   }else if(motif==="brin"){

@@ -464,7 +464,10 @@ verifie("l'IFA pose des vias de couture de masse le long du bord",
         tIfa.formes.some(f=>f.type==="via"&&f.net==="GND"));
 
 /* -- le MIFA : replier ne raccourcit pas le fil -------------------------- */
-const pMifa=conGabaritDefauts(CON_MOTIF_MIFA,cx);
+/* Le developpe d'usine est 129 % du quart d'onde (CON_MIFA_KD) ; la geometrie se verifie a 100 %. */
+verifie("le MIFA d'usine vise 129 % du quart d'onde, et s'estime alors sur la cible",
+        conGabaritDefauts(CON_MOTIF_MIFA,cx).kd===129&&CON_MIFA_KD===129);
+const pMifa=Object.assign(conGabaritDefauts(CON_MOTIF_MIFA,cx),{kd:100});
 const tMifa=CON_MOTIF_MIFA.tracer(cx,pMifa);
 verifie("le developpe dessine du meandre vaut aussi le quart d'onde",
         Math.abs(mesure(tMifa)-quart)<0.01,
