@@ -679,6 +679,9 @@ function rechRapportHtml(etat,spec,carte){
              " d'une carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":C?"carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":"—"]),
     rrLigne(["Zone stricte", spec.stricte?"oui : tout le cuivre de l'antenne, pied d'alimentation compris, tient dans la zone"
              :"non : le pied d'alimentation peut sortir de la zone"])]
+   .concat(+spec.piste_min>0||+spec.piste_max>0?[rrLigne(["Largeur des pistes imprimées",
+             (+spec.piste_min>0?"≥ "+rrNbc(+spec.piste_min,2)+" mm":"")+(+spec.piste_min>0&&+spec.piste_max>0?", ":"")+
+             (+spec.piste_max>0?"≤ "+rrNbc(+spec.piste_max,2)+" mm":"")])]:[])
    .concat(spec.budget_s==null?[]:[rrLigne(["Temps maxi de la recherche", spec.budget_s>0?rrDuree(0,spec.budget_s*1000):"sans limite"])],
     [rrLigne([plan?"Plan d'essais exécuté":"Plan d'essais", nb(nEss)+" motifs en simulation rapide, "+nb(nFin)+" finalistes en simulation complète"+
              (plan?(plan.reduit?' — <b class="rouge">réduit</b> pour tenir le temps maxi':' — le plan demandé, sans réduction')+

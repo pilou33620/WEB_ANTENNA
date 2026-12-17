@@ -167,6 +167,11 @@ rechChampLire("cms.degL","6,5"); rechChampLire("cms.pastille","0.8"); rechChampL
 verifie("dégagement, pastille et pavé du patch se saisissent et se relisent",
         RECH.spec.cms.degL===6.5&&RECH.spec.cms.pastille===0.8&&RECH.spec.patch.L===18&&RECH.spec.patch.W===25&&
         rechChampValeur("cms.degL")==="6.5"&&rechChampValeur("patch.L")==="18");
+rechChampLire("piste_min","0,8"); rechChampLire("piste_max","0,3");
+verifie("piste maxi plus petite que la mini : refusé", RECH.spec.piste_min===0.8&&a(/piste maxi/));
+rechChampLire("piste_max","1");
+verifie("piste de 0,8 à 1 mm : accepté", !a(/piste/));
+rechChampLire("piste_min","0"); rechChampLire("piste_max","0");
 verifie("le temps maxi s'affiche en minutes", rechChampValeur("budget_min")==="15");
 rechChampLire("budget_min","2,5");
 verifie("… et se garde en secondes", RECH.spec.budget_s===150&&rechChampValeur("budget_min")==="2.5");

@@ -59,6 +59,7 @@ const RECH={
     protocole:"ble",     // id de RECH_PROTOCOLES, ou "libre"
     f1:2.4e9, f2:2.4835e9,   // Hz
     stricte:false,       // zone stricte : tout le cuivre de l'antenne, pied d'alimentation compris, dans la zone
+    piste_min:0, piste_max:0,   // largeur des pistes d'une antenne imprimée (mm) ; 0 = libre
     essais:20, finalistes:5,
     budget_s:900,        // temps maxi de toute la recherche (s) ; 0 = sans limite
     cms:{L:3.2, W:1.6, H:1.1, er:20,   // mm, le corps de la puce
@@ -183,6 +184,9 @@ function rechSpecErreurs(){
   if(s.gain_min_dbi!=null&&!fini(s.gain_min_dbi))out.push("Le gain réalisé mini n'est pas un nombre.");
   const tech=(s.technos||[]).filter(x=>RECH_TECHNOS.some(q=>q.id===x));
   if(!tech.length)out.push("Aucune technologie d'antenne n'est permise.");
+  const pmin=+s.piste_min||0, pmax=+s.piste_max||0;
+  if(pmin<0||pmax<0)out.push("La largeur de piste mini ou maxi ne peut pas être négative (0 : libre).");
+  else if(pmax>0&&pmax<pmin)out.push("La largeur de piste maxi est plus petite que la mini.");
   if(!Number.isInteger(s.essais)||s.essais<1)out.push("Le nombre d'essais doit être un entier, 1 au moins.");
   else if(!Number.isInteger(s.finalistes)||s.finalistes<1||s.finalistes>s.essais)
     out.push("Le nombre de finalistes doit être un entier entre 1 et le nombre d'essais.");
@@ -471,6 +475,10 @@ function rechBatir(box){
     "</fieldset>"+
     '<fieldset data-rech-bloc="technos"><legend>Technologies permises</legend>'+
       RECH_TECHNOS.map(t=>'<label class="rechTechno"><input type="checkbox" data-rech-techno="'+t.id+'"> '+rechEsc(t.nom)+"</label>").join("")+
+      '<div class="rechLigne">'+
+        rechChamp("piste_min", "Piste mini", "mm (0 : libre)", "Largeur minimale des pistes d'une antenne imprimée : la classe de gravure du fabricant de circuits", ' min="0" step="0.05"')+
+        rechChamp("piste_max", "Piste maxi", "mm (0 : libre)", "Largeur maximale des pistes d'une antenne imprimée : plus fine, l'antenne se replie mieux dans une petite zone", ' min="0" step="0.05"')+
+      '</div>'+
       '<div class="rechBloc" data-rech-cms><b>Antenne CMS : l\'empreinte de la fiche du fabricant</b><div class="rechLigne">'+
         rechChamp("cms.L", "L", "mm", "Longueur du corps de la puce", ' min="0"')+rechChamp("cms.W", "W", "mm", "Largeur du corps", ' min="0"')+
         rechChamp("cms.H", "H", "mm", "Hauteur du corps", ' min="0"')+rechChamp("cms.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+

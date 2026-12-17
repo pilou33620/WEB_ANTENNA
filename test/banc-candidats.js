@@ -130,6 +130,15 @@ for(const b of Object.keys(ZONES)){
 console.log("3. Le cahier des charges borne la liste");
 const cH=carteAvec(Object.assign({h:20}, ZONES.haut));
 verifie("essais = 4 : quatre candidats au plus", rechCandidats(cH, spec({essais:4})).length===4);
+{ /* La largeur de piste du cahier : tenue sur les cotes de largeur, pas sur une ligne 50 Ω. */
+  const cotesW=l=>[].concat.apply([], l.map(x=>["wb", "wr"].filter(k=>typeof x.cotes[k]==="number").map(k=>x.cotes[k])));
+  const libre=cotesW(rechCandidats(cH, spec({technos:["pcb"]}))), fin=rechCandidats(cH, spec({technos:["pcb"], piste_max:0.5}));
+  verifie("piste maxi 0,5 mm : aucune largeur de bras au-delà, et c'est dit",
+          libre.some(w=>w>0.5)&&fin.length>0&&cotesW(fin).length>0&&cotesW(fin).every(w=>w<=0.5)&&fin.some(x=>/piste imposée à 0,5 mm/.test(x.note)),
+          JSON.stringify(cotesW(fin)));
+  verifie("piste mini 1,2 mm : aucune largeur de bras en deçà",
+          (l=>l.length>0&&cotesW(l).every(w=>w>=1.2))(rechCandidats(cH, spec({technos:["pcb"], piste_min:1.2}))));
+}
 verifie("technos = pcb seul : rien d'autre", rechCandidats(cH, spec({technos:["pcb"]})).every(x=>x.techno==="pcb"));
 verifie("technos = fil seul : brin et hélice",
         (l=>l.length>0&&l.every(x=>x.techno==="fil")&&l.some(x=>x.motif==="helice")&&l.some(x=>x.motif==="brin"))
