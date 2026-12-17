@@ -175,6 +175,13 @@ verifie("plusieurs jeux de cotes par motif",
   const loin=essai({x1:14, y1:10, x2:18, y2:20}).l;
   verifie("zone de la ligne qui ne rejoint pas le pied : aucun candidat, et la raison le dit", loin.length===0&&/zone de la ligne s'arrête/.test(loin.raison||""), loin.raison);
 }
+{ /* Le port d'un F inversé est en pleine masse : aucune découpe de la masse ne le touche, bord compris. */
+  const c=carteAvec({x1:0, y1:28.03, x2:35.22, y2:40, h:0}), sp=spec({f1:863e6, f2:870e6, technos:["pcb"], piste_min:0.2, piste_max:0.4});
+  const l=rechCandidats(c, sp).filter(x=>x.motif==="mifa"||x.motif==="ifa");
+  verifie("port d'un F inversé : à 0,2 mm au moins de toute découpe de la masse",
+          l.length>0&&l.every(function(x){ const t=rechTracer(c, x, sp);
+            return t.elements.filter(el=>el.trou&&el.type==="rect").every(el=>t.port.x<el.x1-0.19||t.port.x>el.x2+0.19||t.port.y<el.y1-0.19||t.port.y>el.y2+0.19); }), l.length);
+}
 const petite=rechCandidats(carteAvec({x1:25, y1:38, x2:30, y2:40, h:1}), spec({f1:863e6, f2:870e6}));
 verifie("zone trop petite pour la bande : liste vide et raison lisible",
         petite.length===0&&typeof petite.raison==="string"&&petite.raison.length>20, petite.raison);

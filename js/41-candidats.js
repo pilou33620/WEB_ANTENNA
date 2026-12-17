@@ -485,6 +485,19 @@ function rechTracer(carte, cand, spec){
     });
     return gen;
   });
+  /* LE PORT NE RESTE PAS SUR LE BORD D'UNE DÉCOUPE DE LA MASSE. Le décroché d'un F inversé finit
+     exactement sous le port ; ici la masse est la carte entière et le décroché y reste un trou, que
+     le solveur redessine bord compris : le pied du port tombait dans le trou, plus relié à la masse
+     que par une capacité (mesuré : Z = 5 − 420j Ω, S11 plat). Le bord recule d'une demi-piste. */
+  if(!propre){
+    const px=t.port.x, py=t.port.y+dy, e=1e-6, rec=Math.max(0.2, (q.wf||t.port.w||0)/2);
+    loc.forEach(function(el){
+      if(!el.trou||el.type!=="rect"||el.y2-el.y1<=2*rec||el.x2-el.x1<=2*rec)return;
+      const enX=px>el.x1-e&&px<el.x2+e, enY=py>el.y1-e&&py<el.y2+e;
+      if(enX&&Math.abs(py-el.y1)<e)el.y1+=rec; else if(enX&&Math.abs(py-el.y2)<e)el.y2-=rec;
+      else if(enY&&Math.abs(px-el.x1)<e)el.x1+=rec; else if(enY&&Math.abs(px-el.x2)<e)el.x2-=rec;
+    });
+  }
   (t.blocs||[]).forEach(function(b){ etend(b.u1, b.v1, b.u2, b.v2); B.z2=Math.max(B.z2, b.z2); });
   /* Une découpe de la masse va jusqu'au bord de la carte : elle ne compte que le long du bord, et côté masse. */
   (t.trous||[]).forEach(function(tr){ B.u1=Math.min(B.u1, tr.u1); B.u2=Math.max(B.u2, tr.u2); B.v1=Math.min(B.v1, tr.v1); });
