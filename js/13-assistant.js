@@ -1489,6 +1489,11 @@ ANT_CORPS.calcul=function(){
     <small>une boîte enregistre le champ tangentiel autour de l'antenne ; le
     champ lointain, la directivité et le rendement s'en déduisent après coup.
     Coûte quelques pour cent de temps de calcul et un peu de mémoire.</small></label>
+  <label class="ck"><input type="checkbox" id="antNfComplet"${ANT.nf2ff.complet?" checked":""}${ANT.nf2ff.actif?"":" disabled"}>
+    Lobe complet pour la vue 3D
+    <small>douze plans de coupe au lieu de deux (tous les 15°, un point tous
+    les 5°) : la vue 3D tend alors la surface du lobe autour du produit. Le
+    dépouillement du champ lointain est environ deux fois et demie plus long.</small></label>
 </div>
 
 ${typeof antChampsHtml==="function"?antChampsHtml():""}
@@ -1553,6 +1558,10 @@ ANT_LIER.calcul=function(box){
   antLierNombre(box.querySelector("#antNmax"), ANT.arret, "nmax", {min: 0, defaut: 0, entier: true});
   box.querySelector("#antNf").onchange=function(){
     ANT.nf2ff.actif=this.checked; antMaj(true);
+    box.querySelector("#antNfComplet").disabled=!this.checked;
+  };
+  box.querySelector("#antNfComplet").onchange=function(){
+    ANT.nf2ff.complet=this.checked; antMaj(true);
   };
   box.querySelector("#bScript2").onclick=antTelechargerScript;
   /* BRANCHÉS TOUJOURS, ALLUMÉS OU NON : `antBoutonsEtat` les rallume sans

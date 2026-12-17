@@ -42,7 +42,8 @@ let ANT_COURBE_ETAT={
   polarAngle:null,  // angle theta en degrés
   polarR:null,
   ffPas:10,         // dB par division du diagramme polaire (4 divisions)
-  ffCaches:{}       // plans φ masqués, par valeur de φ : { 90:true }
+  ffCaches:{},      // plans φ masqués, par valeur de φ : { 90:true }
+  ffPol:""          // "" = champ total, "rhcp" / "lhcp" = une composante circulaire
 };
 
 /* Indice dans f de la résonance f0. */
@@ -82,6 +83,8 @@ function antRes(){
 }
 
 function antResultatsRendre(){
+  /* le lobe de la vue 3D suit le résultat qu'on regarde */
+  if(ANT.vue==="3d"&&typeof ant3dMaj==="function")ant3dMaj();
   const box=aE("resultats");
   if(!box)return;
   const bal=antBal();
@@ -233,6 +236,7 @@ function antResultatsRendre(){
   }
 
   if(ANT_ONGLET==="smith"&&typeof smithLier==="function")smithLier(box);
+  if(ts&&typeof antTsCombiLier==="function")antTsCombiLier(box);
   const cv=aE("courbe");
   if(cv)antCourbeEcouteursAttacher(cv);
   antCourbeDessiner();
@@ -1074,6 +1078,17 @@ function antPlusProche(t,v){
    — où l'antenne émet et où elle n'émet pas —, et le niveau absolu est déjà
    au-dessus, en dBi.
    ------------------------------------------------------------------------- */
+/* LA POLARISATION CIRCULAIRE. Le rapport axial compare les deux composantes
+   circulaires : 0 dB = cercle parfait, 3 dB = la limite d'usage (GNSS), 40 dB
+   = polarisation rectiligne. Plafonné à 40 : au-delà, c'est du bruit. */
+function antFfRa(nf,ip,i){
+  if(!nf.rhcp||!nf.lhcp||!nf.rhcp[ip]||!nf.lhcp[ip])return null;
+  const d=nf.rhcp[ip][i], g=nf.lhcp[ip][i], e=Math.abs(d-g);
+  if(!(d+g>0))return null;
+  return {db:e>0?Math.min(40,20*Math.log10((d+g)/e)):40, sens:d>=g?"droite (RHCP)":"gauche (LHCP)"};
+}
+function antFfChamp(nf){ return nf[ANT_COURBE_ETAT.ffPol]||nf.e_norm; }
+
 function antFfDessiner(c,W,H,nf){
   if(!nf||!nf.e_norm||!nf.e_norm.length){
     c.fillStyle="#8b919c"; c.font='12px system-ui';
@@ -1101,7 +1116,7 @@ function antFfDessiner(c,W,H,nf){
   const couleurs=["#3fa0ea","#4cc38a","#c07cf0","#f2c744"];
   const th=nf.theta;
   nf.phi.forEach(function(phi,ip){
-    const ligne=nf.e_norm[ip];
+    const ligne=antFfChamp(nf)[ip];
     if(!ligne||ANT_COURBE_ETAT.ffCaches[phi])return;
     c.strokeStyle=couleurs[ip%couleurs.length]; c.lineWidth=1.8;
     c.beginPath();
@@ -1134,7 +1149,7 @@ function antFfDessiner(c,W,H,nf){
     const hudLignes=[];
 
     nf.phi.forEach(function(phi,ip){
-      const ligne=nf.e_norm[ip];
+      const ligne=antFfChamp(nf)[ip];
       if(!ligne||ANT_COURBE_ETAT.ffCaches[phi])return;
       const db=20*Math.log10(Math.max(ligne[iTheta],1e-6));
       const rDot=R*Math.max(0,(db+PLAGE))/PLAGE;
@@ -1146,7 +1161,8 @@ function antFfDessiner(c,W,H,nf){
       c.beginPath(); c.arc(xDot,yDot,4,0,2*Math.PI); c.stroke();
 
       hudLignes.push({label:"φ = "+aNb(phi,0)+"°",
-                      val:aNb(db,1)+" dB",
+                      val:aNb(db,1)+" dB"+(function(){ const ra=antFfRa(nf,ip,iTheta);
+                        return ra?" · RA "+aNb(ra.db,1)+" dB":""; })(),
                       couleur:couleurs[ip%couleurs.length]});
     });
 
@@ -1200,6 +1216,16 @@ function antFfDessiner(c,W,H,nf){
       ']=!ANT_COURBE_ETAT.ffCaches['+p+'];antCourbeDessiner()">'+
       '<i style="background:'+couleurs[i%couleurs.length]+'"></i>'+
       'plan φ = '+aNb(p,0)+'°</span>').join("")+
+    (function(){
+      /* le rapport axial là où l'antenne rayonne le plus */
+      let m=null;
+      nf.e_norm.forEach((l,ip)=>(l||[]).forEach((v,i)=>{ if(!m||v>m.v)m={v:v,ip:ip,i:i}; }));
+      const ra=m&&antFfRa(nf,m.ip,m.i);
+      return ra?'<span class="note"><b>Polarisation</b> dans la direction du maximum (θ = '+
+        aNb(nf.theta[m.i],0)+'°, φ = '+aNb(nf.phi[m.ip],0)+'°) : rapport axial <b>'+aNb(ra.db,1)+
+        ' dB</b>, '+(ra.db<=3?'circulaire '+ra.sens:ra.db<=10?'elliptique, plutôt '+ra.sens:'rectiligne')+
+        '. Sens à recouper sur une mesure.</span>':'';
+    })()+
     '<span class="note">niveau relatif au maximum, '+ANT_COURBE_ETAT.ffPas+
     ' dB par division ('+PLAGE+' dB au total) ; '+
     'angle θ mesuré depuis le zénith (0° = au-dessus de la carte).</span>';
@@ -1431,6 +1457,10 @@ function antCourbeBarreMettreAJour(){
     txt+='<label class="courbe-badge">Échelle <select onchange="ANT_COURBE_ETAT.ffPas=+this.value;antCourbeDessiner()">'+
       [1,2,3,5,10,15,20].map(p=>'<option value="'+p+'"'+(p===ANT_COURBE_ETAT.ffPas?' selected':'')+'>'+
         p+' dB/div</option>').join("")+'</select></label>';
+    if(antRes().nf2ff&&antRes().nf2ff.rhcp)
+      txt+='<label class="courbe-badge">Polarisation <select onchange="ANT_COURBE_ETAT.ffPol=this.value;antCourbeDessiner()">'+
+        [["","totale"],["rhcp","circulaire droite"],["lhcp","circulaire gauche"]].map(o=>'<option value="'+o[0]+'"'+
+          (o[0]===ANT_COURBE_ETAT.ffPol?' selected':'')+'>'+o[1]+'</option>').join("")+'</select></label>';
     barre.innerHTML=txt;
     return;
   }

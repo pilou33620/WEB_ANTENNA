@@ -282,7 +282,94 @@ function antTsTableau(ts){
     'courbes, et surtout son <b>diagramme de rayonnement</b> — deux antennes '+
     'couplées ne rayonnent pas de la même façon selon celle qui émet, l\'autre '+
     'devenant une charge posée à côté. Colonne montrée : <b>port '+
-    ts.ports[sel].n+'</b>.</p>';
+    ts.ports[sel].n+'</b>.</p>'+antTsCombiHtml(ts);
+}
+
+/* ==========================================================================
+   LA COMBINAISON, APRÈS COUP
+   ==========================================================================
+   Le tableau complet contient TOUTES les excitations possibles : la structure
+   est linéaire, alimenter les ports ensemble avec des phases données, c'est
+   additionner les colonnes avec ces phases. Aucune nouvelle simulation.
+
+   Ce qu'on lit : la RÉFLEXION ACTIVE de chaque port — ce qui lui revient
+   quand tous émettent, sa propre réflexion plus ce que les autres lui
+   envoient — et la part de la puissance injectée qui revient en tout. Une
+   antenne adaptée seule peut être désadaptée dans son réseau.
+
+   Ce que cela ne donne PAS : le diagramme de rayonnement combiné. Il faudrait
+   sommer les champs lointains complexes des colonnes, et le résultat ne garde
+   que leur module. */
+let ANT_TS_PHASES=[];
+function antTsPhases(ts){
+  return ts.ports.map((p,i)=>+ANT_TS_PHASES[i]||0);
+}
+/* À l'indice de fréquence k, pour des ports d'amplitude 1 et de phases
+   `deg` : {actif:[dB par port], retour: fraction de puissance réfléchie,
+   isolation: pire couplage en dB, dd et cc: modes différentiel et commun en
+   dB (deux ports seulement)}. */
+function antTsCombiner(ts,k,deg){
+  const n=ts.ports.length, S=(i,j)=>{ const c=antTsCase(ts,i,j); return [c.re[k]||0,c.im[k]||0]; };
+  const a=deg.map(d=>[Math.cos(d*Math.PI/180),Math.sin(d*Math.PI/180)]);
+  const db=m=>20*Math.log10(Math.max(m,1e-12));
+  const actif=[]; let retour=0, iso=-Infinity;
+  for(let i=0;i<n;i++){
+    let br=0, bi=0;
+    for(let j=0;j<n;j++){
+      const s=S(i,j);
+      br+=s[0]*a[j][0]-s[1]*a[j][1]; bi+=s[0]*a[j][1]+s[1]*a[j][0];
+      if(i!==j)iso=Math.max(iso,Math.hypot(s[0],s[1]));
+    }
+    actif.push(db(Math.hypot(br,bi))); retour+=br*br+bi*bi;
+  }
+  const out={actif:actif, retour:retour/n, isolation:n>1?db(iso):null};
+  if(n===2){
+    const m=sg=>db(Math.hypot(S(0,0)[0]+S(1,1)[0]+sg*(S(0,1)[0]+S(1,0)[0]),
+                              S(0,0)[1]+S(1,1)[1]+sg*(S(0,1)[1]+S(1,0)[1]))/2);
+    out.dd=m(-1); out.cc=m(1);
+  }
+  return out;
+}
+function antTsCombiTexte(ts){
+  const c=antTsCombiner(ts,antTsIndexF0(ts),antTsPhases(ts));
+  return 'Réflexion active : '+c.actif.map((v,i)=>'port '+ts.ports[i].n+' <b>'+aNb(v,1)+' dB</b>').join(", ")+
+    '. Puissance qui revient : <b>'+aNb(100*c.retour,1)+' %</b> de ce qui est injecté'+
+    (c.retour>0.1?' — plus de 10 %, le réseau est désadapté avec ces phases':'')+
+    '. Pire couplage : <b>'+aNb(c.isolation,1)+' dB</b>'+
+    (c.isolation>-15?' (isolation faible : visez mieux que −15 dB)':'')+'.'+
+    (c.dd!=null?' Mode différentiel S<sub>dd11</sub> <b>'+aNb(c.dd,1)+' dB</b>, mode commun S<sub>cc11</sub> <b>'+aNb(c.cc,1)+' dB</b>.':'');
+}
+function antTsCombiHtml(ts){
+  if(ts.ports.length<2||!antTsComplet(ts))return "";
+  const ph=antTsPhases(ts);
+  return '<div class="tsCombi"><b>Alimenter les ports ensemble</b> — sans relancer de calcul'+
+    '<div class="tsCombiLigne">'+ts.ports.map((p,i)=>
+      '<label>port '+p.n+' <input type="range" min="-180" max="180" step="5" value="'+ph[i]+
+      '" data-tsphase="'+i+'"> <span data-tsphasetxt="'+i+'">'+ph[i]+'°</span></label>').join("")+
+    '<button type="button" class="b" data-tspreset="0">En phase</button>'+
+    (ts.ports.length===2?'<button type="button" class="b" data-tspreset="180">Différentiel 0° / 180°</button>'+
+      '<button type="button" class="b" data-tspreset="90">Quadrature 0° / 90°</button>':'')+
+    '</div><p class="note" id="tsCombiTxt">'+antTsCombiTexte(ts)+'</p>'+
+    '<p class="note">Lu à la résonance du port 1, amplitudes égales. Le diagramme de rayonnement '+
+    'combiné n\'est pas calculé ici : pour lui, relancez avec l\'excitation « réseau » à l\'étape du port.</p></div>';
+}
+function antTsCombiLier(box){
+  const ts=antTs(), txt=box.querySelectorAll("#tsCombiTxt")[0];
+  if(!ts||!txt)return;
+  const maj=function(){
+    box.querySelectorAll("[data-tsphase]").forEach(function(r){
+      const i=+r.dataset.tsphase;
+      r.value=+ANT_TS_PHASES[i]||0;
+      box.querySelector('[data-tsphasetxt="'+i+'"]').textContent=r.value+"°";
+    });
+    txt.innerHTML=antTsCombiTexte(ts);
+  };
+  box.querySelectorAll("[data-tsphase]").forEach(function(r){
+    r.oninput=function(){ ANT_TS_PHASES[+r.dataset.tsphase]=+r.value; maj(); };
+  });
+  box.querySelectorAll("[data-tspreset]").forEach(function(b){
+    b.onclick=function(){ ANT_TS_PHASES=ts.ports.map((p,i)=>i*(+b.dataset.tspreset)); maj(); };
+  });
 }
 
 /* Les N² courbes, sur un axe commun. La diagonale en trait épais : c'est ce

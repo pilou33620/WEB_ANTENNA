@@ -382,7 +382,8 @@ function ant3dClef(m){
           m.modele_cuivre, m.z_haut, !!ANT.vueMaillage,
           JSON.stringify(m.primitives), JSON.stringify(m.pieces||[]),
           m.boite.x1,m.boite.x2,m.boite.y1,m.boite.y2,m.boite.z1,m.boite.z2,
-          JSON.stringify(m.ports||[m.port]), JSON.stringify(ANT.carte3d||null)
+          JSON.stringify(m.ports||[m.port]), JSON.stringify(ANT.carte3d||null),
+          ant3dLobeClef()
          ].join("|");
 }
 
@@ -441,6 +442,7 @@ function ant3dMaj(){
     if(o.isMesh&&!o.userData.carte&&!(o.parent&&o.parent.type==="ArrowHelper"))
       o.userData.carte="modele";
   });
+  ant3dLobe();        // après : le lobe ne représente pas la carte, un clic le traverse
   /* T(−C)·B·T(C) : la carte placée dans l'assemblage, vue depuis le centre
      de la scène. */
   if(typeof antCarteMatrice==="function"){
@@ -951,6 +953,67 @@ function ant3dRepere(m,T){
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(1,0,0),O,L,0xe8443a,L*0.2,L*0.1));
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(0,1,0),O,L,0x4cc38a,L*0.2,L*0.1));
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,1),O,L,0x3fa0ea,L*0.2,L*0.1));
+}
+
+/* --------------------------------------------------------------------------
+   LE LOBE DE RAYONNEMENT AUTOUR DU PRODUIT
+   --------------------------------------------------------------------------
+   Le champ lointain du dernier résultat, posé au centre de la scène et dans
+   les axes de la carte : on VOIT vers où le produit rayonne, et ce que le
+   boîtier ou la batterie masque. Le rayon suit le niveau en dB, 30 dB du
+   centre au bord — une échelle linéaire écraserait tout sauf le maximum.
+   Deux plans de coupe donnent deux contours ; le « lobe complet » (douze
+   plans) donne une surface. Le lobe n'est PAS à l'échelle : un champ lointain
+   n'a pas de taille, seulement une forme. */
+const ANT3D_LOBE_DB=30;
+function ant3dLobeNf(){
+  const r=(typeof antRes==="function")?antRes():null, nf=r&&r.nf2ff;
+  return (ANT.vueLobe!==false&&nf&&Array.isArray(nf.e_norm)&&nf.e_norm.length&&nf.theta&&nf.phi)?nf:null;
+}
+function ant3dLobeClef(){ const nf=ant3dLobeNf(); return nf?"lobe"+nf.f+"/"+nf.prad+"/"+nf.phi.length:""; }
+/* Le niveau 0..1 d'un point du diagramme, et sa position sur la sphère. */
+function ant3dLobePoint(nf,ip,i,R){
+  const db=20*Math.log10(Math.max(nf.e_norm[ip][i]||0,1e-6));
+  const u=Math.max(0,(db+ANT3D_LOBE_DB)/ANT3D_LOBE_DB), r=R*u;
+  const t=nf.theta[i]*Math.PI/180, p=nf.phi[ip]*Math.PI/180;
+  return {u:u, x:r*Math.sin(t)*Math.cos(p), y:r*Math.sin(t)*Math.sin(p), z:r*Math.cos(t)};
+}
+function ant3dLobe(){
+  const nf=ant3dLobeNf();
+  if(!nf)return;
+  const R=ANT3D.rayon*0.75, nt=nf.theta.length, np=nf.phi.length;
+  const pos=[], col=[], c=new THREE.Color();
+  for(let ip=0;ip<np;ip++)for(let i=0;i<nt;i++){
+    const q=ant3dLobePoint(nf,ip,i,R);
+    pos.push(q.x,q.y,q.z);
+    c.setHSL(0.66*(1-q.u),0.9,0.5);          // bleu = faible, rouge = fort
+    col.push(c.r,c.g,c.b);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  /* Les contours : un par plan de coupe. */
+  const seg=[];
+  for(let ip=0;ip<np;ip++)for(let i=0;i+1<nt;i++)seg.push(ip*nt+i,ip*nt+i+1);
+  const gl=g.clone(); gl.setIndex(seg);
+  ANT3D.racine.add(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({vertexColors:true})));
+  /* La surface : seulement si les plans couvrent le tour, c'est-à-dire
+     régulièrement espacés sur 180° — le plan φ + 180° est le plan φ parcouru
+     à l'envers, ce qui referme le dernier plan sur le premier. */
+  const pas=np>=6?nf.phi[1]-nf.phi[0]:0;
+  const tour=pas>0&&Math.abs(pas*np-180)<1e-6&&Math.abs(nf.theta[0]+nf.theta[nt-1])<1e-6;
+  if(!tour)return;
+  const tri=[];
+  for(let ip=0;ip<np;ip++)for(let i=0;i+1<nt;i++){
+    const a=ip*nt+i, b=a+1;
+    const d=(ip+1<np)?(ip+1)*nt+i:(nt-1-i), e=(ip+1<np)?d+1:d-1;
+    tri.push(a,b,e, a,e,d);
+  }
+  g.setIndex(tri);
+  const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,
+    opacity:0.35,side:THREE.DoubleSide,depthWrite:false}));
+  mesh.raycast=function(){};                  // un clic le traverse
+  ANT3D.racine.add(mesh);
 }
 
 /* --------------------------------------------------------------------------

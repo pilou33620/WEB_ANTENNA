@@ -375,7 +375,7 @@ function prjAntAppliquer(a){
   if(a.boite)Object.assign(ANT.boite,a.boite);
   if(a.maillage)Object.assign(ANT.maillage,a.maillage);
   if(a.arret)Object.assign(ANT.arret,a.arret);
-  if(a.nf2ff)ANT.nf2ff.actif=!!a.nf2ff.actif;
+  if(a.nf2ff){ ANT.nf2ff.actif=!!a.nf2ff.actif; ANT.nf2ff.complet=!!a.nf2ff.complet; }
   /* L'ENREGISTREMENT DES CHAMPS REVIENT ACTIF S'IL L'ÉTAIT, à la différence
      de ce que fait la relecture des préférences (10-etat.js), qui le remet
      toujours à faux. Les deux ont raison : là-bas c'est un goût qui suivrait

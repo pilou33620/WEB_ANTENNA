@@ -185,7 +185,9 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
-│   ├── 46-client.js        le mode client : la recherche en cinq étapes, outils experts cachés (`?mode=client`)
+│   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
+│   ├── 47-smith.js         l'abaque de Smith et le réseau d'adaptation (L, Pi, T ; valeurs E24 ; curseurs en direct)
+│   ├── 48-radar.js         le repérage des points d'alimentation : connecteurs RF, points de test, passifs en bout de ligne
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -210,6 +212,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js,
 │   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
+│   │   banc-smith.js, banc-radar.js, banc-combinaison.js  l'adaptation, le repérage des ports, la combinaison du tableau S
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -1003,6 +1006,43 @@ Mesuré — 2,3825 GHz à la sonde (S₁₁ = −8,6 dB, Z = 24,2 + 10,5j Ω) co
 2,3775 GHz au coaxial (S₁₁ = −10,2 dB, Z = 27,4 + 10,2j Ω) : **0,2 % d'écart**,
 avec l'inductance de l'âme en plus sur l'impédance d'entrée — ce qu'ajoute une
 sonde réelle. La résonance tombe à 2,8 % de la formule du patch.
+
+### Les ports, par l'usage — ce qui a été ajouté pour aller plus vite
+
+**Poser un port sans chercher.** À l'ouverture d'une carte, l'outil repère les
+connecteurs RF (SMA, U.FL, MMCX…), les points de test et les passifs en bout
+de ligne, et les propose aux étapes « Le cuivre » et « Les ports » : un clic
+sur « Simuler depuis J1 » pose le port sur la pastille de signal et désigne
+l'antenne. Un composant sélectionné s'ajoute à la liste. À l'étape du cuivre,
+un clic sur une piste l'ajoute à l'antenne — la case « clic direct » le coupe.
+Un port coaxial se recale sur le centre de la pastille ou du perçage le plus
+proche (à moins de 1 mm), et se règle par un préréglage : SMA, MMCX, U.FL,
+sonde.
+
+**Plusieurs ports ensemble.** Le sélecteur d'excitation propose : un port à la
+fois, différentiel (0° / 180°), ou réseau déphasé (une phase par port). Un port
+dans le plan posé entre deux brins de l'antenne est accepté comme alimentation
+différentielle. Le serveur refuse désormais, par un avis grave, un port dans
+le plan dont le milieu est sur du cuivre : il est en court-circuit.
+
+**Deux formes de source expérimentales**, à recouper sur un vrai openEMS avant
+de s'y fier : la **nappe** (un port vertical étalé sur la largeur de la piste,
+au lieu d'un fil) et le **port coplanaire symétrique** (deux bras de 2R, du
+ruban central vers les deux masses qui le bordent — un seul bras n'exciterait
+qu'une fente).
+
+**Après le calcul.** L'onglet **Smith** trace l'impédance sur l'abaque et
+propose un réseau d'adaptation en L, Pi ou T, en valeurs E24, avec des curseurs
+qui redessinent la courbe en direct. L'onglet **Rayonnement** garde la phase
+du champ lointain : il sépare les composantes circulaires droite et gauche et
+donne le **rapport axial** (0 dB = cercle parfait, 3 dB = limite d'usage
+GNSS) ; le sens droite / gauche est à recouper sur une mesure. La vue 3D
+dessine le **lobe** autour du produit (bouton « Lobe ») : deux contours avec
+les deux plans de coupe habituels, une surface complète si l'on coche « Lobe
+complet pour la vue 3D » à l'étape du calcul (douze plans). Sous le **tableau
+S**, des curseurs de phase combinent les ports sans relancer : réflexion
+active de chaque port, part de puissance qui revient, pire couplage, modes
+différentiel et commun.
 
 ### 6. La boîte — l'air, la PML, le maillage
 

@@ -105,6 +105,8 @@ fn une_simulation() {
     }
     assert!(r["s11_min_db"].as_f64().is_some() && r["nf2ff"]["dmax_dbi"].as_f64().is_some());
     assert_eq!(r["nf2ff"]["e_norm"].as_liste().unwrap().len(), 2);
+    assert_eq!(r["nf2ff"]["rhcp"].as_liste().unwrap().len(), 2);
+    assert_eq!(r["nf2ff"]["lhcp"].as_liste().unwrap().len(), 2);
     // ce qui s'imprimait au journal s'y trouve toujours
     let j = lignes(&v);
     assert!(j.iter().any(|l| l.starts_with("Resonance : ")) && j.iter().any(|l| l.starts_with("Directivite : ")) && j.contains(&"resultats.json ecrit"));

@@ -173,7 +173,13 @@ fn depouillement_de_numpy() {
         let p = depouillement::depouiller_ports(&m.m, &sim.ports, &dossier).unwrap_or_else(|e| panic!("{nom} : {e}"));
         let n = |k: &str| m.m["nf2ff"][k].as_liste().unwrap().len();
         let nf = m.m["nf2ff"]["actif"].vrai().then(|| depouillement::lire_nf2ff(&dossier.join("nf2ff.h5"), n("theta"), n("phi")).unwrap());
-        let r = depouillement::resultats(&m.m, &sim.ports, &p, nf.as_ref());
+        let mut r = depouillement::resultats(&m.m, &sim.ports, &p, nf.as_ref());
+        // Les composantes circulaires sont venues apres la reference Python, qui ne les a pas.
+        if let Json::Objet(o) = &mut r {
+            if let Some(Json::Objet(nf)) = o.get_mut("nf2ff") {
+                assert!(nf.remove("rhcp").is_some() && nf.remove("lhcp").is_some(), "{nom} : composantes circulaires absentes");
+            }
+        }
         if let Some(e) = ecart(&reference["resultats"], &r, &nom, 1e-9) {
             panic!("{e}");
         }

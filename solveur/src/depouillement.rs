@@ -248,6 +248,9 @@ pub struct ChampLointain {
     pub prad: f64,
     /// |E| [phi][theta] : une ligne par plan phi, comme la page les trace.
     pub e_norm: Vec<Vec<f64>>,
+    /// Les deux composantes circulaires, |E_droite| et |E_gauche|, memes indices.
+    pub rhcp: Vec<Vec<f64>>,
+    pub lhcp: Vec<Vec<f64>>,
 }
 
 /// Les angles et le centre de phase que le script donnait a CalcNF2FF.
@@ -298,7 +301,15 @@ pub fn lire_nf2ff(chemin: &Path, n_theta: usize, n_phi: usize) -> Result<ChampLo
     let (pr, pi) = (lire("/nf2ff/E_phi/FD/f0_real")?, lire("/nf2ff/E_phi/FD/f0_imag")?);
     let norme: Vec<f64> = (0..tr.len()).map(|k| (tr[k].hypot(ti[k]).powi(2) + pr[k].hypot(pi[k]).powi(2)).sqrt()).collect();
     let premier = |nom: &str| h.attribut("/nf2ff", nom).map(|j| j.v.first().copied().unwrap_or(f64::NAN));
-    Ok(ChampLointain { dmax: premier("Dmax")?, prad: premier("Prad")?, e_norm: norme.chunks(n_theta).map(|l| l.to_vec()).collect() })
+    // LA PHASE ENTRE E_theta ET E_phi DIT LA POLARISATION. En convention e^{+jwt}, une onde
+    // circulaire droite (IEEE) qui s'eloigne a E_phi = -j E_theta : sa composante est
+    // (E_theta + j E_phi)/racine(2), la gauche (E_theta - j E_phi)/racine(2).
+    // à vérifier sur un vrai openEMS : le signe -- droite et gauche s'echangent s'il est faux.
+    let r2 = std::f64::consts::SQRT_2;
+    let droite: Vec<f64> = (0..tr.len()).map(|k| (tr[k] - pi[k]).hypot(ti[k] + pr[k]) / r2).collect();
+    let gauche: Vec<f64> = (0..tr.len()).map(|k| (tr[k] + pi[k]).hypot(ti[k] - pr[k]) / r2).collect();
+    let plans = |v: &[f64]| v.chunks(n_theta).map(|l| l.to_vec()).collect::<Vec<_>>();
+    Ok(ChampLointain { dmax: premier("Dmax")?, prad: premier("Prad")?, e_norm: plans(&norme), rhcp: plans(&droite), lhcp: plans(&gauche) })
 }
 
 // ==========================================================================
@@ -580,6 +591,9 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
         o.insert("prad".into(), nf.prad.into());
         // Une COURBE PAR PLAN — c'est-a-dire par phi.
         o.insert("e_norm".into(), Json::Liste(nf.e_norm.iter().map(|l| nombres(l.iter().map(|v| v / div))).collect()));
+        // Les composantes circulaires, a la MEME echelle que e_norm : leur ecart se lit.
+        o.insert("rhcp".into(), Json::Liste(nf.rhcp.iter().map(|l| nombres(l.iter().map(|v| v / div))).collect()));
+        o.insert("lhcp".into(), Json::Liste(nf.lhcp.iter().map(|l| nombres(l.iter().map(|v| v / div))).collect()));
         if p_acc > 0.0 && nf.dmax.is_finite() {
             o.insert("rendement".into(), (nf.prad / p_acc).into());
             o.insert("gain_dbi".into(), (10.0 * (nf.dmax * nf.prad / p_acc).log10()).into());
