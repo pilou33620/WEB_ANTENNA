@@ -167,5 +167,34 @@
     try{ racine.opener.postMessage({t:"websuite-ici",cible:ICI},"*"); }catch(_){}
   }
 
-  racine.WebSuiteTransfert={envoyer:envoyer, recevoir:recevoir, adresse:adresse, CIBLES:CIBLES};
+  /* L'icône de l'outil de destination, celle du catalogue du lanceur (lanceur/index.html),
+     posée sur chaque bouton marqué data-vers="<cible>" ; le mode client y ajoute une personne. */
+  const DESSINS={
+    web_cao:'<path d="M7 36h12l10-12h18"/><path d="M7 20h9l7-9h9"/><path d="M29 44l8-8h10"/><g fill="C" stroke="none"><circle cx="7" cy="36" r="2.6"/><circle cx="47" cy="24" r="2.6"/><circle cx="7" cy="20" r="2.6"/><circle cx="32" cy="11" r="2.6"/><circle cx="47" cy="36" r="2.6"/></g>',
+    web_antenna:'<path d="M27 30v18"/><circle cx="27" cy="30" r="2.6" fill="C"/><path d="M19 22a11 11 0 0 1 16 0" opacity=".95"/><path d="M13 16a20 20 0 0 1 28 0" opacity=".7"/><path d="M7 10a29 29 0 0 1 40 0" opacity=".45"/>',
+    web_3d:'<path d="M27 6l18 10v22L27 48 9 38V16z"/><path d="M9 16l18 10 18-10M27 26v22"/><path d="M18 11l18 10v6" opacity=".4"/>'
+  };
+  const PERSONNE='<circle cx="44" cy="38" r="4" fill="C" stroke="none"/><path d="M36 52a8 8 0 0 1 16 0"/>';
+  function icone(cle,couleur){
+    const c=CIBLES[cle];
+    if(!c)return "";
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 54" fill="none" stroke="C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+
+      DESSINS[c.id]+(cle==="antenna-client"?PERSONNE:"")+"</svg>").replace(/"C"/g,'"'+couleur+'"');
+  }
+  function decorer(){
+    doc.querySelectorAll("[data-vers]").forEach(function(b){
+      if(b.dataset.versIcone)return;
+      b.dataset.versIcone="1";
+      // ruban de WEB_CAO : ses icônes sont le fond --ri de ::before (commun/menus.css), d'un gris fixe
+      if(b.closest(".rg-cmds"))b.style.setProperty("--ri",'url("data:image/svg+xml,'+encodeURIComponent(icone(b.dataset.vers,"#c9ced6"))+'")');
+      else b.insertAdjacentHTML("afterbegin",icone(b.dataset.vers,"currentColor").replace("<svg ",
+        '<svg aria-hidden="true" style="width:1.2em;height:1.2em;flex:none;vertical-align:-.25em;margin-right:.35em" '));
+    });
+  }
+  if(doc&&doc.querySelectorAll){
+    if(doc.readyState==="loading")doc.addEventListener("DOMContentLoaded",decorer);
+    else decorer();
+  }
+
+  racine.WebSuiteTransfert={envoyer:envoyer, recevoir:recevoir, adresse:adresse, CIBLES:CIBLES, icone:icone};
 })(typeof window!=="undefined"?window:globalThis);
