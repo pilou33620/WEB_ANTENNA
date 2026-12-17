@@ -463,13 +463,25 @@ fn _avis_coax_contacts(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
 
 fn _avis_cuivre_axe(m: &Json) -> Vec<Json> {
     let n = ent(&m["cuivre_axe"]["x"]) + ent(&m["cuivre_axe"]["y"]);
-    if n == 0 {
-        return Vec::new();
+    let (faits, laisses) = (ent(&m["cuivre_biais"]["affines"]), ent(&m["cuivre_biais"]["laisses"]));
+    let mut v = Vec::new();
+    if faits + laisses != 0 {
+        v.push(avis(
+            "attention",
+            format!("{faits} piste(s) en biais plus fine(s) que la maille : maillage resserre{}",
+                    if laisses != 0 { format!(", {laisses} laissee(s)") } else { String::new() }),
+            format!("Une piste en biais se dessine en escalier : la grille a ete resserree au pas de sa largeur sur son etendue.{}",
+                    if laisses != 0 { " Le budget de lignes est epuise : les pistes laissees peuvent manquer au calcul (le resultat le dira). Affinez le pas du dielectrique." } else { "" }),
+        ));
     }
-    vec![avis(
+    if n == 0 {
+        return v;
+    }
+    v.extend([avis(
         "attention",
         format!("{n} cuivre(s) plus etroit(s) que la maille, tenu(s) par une seule ligne"),
-        "Aucune ligne de maillage ne les traversait : openEMS les aurait ignores, et une antenne faite de ces          pistes aurait disparu du calcul. Une ligne a ete posee dans l'axe de chacun. Ils sont donc simules          a leur longueur -- la resonance se lit --, mais sur une seule cellule de large : l'impedance d'un          ruban demande un maillage plus fin en travers (pas du dielectrique plus petit).")]
+        "Aucune ligne de maillage ne les traversait : openEMS les aurait ignores, et une antenne faite de ces          pistes aurait disparu du calcul. Une ligne a ete posee dans l'axe de chacun. Ils sont donc simules          a leur longueur -- la resonance se lit --, mais sur une seule cellule de large : l'impedance d'un          ruban demande un maillage plus fin en travers (pas du dielectrique plus petit).")]);
+    v
 }
 
 fn _avis_ecarts_ouverts(m: &Json) -> Vec<Json> {

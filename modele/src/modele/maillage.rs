@@ -542,6 +542,60 @@ pub(super) fn _cuivres_ponctuels(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usi
     }).count()
 }
 
+/// Les lignes que les pistes en biais peuvent ajouter par axe : au-dela, les suivantes sont
+/// laissees a l'alerte « cuivre ignore » plutot que de faire exploser le calcul.
+const BIAIS_LIGNES_MAX: usize = 300;
+const BIAIS_PAS: f64 = 0.5;
+
+/// UNE PISTE EN BIAIS PLUS FINE QUE LA MAILLE N'A PAS ASSEZ D'UNE LIGNE D'AXE : openEMS la
+/// dessine en escalier, et il lui faut une marche a chaque pas. Sur son etendue, la grille est
+/// resserree au pas de sa LARGEUR (2 x aire / perimetre) dans les deux axes -- une corde
+/// horizontale ou verticale de la piste n'est jamais plus courte que sa largeur, donc chaque
+/// ligne y trouve une arete. Ne sont prises que les formes allongees, sans trou, dont plus de la
+/// moitie du contour est oblique. Rend (pistes affinees, pistes laissees faute de budget).
+pub(super) fn _affiner_biais(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
+    let (mut faits, mut laisses, mut budget) = (0, 0, [BIAIS_LIGNES_MAX; 2]);
+    for poly in cuivre.iter().flat_map(|b| &b.polys).filter(|p| p.t.is_empty()) {
+        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
+        let n = poly.o.len();
+        let (mut aire, mut tour, mut oblique) = (0.0, 0.0, 0.0);
+        for k in 0..n {
+            let (a, b) = (poly.o[k], poly.o[(k + 1) % n]);
+            let (dx, dy) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+            aire += a.0 * b.1 - b.0 * a.1;
+            tour += dx.hypot(dy);
+            if dx.min(dy) > 0.1 * dx.max(dy) {
+                oblique += dx.hypot(dy);
+            }
+        }
+        let l = aire.abs() / tour; // 2 x aire / perimetre : `aire` vaut deja deux fois l'aire
+        if !(l >= AXE_LARGEUR_MIN_MM) || oblique < 0.5 * tour || (x1 - x0).max(y1 - y0) < 3.0 * l {
+            continue;
+        }
+        let pas = l * BIAIS_PAS;
+        let vides = |t: &[f64], a: f64, b: f64| -> Vec<f64> {
+            (0..=((b - a) / pas) as usize).map(|k| a + k as f64 * pas)
+                .filter(|v| { let i = _place(t, *v - pas / 2.0); !(i < t.len() && t[i] <= *v + pas / 2.0) }).collect()
+        };
+        let (ax, ay) = (vides(mx, x0, x1), vides(my, y0, y1));
+        if ax.is_empty() && ay.is_empty() {
+            continue;
+        }
+        if ax.len() > budget[0] || ay.len() > budget[1] {
+            laisses += 1;
+            continue;
+        }
+        budget = [budget[0] - ax.len(), budget[1] - ay.len()];
+        for (t, v) in [(&mut *mx, ax), (&mut *my, ay)] {
+            for x in v {
+                t.insert(_place(t, x), x);
+            }
+        }
+        faits += 1;
+    }
+    (faits, laisses)
+}
+
 pub(super) fn _axer_cuivre(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
     let mut n = (0, 0);
     for poly in cuivre.iter().flat_map(|b| &b.polys) {
@@ -1651,6 +1705,17 @@ mod essais_axe {
         assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (1, 1));
         assert!(mx.contains(&5.997) && my.iter().any(|y| (y - 44.4609).abs() < 1e-9));
         assert!(mx.windows(2).all(|w| w[0] < w[1]) && my.windows(2).all(|w| w[0] < w[1]));
+        // une piste a 45 degres de 0,3 mm : resserree au pas de sa largeur, et alors chaque ligne
+        // y trouve une arete ; une piste droite ou un carre n'y gagnent rien
+        let biais = [Bloc { polys: vec![Poly { o: vec![(10.0, 40.0), (10.3, 39.7), (14.3, 43.7), (14.0, 44.0)], t: vec![], m: false, mixte: false },
+                                        rect(0.0, 0.0, 36.0, 0.2), rect(1.0, 1.0, 1.4, 1.4)], ..cuivre[0].clone() }];
+        let (mut bx, mut by) = (vec![0.0, 9.0, 18.0, 36.0], vec![0.0, 20.0, 47.0]);
+        assert_eq!(_affiner_biais(&biais, &mut bx, &mut by), (1, 0));
+        let p = &biais[0].polys[0];
+        let dans = |x: f64, y: f64| (x - y + 30.0).abs() < 0.3 && (x + y - 54.0).abs() < 4.3; // bande |x-y+30|<0,3
+        assert!(bx.iter().filter(|x| (10.5..13.5).contains(*x)).all(|x| by.windows(2).any(|w| dans(*x, (w[0] + w[1]) / 2.0))), "{bx:?}");
+        assert!(bx.len() < 40 && by.len() < 40 && p.o.len() == 4);
+        assert_eq!(_affiner_biais(&biais, &mut bx, &mut by), (0, 0), "deja resserree : rien de plus");
         // un raccord d'angle sur un noeud est « ponctuel » ; le ruban de 0,05 mm sans ligne ne l'est pas
         assert_eq!(_cuivres_ponctuels(&cuivre, &mx, &my), 0);
         let coin = [Bloc { polys: vec![rect(5.797, 44.2609, 6.197, 44.6609)], ..cuivre[0].clone() }];

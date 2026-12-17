@@ -1146,6 +1146,10 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
 
     let (mut mx, mut my, mz) = _mailler(&mut modele, &cuivre, &pieces, &bande, res_air, res_die)?;
     // Aucun cuivre sans ligne : voir `_axer_cuivre`.
+    let biais = maillage::_affiner_biais(&cuivre, &mut mx, &mut my);
+    if biais != (0, 0) {
+        poser(&mut modele, "cuivre_biais", obj! {"affines" => biais.0, "laisses" => biais.1});
+    }
     let axes = maillage::_axer_cuivre(&cuivre, &mut mx, &mut my);
     if axes != (0, 0) {
         poser(&mut modele, "cuivre_axe", obj! {"x" => axes.0, "y" => axes.1});

@@ -1617,6 +1617,15 @@ async function antMaillageRegler(){
   return dit;
 }
 
+/* Le défaut de maillage que porte le résultat d'un calcul fini, en mots ; "" s'il n'y en a pas. */
+function antDefautMaillage(){
+  const r=ANT.resultat, t=ANT.tache;
+  if(!r||!t||t.etat!=="fini"||!(ANT.modele&&ANT.modele.resolution&&ANT.modele.resolution.die>0))return "";
+  if(r.cuivre_ignore>0)return "du cuivre ignoré par openEMS";
+  const res=typeof antResonance==="function"?antResonance(r):null;
+  return res&&res.panne==="court"?"un court-circuit au port":"";
+}
+
 async function antLancer(){
   if(ANT.envoi||(ANT.verif&&ANT.verif.encours))return;
   ANT.envoi=true; antBoutonsEtat();
@@ -1636,6 +1645,22 @@ async function antLancer(){
   antJournalRendre();
   antBoutonsEtat();
   await oeSuivre(function(){ antJournalRendre(); antBoutonsEtat(); });
+  /* UN DÉFAUT DE MAILLAGE VU DANS LE RÉSULTAT (port en court-circuit, cuivre ignoré par openEMS) :
+     le calcul est refait UNE fois, maille du diélectrique divisée par deux — ce que la recherche
+     automatique fait déjà pour chacun de ses essais. Le réglage affiné reste, et il est dit. */
+  const defaut=antDefautMaillage();
+  if(defaut){
+    const k=typeof antKmm==="function"?antKmm():1;
+    ANT.maillage.res_die=+(ANT.modele.resolution.die/2/k).toFixed(4);
+    ANT.controle=(ANT.controle?ANT.controle+" ; ":"")+"calcul refait avec une maille de "+String(+(ANT.modele.resolution.die/2).toFixed(4)).replace(".", ",")+
+      " mm dans le diélectrique, le premier ayant vu "+defaut;
+    typeof wsHint==="function"&&wsHint("Le premier calcul a vu "+defaut+" : il est refait avec une maille deux fois plus fine.");
+    try{
+      await oeLancer();
+      antAssistantRendre(); antJournalRendre(); antBoutonsEtat();
+      await oeSuivre(function(){ antJournalRendre(); antBoutonsEtat(); });
+    }catch(e){ typeof wsHint==="function"&&wsHint("Relance refusée : "+(e.message||e)); }
+  }
   antJournalRendre();
   antBoutonsEtat();
   antResultatsRendre();

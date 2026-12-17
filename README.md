@@ -1806,6 +1806,8 @@ des charges.
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :
 
+Une piste en biais plus fine que la maille est dessinée en escalier par openEMS : le serveur resserre la grille à la moitié de sa largeur sur son étendue (300 lignes par axe au plus ; au-delà un avis le dit). En mode expert, un calcul dont le résultat montre un port en court-circuit ou du cuivre ignoré par openEMS est refait une fois avec une maille du diélectrique deux fois plus fine, comme le fait la recherche automatique.
+
    | technologie | ce qui est essayé |
    |---|---|
    | imprimée | monopôle, IFA, MIFA |

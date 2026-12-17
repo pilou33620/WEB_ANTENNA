@@ -1578,6 +1578,18 @@ verifie("la RAM s'annonce en Mo sous le Go, en Go au-dessus",
         antMemoire(0)==="—");
 extraire("13-assistant.js","antBoutonsEtat");
 extraire("13-assistant.js","antArreter");
+extraire("13-assistant.js","antDefautMaillage");
+{ const g=[ANT.resultat, ANT.tache, ANT.modele, global.antResonance];
+  ANT.tache={etat:"fini"}; ANT.modele={resolution:{die:0.7}};
+  ANT.resultat={cuivre_ignore:3};
+  const cu=antDefautMaillage();
+  ANT.resultat={f0:1e9}; global.antResonance=()=>({panne:"court"});
+  const court=antDefautMaillage();
+  global.antResonance=()=>({panne:""}); const sain=antDefautMaillage();
+  global.antResonance=()=>({panne:"court"}); ANT.tache={etat:"echoue"}; const echec=antDefautMaillage();
+  verifie("mode expert : cuivre ignoré ou port en court-circuit appellent une relance, un calcul sain ou échoué non",
+          /cuivre ignoré/.test(cu) && /court-circuit/.test(court) && sain==="" && echec==="");
+  ANT.resultat=g[0]; ANT.tache=g[1]; ANT.modele=g[2]; global.antResonance=g[3]; }
 
 const elements = {};
 function fakeEl(id){
