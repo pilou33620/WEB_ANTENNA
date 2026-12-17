@@ -24,6 +24,7 @@ const ANT_ONGLETS=[
   {id:"s21",  titre:"Couplage",     unite:"dB"},
   {id:"roe",  titre:"ROE",          unite:""},
   {id:"z",    titre:"Impédance",    unite:"Ω"},
+  {id:"smith",titre:"Smith",        unite:""},
   {id:"ff",   titre:"Rayonnement",  unite:"dBi"}
 ];
 
@@ -176,6 +177,7 @@ function antResultatsRendre(){
       '<div class="courbe-barre" id="courbeBarre"></div>'+
     '</div>'+
     '<div class="legende" id="legende"></div>'+
+    (ANT_ONGLET==="smith"&&typeof smithBancHtml==="function"?smithBancHtml(r):"")+
     (bal?(bal.croise?antBalMatrice(bal):antBalTableau(bal)):"")+
     (ts?antTsTableau(ts):"");
 
@@ -230,6 +232,7 @@ function antResultatsRendre(){
     if(bnp)bnp.onclick=antExportSnp;
   }
 
+  if(ANT_ONGLET==="smith"&&typeof smithLier==="function")smithLier(box);
   const cv=aE("courbe");
   if(cv)antCourbeEcouteursAttacher(cv);
   antCourbeDessiner();
@@ -543,7 +546,8 @@ function antCourbeDessiner(){
   const pw=(cv.parentElement&&typeof cv.parentElement.getBoundingClientRect==="function")
            ?cv.parentElement.getBoundingClientRect().width:box.width;
   const W=Math.max(200,Math.floor((pw>10?pw:box.width)-2)),
-        H=Math.max(160,Math.min(360,Math.round((box.height||300)*0.5)));
+        // un abaque de Smith écrasé à 160 px ne se lit pas : il garde 300 px, le panneau défile
+        H=Math.max(ANT_ONGLET==="smith"?300:160,Math.min(360,Math.round((box.height||300)*0.5)));
   if(cv.style){ cv.style.width=W+"px"; cv.style.height=H+"px"; }
   cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
   const c=cv.getContext("2d");
@@ -551,6 +555,7 @@ function antCourbeDessiner(){
   c.setTransform(dpr,0,0,dpr,0,0);
   c.clearRect(0,0,W,H);
 
+  if(ANT_ONGLET==="smith"&&typeof smithDessiner==="function"){ smithDessiner(c,W,H,r); return; }
   if(ANT_ONGLET==="ff"){ antFfDessiner(c,W,H,r.nf2ff); return; }
   if(ANT_ONGLET==="bal"){ antBalDessiner(c,W,H); return; }
   if(ANT_ONGLET==="ts"){
@@ -1218,6 +1223,9 @@ function antCourbeEcouteursAttacher(cv){
     const px=e.clientX-rect.left, py=e.clientY-rect.top;
     const W=rect.width, H=rect.height;
 
+    // l'abaque de Smith (47-smith.js) sonde au point le plus proche, pas à l'abscisse
+    if(ANT_ONGLET==="smith"){ SMITH.survol=[px,py]; antCourbeDessiner(); return; }
+
     if(ANT_ONGLET==="ff"){
       const cx=W/2, cy=H/2, R=Math.min(W,H)/2-22;
       const dx=px-cx, dy=py-cy;
@@ -1412,6 +1420,7 @@ function antCourbeBarreMettreAJour(){
   const r=antRes();
   if(!r){ barre.innerHTML=""; return; }
 
+  if(ANT_ONGLET==="smith"){ barre.innerHTML=""; return; }
   if(ANT_ONGLET==="ff"){
     let txt="";
     if(ANT_COURBE_ETAT.polarSurvol&&ANT_COURBE_ETAT.polarAngle!=null){

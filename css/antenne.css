@@ -993,3 +993,12 @@ body.tel #dockR{padding-bottom:0}
 @media (max-height:700px){
   #dockB{max-height:24vh}
 }
+
+/* Le banc d'adaptation de l'onglet Smith (js/47-smith.js) */
+.smithBanc{margin:6px 0;font-size:12px}
+.smithLigne{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:4px 0}
+.smithLigne input[type=text]{width:84px}
+.smithLigne input[type=range]{flex:1;min-width:160px}
+.smithEl{min-width:230px}
+.smithLecture b.ok{color:var(--green)}
+.smithLecture b.ko{color:var(--red)}

@@ -34,6 +34,7 @@ function antSurimpression(c,dpr,W,H){
   antPeindreBoite(c,dpr);
   antPeindreMaillage(c,dpr);
   antPeindrePort(c,dpr);
+  if(typeof radarPeindre==="function")radarPeindre(c,dpr);
 }
 
 /* -------------------------------------------------------------------------

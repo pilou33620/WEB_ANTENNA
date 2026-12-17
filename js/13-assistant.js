@@ -545,6 +545,7 @@ ${sansNets?'<p class="alerte">Ce fichier ne déclare pas de connectivité : tout
   'prendre la carte entière. Désignez directement les morceaux de l’antenne '+
   '— pistes, versements, pastilles —, ils entrent un par un.</p>':""}
 
+${typeof radarHtml==="function"?radarHtml():""}
 <div class="champ">
   <label>Antenne <small>nets et morceaux retenus</small></label>
   <div class="jetons" id="antNets">${netsHtml}</div>
@@ -1132,6 +1133,7 @@ ${p.excite&&ANT.ports.filter(q=>q.excite).length>1?`
    réalise par un <b>retard</b> de l'impulsion, donc la phase suit la
    fréquence ailleurs dans la bande.</p>`:""}
 
+${typeof radarHtml==="function"?radarHtml():""}
 <div id="antPortRecap">
   ${antPortRecapHtml()}
 </div>
