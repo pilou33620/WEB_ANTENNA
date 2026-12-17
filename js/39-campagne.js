@@ -173,6 +173,7 @@ async function campDerouler(rendre){
           fiche.cotes=Object.assign({}, CON.gabaritP);
           fiche.balayage=e.bal?Object.assign({}, ANT.balayage):null;
           CAMP.etat.fiche=fiche;
+          await antMaillageRegler();
           await (e.bal?oeLancerBalayage():oeLancer());
           CAMP.etat.tache=ANT.tache.id;
           campGarder();

@@ -475,6 +475,7 @@ function antVerdictTexte(r,bp,nf){
      d'énergie pas à pas ; c'est lui qui nomme la cause, ici on la montre. */
   /* Le texte d'un avis est du TEXTE : il est échappé au rendu, et le baliser
      afficherait les balises. Ce qui doit ressortir ressort par le rang. */
+  if(typeof ANT!=="undefined"&&ANT.controle)dits.push({rang:"info",t:"Contrôle avant calcul : "+ANT.controle+"."});
   if(r.diagnostic){
     dits.push({rang:"attention",t:"Aucune grandeur exploitable — "+
       r.diagnostic});

@@ -184,6 +184,7 @@ async function antTableauSDevis(){
 async function antLancerTableauS(){
   try{
     typeof wsHint==="function"&&wsHint("Vérification des colonnes…");
+    await antMaillageRegler();
     await oeLancerTableauS();
   }catch(e){
     typeof wsHint==="function"&&wsHint("Tableau S refusé : "+(e.message||e));

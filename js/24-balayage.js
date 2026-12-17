@@ -623,6 +623,7 @@ async function antBalayageDevis(){
 async function antLancerBalayage(){
   try{
     typeof wsHint==="function"&&wsHint("Vérification des points…");
+    await antMaillageRegler();
     await oeLancerBalayage();
   }catch(e){
     typeof wsHint==="function"&&wsHint("Balayage refusé : "+(e.message||e));

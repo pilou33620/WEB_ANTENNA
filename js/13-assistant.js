@@ -1606,11 +1606,23 @@ async function antTelechargerScript(){
   }
 }
 
+/* LE RÉGLAGE AUTOMATIQUE DU MAILLAGE avant tout calcul lancé à la main : le même contrôle que
+   la recherche (rechControler, 42-recherche.js). Il affine la maille du diélectrique tant que
+   le maillage soude l'antenne à la masse, et le DIT : le pas affiché à l'étape du maillage
+   est celui qui part au solveur. */
+async function antMaillageRegler(){
+  const dit=typeof rechControler==="function"?await rechControler():"";
+  ANT.controle=dit;
+  if(dit&&typeof wsHint==="function")wsHint("Contrôle avant calcul — "+dit+".");
+  return dit;
+}
+
 async function antLancer(){
   if(ANT.envoi||(ANT.verif&&ANT.verif.encours))return;
   ANT.envoi=true; antBoutonsEtat();
   typeof wsHint==="function"&&wsHint("Lancement : le serveur prépare le maillage…");
   try{
+    await antMaillageRegler();
     await oeLancer();
   }catch(e){
     typeof wsHint==="function"&&wsHint("Lancement refusé : "+(e.message||e));

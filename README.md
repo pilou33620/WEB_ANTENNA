@@ -1793,6 +1793,12 @@ des charges.
    et la fente sont essayées. **Zone stricte** : cochée, tout le cuivre de l'antenne et son port
    tiennent dans la zone (la masse avance alors sous le pied, dans la zone) ; décochée, le pied
    d'alimentation peut entrer de quelques millimètres dans la masse.
+   **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :
+   simulation, balayage, tableau S, campagne) : avant le calcul, la maille du diélectrique est
+   divisée par deux — deux fois au plus — tant que le maillage soude l'antenne à la masse, et les
+   avis graves du modèle sont gardés ; c'est dit dans le suivi, les résultats et le rapport. Dans
+   la recherche, un essai dont le port voit quand même un court-circuit est refait une fois, maille
+   encore affinée.
    **Largeur de piste mini / maxi** (mm, 0 : libre) : tenue sur les largeurs de bras et de brin des
    antennes imprimées (pas sur une ligne 50 Ω, dont la largeur fait l'impédance). Exemple : maxi
    0,5 mm pour replier une antenne 868 MHz dans une petite zone ; mini 0,15 mm = classe de gravure.
