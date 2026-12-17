@@ -1793,6 +1793,9 @@ des charges.
    et la fente sont essayées. **Zone stricte** : cochée, tout le cuivre de l'antenne et son port
    tiennent dans la zone (la masse avance alors sous le pied, dans la zone) ; décochée, le pied
    d'alimentation peut entrer de quelques millimètres dans la masse.
+   **Largeur de piste mini / maxi** (mm, 0 : libre) : tenue sur les largeurs de bras et de brin des
+   antennes imprimées (pas sur une ligne 50 Ω, dont la largeur fait l'impédance). Exemple : maxi
+   0,5 mm pour replier une antenne 868 MHz dans une petite zone ; mini 0,15 mm = classe de gravure.
 2. **Le cahier des charges.** Protocole (il remplit la bande) ou bande libre en MHz, S₁₁ à tenir
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :

@@ -820,3 +820,31 @@ mod tests {
         assert_eq!((&l[74997..], l[40000]), (&[(14, 47), (0, 149), (74, 98)][..], (106, 236)));
     }
 }
+
+#[cfg(test)]
+mod essais_bords_fantomes {
+    use super::*;
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<P> {
+        vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    }
+
+    /// Le pied d'alimentation pose sur une carte reelle (45-carte-reelle.js), cotes relevees
+    /// sur le calcul qui l'a fait ecrire : la masse du dessus portait deux trous QUI SE
+    /// RECOUVRENT, et le pied etait dans leur partie commune. Comptee comme du cuivre, elle
+    /// faisait taire le pont : port court-circuite (0,6 nH), S11 plat a 0 dB.
+    #[test]
+    fn deux_trous_qui_se_recouvrent_restent_un_trou() {
+        let masse = Poly { o: rect(0.0, 0.0, 36.0, 47.0),
+                           t: vec![rect(0.0, 35.0, 36.0, 47.0), rect(3.24, 32.602, 35.72, 35.0), rect(7.889, 32.602, 11.146, 35.0)],
+                           m: true, mixte: false };
+        let pied = Poly { o: rect(8.189, 32.902, 10.846, 41.725), t: vec![], m: false, mixte: false };
+        let cuivre = [Bloc { couche: "Top".into(), z0: 1.41, z1: 1.445, ep: 0.035, ep_geo: 0.0, sigma: 5.8e7,
+                             role: String::new(), polys: vec![masse, pied] }];
+        let mx = [6.651, 7.428, 8.206, 8.983, 9.518, 9.761, 10.538, 11.316, 12.09];
+        let my = [31.573, 32.237, 32.902, 33.566, 34.23, 34.894, 35.558, 36.2];
+        let sites = ponts(&cuivre, &mx, &my, 0.78, true);
+        assert!(!sites.is_empty(), "le pont entre le pied et la masse doit etre vu");
+        assert!((sites[0].ecart - 0.3).abs() < 0.02, "ecart {}", sites[0].ecart);
+    }
+}

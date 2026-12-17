@@ -529,19 +529,22 @@ pub(super) struct _Surface {
     pas: f64,
     pub boite: [f64; 4],
     aretes: Vec<(P, P)>,
+    /// L'anneau de chaque arete : 0 pour le contour, puis les decoupes.
+    anneau: Vec<u32>,
     bandes: HashMap<i64, Vec<usize>>,
 }
 
 impl _Surface {
     pub fn new(poly: &Poly, pas: f64) -> _Surface {
-        let mut s = _Surface { pas, boite: _boite_pts(&poly.o), aretes: Vec::new(), bandes: HashMap::new() };
-        for anneau in std::iter::once(&poly.o).chain(&poly.t) {
+        let mut s = _Surface { pas, boite: _boite_pts(&poly.o), aretes: Vec::new(), anneau: Vec::new(), bandes: HashMap::new() };
+        for (rang, anneau) in std::iter::once(&poly.o).chain(&poly.t).enumerate() {
             let n = anneau.len();
             for k in 0..n {
                 let (a, b) = (anneau[k], anneau[(k + 1) % n]);
                 let (y0, y1) = (mini(a.1, b.1), maxi(a.1, b.1));
                 let i = s.aretes.len();
                 s.aretes.push((a, b));
+                s.anneau.push(rang as u32);
                 for j in (y0 / pas).floor() as i64..=(y1 / pas).floor() as i64 {
                     s.bandes.entry(j).or_default().push(i);
                 }
@@ -586,18 +589,25 @@ impl _Surface {
     }
 
     pub fn _dedans(&self, x: f64, y: f64) -> bool {
-        // Pair-impair sur tous les anneaux : la surface pleine, trous deduits.
-        let mut dedans = false;
+        // Pair-impair ANNEAU PAR ANNEAU : dans le contour, et dans aucune decoupe. Sur tous
+        // les anneaux a la fois, deux decoupes qui se recouvrent redevenaient du cuivre -- la
+        // garde du pied d'alimentation dans une decoupe plus large (45-carte-reelle.js) : le
+        // pied passait pour pose sur la masse, et le pont de maille n'etait ni vu ni ouvert.
+        let mut impairs: Vec<u32> = Vec::new();
         for &i in self.bandes.get(&((y / self.pas).floor() as i64)).map(|v| v.as_slice()).unwrap_or(&[]) {
             let ((ax, ay), (bx, by)) = self.aretes[i];
             if (ay > y) != (by > y) {
                 let xc = ax + (y - ay) * (bx - ax) / (by - ay);
                 if xc > x {
-                    dedans = !dedans;
+                    let r = self.anneau[i];
+                    match impairs.iter().position(|v| *v == r) {
+                        Some(k) => { impairs.swap_remove(k); }
+                        None => impairs.push(r),
+                    }
                 }
             }
         }
-        dedans
+        impairs == [0]
     }
 }
 

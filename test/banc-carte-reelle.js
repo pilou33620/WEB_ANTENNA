@@ -163,6 +163,13 @@ verifie("les vias de l'antenne vont du dessus à la référence",
 verifie("port sur la masse de référence, hors de tout trou", cuivreEn(d, r.reference, r.port.x, r.port.y)[0]==="GND");
 verifie("la masse coulée dessus cède la place au pied, et c'est dit",
         cuivreEn(d, noms[0], r.port.x, r.port.y).indexOf("GND")<0&&r.avis.length===1&&/GND/.test(r.avis[0]), r.avis.join(" "));
+{ /* Le pied de court-circuit : hors zone lui aussi, mais il reste SUR la masse du dessus. */
+  const pieds=[];
+  d.pistes.filter(p=>p.n===r.net&&d.couches[p.c]===noms[0]).forEach(p=>{ for(let i=0; i<p.p.length; i+=2)
+    if(p.p[i+1]<ZONE.y1&&Math.hypot(p.p[i]-r.port.x, p.p[i+1]-r.port.y)>0.5)pieds.push([p.p[i], p.p[i+1]]); });
+  verifie("le pied de court-circuit garde sa masse, une seule garde autour de l'alimentation",
+          pieds.length>0&&pieds.every(q=>cuivreEn(d, noms[0], q[0], q[1]).indexOf("GND")>=0), JSON.stringify(pieds));
+}
 verifie("la capture n'est pas abîmée, un second appel rend le même document",
         RECH_REELLE.doc===avant&&JSON.stringify(rechReelleDocument(motif, RECH.carte).doc.plans.length)===JSON.stringify(d.plans.length));
 

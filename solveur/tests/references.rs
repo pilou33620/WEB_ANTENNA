@@ -261,3 +261,28 @@ fn grandeurs_non_finies() {
     assert!(depouillement::depouiller_ports(&m.m, &sim.ports, &d).err().unwrap().contains("port_it_1"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn hdf5_en_tetes_de_version_2() {
+    // nf2ff_v2.h5 : le meme contenu, reecrit par HDF5 2.0 (h5py, libver « v108 ») -- superbloc 2,
+    // en-tetes « OHDR », liens compacts, blocs « OCHK ». C'est la forme que rend le nf2ff d'un
+    // Mac (HDF5 de Homebrew) ; refusee, elle laissait le rendement « non mesure ».
+    let (a, b) = (hdf5::Fichier::ouvrir(Path::new("essais/ref/champ_lointain/nf2ff.h5")).unwrap(),
+                  hdf5::Fichier::ouvrir(Path::new("essais/ref/champ_lointain/nf2ff_v2.h5")).unwrap());
+    for nom in ["/Mesh/theta", "/Mesh/phi", "/Mesh/r", "/nf2ff/E_theta/FD/f0_real", "/nf2ff/E_theta/FD/f0_imag",
+                "/nf2ff/E_phi/FD/f0_real", "/nf2ff/E_phi/FD/f0_imag", "/nf2ff/P_rad/FD/f0"] {
+        assert_eq!(a.jeu(nom).unwrap(), b.jeu(nom).unwrap(), "{nom}");
+    }
+    for (groupe, nom) in [("/Mesh", "MeshType"), ("/nf2ff", "Frequency"), ("/nf2ff", "Dmax"), ("/nf2ff", "Prad")] {
+        assert_eq!(a.attribut(groupe, nom).unwrap(), b.attribut(groupe, nom).unwrap(), "{nom}");
+    }
+    assert!(b.jeu("/nf2ff/E_theta/FD/f1_real").unwrap_err().contains("introuvable"));
+    // tronque n'importe ou : une erreur, jamais une panique
+    let d = std::fs::read("essais/ref/champ_lointain/nf2ff_v2.h5").unwrap();
+    for n in (0..d.len()).step_by(97) {
+        if let Ok(h) = hdf5::Fichier::lire(d[..n].to_vec()) {
+            let _ = h.jeu("/nf2ff/P_rad/FD/f0");
+            let _ = h.attribut("/nf2ff", "Dmax");
+        }
+    }
+}

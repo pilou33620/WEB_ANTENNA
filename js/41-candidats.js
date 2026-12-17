@@ -471,8 +471,19 @@ function rechTracer(carte, cand, spec){
 function rechJeux(motif, carte, spec, c){
   const R=rechRepere(carte), h=carte.zone.h, f=c.f, out=[];
   const d=RECH_PROPRES[motif]?{}:conGabaritDefauts(conGabarit(motif), c);
+  /* La largeur de piste du cahier des charges (mm, 0 : libre), tenue sur les cotes de largeur
+     du gabarit (`piste`). Pas sur une ligne 50 Ω (`z50`) : sa largeur est son impédance. */
+  const larges=RECH_PROPRES[motif]?[]:conGabarit(motif).champs.filter(ch=>ch.piste&&!ch.z50).map(ch=>ch.id);
+  const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
+  const lp=w=>+Math.min(pmax>0?pmax:Infinity, Math.max(pmin, w)).toFixed(3);
   const jeu=function(cotes, pos, note, sens){
-    out.push({cotes:Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes), place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
+    const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
+    larges.forEach(function(k){
+      if(typeof q[k]!=="number"||lp(q[k])===q[k])return;
+      q[k]=lp(q[k]);
+      if(note.indexOf("piste imposée")<0)note+=" — piste imposée à "+rechNb(q[k])+" mm";
+    });
+    out.push({cotes:q, place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
   };
   const ou={centre:"centré", debut:"au début de la zone", fin:"en bout de zone"};
   if(motif==="monopole"){

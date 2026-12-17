@@ -30,7 +30,7 @@ const CLI_DEMO="test/patch-2450.xml";
 
 /* Les messages de rechSpecErreurs, rangés par étape d'après leurs mots.
    shortcut: rangement au texte des messages de 40-cahier.js ; à remplacer par un code par erreur si ces textes bougent souvent */
-const CLI_RE={zone:/zone/i, bande:/bande/i, lim:/S11|efficacit|directivit|gain/i, tech:/technologie|CMS|patch/i,
+const CLI_RE={zone:/zone/i, bande:/bande/i, lim:/S11|efficacit|directivit|gain/i, tech:/technologie|CMS|patch|piste/i,
               effort:/essais|finalistes|temps maxi/i};
 const CLI_RE_ETAPE={4:[CLI_RE.zone], 5:[CLI_RE.bande], 6:[CLI_RE.lim, CLI_RE.tech], 7:[CLI_RE.effort]};
 
@@ -81,6 +81,7 @@ function cliVerdict(e){
   if(!m||!m.complet)return {nom:null, conforme:false, reelle:false, lignes:[]};
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
+          alerte:(f.resume&&f.resume.alerte)||"",
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
             feu:x.voulu==null?"gris":x.ok?"vert":x.obtenu!=null&&x.marge_db>=-1?"orange":"rouge"}))};
 }
@@ -160,7 +161,7 @@ function cliCorps(et, faire){
     cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger;
   if(n===6)return "<p>Dites ce que l'antenne doit tenir, et les technologies permises dans le produit.</p>"+
     cliAide("<b>Exemple</b> : S11 ≤ −10 dB sur toute la bande, efficacité ≥ −3 dB (50 %), sans limite de directivité ; "+
-      "technologies : piste imprimée et antenne CMS.")+l+corriger;
+      "technologies : piste imprimée et antenne CMS ; pistes de 0,2 à 1 mm (0 : libre) — une piste fine se replie mieux dans une petite zone.")+l+corriger;
   if(n===7)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
     "vérification sur la carte réelle. La page passe seule au résultat.</p>"+
     cliAide("<b>Exemple</b> : 12 essais et 3 finalistes pour un premier tour ; le devis dit la durée attendue.")+l+corriger;
@@ -171,6 +172,7 @@ function cliCorps(et, faire){
   return '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small></div>"+
+    (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
     '<ul class="cliCriteres">'+v.lignes.map(x=>'<li><i class="cliFeu '+x.feu+'"></i><span>'+rechEsc(x.critere)+"</span><b>"+
       (x.obtenu==null?"non mesuré":cliNb(x.obtenu))+"</b><small>"+(x.voulu==null?"sans limite":"demandé "+cliNb(x.voulu))+"</small></li>").join("")+"</ul>"+
     '<div class="cliActions"><button class="tb on" data-cli-act="rapport">📄 Rapport complet</button>'+

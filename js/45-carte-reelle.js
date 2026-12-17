@@ -235,8 +235,19 @@ function rechReelleDocument(motif, carte){
   const Z=rechReelleBoite(zone), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
   els.forEach(function(el){
     if(el.trou||el.type==="via"||el.net==="GND")return;
-    const b=conBoite(el);
+    let b=conBoite(el);
     if(b.x1>=Z.x1&&b.x2<=Z.x2&&b.y1>=Z.y1&&b.y2<=Z.y2&&el.cu!=="bas")return;
+    /* Une piste ne cède que là où elle SORT de la zone : la boîte de toute la polyligne ôtait
+       la masse sur la largeur de l'antenne. */
+    if(el.type==="piste"&&el.pts&&el.cu!=="bas"){
+      const h=el.pts.filter(q=>q[0]<Z.x1||q[0]>Z.x2||q[1]<Z.y1||q[1]>Z.y2), d=(el.w||0)/2;
+      if(h.length)b={x1:Math.min.apply(null, h.map(q=>q[0]))-d, y1:Math.min.apply(null, h.map(q=>q[1]))-d,
+                     x2:Math.max.apply(null, h.map(q=>q[0]))+d, y2:Math.max.apply(null, h.map(q=>q[1]))+d};
+    }
+    /* SEUL LE PIED D'ALIMENTATION s'isole. Le pied de court-circuit d'un IFA n'est pas au net
+       « GND » dans le motif, mais il DOIT toucher la masse : isolé lui aussi, l'antenne perdait
+       son retour, et sa garde recouvrait celle de l'alimentation (deux trous l'un sur l'autre). */
+    if(port.x<b.x1||port.x>b.x2||port.y<b.y1||port.y>b.y2)return;
     const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
     gardes.push(garde);
     rechReelleOter(doc, garde, new Set([el.cu==="bas"?reference:dessus])).forEach(n=>cedes.add(n));

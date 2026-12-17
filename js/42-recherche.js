@@ -193,6 +193,20 @@ function rechResume(r, spec, adapte){
            gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
   const a=adapte&&r?rechAdapter(r, spec.f1, spec.f2):null;
   if(a){ q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau; }
+  /* CE QUE LE PORT A VU, pour tout projet : un S11 plat n'est pas « une antenne désaccordée »
+     quand l'impédance est celle d'un court-circuit. Même juge que la page (antResonance). */
+  const res=r&&typeof antResonance==="function"?antResonance(r):null;
+  if(res&&!res.reelle&&q.f0!=null){
+    const d=(v, k)=>(+v).toFixed(k).replace(".", ",");
+    const z=d(r.z0_re, 1)+(r.z0_im>=0?" + ":" − ")+d(Math.abs(r.z0_im), 1)+"j Ω";
+    q.sans_resonance=true;
+    q.panne=res.panne;
+    q.alerte=res.panne==="court"?"PORT EN COURT-CIRCUIT (impédance d'entrée "+z+(res.L_nH!=null?", une self de "+d(res.L_nH, 2)+" nH":"")+
+        ") : le port touche la masse, l'antenne n'est pas mesurée — ce résultat ne juge pas le motif"
+      :res.panne==="ouvert"?"PORT EN CIRCUIT OUVERT (impédance d'entrée "+z+") : le port ne touche pas l'antenne — ce résultat ne juge pas le motif"
+      :"aucune résonance dans la bande simulée (S11 minimum "+d(q.s11_min_db, 2)+" dB"+(res.bord?", au bord de la bande":"")+
+        ") : le f₀ affiché n'en est pas une";
+  }
   return q;
 }
 
@@ -469,7 +483,8 @@ function rechFinalistes(){
   e.finalistes=rechClasser(e.essais.map(x=>x.rapide)).slice(0, Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0)).map(function(i){
     const x=e.essais[i];
     let cand=null;
-    try{ cand=rechAccorder(x.cand, x.rapide.resume.f0, fc); }catch(_){}
+    /* Sans résonance, f0 n'est qu'un bord de bande : réaccorder d'après lui allongerait au hasard. */
+    try{ if(!x.rapide.resume.sans_resonance)cand=rechAccorder(x.cand, x.rapide.resume.f0, fc); }catch(_){}
     return {cand:cand||x.cand, rapide:x.rapide, complet:null};
   });
   e.k=0;
@@ -660,7 +675,8 @@ function rechSuiviRendre(){
     const ligne=function(rang, cand, f, classe){
       const q=(f&&f.resume)||{};
       return '<tr class="'+classe+'"><td>'+rang+"</td><td>"+esc(cand.nom||cand.id)+"</td><td>"+esc(cand.techno||"")+
-        "</td><td>"+(q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+(q.reseau?" *":"")+"</td><td>"+
+        "</td><td>"+(q.alerte?'<span title="'+esc(q.alerte)+'">'+(q.panne==="court"?"⚠ court-circuit":q.panne==="ouvert"?"⚠ ouvert":"⚠ aucune")+"</span>"
+                     :q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+(q.reseau?" *":"")+"</td><td>"+
         (q.rendement>0?nb(10*Math.log10(q.rendement), 1):"–")+"</td><td>"+
         (!f?"…":f.erreur?'<span title="'+esc(f.erreur)+'">erreur</span>':nb(f.note, 2)+(complet?(f.conforme?" ✓":" ✗"):""))+"</td></tr>";
     };
@@ -687,7 +703,8 @@ function rechSuiviRendre(){
         !v?"NON faite — "+esc(e.reelle_raison||"raison inconnue")+".":
         v.erreur?"en erreur — "+esc(v.erreur)+".":
         (v.conforme?"conforme":"NON conforme")+" (f₀ "+(qv.f0!=null?nb(qv.f0/1e6, 0):"–")+" MHz, S11 pire "+nb(qv.s11_pire_db, 1)+
-        " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB).")+"</p>";
+        " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB)."+
+        (qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
     }
   }
   box.innerHTML=h;
