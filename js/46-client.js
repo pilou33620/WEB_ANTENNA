@@ -1,36 +1,75 @@
 "use strict";
 /* =============================================================================
    Antenne openEMS — 46-client.js
-   LE MODE CLIENT : la recherche d'antenne (40 … 45) menée en cinq étapes, dans
+   LE MODE CLIENT : la recherche d'antenne (40 … 45) menée en huit étapes, dans
    une page allégée. Même page, même état : `?mode=client` dans l'adresse, et
    `body.client` que css/client.css lit pour cacher les outils experts.
 
-     1 Le produit   la carte, son empilage, le boîtier et la pile
-     2 La zone      où l'antenne peut aller
-     3 Le besoin    bande, S11, efficacité, directivité, technologies
-     4 La recherche effort, lancement, suivi
-     5 Le résultat  verdict par critère, rapport, 3D, courbes
+     1 La carte      le fichier IPC-2581 (ou la carte d'exemple)
+     2 L'empilage    épaisseurs, εr, tan δ — complétés et vérifiés
+     3 Le boîtier    les pièces une à une, une matière chacune, ou « pas de boîtier »
+     4 La zone       où l'antenne peut aller
+     5 La bande      protocole ou f1 … f2
+     6 Les exigences S11, efficacité, directivité, gain, technologies
+     7 Le lancement  effort, lancement, suivi
+     8 Le résultat   verdict par critère, rapport, 3D, courbes
 
-   RIEN N'EST REFAIT ICI. Les étapes 2 à 4 montrent le panneau #recherche de
-   40-cahier.js, bloc par bloc ; l'étape 1 ouvre l'assistant sur ses étapes
-   « empilage » et « objets » ; l'étape 5 lit RECH.etat. On passe d'un mode à
-   l'autre sans rien perdre : le client saisit, l'expert reprend.
+   Chaque étape a sa liste « à faire », cochée d'après l'état ; « Suivant » ne
+   s'allume que quand elle est faite. RIEN N'EST REFAIT ICI : les étapes 4 à 7
+   montrent le panneau #recherche de 40-cahier.js bloc par bloc, l'étape 2 ouvre
+   l'assistant sur « empilage », l'étape 3 se sert de 33-pieces.js, la 8 lit
+   RECH.etat. On passe d'un mode à l'autre sans rien perdre.
 
    Les panneaux : le mode client a sa disposition à lui, tenue en mémoire
    (wsSave ne l'écrit pas) ; celle de l'expert est rendue telle quelle au retour.
    ============================================================================= */
-const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:""};
-const CLI_ETAPES=["Le produit", "La zone", "Le besoin", "La recherche", "Le résultat"];
+const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:"", empOk:false, sansBoitier:false};
+const CLI_ETAPES=["La carte", "L'empilage", "Le boîtier", "La zone", "La bande", "Les exigences", "Le lancement", "Le résultat"];
+const CLI_COURT=["Carte", "Empilage", "Boîtier", "Zone", "Bande", "Exigences", "Lancement", "Résultat"];
+const CLI_DEMO="test/patch-2450.xml";
+
+/* Les messages de rechSpecErreurs, rangés par étape d'après leurs mots.
+   shortcut: rangement au texte des messages de 40-cahier.js ; à remplacer par un code par erreur si ces textes bougent souvent */
+const CLI_RE={zone:/zone/i, bande:/bande/i, lim:/S11|efficacit|directivit|gain/i, tech:/technologie|CMS|patch/i,
+              effort:/essais|finalistes|temps maxi/i};
+const CLI_RE_ETAPE={4:[CLI_RE.zone], 5:[CLI_RE.bande], 6:[CLI_RE.lim, CLI_RE.tech], 7:[CLI_RE.effort]};
 
 function cliActif(){ return document.body.classList.contains("client"); }
 
-/* L'état des cinq étapes : "faite", "cours" ou "vide". Un repère, pas un verrou. */
-function cliEtats(){
-  const carte=!!(typeof V!=="undefined"&&V&&V.modele), zone=carte&&!!RECH.zone;
-  const e=RECH.etat, fini=!!(e&&e.phase==="fini");
-  return [carte?"faite":"vide", zone?"faite":"vide", zone&&!rechSpecErreurs().length?"faite":"vide",
-          rechEnCours()?"cours":fini?"faite":"vide", fini?"faite":"vide"];
+/* La liste « à faire » de chaque étape : [libellé, fait, facultatif]. */
+function cliFaire(){
+  const carte=!!(typeof V!=="undefined"&&V&&V.modele), err=carte?rechSpecErreurs():[];
+  const sans=re=>carte&&!err.some(m=>re.test(m));
+  const e=RECH.etat, fini=!!(e&&e.phase==="fini"), cours=rechEnCours();
+  const man=carte?ltManques():null, z=RECH.zone, pieces=ANT.pieces||[];
+  const contour=carte&&V.modele.contour&&V.modele.contour.o;
+  return [
+    [["Fichier de la carte ouvert", carte],
+     ["Contour de la carte lu (sinon : le rectangle de son cuivre)", !!(contour&&contour.length>=6), true]],
+    [["Épaisseurs, permittivités et pertes toutes renseignées", !!man&&!man.total&&!man.aucunPlan],
+     ["Valeurs vérifiées sur la fiche du fabricant de circuits", carte&&CLI.empOk]],
+    [["Au moins une pièce, ou « pas de boîtier » coché", carte&&(pieces.length>0||CLI.sansBoitier)],
+     ["Chaque pièce a une matière simulée (pas « ignorée »)", pieces.every(p=>p.corps.some(c=>c.matiere!=="ignore"))]],
+    [["Rectangle dessiné sur la carte", carte&&!!z],
+     ["Il tient dans la carte et touche un bord, sans la couvrir", !!z&&sans(CLI_RE.zone)],
+     ["Hauteur donnée, pour une antenne en volume", !!z&&z.h>0, true]],
+    [["Bande donnée : f1 < f2, en MHz", sans(CLI_RE.bande)]],
+    [["Limites valides : S11, efficacité, directivité, gain", sans(CLI_RE.lim)],
+     ["Au moins une technologie permise, avec ses cotes", sans(CLI_RE.tech)]],
+    [["Effort réglé : essais, finalistes, temps maxi", sans(CLI_RE.effort)],
+     ["Recherche lancée", cours||fini], ["Recherche finie", fini]],
+    [["Résultat disponible", fini]]
+  ];
 }
+
+/* L'état des huit étapes : "faite", "cours" ou "vide". */
+function cliEtats(){
+  const cours=rechEnCours();
+  return cliFaire().map((l, i)=>i===6&&cours?"cours":l.every(x=>x[1]||x[2])?"faite":"vide");
+}
+
+/* Une étape s'ouvre quand celles d'avant sont faites ; une recherche finie ouvre tout. */
+function cliOuverte(n, et){ return et[7]==="faite"||et.slice(0, n-1).every(s=>s==="faite"); }
 
 /* Le verdict d'une recherche finie : le retenu, jugé sur la carte réelle quand
    elle a été simulée, sinon sur la carte équivalente. null tant que rien n'est fini.
@@ -48,37 +87,92 @@ function cliVerdict(e){
 
 const cliNb=v=>v==null?"–":(+v).toFixed(1).replace(".", ",");
 
-function cliLigne(feu, titre, etat, act, libelle, bloque){
-  return '<div class="cliLigne"><i class="cliFeu '+feu+'"></i><div><b>'+titre+"</b><small>"+rechEsc(etat)+"</small></div>"+
-         '<button class="tb'+(CLI.sous===act?" on":"")+'" data-cli-act="'+act+'"'+(bloque?" disabled":"")+">"+libelle+"</button></div>";
+function cliListe(items){
+  return '<div class="cliFaire"><b>À faire</b><ul>'+items.map(x=>'<li class="'+(x[1]?"ok":"")+'"><i>'+(x[1]?"✓":"")+"</i>"+
+    rechEsc(x[0])+(x[2]?" <small>(facultatif)</small>":"")+"</li>").join("")+"</ul></div>";
 }
 
-function cliCorps(et){
-  const carte=et[0]==="faite";
-  if(CLI.etape===1){
-    const b=rechCarteBoite(), n=ANT.pieces.length;
-    return "<p>Donnez le produit : la carte d'abord, puis ce qui l'entoure.</p>"+
-      cliLigne(carte?"vert":"gris", "La carte électronique", carte?(V.fichier||"carte chargée")+(b?" — "+rechArr(b.x2-b.x1)+" × "+rechArr(b.y2-b.y1)+" mm":""):
-               "Fichier IPC-2581 (.xml, .cvg, .zip)", "ouvrir", carte?"Changer…":"Ouvrir…")+
-      cliLigne(carte?"vert":"gris", "L'empilage (stack-up)", carte?"Lu dans le fichier : épaisseurs, permittivités et pertes à vérifier":
-               "Après la carte", "empilage", "Vérifier", !carte)+
-      cliLigne(n?"vert":"gris", "Le boîtier et la pile", n?n+" pièce(s) : "+ANT.pieces.map(p=>p.nom).join(", "):
-               "Facultatif — STEP ou STL, une matière par pièce", "objets", n?"Modifier":"Ajouter", !carte);
+function cliAide(html){ return '<div class="cliAide">'+html+"</div>"; }
+
+/* La matière commune des corps fermés d'une pièce, "" quand ils diffèrent. */
+function cliMatiere(p){
+  const m=[...new Set(p.corps.filter(c=>!c.bords).map(c=>c.matiere))];
+  return m.length===1?m[0]:"";
+}
+
+function cliPieces(carte){
+  const pieces=ANT.pieces, off=carte?"":" disabled";
+  const piles=Object.keys(ANT_PILES).map(t=>'<button class="tb mini" data-cli-act="pile" data-pile="'+t+'"'+off+">+ "+
+    rechEsc(ANT_PILES[t].nom)+"</button>").join("");
+  return cliAide("<b>Formats acceptés</b> : STEP (.step, .stp), IGES (.iges, .igs), BREP (.brep) ou STL (.stl), "+
+      "exportés depuis la mécanique (SolidWorks, Fusion 360, FreeCAD…), un fichier par pièce ou un assemblage.")+
+    '<ol class="cliPieces">'+(pieces.length?pieces.map((p, i)=>{
+      const m=cliMatiere(p);
+      return '<li><span title="'+rechEsc(p.source||"")+'">'+rechEsc(p.nom)+"</span>"+
+        '<select data-cli-mat="'+i+'" aria-label="Matière de '+rechEsc(p.nom)+'">'+(m?"":'<option value="" selected>(plusieurs)</option>')+
+        antPiecesListeMatieres(m)+"</select>"+
+        '<button class="tb mini" data-cli-act="suppr" data-i="'+i+'" title="Retirer cette pièce">✕</button></li>';
+    }).join(""):'<li class="rien">Aucune pièce pour l\'instant.</li>')+"</ol>"+
+    '<div class="cliActions"><button class="tb on" data-cli-act="importer"'+off+">+ Importer une pièce…</button>"+
+      '<button class="tb" data-cli-act="boitier"'+off+' title="Une coque ABS de principe, à 2 mm de la carte">+ Boîtier de principe</button></div>'+
+    '<div class="cliActions">'+piles+"</div>"+
+    '<p class="note" id="antPiecesEtat" hidden></p>'+
+    '<label class="cliCk"><input type="checkbox" data-cli-act="sansboitier"'+(CLI.sansBoitier?" checked":"")+
+      (pieces.length||!carte?" disabled":"")+"> Pas de boîtier : le produit est une carte nue</label>"+
+    "<small>Pour placer une pièce au dixième de millimètre : la vue 3D, ou le mode expert, étape « Les objets ».</small>";
+}
+
+function cliCorps(et, faire){
+  const n=CLI.etape, carte=et[0]==="faite", l=cliListe(faire[n-1]);
+  const err=n in CLI_RE_ETAPE&&carte?rechSpecErreurs().filter(m=>CLI_RE_ETAPE[n].some(re=>re.test(m))):[];
+  const corriger=err.length?'<ul class="cliErreurs">'+err.map(m=>"<li>"+rechEsc(m)+"</li>").join("")+"</ul>":"";
+  if(n===1){
+    const b=rechCarteBoite();
+    return "<p>Commencez par la carte électronique du produit, telle que la CAO l'exporte pour la fabrication.</p>"+
+      cliAide("<b>Formats acceptés</b> : IPC-2581 (.xml, .cvg, .ipc, .ipc2581, ou un .zip qui le contient), "+
+        "ou un modèle .json enregistré par cet outil.<br><b>Exporter</b> : KiCad → Fichier › Sorties de fabrication › IPC-2581 ; "+
+        "Altium → File › Fabrication Outputs › IPC-2581 Files ; Allegro / OrCAD → File › Export › IPC 2581.")+
+      (carte?'<p class="cliOk">✔ '+rechEsc(V.fichier||"carte ouverte")+(b?" — "+rechArr(b.x2-b.x1)+" × "+rechArr(b.y2-b.y1)+" mm":"")+"</p>":"")+
+      '<div class="cliActions"><button class="tb on" data-cli-act="ouvrir">'+(carte?"Changer de carte…":"📂 Ouvrir la carte…")+"</button>"+
+        '<button class="tb" data-cli-act="exemple" title="Une carte 2,45 GHz de démonstration">Essayer avec la carte d\'exemple</button></div>'+l;
   }
-  if(CLI.etape===2)return "<p>Dessinez sur la carte le rectangle où l'antenne peut aller : il doit toucher un bord. "+
-    "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>";
-  if(CLI.etape===3)return "<p>Choisissez le protocole, ce que l'antenne doit tenir, et les technologies permises.</p>";
-  if(CLI.etape===4)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
-    "vérification sur la carte réelle.</p>";
+  if(n===2){
+    const man=carte?ltManques():null, complet=!!man&&!man.total&&!man.aucunPlan;
+    return "<p>L'empilage dit l'épaisseur de chaque couche de cuivre et d'isolant, sa permittivité εr et ses pertes tan δ. "+
+      "Il est lu dans le fichier ; une valeur absente ou fausse déplace la fréquence de l'antenne de plusieurs pour cent.</p>"+
+      cliAide("<b>Exemple</b> : carte 2 couches, FR-4 de 1,6 mm, εr 4,3, tan δ 0,02, cuivre 35 µm. "+
+        "Les vraies valeurs sont sur la fiche du fabricant de circuits.")+
+      (man&&(man.total||man.aucunPlan)?'<p class="cliManque">'+(man.total?man.total+" valeur(s) absente(s)":"Aucun plan de masse repéré")+
+        " : ouvrez l'empilage pour compléter.</p>":"")+
+      '<div class="cliActions"><button class="tb'+(CLI.sous==="empilage"?" on":"")+'" data-cli-act="empilage"'+(carte?"":" disabled")+
+        ">"+(CLI.sous==="empilage"?"Fermer l'empilage":"Ouvrir l'empilage")+"</button>"+
+        '<button class="tb'+(CLI.empOk?" on":"")+'" data-cli-act="empok"'+(complet?"":" disabled")+">"+
+        (CLI.empOk?"✔ Vérifié":"C'est vérifié")+"</button></div>"+l;
+  }
+  if(n===3)return "<p>Ajoutez ce qui entoure la carte, pièce par pièce, et donnez à chacune sa matière : un boîtier plastique "+
+    "désaccorde l'antenne, une pile métallique lui coupe une part de son rayonnement.</p>"+cliPieces(carte)+
+    '<div class="cliActions"><button class="tb" data-cli-act="v3d">🧊 Voir en 3D</button></div>'+l;
+  if(n===4)return "<p>Dessinez sur la carte, à la souris, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
+    "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
+    cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+
+      "5 mm pour un fil.")+l+corriger;
+  if(n===5)return "<p>Choisissez le protocole : la bande se remplit seule. Sinon, donnez f1 et f2.</p>"+
+    cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger;
+  if(n===6)return "<p>Dites ce que l'antenne doit tenir, et les technologies permises dans le produit.</p>"+
+    cliAide("<b>Exemple</b> : S11 ≤ −10 dB sur toute la bande, efficacité ≥ −3 dB (50 %), sans limite de directivité ; "+
+      "technologies : piste imprimée et antenne CMS.")+l+corriger;
+  if(n===7)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
+    "vérification sur la carte réelle. La page passe seule au résultat.</p>"+
+    cliAide("<b>Exemple</b> : 12 essais et 3 finalistes pour un premier tour ; le devis dit la durée attendue.")+l+corriger;
   const v=cliVerdict(RECH.etat);
-  if(!v)return "<p>Pas encore de résultat : lancez la recherche à l'étape 4.</p>";
+  if(!v)return "<p>Pas encore de résultat : lancez la recherche à l'étape 7.</p>";
   if(!v.nom)return '<div class="cliVerdict ko"><b>Aucune antenne trouvée</b><span>Aucun candidat n\'a rendu de résultat exploitable : '+
     "agrandissez la zone ou permettez d'autres technologies.</span></div>";
   return '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small></div>"+
-    '<ul class="cliCriteres">'+v.lignes.map(l=>'<li><i class="cliFeu '+l.feu+'"></i><span>'+rechEsc(l.critere)+"</span><b>"+
-      (l.obtenu==null?"non mesuré":cliNb(l.obtenu))+"</b><small>"+(l.voulu==null?"sans limite":"demandé "+cliNb(l.voulu))+"</small></li>").join("")+"</ul>"+
+    '<ul class="cliCriteres">'+v.lignes.map(x=>'<li><i class="cliFeu '+x.feu+'"></i><span>'+rechEsc(x.critere)+"</span><b>"+
+      (x.obtenu==null?"non mesuré":cliNb(x.obtenu))+"</b><small>"+(x.voulu==null?"sans limite":"demandé "+cliNb(x.voulu))+"</small></li>").join("")+"</ul>"+
     '<div class="cliActions"><button class="tb on" data-cli-act="rapport">📄 Rapport complet</button>'+
       '<button class="tb" data-cli-act="v3d">🧊 Vue 3D du produit</button>'+
       '<button class="tb'+(CLI.courbes?" on":"")+'" data-cli-act="courbes">📈 Courbes détaillées</button></div>';
@@ -87,34 +181,49 @@ function cliCorps(et){
 function cliRendre(){
   const box=document.getElementById("client");
   if(!box||!cliActif())return;
-  const et=cliEtats(), fini=et[4]==="faite";
+  const faire=cliFaire(), et=cliEtats(), fini=et[7]==="faite";
   // la recherche vient de finir sous les yeux : on passe au résultat
-  if(fini&&!CLI.fini&&CLI.etape===4){ CLI.etape=5; cliPanneaux(); }
+  if(fini&&!CLI.fini&&CLI.etape===7){ CLI.etape=8; cliPanneaux(); }
   CLI.fini=fini;
   document.body.dataset.cli=CLI.etape;
   // la carte équivalente d'un essai rouvre le panneau de dessin : pas ici
   cliPanneau("conception", false);
   const haut='<div class="cliTete"><b>Recherche d\'antenne</b><button class="tb mini" data-cli-act="expert" '+
       'title="Retrouver tous les outils ; rien n\'est perdu">Mode expert</button></div><ol class="cliPas">'+
-    CLI_ETAPES.map((t, i)=>'<li><button class="'+et[i]+(i+1===CLI.etape?" on":"")+'" data-cli-pas="'+(i+1)+'"><i>'+
-      (et[i]==="faite"?"✓":et[i]==="cours"?"…":i+1)+"</i>"+t+"</button></li>").join("")+"</ol>"+
-    '<div class="cliCorps"><h3>'+CLI.etape+". "+CLI_ETAPES[CLI.etape-1]+"</h3>"+cliCorps(et)+"</div>";
+    CLI_COURT.map((t, i)=>'<li><button class="'+et[i]+(i+1===CLI.etape?" on":"")+'" data-cli-pas="'+(i+1)+'"'+
+      (cliOuverte(i+1, et)?"":" disabled")+' title="'+CLI_ETAPES[i]+'"><i>'+(et[i]==="faite"?"✓":et[i]==="cours"?"…":i+1)+"</i>"+t+
+      "</button></li>").join("")+"</ol>"+
+    '<div class="cliCorps"><h3>Étape '+CLI.etape+" sur 8 — "+CLI_ETAPES[CLI.etape-1]+"</h3>"+cliCorps(et, faire)+"</div>";
+  const suite=CLI.etape<8&&et[CLI.etape-1]==="faite";
   const bas='<button class="tb" data-cli-act="prec"'+(CLI.etape===1?" disabled":"")+">← Précédent</button>"+
-    '<button class="tb on" data-cli-act="suiv"'+(CLI.etape===5?" disabled":"")+">Suivant →</button>";
+    (CLI.etape<8&&!suite?"<small>Terminez la liste « à faire » pour continuer.</small>":"")+
+    '<button class="tb on" data-cli-act="suiv"'+(suite?"":" disabled")+">Suivant →</button>";
   // refait seulement quand il change : un bouton ne disparaît pas sous le clic
   if(haut!==CLI.haut)box.querySelector("#cliHaut").innerHTML=CLI.haut=haut;
   if(bas!==CLI.bas)box.querySelector("#cliBas").innerHTML=CLI.bas=bas;
 }
 
-/* Les panneaux de l'étape : l'assistant à l'étape 1 (empilage, pièces), les courbes à la 5. */
+/* Les panneaux de l'étape : l'assistant à l'étape 2 (empilage), les courbes à la 8. */
 function cliPanneau(id, voir){
   const la=wsPlaceOf(id)!=="hidden";
   if(voir&&!la)wsReveler(id);
   else if(!voir&&la)wsMove(id, "hidden");
 }
 function cliPanneaux(){
-  cliPanneau("assistant", CLI.etape===1&&!!CLI.sous);
-  cliPanneau("resultats", CLI.etape===5&&CLI.courbes);
+  cliPanneau("assistant", CLI.etape===2&&CLI.sous==="empilage");
+  cliPanneau("resultats", CLI.etape===8&&CLI.courbes);
+}
+
+/* Une pièce de plus ou de moins : le bloc expert et la 3D suivent. */
+function cliPiecesMaj(){ antPiecesRafraichir(); antMaj(true); }
+
+async function cliExemple(){
+  try{
+    const r=await fetch(CLI_DEMO);
+    if(!r.ok)throw new Error("la carte d'exemple n'est pas servie ("+r.status+")");
+    await charger(new File([await r.blob()], "patch-2450.xml"));
+  }catch(err){ wsHint(String(err&&err.message||err)); }
+  cliRendre();
 }
 
 function cliClic(ev){
@@ -122,19 +231,43 @@ function cliClic(ev){
   if(!b||b.disabled)return;
   const a=b.dataset.cliAct;
   if(b.dataset.cliPas)CLI.etape=+b.dataset.cliPas;
-  else if(a==="prec"||a==="suiv")CLI.etape=Math.min(5, Math.max(1, CLI.etape+(a==="suiv"?1:-1)));
+  else if(a==="prec"||a==="suiv")CLI.etape=Math.min(8, Math.max(1, CLI.etape+(a==="suiv"?1:-1)));
   else if(a==="expert"){ cliMode("expert"); return; }
   else if(a==="ouvrir")document.getElementById("bOuvrir").click();
-  else if(a==="empilage"||a==="objets"){
+  else if(a==="exemple")cliExemple();
+  else if(a==="empilage"){
     CLI.sous=CLI.sous===a?null:a;
     if(CLI.sous){ ANT.etape=ANT_ETAPES.findIndex(e=>e.id===a); antAssistantRendre(true); }
   }
+  else if(a==="empok")CLI.empOk=!CLI.empOk;
+  else if(a==="sansboitier")CLI.sansBoitier=b.checked;
+  else if(a==="importer"){ const f=document.getElementById("cliPieceFichier"); f.value=""; f.click(); }
+  else if(a==="boitier"){ ANT.pieces.push(antPieceBoitier()); cliPiecesMaj(); }
+  else if(a==="pile"){ ANT.pieces.push(antPiecePile(b.dataset.pile)); cliPiecesMaj(); }
+  else if(a==="suppr"){ ANT.pieces.splice(+b.dataset.i, 1); cliPiecesMaj(); }
   else if(a==="rapport")try{ rechRapportOuvrir(); }catch(err){ wsHint(String(err&&err.message||err)); }
   else if(a==="v3d")document.getElementById("bVue3d").click();
   else if(a==="courbes")CLI.courbes=!CLI.courbes;
+  if(CLI.etape!==2)CLI.sous=null;
   cliPanneaux();
   cliRendre();
   rechRendre();
+}
+
+/* La matière d'une pièce (tous ses corps fermés, comme « toutes » dans 33-pieces.js), et l'import. */
+function cliChange(ev){
+  const t=ev.target;
+  if(t.id==="cliPieceFichier"){ antPiecesImporter(t.files).then(cliRendre); return; }
+  if(t.dataset.cliMat==null||!t.value)return;
+  const p=ANT.pieces[+t.dataset.cliMat], mat=antMatiere(t.value);
+  if(!p)return;
+  for(const c of p.corps){
+    if(c.bords)continue;
+    c.matiere=mat.id;
+    if(mat.er){ c.er=mat.er; c.df=mat.df; }
+  }
+  cliPiecesMaj();
+  cliRendre();
 }
 
 /* "client" ou "expert" : l'adresse le retient, un rechargement y revient. */
@@ -146,8 +279,11 @@ function cliMode(m){
       if(!col){
         col=document.createElement("aside");
         col.id="client";
-        col.innerHTML='<div id="cliHaut"></div><div id="cliRech"></div><div id="cliBas"></div>';
+        // le champ de fichier hors de #cliHaut : refait à chaque changement, il perdrait son choix
+        col.innerHTML='<div id="cliHaut"></div><div id="cliRech"></div><div id="cliBas"></div>'+
+          '<input type="file" id="cliPieceFichier" accept=".step,.stp,.iges,.igs,.brep,.brp,.stl" multiple hidden>';
         col.onclick=cliClic;
+        col.onchange=cliChange;
         document.querySelector("header").after(col);
       }
       CLI.ws=WS;
@@ -158,8 +294,8 @@ function cliMode(m){
       rechOuvrir();
       col.querySelector("#cliRech").appendChild(document.getElementById("recherche"));
       const et=cliEtats();
-      CLI.etape=et[4]==="faite"?5:et[3]==="cours"?4:et.indexOf("vide")+1;
-      CLI.sous=null; CLI.courbes=false; CLI.fini=et[4]==="faite";
+      CLI.etape=et[7]==="faite"?8:et[6]==="cours"?7:Math.max(1, et.indexOf("vide")+1);
+      CLI.sous=null; CLI.courbes=false; CLI.fini=et[7]==="faite";
     }else{
       WS=CLI.ws; CLI.ws=null;
       document.body.classList.remove("client");
@@ -181,8 +317,8 @@ function cliChoix(){
   const d=document.createElement("div");
   d.id="cliChoix";
   d.innerHTML='<div><h2>Que voulez-vous faire ?</h2>'+
-    '<button data-m="client"><b>🎯 Trouver une antenne pour un produit</b><span>Mode client — cinq étapes guidées : '+
-      "le produit, la zone d'antenne, le besoin, la recherche, le résultat.</span></button>"+
+    '<button data-m="client"><b>🎯 Trouver une antenne pour un produit</b><span>Mode client — huit étapes guidées : '+
+      "la carte, l'empilage, le boîtier, la zone d'antenne, la bande, les exigences, le lancement, le résultat.</span></button>"+
     '<button data-m="expert"><b>🛠 Concevoir et simuler une antenne</b><span>Mode expert — tous les outils : '+
       "dessin, réglages du solveur, maillage, campagnes.</span></button>"+
     "<small>Le mode se change à tout moment, sans rien perdre.</small></div>";

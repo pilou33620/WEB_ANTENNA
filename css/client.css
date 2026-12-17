@@ -28,19 +28,18 @@ body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){displ
 
 /* La colonne */
 #client .cliTete{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
-#client .cliPas{display:flex;gap:4px;margin:8px 0;padding:0;list-style:none}
-#client .cliPas li{flex:1;min-width:0}
+#client .cliPas{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0;padding:0;list-style:none}
+#client .cliPas li{min-width:0}
 #client .cliPas button{display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;padding:6px 2px;cursor:pointer;
   font:inherit;font-size:11px;color:var(--txt-dim);background:none;border:0;border-bottom:2px solid var(--border2)}
 #client .cliPas button i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-style:normal;
   font-size:12px;background:var(--panel2);border:1px solid var(--border2)}
 #client .cliPas button.faite i{background:var(--green);border-color:var(--green);color:#000}
 #client .cliPas button.cours i{background:var(--yellow);border-color:var(--yellow);color:#000}
+#client .cliPas button:disabled{opacity:.45;cursor:default}
 #client .cliPas button.on{color:var(--txt);border-bottom-color:var(--blue)}
 #client .cliCorps h3{margin:0 0 6px;font-size:14px}
 #client .cliCorps p{margin:0 0 8px;font-size:12px;color:var(--txt-dim)}
-#client .cliLigne{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
-#client .cliLigne>div{flex:1;min-width:0;display:flex;flex-direction:column}
 #client small{font-size:11px;color:var(--txt-dim)}
 #client .cliFeu{flex:none;width:12px;height:12px;border-radius:50%;background:var(--border2)}
 #client .cliFeu.vert{background:var(--green)}
@@ -54,14 +53,37 @@ body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){displ
 #client .cliCriteres span{flex:1;min-width:0}
 #client .cliCriteres small{min-width:86px;text-align:right}
 #client .cliActions{display:flex;flex-wrap:wrap;gap:6px}
-#client #cliBas{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
+#client #cliBas{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:8px}
+#client #cliBas small{flex:1;text-align:center}
+
+/* L'aide, la liste « à faire », les pièces */
+#client .cliAide{margin:0 0 8px;padding:8px 10px;font-size:12px;line-height:1.45;background:var(--panel2);
+  border-left:3px solid var(--blue);border-radius:4px}
+#client .cliFaire{margin:10px 0 4px}
+#client .cliFaire ul{margin:4px 0 0;padding:0;list-style:none}
+#client .cliFaire li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px}
+#client .cliFaire li i{flex:none;display:grid;place-items:center;width:16px;height:16px;border:1px solid var(--border2);
+  border-radius:3px;font-style:normal;font-size:11px}
+#client .cliFaire li.ok i{background:var(--green);border-color:var(--green);color:#000}
+#client .cliErreurs{margin:6px 0;padding-left:18px;font-size:12px;color:var(--red)}
+#client .cliOk{color:var(--green)}
+#client .cliManque{color:var(--yellow)}
+#client .cliActions+.cliActions{margin-top:6px}
+#client .cliPieces{margin:8px 0;padding:0;list-style:none}
+#client .cliPieces li{display:flex;align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--border)}
+#client .cliPieces li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#client .cliPieces li.rien{color:var(--txt-dim);font-size:12px}
+#client .cliPieces select{max-width:160px}
+#client .cliCk{display:flex;align-items:center;gap:6px;margin:8px 0 4px}
 
 /* Le panneau de recherche, rangé dans la colonne et montré bloc par bloc */
 body.client #recherche{position:static;width:auto;max-height:none;overflow:visible;padding:0;background:none;border:0;box-shadow:none}
 body.client #recherche>h3,body.client #recherche>.rechNote,body.client #recherche [data-rech-fermer],
 body.client #recherche [data-rech-rapport]{display:none}
-body.client:not([data-cli="2"]) #recherche [data-rech-bloc="zone"],
-body.client:not([data-cli="3"]) #recherche :is([data-rech-bloc="bande"],[data-rech-bloc="tenir"],[data-rech-bloc="technos"]),
-body.client:not([data-cli="4"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis,.rechMsg),
-body.client:not([data-cli="4"]):not([data-cli="5"]) #rechSuivi,
-body.client:is([data-cli="1"],[data-cli="5"]) #recherche :is(.rechErreurs,.rechAvis){display:none}
+body.client:not([data-cli="4"]) #recherche [data-rech-bloc="zone"],
+body.client:not([data-cli="5"]) #recherche [data-rech-bloc="bande"],
+body.client:not([data-cli="6"]) #recherche :is([data-rech-bloc="tenir"],[data-rech-bloc="technos"]),
+body.client:not([data-cli="7"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis,.rechMsg),
+body.client:not([data-cli="7"]):not([data-cli="8"]) #rechSuivi,
+body.client #recherche .rechErreurs,
+body.client:is([data-cli="1"],[data-cli="2"],[data-cli="3"],[data-cli="8"]) #recherche .rechAvis{display:none}

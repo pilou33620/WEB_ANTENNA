@@ -1698,15 +1698,24 @@ passent de l'un à l'autre **sans rien perdre** : c'est la même page et le mêm
 saisit son besoin et l'expert reprend.
 
 Le mode client cache les outils experts (dessin, exemples, campagne, réglages du solveur,
-maillage) et mène la recherche en cinq étapes, dans une colonne à gauche :
+maillage) et mène la recherche en huit étapes, dans une colonne à gauche :
 
 | Étape | Ce qu'on y fait |
 | :--- | :--- |
-| 1 Le produit | ouvrir la carte, vérifier son empilage, ajouter le boîtier et la pile avec leur matière |
-| 2 La zone | dessiner la zone d'antenne, lui donner une hauteur |
-| 3 Le besoin | protocole ou bande, S11, efficacité, directivité, gain, technologies |
-| 4 La recherche | effort et temps maxi, chiffrage, lancement, suivi |
-| 5 Le résultat | verdict avec un feu par critère, rapport complet, vue 3D, courbes détaillées |
+| 1 La carte | ouvrir le fichier IPC-2581 (formats et export KiCad, Altium, Allegro rappelés), ou « Essayer avec la carte d'exemple » |
+| 2 L'empilage | compléter les valeurs absentes, puis « C'est vérifié » |
+| 3 Le boîtier | ajouter les pièces une à une (STEP, IGES, BREP, STL, boîtier de principe, piles), une matière chacune, ou cocher « pas de boîtier » |
+| 4 La zone | dessiner la zone d'antenne, lui donner une hauteur |
+| 5 La bande | protocole ou f1 … f2 |
+| 6 Les exigences | S11, efficacité, directivité, gain, technologies |
+| 7 Le lancement | effort et temps maxi, chiffrage, lancement, suivi |
+| 8 Le résultat | verdict avec un feu par critère, rapport complet, vue 3D, courbes détaillées |
+
+Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; **« Suivant » reste
+éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
+recherche finie les ouvre toutes). La carte d'exemple est `test/patch-2450.xml`, le seul fichier
+de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » ne sont pas enregistrés
+dans le projet : ils se redemandent après un rechargement.
 
 Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
 gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle
