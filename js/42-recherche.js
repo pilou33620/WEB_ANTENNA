@@ -530,9 +530,36 @@ function rechConclure(){
 /* UN CALCUL : posé par `poser` (ou repris au suivi si sa tâche est gardée),
    lancé, suivi, noté. → la fiche, ou null si le suivi s'est interrompu (arrêt,
    autre projet ouvert) : rien n'est noté, la reprise le refera ou le reprendra. */
+/* LE CONTRÔLE AVANT CHAQUE CALCUL, sur le modèle que le serveur va simuler (oePreparer) :
+   tant que le maillage soude l'antenne à la masse quelque part (`ponts_maille` : les écarts
+   qu'il n'a pas su ouvrir seul), la maille du diélectrique est divisée par deux — deux fois
+   au plus —, AVANT de dépenser un calcul. Les avis « graves » du modèle (port court-circuité
+   par le dessin, âme en l'air, maillage hors de portée…) sont gardés pour être dits.
+   Rend le texte à joindre au résultat, "" quand tout est net. Ne lève pas : un contrôle
+   impossible n'empêche pas le calcul, qui dira lui-même ce qui ne va pas. */
+async function rechControler(){
+  const dits=[];
+  try{
+    const k=typeof antKmm==="function"?antKmm():1;
+    let m=await oePreparer(), fin=0;
+    for(let i=0; i<2&&m&&m.resolution&&(m.ponts_maille||[]).length; i++){
+      fin=m.resolution.die/2;
+      ANT.maillage.res_die=+(fin/k).toFixed(4);
+      m=await oePreparer();
+    }
+    const reste=((m&&m.ponts_maille)||[]).length;
+    if(fin)dits.push("maille du diélectrique affinée à "+String(+fin.toFixed(3)).replace(".", ",")+" mm avant le calcul, le maillage soudant l'antenne à la masse"+
+                     (reste?" — "+reste+" endroit(s) restent soudés":""));
+    const graves=((m&&m.avis)||[]).filter(a=>a.rang==="grave").map(a=>a.titre);
+    if(graves.length)dits.push("avant le calcul, le modèle signalait : "+graves.join(" ; "));
+  }catch(_){}
+  return dits.join(". ");
+}
+
 async function rechCalcul(poser, phase, adapte){
   const e=RECH.etat, complet=phase!=="rapide";
   const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
+  let controle="";
   try{
    /* UN PORT EN COURT-CIRCUIT SE CORRIGE, IL NE SE NOTE PAS : la cause courante est un écart
       antenne-masse que la grille referme. Le même essai est REFAIT UNE FOIS, maille du
@@ -551,6 +578,7 @@ async function rechCalcul(poser, phase, adapte){
       ANT.tache={id:e.tache, etat:"en cours", lignes:[]};           // rechargement : on reprend le suivi
     }else{
       await poser();
+      controle=await rechControler();
       await oeLancer();
       e.tache=ANT.tache.id;
       rechEtatGarder();
@@ -565,6 +593,7 @@ async function rechCalcul(poser, phase, adapte){
                     {resume:rechResume(ANT.resultat, RECH.spec, adapte)});
       if(complet)fiche.resultat=ANT.resultat;
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
+      if(controle)fiche.resume.controle=controle;
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu un court-circuit au port"+(fiche.resume.panne==="court"?" — sans le lever":" — levé");
     }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
@@ -696,7 +725,7 @@ function rechSuiviRendre(){
         "</td><td>"+(q.alerte?'<span title="'+esc(q.alerte)+'">'+(q.panne==="court"?"⚠ court-circuit":q.panne==="ouvert"?"⚠ ouvert":"⚠ aucune")+"</span>"
                      :q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+(q.reseau?" *":"")+"</td><td>"+
         (q.rendement>0?nb(10*Math.log10(q.rendement), 1):"–")+"</td><td>"+
-        (q.repris?'<span title="'+esc(q.repris)+'">↻ </span>':"")+
+        (q.repris||q.controle?'<span title="'+esc([q.controle, q.repris].filter(Boolean).join(". "))+'">↻ </span>':"")+
         (!f?"…":f.erreur?'<span title="'+esc(f.erreur)+'">erreur</span>':nb(f.note, 2)+(complet?(f.conforme?" ✓":" ✗"):""))+"</td></tr>";
     };
     const fiches=complet?e.finalistes.map(x=>x.complet):e.essais.map(x=>x.rapide);
@@ -723,7 +752,7 @@ function rechSuiviRendre(){
         v.erreur?"en erreur — "+esc(v.erreur)+".":
         (v.conforme?"conforme":"NON conforme")+" (f₀ "+(qv.f0!=null?nb(qv.f0/1e6, 0):"–")+" MHz, S11 pire "+nb(qv.s11_pire_db, 1)+
         " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB)."+
-        (qv.repris?" Calcul "+esc(qv.repris)+".":"")+(qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
+        (qv.controle?" Contrôle : "+esc(qv.controle)+".":"")+(qv.repris?" Calcul "+esc(qv.repris)+".":"")+(qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
     }
   }
   box.innerHTML=h;

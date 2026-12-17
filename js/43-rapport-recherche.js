@@ -631,7 +631,7 @@ function rechRapportHtml(etat,spec,carte){
         :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné. ')+
        '<b>Non vérifié sur la carte réelle</b> : '+esc(reelRaison)+'.';
     v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+
-      (qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
+      (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
       (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+

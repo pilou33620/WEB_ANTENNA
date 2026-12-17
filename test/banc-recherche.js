@@ -125,12 +125,15 @@ global.oeSuivre=async(surAvance)=>{
 global.oeArreter=async()=>{ nArrets++; };
 let DUREE={rapide:30, complet:200};
 let nPrepare=0;
-global.oePreparer=async()=>({estimation:(nPrepare++,0)||{duree_s:ANT.nf2ff.actif?DUREE.complet:DUREE.rapide}});
+/* nPrepare compte le CHIFFRAGE, pas le contrôle d'avant chaque essai (rechControler, doublé plus bas). */
+let enControle=false;
+global.oePreparer=async()=>({estimation:(enControle||nPrepare++,0)||{duree_s:ANT.nf2ff.actif?DUREE.complet:DUREE.rapide}});
 let nResRendus=0;
 global.antResultatsRendre=()=>{ nResRendus++; };
 
 charger("39-campagne.js");          // campEsc
 charger("42-recherche.js");
+{ const ctl=rechControler; global.rechControler=async()=>{ enControle=true; try{ return await ctl(); }finally{ enControle=false; } }; }
 
 const raz=()=>{ LANCES=[]; SUIVIS=[]; ACCORDS=[]; DEMANDES=[]; ORDRE=[]; surSuivi=null; nConfirm=0; nPrepare=0; };
 const attendre=async()=>{ for(let i=0;i<10000&&rechEnCours();i++)await new Promise(r=>setImmediate(r)); };
@@ -331,6 +334,17 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
               LANCES.length===2&&LANCES[1].reglages.m.res_die===0.35&&/0,35 mm/.test(f.resume.repris)&&
               (tenace?f.resume.panne==="court"&&/sans le lever/.test(f.resume.repris):!f.resume.alerte&&/levé$/.test(f.resume.repris)), JSON.stringify(f.resume));
     }
+    /* Le contrôle AVANT le calcul : la maille s'affine tant que le modèle annonce des ponts, les avis graves sont gardés. */
+    let ponts=2;
+    global.oePreparer=async()=>({estimation:{duree_s:30}, resolution:{die:ANT.maillage.res_die||0.8},
+                                 ponts_maille:ANT.maillage.res_die&&ANT.maillage.res_die<=0.25?[]:new Array(ponts).fill({}),
+                                 avis:[{rang:"grave", titre:"Le port 1 est court-circuite par le cuivre qu'il traverse"}, {rang:"info", titre:"rien"}]});
+    global.oeSuivre=async()=>{ ANT.tache.etat="fini"; ANT.resultat={f:[2.3e9, 2.4e9, 2.44e9, 2.48e9, 2.6e9], s11_db:[-1, -8, -15, -8, -1], f0:2.44e9, s11_min_db:-15, z0_re:45, z0_im:5}; return ANT.tache; };
+    RECH.etat={phase:"rapide", essais:[], finalistes:[], k:0, tache:null}; LANCES=[];
+    const fc=await rechCalcul(async()=>{ POSE={id:"c01"}; ANT.maillage.res_die=0; }, "rapide");
+    verifie("contrôle avant calcul : maille affinée deux fois (0,8 → 0,2 mm), un seul calcul lancé, avis grave gardé",
+            LANCES.length===1&&LANCES[0].reglages.m.res_die===0.2&&/affinée à 0,2 mm/.test(fc.resume.controle)&&
+            !/restent soudés/.test(fc.resume.controle)&&/court-circuite par le cuivre/.test(fc.resume.controle), fc.resume.controle);
     global.oeSuivre=suivre; global.oePreparer=preparer; delete global.antResonance; LANCES=[];
   }
   RECH.spec.s11_db=-12;                                  // le cahier des charges a changé depuis l'arrêt
