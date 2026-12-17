@@ -450,26 +450,26 @@ function rechBatir(box){
     "donnez ce qu'elle doit tenir : l'outil essaie les motifs en simulation rapide, puis resimule les "+
     "meilleurs en complet. La recherche se fait sur une carte équivalente (emprise, empilage, masse pleine "+
     "hors zone) ; le dessin en cours est remplacé.</p>"+
-    '<fieldset><legend>La zone d\'antenne (mm)</legend>'+
+    '<fieldset data-rech-bloc="zone"><legend>La zone d\'antenne (mm)</legend>'+
       '<div class="rechLigne"><button class="tb" data-rech-tracer>Dessiner la zone</button>'+
       '<span class="rechCarte" data-rech-carte></span></div><div class="rechLigne">'+
       ["x1", "y1", "x2", "y2"].map(c=>rechChamp("zone."+c, c, "", "Coin de la zone, en mm, dans le repère de la carte affichée")).join("")+
     '</div><div class="rechLigne">'+
       rechChamp("zone.h", "Hauteur au-dessus", "", "Hauteur de la zone au-dessus de la face du dessus de la carte, en mm (0 : zone plane). Se tire aussi à la souris dans la vue 3D, par la face du dessus du volume.", ' min="0"')+
     '</div><label class="rechTechno" title="Cochée : tout le cuivre de l\'antenne, pied d\'alimentation compris, tient dans la zone. Décochée : le pied peut entrer de quelques millimètres dans la masse."><input type="checkbox" data-rech-case="stricte"> Zone stricte (pied d\'alimentation compris)</label></fieldset>'+
-    "<fieldset><legend>La bande</legend>"+
+    '<fieldset data-rech-bloc="bande"><legend>La bande</legend>'+
       '<label class="rechChamp large"><span>Protocole</span><select data-rech="protocole">'+
         RECH_PROTOCOLES.map(p=>'<option value="'+p.id+'">'+rechEsc(p.nom)+"</option>").join("")+
         '<option value="libre">Libre (bande saisie)</option></select></label><div class="rechLigne">'+
       rechChamp("f1", "f1", "MHz", "Bas de la bande à tenir")+rechChamp("f2", "f2", "MHz", "Haut de la bande à tenir")+
     "</div></fieldset>"+
-    "<fieldset><legend>Ce que l'antenne doit tenir</legend>"+
+    '<fieldset data-rech-bloc="tenir"><legend>Ce que l\'antenne doit tenir</legend>'+
       rechChamp("s11_db", "S11", "dB sur toute la bande", "Adaptation à tenir sur toute la bande [f1, f2] : c'est le pire point qui compte", ' max="0"')+
       rechChamp("rendement_db", "Efficacité mini", 'dB <em data-rech-pct></em>', "10·log10(Prad/Pacc) : −3 dB = 50 %", ' max="0"')+
       rechChamp("dir_max_dbi", "Directivité maxi", "dBi (vide : sans limite)", "Directivité maximale permise : une antenne d'objet se veut peu directive")+
       rechChamp("gain_min_dbi", "Gain réalisé mini", "dBi (vide : sans limite)", "Gain réalisé minimal, pertes et désadaptation comprises")+
     "</fieldset>"+
-    "<fieldset><legend>Technologies permises</legend>"+
+    '<fieldset data-rech-bloc="technos"><legend>Technologies permises</legend>'+
       RECH_TECHNOS.map(t=>'<label class="rechTechno"><input type="checkbox" data-rech-techno="'+t.id+'"> '+rechEsc(t.nom)+"</label>").join("")+
       '<div class="rechBloc" data-rech-cms><b>Antenne CMS : l\'empreinte de la fiche du fabricant</b><div class="rechLigne">'+
         rechChamp("cms.L", "L", "mm", "Longueur du corps de la puce", ' min="0"')+rechChamp("cms.W", "W", "mm", "Largeur du corps", ' min="0"')+
@@ -483,7 +483,7 @@ function rechBatir(box){
         rechChamp("patch.L", "L", "mm", "Longueur du pavé céramique", ' min="0"')+rechChamp("patch.W", "W", "mm", "Largeur du pavé", ' min="0"')+
         rechChamp("patch.H", "H", "mm", "Hauteur du pavé : il doit tenir sous la hauteur de la zone", ' min="0"')+rechChamp("patch.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+
     "</div></div></fieldset>"+
-    '<fieldset><legend>L\'effort</legend><div class="rechLigne">'+
+    '<fieldset data-rech-bloc="effort"><legend>L\'effort</legend><div class="rechLigne">'+
       rechChamp("essais", "Essais rapides", "", "Nombre de motifs essayés en simulation rapide", ' min="1" step="1"')+
       rechChamp("finalistes", "Finalistes", "", "Nombre de motifs resimulés en complet", ' min="1" step="1"')+
       rechChamp("budget_min", "Temps maxi", "min (0 : sans limite)", "Durée maximale de toute la recherche : l'outil réduit seul les essais et les finalistes pour la tenir, et le dit", ' min="0"')+

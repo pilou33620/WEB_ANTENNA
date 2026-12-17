@@ -185,6 +185,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
+│   ├── 46-client.js        le mode client : la recherche en cinq étapes, outils experts cachés (`?mode=client`)
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -208,6 +209,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
 │   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js,
 │   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
+│   │   banc-client.js      le mode client : état des étapes, verdict par critère
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -1685,6 +1687,32 @@ Ouvrir un fichier fait sortir du mode : un dessin et une carte réelle ne
 cohabitent pas, et le premier coup de crayon effacerait la seconde.
 
 ## La recherche automatique — un cahier des charges, une zone, vingt essais
+
+### Le mode client
+
+À l'ouverture, la page demande : **trouver une antenne pour un produit** (mode client) ou
+**concevoir et simuler une antenne** (mode expert). L'adresse retient le choix (`?mode=client`,
+`?mode=expert`) : un lien avec `?mode=client` s'envoie tel quel à un client, et un rechargement
+y revient. Le bouton « 👤 Mode client » de la barre et le bouton « Mode expert » de la colonne
+passent de l'un à l'autre **sans rien perdre** : c'est la même page et le même état, le client
+saisit son besoin et l'expert reprend.
+
+Le mode client cache les outils experts (dessin, exemples, campagne, réglages du solveur,
+maillage) et mène la recherche en cinq étapes, dans une colonne à gauche :
+
+| Étape | Ce qu'on y fait |
+| :--- | :--- |
+| 1 Le produit | ouvrir la carte, vérifier son empilage, ajouter le boîtier et la pile avec leur matière |
+| 2 La zone | dessiner la zone d'antenne, lui donner une hauteur |
+| 3 Le besoin | protocole ou bande, S11, efficacité, directivité, gain, technologies |
+| 4 La recherche | effort et temps maxi, chiffrage, lancement, suivi |
+| 5 Le résultat | verdict avec un feu par critère, rapport complet, vue 3D, courbes détaillées |
+
+Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
+gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle
+quand elle a tourné, sinon la simulation complète sur la carte équivalente, et il le dit.
+La disposition des panneaux du mode client n'est pas enregistrée : celle de l'expert revient
+intacte.
 
 Le bouton **🎯 Recherche** part d'un produit (la carte IPC-2581 ouverte, ou une carte dessinée,
 avec son boîtier et ses piles posés à l'étape « Autour ») et cherche l'antenne qui tient un cahier

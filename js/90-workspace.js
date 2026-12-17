@@ -79,6 +79,8 @@ let WS=wsDefault();
    retombe sur le stockage local nu, comme avant les profils. */
 const WS_SECTION="espace:"+WS_KEY;
 function wsSave(){
+  // le mode client (js/46-client.js) a sa disposition à lui, tenue en mémoire : celle de l'expert n'est pas écrasée
+  if(document.body.classList.contains("client"))return;
   // un panneau que Claude a seulement montré (pilote-antenna.js) s'enregistre tel qu'il était
   const d=typeof piloteAntennaDisposition==="function"?piloteAntennaDisposition(WS):WS;
   if(typeof profEcrire==="function"){profEcrire(WS_SECTION,d);return;}

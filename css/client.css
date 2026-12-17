@@ -1,0 +1,67 @@
+/* Le mode client (js/46-client.js) : une colonne d'étapes à gauche, la vue à
+   droite, et les outils experts cachés. Tout tient à `body.client`. */
+
+/* Le choix au démarrage */
+#cliChoix{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)}
+#cliChoix>div{display:flex;flex-direction:column;gap:12px;width:min(520px,calc(100vw - 32px));padding:22px;
+  background:var(--panel);border:1px solid var(--border2);border-radius:10px}
+#cliChoix h2{margin:0 0 4px;font-size:18px}
+#cliChoix button{display:flex;flex-direction:column;gap:4px;text-align:left;padding:14px 16px;cursor:pointer;
+  color:var(--txt);background:var(--panel2);border:1px solid var(--border2);border-radius:8px;font:inherit}
+#cliChoix button:hover,#cliChoix button:focus-visible{border-color:var(--blue)}
+#cliChoix button b{font-size:15px}
+#cliChoix button span,#cliChoix small{font-size:12px;color:var(--txt-dim)}
+
+/* La page : en-tête sur toute la largeur, colonne client, vue */
+#client{display:none}
+body.client{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+body.client>header{grid-column:1/3;grid-row:1}
+body.client>footer{grid-column:1/3;grid-row:3}
+body.client>main{grid-column:2;grid-row:2;min-width:0}
+body.client>#client{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;
+  padding:12px 14px;background:var(--panel);border-right:1px solid var(--border2);font-size:13px}
+
+/* Ce que le client ne voit pas */
+body.client>header .tools>:not(#bArreter):not(#simProgression):not(#bProjet):not(#bSaveGit):not(#bFit){display:none}
+body.client #bVueMaillage,body.client #maille3d,body.client #etapes,body.client #assistantBilan,
+body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){display:none}
+
+/* La colonne */
+#client .cliTete{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
+#client .cliPas{display:flex;gap:4px;margin:8px 0;padding:0;list-style:none}
+#client .cliPas li{flex:1;min-width:0}
+#client .cliPas button{display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;padding:6px 2px;cursor:pointer;
+  font:inherit;font-size:11px;color:var(--txt-dim);background:none;border:0;border-bottom:2px solid var(--border2)}
+#client .cliPas button i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-style:normal;
+  font-size:12px;background:var(--panel2);border:1px solid var(--border2)}
+#client .cliPas button.faite i{background:var(--green);border-color:var(--green);color:#000}
+#client .cliPas button.cours i{background:var(--yellow);border-color:var(--yellow);color:#000}
+#client .cliPas button.on{color:var(--txt);border-bottom-color:var(--blue)}
+#client .cliCorps h3{margin:0 0 6px;font-size:14px}
+#client .cliCorps p{margin:0 0 8px;font-size:12px;color:var(--txt-dim)}
+#client .cliLigne{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+#client .cliLigne>div{flex:1;min-width:0;display:flex;flex-direction:column}
+#client small{font-size:11px;color:var(--txt-dim)}
+#client .cliFeu{flex:none;width:12px;height:12px;border-radius:50%;background:var(--border2)}
+#client .cliFeu.vert{background:var(--green)}
+#client .cliFeu.orange{background:var(--yellow)}
+#client .cliFeu.rouge{background:var(--red)}
+#client .cliVerdict{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:8px;border:1px solid var(--red)}
+#client .cliVerdict.ok{border-color:var(--green)}
+#client .cliVerdict b{font-size:14px}
+#client .cliCriteres{margin:10px 0;padding:0;list-style:none}
+#client .cliCriteres li{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--border)}
+#client .cliCriteres span{flex:1;min-width:0}
+#client .cliCriteres small{min-width:86px;text-align:right}
+#client .cliActions{display:flex;flex-wrap:wrap;gap:6px}
+#client #cliBas{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
+
+/* Le panneau de recherche, rangé dans la colonne et montré bloc par bloc */
+body.client #recherche{position:static;width:auto;max-height:none;overflow:visible;padding:0;background:none;border:0;box-shadow:none}
+body.client #recherche>h3,body.client #recherche>.rechNote,body.client #recherche [data-rech-fermer],
+body.client #recherche [data-rech-rapport]{display:none}
+body.client:not([data-cli="2"]) #recherche [data-rech-bloc="zone"],
+body.client:not([data-cli="3"]) #recherche :is([data-rech-bloc="bande"],[data-rech-bloc="tenir"],[data-rech-bloc="technos"]),
+body.client:not([data-cli="4"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis,.rechMsg),
+body.client:not([data-cli="4"]):not([data-cli="5"]) #rechSuivi,
+body.client:is([data-cli="1"],[data-cli="5"]) #recherche :is(.rechErreurs,.rechAvis){display:none}
