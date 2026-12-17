@@ -84,6 +84,14 @@ function progEtat(maintenant){
   const pc=Math.max(0, Math.min(100, a.pourcent||0));
   const un={pct:pc, reste_s:encours&&a.restant_s!=null?a.restant_s:null, encours:encours,
             flou:encours&&a.restant_s==null&&pc<1};
+  /* TANT QUE LE SOLVEUR N'A RIEN PUBLIÉ (openEMS ne dit son premier pas qu'après vingt secondes
+     ou plus), la barre avance sur LE DEVIS du serveur et le temps écoulé, plafonnée à 90 % :
+     une barre à 0 % pendant la moitié d'un essai court se lisait comme un blocage. */
+  const devis=ANT.modele&&ANT.modele.estimation?+ANT.modele.estimation.duree_s:0;
+  if(un.flou&&t.etat==="calcule"&&devis>0&&t.duree>0){
+    un.pct=Math.min(90, 100*t.duree/devis); un.flou=false; un.estime=true;
+    un.reste_s=Math.max(0, devis-t.duree);
+  }
   const f=progFile();
   if(!f){ PROG.cle=""; return {un:un, tout:null, activite:encours?progActivite(t, maintenant):""}; }
   let fc=encours?pc/100:0;

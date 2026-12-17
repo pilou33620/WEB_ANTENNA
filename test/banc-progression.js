@@ -16,6 +16,13 @@ ANT.tache={id:"a", etat:"calcule", avancement:{pas:0, pourcent:0}, lignes:[]};
 let p=progEtat(100);
 ok([p.un.flou, p.tout, /openEMS démarre/.test(p.activite)], [true, null, true], "à 0 % on dit que le solveur démarre, la barre est animée");
 ok(/Aucune nouvelle ligne/.test(progEtat(100+200).activite), true, "un long silence se dit");
+{ const garde=[ANT.modele, ANT.tache.duree];
+  ANT.modele={estimation:{duree_s:60}}; ANT.tache.duree=15;
+  const q=progEtat(100+200);
+  ok([q.un.pct, q.un.flou, q.un.estime, q.un.reste_s], [25, false, true, 45], "rien de mesuré mais un devis : la barre avance au temps écoulé");
+  ANT.tache.duree=600;
+  ok(progEtat(100+200).un.pct, 90, "… plafonnée à 90 % quand le devis est dépassé");
+  ANT.modele=garde[0]; ANT.tache.duree=garde[1]; }
 ANT.tache.avancement={pas:500, pourcent:0.2, vitesse:12};
 ok(/l'impulsion entre encore/.test(progEtat(301).activite), true, "des pas sans estimation : l'impulsion entre");
 ok(/Aucune nouvelle/.test(progEtat(301).activite), false, "une nouvelle ligne efface le silence");

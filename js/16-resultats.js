@@ -475,6 +475,8 @@ function antVerdictTexte(r,bp,nf){
      d'énergie pas à pas ; c'est lui qui nomme la cause, ici on la montre. */
   /* Le texte d'un avis est du TEXTE : il est échappé au rendu, et le baliser
      afficherait les balises. Ce qui doit ressortir ressort par le rang. */
+  if(r.cuivre_ignore>0)dits.push({rang:"grave",t:"openEMS a ignoré "+r.cuivre_ignore+" morceau(x) de cuivre : aucune ligne de maillage ne les "+
+    "traverse, ils ne sont pas dans le calcul. Si ce sont des pistes de l'antenne, ce résultat ne la mesure pas : affinez le pas du diélectrique."});
   if(typeof ANT!=="undefined"&&ANT.controle)dits.push({rang:"info",t:"Contrôle avant calcul : "+ANT.controle+"."});
   if(r.diagnostic){
     dits.push({rang:"attention",t:"Aucune grandeur exploitable — "+

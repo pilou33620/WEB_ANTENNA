@@ -463,6 +463,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
     const bon=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5}, SPEC);
     verifie("résonance vraie : aucune alerte", bon.alerte===undefined&&!bon.sans_resonance);
+    const troue=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5, cuivre_ignore:26}, SPEC);
+    verifie("cuivre ignoré par openEMS : dit, et pas de réaccord", /ignoré 26/.test(troue.alerte)&&troue.sans_resonance===true);
     delete global.antResonance;
   }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);

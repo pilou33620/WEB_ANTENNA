@@ -207,6 +207,11 @@ function rechResume(r, spec, adapte){
       :"aucune résonance dans la bande simulée (S11 minimum "+d(q.s11_min_db, 2)+" dB"+(res.bord?", au bord de la bande":"")+
         ") : le f₀ affiché n'en est pas une";
   }
+  if(r&&r.cuivre_ignore>0){
+    q.sans_resonance=true; q.cuivre_ignore=r.cuivre_ignore;
+    q.alerte="openEMS a ignoré "+r.cuivre_ignore+" morceau(x) de cuivre (aucune ligne de maillage dedans) : l'antenne n'est pas entière dans ce calcul"+
+      (q.alerte?" ; "+q.alerte:"");
+  }
   return q;
 }
 
@@ -566,6 +571,7 @@ async function rechCalcul(poser, phase, adapte){
       diélectrique divisée par deux (des lignes tombent alors dans l'écart). S'il reste en
       court-circuit, c'est le dessin : l'alerte reste. shortcut: une seule reprise, à ÷ 2 ;
       viser l'écart exact (ponts_maille du modèle) si des cartes y résistent. */
+   let avant="";   // le défaut de maillage vu à la première passe, que la seconde tente de lever
    for(let passe=0; ; passe++){
     if(passe){
       const fin=(await oePreparer()).resolution.die/2/(typeof antKmm==="function"?antKmm():1);
@@ -595,9 +601,11 @@ async function rechCalcul(poser, phase, adapte){
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
-        " mm dans le diélectrique, le premier calcul ayant vu un court-circuit au port"+(fiche.resume.panne==="court"?" — sans le lever":" — levé");
+        " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
+        (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
     }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
-    if(passe||!(fiche.resume&&fiche.resume.panne==="court")||RECH_C.stop)break;
+    avant=fiche.resume&&(fiche.resume.panne==="court"?"court":fiche.resume.cuivre_ignore?"cuivre":"");
+    if(passe||!avant||RECH_C.stop)break;
     e.tache=null;
    }
   }catch(err){

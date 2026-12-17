@@ -313,6 +313,8 @@ struct Interne {
     modele: Json,
     etat: &'static str, // prepare | calcule | fini | echoue | arrete
     journal: Vec<String>,
+    /// Les « Unused primitive » d'openEMS sur un cuivre : du metal dessine qu'il n'a pas simule.
+    cuivre_ignore: i64,
     avancement: Avancement,
     // L'historique (instant, pas, energie en dB) des dernieres lignes
     // d'avancement. Il sert a estimer le temps restant -- voir `_reste`.
@@ -359,6 +361,9 @@ impl Interne {
             return;
         }
         self.journal.push(ligne.to_string());
+        if ligne.contains("Unused primitive") && ligne.contains("property: cu_") {
+            self.cuivre_ignore += 1;
+        }
         // Une simulation bavarde peut ecrire des dizaines de milliers de
         // lignes. On garde le debut (ou sont les erreurs de geometrie) et
         // la fin (ou est l'avancement), pas le milieu.
@@ -829,7 +834,7 @@ impl Tache {
         Arc::new(Tache {
             id,
             i: Mutex::new(Interne {
-                dossier, modele, etat: "prepare", journal: Vec::new(), avancement: Avancement::default(), hist: Vec::new(),
+                dossier, modele, etat: "prepare", journal: Vec::new(), cuivre_ignore: 0, avancement: Avancement::default(), hist: Vec::new(),
                 brute: Vec::new(), vitesses: Vec::new(), resultat: Json::Nul, detail: String::new(), debut: maintenant(), fin: 0.0, genre,
             }),
             proc: Mutex::new(None),
@@ -1055,6 +1060,15 @@ impl Tache {
                 i.ajouter("Aucune grandeur exploitable : la simulation n'a rien rendu de fini.");
                 i.ajouter(&d);
             }
+        }
+        // DU CUIVRE DESSINE QUE LE SOLVEUR N'A PAS SIMULE : aucune ligne de maillage ne le traverse.
+        // Le modele y veille (`_axer_cuivre`) ; ceci est le filet, lu sur ce qu'openEMS a dit.
+        if i.cuivre_ignore > 0 {
+            if let Json::Objet(o) = &mut r {
+                o.insert("cuivre_ignore".into(), i.cuivre_ignore.into());
+            }
+            let n = i.cuivre_ignore;
+            i.ajouter(&format!("ATTENTION : openEMS a ignore {n} morceau(x) de cuivre (aucune ligne de maillage dedans) : le resultat ne les contient pas."));
         }
         i.resultat = r;
         i.avancement.pourcent = 100.0;
