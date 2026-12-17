@@ -205,7 +205,11 @@ function rechResume(r, spec, adapte){
     const z=d(r.z0_re, 1)+(r.z0_im>=0?" + ":" − ")+d(Math.abs(r.z0_im), 1)+"j Ω";
     q.sans_resonance=true;
     q.panne=res.panne;
-    if(res.au_dessus){
+    const anti=res.anti;
+    if(anti){
+      q.anti=anti;
+      q.alerte="l'antenne résonne à "+d(anti.f/1e6, 0)+" MHz mais présente "+d(anti.r, 0)+" Ω au port (50 Ω attendus) : point d'alimentation mal placé, le S11 ne plonge pas";
+    }else if(res.au_dessus){
       q.f_estimee=res.au_dessus;
       q.alerte="résonance AU-DESSUS de la bande simulée, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz (au port, une self qui monte : impédance "+
         d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+"j Ω) : le motif est trop court";
@@ -514,6 +518,54 @@ function rechFinalistes(){
   e.phase="complet";
 }
 
+/* LA RETOUCHE D'UN FINALISTE D'APRÈS SA SIMULATION COMPLÈTE — mesurée, plus estimée :
+   - la longueur, quand la résonance mesurée (S11, sinon résonance parallèle, sinon estimée) est à
+     plus de 1 % de la cible ;
+   - l'écart alimentation / court-circuit d'un F inversé, quand la résistance à la résonance est
+     loin de 50 Ω : elle varie comme le carré de cet écart.
+     shortcut: loi en d² d'une prise sur un résonateur, sans la boucle du pied ; à remplacer par
+     une loi mesurée si les essais montrent qu'elle vise mal.
+   → le candidat retouché (avec `retouche`, le texte de ce qui a changé), ou null. */
+function rechRetoucher(cand, q, carte, spec){
+  spec=spec||RECH.spec; carte=carte||RECH.carte;
+  const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
+  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:q.f_estimee;
+  let n=null;
+  if(fm>0&&Math.abs(fm/fc-1)>0.01){
+    for(const part of [1, 0.75, 0.5, 0.25]){
+      try{ n=rechAccorder(cand, fc+(fm-fc)*part, fc, carte, spec); }catch(_){ n=null; }
+      if(n){ dits.push("longueur × "+nb(1+(fm/fc-1)*part)+" (résonance mesurée à "+nb(fm/1e6)+" MHz)"); break; }
+    }
+  }
+  const c=(n||cand).cotes||{};
+  if(q.anti&&(cand.motif==="ifa"||cand.motif==="mifa")&&c.d>0&&(q.anti.r>100||q.anti.r<25)){
+    const d=+Math.max(c.d*Math.sqrt(50/q.anti.r), (c.wb||0)+0.3).toFixed(3);
+    if(Math.abs(d-c.d)>0.01){
+      const m=rechClone(n||cand); m.cotes.d=d;
+      let ok=true;
+      try{ if(carte&&spec)rechTracer(carte, m, spec); }catch(_){ ok=false; }
+      if(ok){ n=m; dits.push("écart d'alimentation "+nb(c.d)+" → "+nb(d)+" mm ("+nb(q.anti.r)+" Ω mesurés à la résonance)"); }
+    }
+  }
+  if(!n||!dits.length)return null;
+  n.id=cand.id+"s"; n.retouche=dits.join(" ; ");
+  return n;
+}
+
+/* Une antenne IMPRIMÉE qui ne tient pas seule le S11 est jugée derrière un réseau d'adaptation de
+   deux composants, comme une antenne CMS : le rapport en donne les valeurs. La fiche est rejugée
+   sur le même résultat, sans nouveau calcul. */
+function rechAdapterImprime(x){
+  const f=x.complet, s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
+  if(!f||!f.resultat||x.cand.adapte||x.cand.techno!=="pcb"||!s11||s11.ok!==false)return false;
+  const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
+  if(!r.reseau||!(autre.note>f.note))return false;
+  ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
+  Object.assign(f, autre, {resume:r});
+  x.cand.adapte=true;
+  return true;
+}
+
 /* Le meilleur : conforme d'abord, puis la note. */
 function rechChoisir(){
   const e=RECH.etat, rangs=rechClasser(e.finalistes.map(x=>x.complet), true);
@@ -699,6 +751,22 @@ async function rechDerouler(){
       if(!fiche)break;
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
       x[phase]=fiche;
+      if(complet&&fiche.resultat&&!fiche.conforme){
+        /* UNE retouche mesurée, resimulée ; la meilleure des deux fiches reste. */
+        const n=rechRetoucher(x.cand, fiche.resume);
+        if(n){
+          const f2=await rechCalcul(function(){
+            rechPoserEssai(n, phase);
+            e.fiche={dessin:Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))})};
+          }, phase, n.adapte);
+          if(!f2)break;
+          if(f2.resultat&&f2.note>fiche.note){
+            f2.dessin=e.fiche?e.fiche.dessin:null; f2.resume.retouche=n.retouche+" — mieux, gardé";
+            x.cand=n; x[phase]=f2;
+          }else fiche.resume.retouche=n.retouche+" — essayé, pas mieux : motif d'origine gardé";
+        }
+        rechAdapterImprime(x);
+      }
       e.tache=null; e.fiche=null; e.k++;
       rechEtatGarder();
       rechAvance(true);

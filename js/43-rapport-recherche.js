@@ -309,7 +309,7 @@ function rrDiagTexte(etat,spec){
         "\n  maillage : "+(d.lignes||[]).map(n=>n==null?"?":n).join(" × ")+" lignes · "+(d.cellules==null?"?":Math.round(d.cellules))+" cellules · maille diélectrique "+(d.maille_die_mm==null?"?":rrNbc(d.maille_die_mm, 3))+" mm"+
         "\n  cuivre : ignoré par openEMS "+(d.cuivre_ignore||0)+" · tenu par une ligne d'axe "+(d.cuivre_axe?d.cuivre_axe.x+" en x, "+d.cuivre_axe.y+" en y":"0")+" · ponts de maille "+(d.ponts||0)+" · écarts ouverts "+(d.ecarts_ouverts||0)+
         "\n  calcul : "+v(d.duree_s, " s")+" (devis "+v(d.devis_s, " s")+") · "+(d.fils==null?"?":d.fils)+" fil(s) · "+(d.pas==null?"?":d.pas)+" pas · énergie "+v(d.energie_db, " dB")+" · tâche "+(d.tache||"?")+
-        (q.alerte?"\n  ALERTE : "+q.alerte:"")+(q.controle?"\n  contrôle : "+q.controle:"")+(q.repris?"\n  repris : "+q.repris:"")+
+        (q.alerte?"\n  ALERTE : "+q.alerte:"")+(q.controle?"\n  contrôle : "+q.controle:"")+(q.repris?"\n  repris : "+q.repris:"")+(q.retouche?"\n  retouche mesurée : "+q.retouche:"")+(q.reseau?"\n  jugé derrière un réseau d'adaptation":"")+
         (l.erreur?"\n  erreur : "+l.erreur:"")+((d.avis||[]).length?"\n  avis : "+d.avis.join(" ; "):"")+
         (q.diag?"":"\n  (pas de carnet : calcul fait avant cette version)");
     })).join("\n")+"\n"};
@@ -656,7 +656,7 @@ function rechRapportHtml(etat,spec,carte){
         :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné. ')+
        '<b>Non vérifié sur la carte réelle</b> : '+esc(reelRaison)+'.';
     v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+
-      (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
+      (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.retouche?'<br>Retouche mesurée : '+esc(qj.retouche)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
       (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+

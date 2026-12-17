@@ -429,8 +429,19 @@ function antResonanceAuDessus(r){
   return fp>f[n-1]&&fp<3*f[n-1]?fp:null;
 }
 
+/* LA RÉSONANCE PARALLÈLE VUE AU PORT : la réactance passe de la self à la capacité, la résistance
+   y culmine. C'est là qu'un F inversé résonne ; son S11 n'y plonge que si cette résistance vaut
+   celle du port — sinon le point d'alimentation est mal placé. → {f, r} ou null. */
+function antAntiResonance(r){
+  const f=(r&&r.f)||[], x=(r&&r.z_im)||[], re=(r&&r.z_re)||[];
+  for(let i=0;i+1<Math.min(f.length, x.length, re.length);i++){
+    if(x[i]>0&&x[i+1]<=0)return {f:f[i]+(f[i+1]-f[i])*x[i]/(x[i]-x[i+1]), r:Math.max(re[i], re[i+1])};
+  }
+  return null;
+}
+
 function antResonance(r){
-  const out={reelle:false, bord:false, panne:"", L_nH:null, au_dessus:null};
+  const out={reelle:false, bord:false, panne:"", L_nH:null, au_dessus:null, anti:null};
   if(!r||r.f0==null||r.s11_min_db==null||!isFinite(r.s11_min_db))return out;
   const f=r.f||[];
   if(f.length>1){
@@ -440,8 +451,9 @@ function antResonance(r){
   out.reelle=r.s11_min_db<=ANT_SEUIL_RESONANCE_DB;
   if(!out.reelle&&r.z0_re!=null&&r.z0_im!=null){
     const re=r.z0_re, im=r.z0_im;
-    out.au_dessus=antResonanceAuDessus(r);
-    if(out.au_dessus){
+    out.anti=antAntiResonance(r);
+    out.au_dessus=out.anti?null:antResonanceAuDessus(r);
+    if(out.anti||out.au_dessus){
       /* pas une panne : le pied de court-circuit d'un F inversé, vu sous la résonance */
     }else if(re<5&&Math.abs(im)<50){
       out.panne="court";

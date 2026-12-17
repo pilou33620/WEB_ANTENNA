@@ -1806,6 +1806,8 @@ des charges.
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :
 
+Un finaliste non conforme après sa simulation complète est retouché une fois d'après ce qu'elle a mesuré — longueur recalée sur la résonance mesurée, écart alimentation / court-circuit d'un F inversé recalé sur la résistance à la résonance — puis resimulé ; la meilleure des deux fiches reste. Une antenne imprimée qui ne tient toujours pas le S11 est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
+
 Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Le MIFA part d'un développé de 129 % du quart d'onde calculé.
 
 Une piste en biais plus fine que la maille est dessinée en escalier par openEMS : le serveur resserre la grille à la moitié de sa largeur sur son étendue (300 lignes par axe au plus ; au-delà un avis le dit). En mode expert, un calcul dont le résultat montre un port en court-circuit ou du cuivre ignoré par openEMS est refait une fois avec une maille du diélectrique deux fois plus fine, comme le fait la recherche automatique.
