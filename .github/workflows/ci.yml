@@ -34,3 +34,6 @@ jobs:
 
       - name: Logique de la page — ports, balayage, unités
         run: node test/banc-interface.js
+
+      - name: Envoi vers les autres outils — cuivre de l'antenne, esquisse DXF
+        run: node test/banc-transfert.js

@@ -22,6 +22,8 @@
     <button class="tb on" id="bOuvrir" title="Choisir un fichier IPC-2581 (.xml, .cvg) ou son archive .zip">📂 Ouvrir un fichier…</button>
     <button class="tb" id="bJson" title="Enregistrer le modèle traduit : il se rouvre sans que le parseur ait à retravailler">Exporter .json</button>
     <button class="tb" id="bPng" title="Image de ce qui est affiché">Exporter .png</button>
+    <button class="tb" id="bEnvCao" title="Ouvre l'éditeur PCB de WEB_CAO dans un nouvel onglet et y pose le cuivre de l'antenne (le motif de la recherche sur une carte réelle, ou la carte dessinée sans ses plans de masse), à l'origine des fichiers">📤 Vers WEB_CAO</button>
+    <button class="tb" id="bEnv3d" title="Ouvre la conception de WEB_3D dans un nouvel onglet avec une esquisse DXF du contour de la carte et du cuivre de l'antenne">📤 Vers WEB_3D</button>
     <div class="sep"></div>
     <button class="tb" id="bFit" title="Voir toute la carte">Ajuster <kbd>F</kbd></button>
     <button class="tb" id="bFlip" title="Regarder la carte par en dessous"><span id="bFlipTxt">Dessous</span> <kbd>B</kbd></button>
@@ -532,6 +534,8 @@
 <script src="js/46-client.js"></script>
 <script src="js/47-smith.js"></script>
 <script src="js/48-radar.js"></script>
+<script src="js/transfert.js"></script>
+<script src="js/49-transfert.js"></script>
 <script src="js/pilote.js"></script>
 <script src="js/pilote-antenna.js"></script>
 <script>piloteAntenna();</script>
