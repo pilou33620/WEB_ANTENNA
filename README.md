@@ -188,6 +188,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
 │   ├── 47-smith.js         l'abaque de Smith et le réseau d'adaptation (L, Pi, T ; valeurs E24 ; curseurs en direct)
 │   ├── 48-radar.js         le repérage des points d'alimentation : connecteurs RF, points de test, passifs en bout de ligne
+│   ├── 49-progression.js   la progression à deux niveaux : l'ensemble (recherche, balayage, tableau S, campagne) et la simulation en cours
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -212,7 +213,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js,
 │   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
-│   │   banc-smith.js, banc-radar.js, banc-combinaison.js  l'adaptation, le repérage des ports, la combinaison du tableau S
+│   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -1297,6 +1298,25 @@ est automatiquement analysée sur sa courbe d'énergie résiduelle :
 - **Énergie éteinte sans résultat utile** : l'impulsion s'est bien dissipée mais aucune
   réflexion physique exploitable n'apparaît. Le diagnostic oriente vers la position
   du port ou un court-circuit métallique sous-jacent.
+
+### Savoir où l'on en est — deux barres, et pourquoi 0 % n'est pas un blocage
+
+Pendant un calcul, l'en-tête, le pied de page et l'assistant montrent **deux niveaux**, en mode
+expert comme en mode client :
+
+- **Ensemble** — quand le travail enchaîne plusieurs simulations (recherche automatique, balayage,
+  tableau S, campagne) : l'étape en cours (« essai rapide 3 / 12 »), la part faite et le temps
+  restant de toute la file. Ce temps est *mesuré* : le temps déjà passé, rapporté à la part faite.
+  Avant d'avoir assez avancé pour mesurer, c'est le devis de la recherche, ou la durée de la
+  simulation en cours multipliée par ce qui reste.
+- **Cette simulation** — son pourcentage et son temps restant, extrapolé de la descente de
+  l'énergie.
+
+Au début d'une simulation il n'y a rien à mesurer : openEMS monte son maillage, puis l'impulsion
+entre dans la structure, et l'énergie ne redescend qu'ensuite. La barre s'anime alors au lieu
+d'afficher 0 %, et une phrase dit ce que fait le solveur. Si aucune ligne n'arrive pendant plus de
+90 secondes, c'est dit aussi, avec la durée du silence — normal sur un gros maillage, sinon le
+journal du solveur dit pourquoi.
 
 ### Le panneau « Champs »
 

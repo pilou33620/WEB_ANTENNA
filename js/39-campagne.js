@@ -178,7 +178,7 @@ async function campDerouler(rendre){
           campGarder();
         }
         rendre&&rendre();
-        const t=await oeSuivre(()=>rendre&&rendre());
+        const t=await oeSuivre(()=>{ rendre&&rendre(); if(typeof antBoutonsEtat==="function")antBoutonsEtat(); });
         if(!t)break;               // suivi arrêté (autre projet ouvert) : « Reprendre » le reprend
         if(CAMP.stop&&t.etat!=="fini"){                // « Reprendre » refera cette étape
           CAMP.etat.tache=null; campGarder(); break;

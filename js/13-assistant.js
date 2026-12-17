@@ -1840,6 +1840,11 @@ function antBoutonsEtat(){
   const av=(t&&t.avancement)||{};
   const pct=Math.max(0,Math.min(100,Math.round(av.pourcent||0)));
   const bal=t&&t.balayage;
+  /* L'ENSEMBLE, quand plusieurs simulations s'enchaînent (49-progression.js) :
+     c'est lui que montrent l'en-tête et le pied de page. */
+  const pg=(typeof progEtat==="function")?progEtat():null, tout=pg&&pg.tout;
+  const pctG=tout?Math.round(tout.pct):pct, resteG=tout?tout.reste_s:(av.restant_s!=null?av.restant_s:null);
+  const flou=!tout&&pg&&pg.un.flou;
 
   /* 1. Boutons du lanceur. UN CALCUL QUI SE PRÉPARE OCCUPE AUTANT QU'UN
      CALCUL QUI TOURNE : la requête de « Lancer » ou de « Vérifier le port »
@@ -1852,7 +1857,7 @@ function antBoutonsEtat(){
   if(bl){
     bl.disabled=off;
     bl.textContent=encours
-      ? (av.restant_s!=null ? "⏳ ≈ "+antDuree(av.restant_s) : "⏳ En cours…")
+      ? (resteG!=null ? "⏳ ≈ "+antDuree(resteG) : "⏳ En cours…")
       : ANT.envoi ? "⏳ Préparation…" : "▶ Lancer";
   }
   if(bl2)bl2.disabled=off;
@@ -1875,12 +1880,13 @@ function antBoutonsEtat(){
   const spf=aE("simProgFill"), spt=aE("simProgTxt"), spr=aE("simProgReste");
   const stf=aE("simTopLineFill");
   if(sp&&spf&&spt){
-    if(encours){
+    if(encours||tout){
       sp.style.display="inline-flex";
-      sp.className="sim-header-prog";
-      spf.style.width=pct+"%";
-      spt.textContent=bal ? (bal.courant+"/"+bal.total+" ("+pct+"%)") : (pct+" %");
-      if(spr)spr.textContent=av.restant_s!=null ? ("≈ "+antDuree(av.restant_s)) : "";
+      sp.className="sim-header-prog"+(flou?" flou":"");
+      sp.title=tout?tout.nom+" : "+tout.libelle:"Progression de la simulation";
+      spf.style.width=(flou?100:pctG)+"%";
+      spt.textContent=tout ? (Math.min(tout.k+1,tout.n)+"/"+tout.n+" · "+pctG+" %") : flou ? "démarrage…" : (pct+" %");
+      if(spr)spr.textContent=resteG!=null ? ("≈ "+antDuree(resteG)) : "";
     }else if(t&&t.etat==="arrete"){
       sp.style.display="inline-flex";
       sp.className="sim-header-prog arrete";
@@ -1898,10 +1904,10 @@ function antBoutonsEtat(){
     }
   }
   if(st&&stf){
-    if(encours){
+    if(encours||tout){
       st.style.display="block";
       st.className="sim-top-line";
-      stf.style.width=pct+"%";
+      stf.style.width=pctG+"%";
     }else if(t&&t.etat==="arrete"){
       st.style.display="block";
       st.className="sim-top-line arrete";
@@ -1914,12 +1920,13 @@ function antBoutonsEtat(){
   /* 4. Avancement dans le pied de page */
   const fa=aE("fAvancement");
   if(fa){
-    if(encours){
+    if(encours||tout){
       fa.style.display="inline";
-      let msg=bal
-        ? ("⏳ "+(bal.nom||"Balayage")+" "+bal.courant+"/"+bal.total+" ("+pct+"%)")
-        : ("⏳ Simulation : "+pct+"%");
-      if(av.restant_s!=null)msg+=" · reste ≈ "+antDuree(av.restant_s);
+      let msg=tout
+        ? ("⏳ "+tout.nom+" "+Math.min(tout.k+1,tout.n)+"/"+tout.n+" ("+pctG+" %)"+
+           (encours?" · cette simulation "+(flou||pg.un.flou?"démarre":pct+" %"):""))
+        : ("⏳ Simulation : "+(flou?"démarrage…":pct+" %"));
+      if(resteG!=null)msg+=" · reste ≈ "+antDuree(resteG);
       fa.textContent=msg;
     }else if(t&&t.etat==="arrete"){
       fa.style.display="inline";
@@ -1951,7 +1958,9 @@ function antBoutonsEtat(){
           '</span>'+
           '<span class="etat '+t.etat+'">'+etatLabel+'</span>'+
         '</div>'+
-        '<div class="sim-assist-jauge"><i class="sim-assist-fill" style="width:'+pct+'%"></i></div>'+
+        /* les deux niveaux, et ce que fait le solveur tant que la barre n'a rien à mesurer */
+        ((typeof progHtml==="function"&&progHtml(true))||
+         '<div class="sim-assist-jauge"><i class="sim-assist-fill" style="width:'+pct+'%"></i></div>')+
         '<div class="sim-assist-stats">'+
           '<span>Avancement : <b>'+pct+' %</b></span>'+
           resteInfo+

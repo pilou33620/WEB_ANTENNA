@@ -1007,3 +1007,17 @@ body.tel #dockR{padding-bottom:0}
 .tsCombi{margin-top:10px;padding:8px 10px;border:1px solid #2a2e35;border-radius:6px}
 .tsCombiLigne{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0}
 .tsCombiLigne input[type=range]{width:120px;vertical-align:middle}
+
+/* la progression à deux niveaux : l'ensemble, et la simulation en cours (49-progression.js) */
+.prog{margin:8px 0}
+.progL{display:flex;gap:8px;align-items:baseline;font-size:12px;margin-top:6px}
+.progL .progT{flex:1;min-width:0}
+.progL .progR{color:#8b919c;white-space:nowrap}
+.progJ{height:8px;border-radius:4px;background:#23262b;overflow:hidden;margin-top:3px}
+.progJ>i{display:block;height:100%;background:var(--accent,#3fa0ea);border-radius:4px;transition:width .4s}
+.progJ.flou>i,.sim-header-prog.flou .sim-prog-fill{
+  background:repeating-linear-gradient(90deg,#3fa0ea 0 12px,#23262b 12px 24px);
+  background-size:48px 100%;animation:progFlou 1s linear infinite}
+@keyframes progFlou{to{background-position:48px 0}}
+@media (prefers-reduced-motion:reduce){.progJ.flou>i,.sim-header-prog.flou .sim-prog-fill{animation:none}}
+.progA{font-size:12px;color:#c9ced6;margin:6px 0 0}
