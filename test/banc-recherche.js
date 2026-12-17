@@ -316,6 +316,23 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("tous les essais en erreur : fini, sans meilleur, sans plantage", RECH.etat.phase==="fini"&&RECH.etat.meilleur===-1&&
           RECH.etat.finalistes.length===0&&/aucun candidat/.test(SUIVI.innerHTML));
   global.oeSuivre=perdants;
+  { /* Un port en court-circuit : l'essai est REFAIT une fois, maille du diélectrique divisée par deux. */
+    const src=fs.readFileSync(path.join(JS, "16-resultats.js"), "utf8");
+    (0, eval)(src.slice(src.indexOf("const ANT_SEUIL_RESONANCE_DB"), src.indexOf("/* Ce que l'avis dit quand rien ne résonne")).replace(/^const /gm, "var "));
+    const suivre=global.oeSuivre, preparer=global.oePreparer, court=r=>Object.assign(r, {s11_db:r.f.map(()=>-0.01), f0:r.f[r.f.length-1], s11_min_db:-0.01, z0_re:0.02, z0_im:3.4});
+    global.oePreparer=async()=>({estimation:{duree_s:30}, resolution:{die:0.7}});
+    for(const [nom, tenace] of [["levé", false], ["non levé", true]]){
+      RECH.etat={phase:"rapide", essais:[], finalistes:[], k:0, tache:null}; LANCES=[];
+      global.oeSuivre=async()=>{ ANT.tache.etat="fini";
+                                 ANT.resultat={f:[2.3e9, 2.4e9, 2.44e9, 2.48e9, 2.6e9], s11_db:[-1, -8, -15, -8, -1], f0:2.44e9, s11_min_db:-15, z0_re:45, z0_im:5};
+                                 if(tenace||LANCES.length===1)court(ANT.resultat); return ANT.tache; };
+      const f=await rechCalcul(async()=>{ POSE={id:"c01"}; ANT.maillage.res_die=0; }, "rapide");
+      verifie("court-circuit au port : essai refait une fois, maille 0,35 mm ("+nom+")",
+              LANCES.length===2&&LANCES[1].reglages.m.res_die===0.35&&/0,35 mm/.test(f.resume.repris)&&
+              (tenace?f.resume.panne==="court"&&/sans le lever/.test(f.resume.repris):!f.resume.alerte&&/levé$/.test(f.resume.repris)), JSON.stringify(f.resume));
+    }
+    global.oeSuivre=suivre; global.oePreparer=preparer; delete global.antResonance; LANCES=[];
+  }
   RECH.spec.s11_db=-12;                                  // le cahier des charges a changé depuis l'arrêt
   raz(); surSuivi=async k=>{ if(k===3){ await rechArreter(); return "arrete"; } };
   await rechLancer(true);

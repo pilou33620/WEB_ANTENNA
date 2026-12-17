@@ -534,7 +534,20 @@ async function rechCalcul(poser, phase, adapte){
   const e=RECH.etat, complet=phase!=="rapide";
   const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
   try{
-    if(e.tache){
+   /* UN PORT EN COURT-CIRCUIT SE CORRIGE, IL NE SE NOTE PAS : la cause courante est un écart
+      antenne-masse que la grille referme. Le même essai est REFAIT UNE FOIS, maille du
+      diélectrique divisée par deux (des lignes tombent alors dans l'écart). S'il reste en
+      court-circuit, c'est le dessin : l'alerte reste. shortcut: une seule reprise, à ÷ 2 ;
+      viser l'écart exact (ponts_maille du modèle) si des cartes y résistent. */
+   for(let passe=0; ; passe++){
+    if(passe){
+      const fin=(await oePreparer()).resolution.die/2/(typeof antKmm==="function"?antKmm():1);
+      ANT.maillage.res_die=+fin.toFixed(4);
+      fiche.erreur=null;
+      await oeLancer();
+      e.tache=ANT.tache.id;
+      rechEtatGarder();
+    }else if(e.tache){
       ANT.tache={id:e.tache, etat:"en cours", lignes:[]};           // rechargement : on reprend le suivi
     }else{
       await poser();
@@ -552,7 +565,12 @@ async function rechCalcul(poser, phase, adapte){
                     {resume:rechResume(ANT.resultat, RECH.spec, adapte)});
       if(complet)fiche.resultat=ANT.resultat;
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
+      if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
+        " mm dans le diélectrique, le premier calcul ayant vu un court-circuit au port"+(fiche.resume.panne==="court"?" — sans le lever":" — levé");
     }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
+    if(passe||!(fiche.resume&&fiche.resume.panne==="court")||RECH_C.stop)break;
+    e.tache=null;
+   }
   }catch(err){
     fiche.erreur=String(err.message||err).split("\n")[0];
   }
@@ -678,6 +696,7 @@ function rechSuiviRendre(){
         "</td><td>"+(q.alerte?'<span title="'+esc(q.alerte)+'">'+(q.panne==="court"?"⚠ court-circuit":q.panne==="ouvert"?"⚠ ouvert":"⚠ aucune")+"</span>"
                      :q.f0!=null?nb(q.f0/1e6, 0):"–")+"</td><td>"+nb(q.s11_pire_db, 1)+(q.reseau?" *":"")+"</td><td>"+
         (q.rendement>0?nb(10*Math.log10(q.rendement), 1):"–")+"</td><td>"+
+        (q.repris?'<span title="'+esc(q.repris)+'">↻ </span>':"")+
         (!f?"…":f.erreur?'<span title="'+esc(f.erreur)+'">erreur</span>':nb(f.note, 2)+(complet?(f.conforme?" ✓":" ✗"):""))+"</td></tr>";
     };
     const fiches=complet?e.finalistes.map(x=>x.complet):e.essais.map(x=>x.rapide);
@@ -704,7 +723,7 @@ function rechSuiviRendre(){
         v.erreur?"en erreur — "+esc(v.erreur)+".":
         (v.conforme?"conforme":"NON conforme")+" (f₀ "+(qv.f0!=null?nb(qv.f0/1e6, 0):"–")+" MHz, S11 pire "+nb(qv.s11_pire_db, 1)+
         " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB)."+
-        (qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
+        (qv.repris?" Calcul "+esc(qv.repris)+".":"")+(qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
     }
   }
   box.innerHTML=h;
