@@ -289,6 +289,31 @@ function rrJson(etat,spec,carte){
                   "etat.plan = ce que le budget a laissé, etat.reelle = la vérification sur la carte réelle.",
             ecrit:new Date().toISOString(), spec:spec||null, carte:carte||null, etat:etat||null}, null, 1)};
 }
+/* LE RAPPORT DE DÉBOGAGE, en texte à coller : une ligne par calcul (rapide, complet, carte réelle)
+   avec ce que le port a vu, le maillage et les alertes. */
+function rrDiagLignes(etat){
+  const L=[], un=(phase, x, nom)=>{ if(x)L.push({phase:phase, nom:nom, q:rrResume(x), erreur:x.erreur||""}); };
+  ((etat&&etat.essais)||[]).forEach(x=>un("rapide", x.rapide, x.cand&&x.cand.id));
+  ((etat&&etat.finalistes)||[]).forEach(x=>un("complet", x.complet, x.cand&&x.cand.id));
+  if(etat&&etat.reelle)un("carte réelle", etat.reelle, "retenu");
+  return L;
+}
+function rrDiagTexte(etat,spec){
+  const v=(x, u)=>x==null?"?":rrNbc(x, 1)+(u||"");
+  return {nom:"recherche-antenne-debogage.txt", mime:"text/plain;charset=utf-8", contenu:
+    ["Rapport de débogage — recherche d'antenne — "+new Date().toISOString(),
+     "Bande "+(spec?rrHz(spec.f1)+" – "+rrHz(spec.f2):"?")+" · phase "+((etat&&etat.phase)||"?")].concat(rrDiagLignes(etat).map(l=>{
+      const q=l.q, d=q.diag||{};
+      return "\n["+l.phase+"] "+(l.nom||"")+
+        "\n  port : Z = "+v(d.z_re)+(d.z_im<0?" − ":" + ")+v(d.z_im==null?null:Math.abs(d.z_im))+"j Ω · f₀ "+rrHz(q.f0)+" · S11 min "+v(q.s11_min_db, " dB")+" · pire en bande "+v(q.s11_pire_db, " dB")+
+        "\n  maillage : "+(d.lignes||[]).map(n=>n==null?"?":n).join(" × ")+" lignes · "+(d.cellules==null?"?":Math.round(d.cellules))+" cellules · maille diélectrique "+(d.maille_die_mm==null?"?":rrNbc(d.maille_die_mm, 3))+" mm"+
+        "\n  cuivre : ignoré par openEMS "+(d.cuivre_ignore||0)+" · tenu par une ligne d'axe "+(d.cuivre_axe?d.cuivre_axe.x+" en x, "+d.cuivre_axe.y+" en y":"0")+" · ponts de maille "+(d.ponts||0)+" · écarts ouverts "+(d.ecarts_ouverts||0)+
+        "\n  calcul : "+v(d.duree_s, " s")+" (devis "+v(d.devis_s, " s")+") · "+(d.fils==null?"?":d.fils)+" fil(s) · "+(d.pas==null?"?":d.pas)+" pas · énergie "+v(d.energie_db, " dB")+" · tâche "+(d.tache||"?")+
+        (q.alerte?"\n  ALERTE : "+q.alerte:"")+(q.controle?"\n  contrôle : "+q.controle:"")+(q.repris?"\n  repris : "+q.repris:"")+
+        (l.erreur?"\n  erreur : "+l.erreur:"")+((d.avis||[]).length?"\n  avis : "+d.avis.join(" ; "):"")+
+        (q.diag?"":"\n  (pas de carnet : calcul fait avant cette version)");
+    })).join("\n")+"\n"};
+}
 function rechExportJson(){
   const R=typeof RECH!=="undefined"?RECH:{};
   return rrJson(R.etat,R.spec,R.carte);
@@ -649,16 +674,16 @@ function rechRapportHtml(etat,spec,carte){
     v+='<p><b>Plan d\'essais réduit pour tenir le temps maxi.</b> '+esc(plan.texte||"Moins d'essais et de finalistes que demandé ont été simulés.")+'</p>';
 
   /* ---- les exports, portés par le document lui-même ---- */
-  const exports={json:rrJson(etat,spec,carte)};
+  const exports={json:rrJson(etat,spec,carte), diag:rrDiagTexte(etat,spec)};
   if(ret){ exports.s1p=rechExportS1p(ret,reel); exports.csv=rechExportCsv(ret,reel); exports.dxf=rechExportDxf(ret); }
   const surReel=reel&&rrRes(reel)?" (carte réelle)":"";
-  const lib={s1p:"Touchstone .s1p"+surReel, csv:"S11 + diagramme .csv"+surReel, dxf:"Cuivre .dxf", json:"Toutes les données .json"};
+  const lib={s1p:"Touchstone .s1p"+surReel, csv:"S11 + diagramme .csv"+surReel, dxf:"Cuivre .dxf", json:"Toutes les données .json", diag:"Rapport de débogage .txt"};
   let h='<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
         '<title>Recherche d\'antenne — rapport</title><style>'+RR_STYLE+'</style></head><body><main>'+
         '<h1>Recherche automatique d\'antenne — rapport</h1>'+
         '<p class="sous">'+(etat?'Lancée le '+rrDate(etat.debut)+(etat.fin?' · terminée le '+rrDate(etat.fin)+' (durée '+rrDuree(etat.debut,etat.fin)+')':'')+' · ':'')+
         'Rapport écrit le '+rrDate(Date.now())+' · Antenne openEMS</p>'+v+
-        '<div class="outils">'+["s1p","csv","dxf","json"].filter(k=>exports[k]).map(k=>
+        '<div class="outils">'+["s1p","csv","dxf","json","diag"].filter(k=>exports[k]).map(k=>
           '<button type="button" data-export="'+k+'">'+lib[k]+'</button>').join("")+
         '<button type="button" onclick="print()">Imprimer</button></div>';
 

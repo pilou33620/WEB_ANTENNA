@@ -561,6 +561,20 @@ async function rechControler(){
   return dits.join(". ");
 }
 
+/* LE CARNET DE DÉBOGAGE D'UN CALCUL : ce qu'il faut pour dire, après coup, pourquoi un S11 est
+   plat (port, maillage, cuivre ignoré, durée) sans rouvrir le journal du solveur. */
+function rechDiag(t, r){
+  const m=(typeof ANT!=="undefined"&&ANT.modele)||{}, g=m.maillage||{}, e=m.estimation||{}, a=(t&&t.avancement)||{};
+  const n=v=>typeof v==="number"&&isFinite(v)?v:null;
+  return {z_re:n(r&&r.z0_re), z_im:n(r&&r.z0_im), tache:(t&&t.id)||null,
+    duree_s:n(t&&t.duree), devis_s:n(e.duree_s), cellules:n(e.cellules),
+    lignes:[g.x, g.y, g.z].map(v=>Array.isArray(v)?v.length:null),
+    maille_die_mm:n(m.resolution&&m.resolution.die), fils:n(a.fils), pas:n(a.pas), energie_db:n(a.energie_dB),
+    cuivre_ignore:(r&&r.cuivre_ignore)||0, cuivre_axe:m.cuivre_axe||null,
+    ponts:(m.ponts_maille||[]).length, ecarts_ouverts:(m.ecarts_ouverts||[]).length,
+    avis:(m.avis||[]).filter(x=>x.rang!=="info").map(x=>x.rang+" : "+x.titre)};
+}
+
 async function rechCalcul(poser, phase, adapte){
   const e=RECH.etat, complet=phase!=="rapide";
   const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
@@ -600,6 +614,7 @@ async function rechCalcul(poser, phase, adapte){
       if(complet)fiche.resultat=ANT.resultat;
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
+      fiche.resume.diag=rechDiag(t, ANT.resultat);
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");

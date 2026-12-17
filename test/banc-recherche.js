@@ -225,7 +225,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("chaque finaliste garde son essai rapide, son résultat et son dessin", e.finalistes.every(x=>x.rapide&&x.complet&&
           x.complet.resultat&&x.complet.resultat.nf2ff&&x.complet.dessin&&x.complet.dessin.el[0].id===x.cand.id&&x.complet.dessin.ports));
   verifie("le résumé porte les neuf grandeurs du contrat", Object.keys(e.finalistes[0].complet.resume).join()===
-          "f0,s11_min_db,s11_pire_db,bp_f1,bp_f2,rendement,dmax_dbi,gain_dbi,gain_realise_dbi");
+          "f0,s11_min_db,s11_pire_db,bp_f1,bp_f2,rendement,dmax_dbi,gain_dbi,gain_realise_dbi,diag");
+  verifie("… et le carnet de débogage du calcul", Array.isArray(e.finalistes[0].complet.resume.diag.lignes)&&e.finalistes[0].complet.resume.diag.cuivre_ignore===0);
   const c10=e.finalistes.find(x=>x.cand.id==="c10r");
   verifie("c10r (rendement 0,4) est non conforme", c10.complet.conforme===false&&c10.complet.note<0);
   verifie("le meilleur est c08r : conforme, la plus grande note", e.meilleur>=0&&e.finalistes[e.meilleur].cand.id==="c08r"&&

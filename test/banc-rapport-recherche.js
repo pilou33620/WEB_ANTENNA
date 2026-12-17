@@ -426,6 +426,12 @@ verifie("sans argument, les exports prennent le retenu", rechExportS1p().nom===s
 verifie("rien à exporter : null, sans lever", rechExportS1p(MEM.finalistes[0])===null&&rechExportCsv(MEM.finalistes[0])===null&&
         rechExportDxf(MEM.finalistes[0])===null&&rechTelecharger(null)===false);
 global.Blob=function(parts,o){ this.parts=parts; this.type=o.type; };
+{ const dg=rrDiagTexte({phase:"fini", essais:[{cand:{id:"c01"}, rapide:{resume:{f0:9e8, s11_min_db:-0.1, alerte:"PORT EN COURT-CIRCUIT",
+    diag:{z_re:0.02, z_im:-3.4, lignes:[40,50,20], cellules:40000, maille_die_mm:0.35, cuivre_ignore:26, duree_s:54, devis_s:60, fils:8, pas:15288, avis:["grave : pont"]}}}},
+    {cand:{id:"c02"}, rapide:{erreur:"echoue"}}], reelle:{resume:{f0:9.4e8}}}, {f1:863e6, f2:870e6}).contenu;
+  verifie("rapport de débogage : port, maillage, cuivre ignoré, alerte, et les calculs sans carnet",
+    /\[rapide\] c01\n  port : Z = 0 − 3,4j Ω/.test(dg)&&/40 × 50 × 20 lignes · 40000 cellules · maille diélectrique 0,35 mm/.test(dg)&&
+    /ignoré par openEMS 26/.test(dg)&&/ALERTE : PORT EN COURT/.test(dg)&&/erreur : echoue/.test(dg)&&/\[carte réelle\] retenu[^]*pas de carnet/.test(dg), dg); }
 verifie("rechTelecharger passe par telecharger()", rechTelecharger(dxf)===true&&dernier.nom===dxf.nom&&dernier.blob.type===dxf.mime);
 global.URL={createObjectURL(){ return "blob:x"; }, revokeObjectURL(){}};
 const tempo=global.setTimeout; global.setTimeout=()=>0;
