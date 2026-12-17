@@ -196,6 +196,8 @@ function prjAntenne(){
        tout seul sur le disque, et un projet qui renverrait à un fichier
        d'ailleurs ne se rouvrirait pas chez un collègue. */
     pieces:ANT.pieces,
+    // les deux cases du mode client (js/46-client.js) que l'état ne dit pas
+    clientEmpOk:typeof CLI!=="undefined"&&CLI.empOk, clientSansBoitier:typeof CLI!=="undefined"&&CLI.sansBoitier,
     substratCarte:!!ANT.substratCarte,
     carte3d:ANT.carte3d,
     bande:ANT.bande, uniteF:ANT.uniteF,
@@ -347,6 +349,7 @@ function prjAntAppliquer(a){
   if(Array.isArray(a.primitives))ANT.primitives=a.primitives;
   if(Array.isArray(a.pieces)&&typeof antPiecesRelire==="function")
     ANT.pieces=antPiecesRelire(a.pieces);
+  if(typeof CLI!=="undefined"){ CLI.empOk=a.clientEmpOk===true; CLI.sansBoitier=a.clientSansBoitier===true; }
   /* UN PROJET D'AVANT L'OPTION GARDE L'ANCIEN SUBSTRAT. Ses calculs ont été
      faits avec le stratifié réduit à l'emprise du cuivre : le rouvrir avec
      la carte entière changerait le S11 sans qu'on ait rien touché, et la

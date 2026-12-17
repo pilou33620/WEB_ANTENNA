@@ -1714,8 +1714,8 @@ maillage) et mène la recherche en huit étapes, dans une colonne à gauche :
 Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; **« Suivant » reste
 éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
 recherche finie les ouvre toutes). La carte d'exemple est `test/patch-2450.xml`, le seul fichier
-de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » ne sont pas enregistrés
-dans le projet : ils se redemandent après un rechargement.
+de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » s'enregistrent avec le
+projet, comme les pièces.
 
 Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
 gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle

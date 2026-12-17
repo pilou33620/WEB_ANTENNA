@@ -65,4 +65,14 @@ v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:co
 ok([v.nom, v.conforme, v.reelle, v.lignes.length], ["ifa", true, true, 1], "la carte réelle l'emporte");
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{erreur:"solveur", ecarts:[]}});
 ok(v.reelle, false, "une vérification en erreur ne juge pas");
+// Chaque message de rechSpecErreurs tombe dans un seul bac d'étape : un message
+// reformulé qui n'y tomberait plus ferait cocher une étape à tort.
+const src=fs.readFileSync(path.join(__dirname, "..", "js", "40-cahier.js"), "utf8");
+const corps=src.slice(src.indexOf("function rechSpecErreurs"), src.indexOf("\n}\n", src.indexOf("function rechSpecErreurs")));
+const msgs=[...corps.matchAll(/out\.push\(\s*"([^"]+)"/g)].map(m=>m[1]).filter(m=>!/^Aucune carte/.test(m));
+assert(msgs.length>=15, "messages trouvés : "+msgs.length);
+for(const m of msgs){
+  const bacs=Object.keys(CLI_RE).filter(k=>CLI_RE[k].test(m));
+  ok(bacs.length, 1, "« "+m+" » → "+bacs.join(","));
+}
 console.log(n+" vérifications, 0 échec");

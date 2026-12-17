@@ -23,7 +23,7 @@
    Les panneaux : le mode client a sa disposition à lui, tenue en mémoire
    (wsSave ne l'écrit pas) ; celle de l'expert est rendue telle quelle au retour.
    ============================================================================= */
-const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:"", empOk:false, sansBoitier:false};
+const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:"", empOk:false, sansBoitier:false, dit:""};
 const CLI_ETAPES=["La carte", "L'empilage", "Le boîtier", "La zone", "La bande", "Les exigences", "Le lancement", "Le résultat"];
 const CLI_COURT=["Carte", "Empilage", "Boîtier", "Zone", "Bande", "Exigences", "Lancement", "Résultat"];
 const CLI_DEMO="test/patch-2450.xml";
@@ -116,7 +116,7 @@ function cliPieces(carte){
     '<div class="cliActions"><button class="tb on" data-cli-act="importer"'+off+">+ Importer une pièce…</button>"+
       '<button class="tb" data-cli-act="boitier"'+off+' title="Une coque ABS de principe, à 2 mm de la carte">+ Boîtier de principe</button></div>'+
     '<div class="cliActions">'+piles+"</div>"+
-    '<p class="note" id="antPiecesEtat" hidden></p>'+
+    '<p class="note" id="antPiecesEtat"'+(CLI.dit?"":" hidden")+">"+CLI.dit+"</p>"+
     '<label class="cliCk"><input type="checkbox" data-cli-act="sansboitier"'+(CLI.sansBoitier?" checked":"")+
       (pieces.length||!carte?" disabled":"")+"> Pas de boîtier : le produit est une carte nue</label>"+
     "<small>Pour placer une pièce au dixième de millimètre : la vue 3D, ou le mode expert, étape « Les objets ».</small>";
@@ -241,7 +241,7 @@ function cliClic(ev){
   }
   else if(a==="empok")CLI.empOk=!CLI.empOk;
   else if(a==="sansboitier")CLI.sansBoitier=b.checked;
-  else if(a==="importer"){ const f=document.getElementById("cliPieceFichier"); f.value=""; f.click(); }
+  else if(a==="importer"){ CLI.dit=""; const f=document.getElementById("cliPieceFichier"); f.value=""; f.click(); }
   else if(a==="boitier"){ ANT.pieces.push(antPieceBoitier()); cliPiecesMaj(); }
   else if(a==="pile"){ ANT.pieces.push(antPiecePile(b.dataset.pile)); cliPiecesMaj(); }
   else if(a==="suppr"){ ANT.pieces.splice(+b.dataset.i, 1); cliPiecesMaj(); }
@@ -257,7 +257,13 @@ function cliClic(ev){
 /* La matière d'une pièce (tous ses corps fermés, comme « toutes » dans 33-pieces.js), et l'import. */
 function cliChange(ev){
   const t=ev.target;
-  if(t.id==="cliPieceFichier"){ antPiecesImporter(t.files).then(cliRendre); return; }
+  if(t.id==="cliPieceFichier"){
+    // antPiecesDire écrit dans #antPiecesEtat, que cliRendre refait : on garde son dernier mot
+    const garder=()=>{ const el=document.getElementById("antPiecesEtat"); if(el&&!el.hidden)CLI.dit=el.innerHTML; cliRendre(); };
+    const tic=setInterval(garder, 300);
+    antPiecesImporter(t.files).finally(()=>{ clearInterval(tic); garder(); });
+    return;
+  }
   if(t.dataset.cliMat==null||!t.value)return;
   const p=ANT.pieces[+t.dataset.cliMat], mat=antMatiere(t.value);
   if(!p)return;

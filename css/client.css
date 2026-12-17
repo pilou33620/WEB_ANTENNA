@@ -83,7 +83,8 @@ body.client #recherche [data-rech-rapport]{display:none}
 body.client:not([data-cli="4"]) #recherche [data-rech-bloc="zone"],
 body.client:not([data-cli="5"]) #recherche [data-rech-bloc="bande"],
 body.client:not([data-cli="6"]) #recherche :is([data-rech-bloc="tenir"],[data-rech-bloc="technos"]),
-body.client:not([data-cli="7"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis,.rechMsg),
+body.client:not([data-cli="7"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis),
+body.client:not([data-cli="4"]):not([data-cli="7"]) #recherche .rechMsg,
 body.client:not([data-cli="7"]):not([data-cli="8"]) #rechSuivi,
 body.client #recherche .rechErreurs,
 body.client:is([data-cli="1"],[data-cli="2"],[data-cli="3"],[data-cli="8"]) #recherche .rechAvis{display:none}
