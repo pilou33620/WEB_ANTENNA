@@ -211,8 +211,8 @@ function rechResume(r, spec, adapte){
       q.alerte="l'antenne résonne à "+d(anti.f/1e6, 0)+" MHz mais présente "+d(anti.r, 0)+" Ω au port (50 Ω attendus) : point d'alimentation mal placé, le S11 ne plonge pas";
     }else if(res.au_dessus){
       q.f_estimee=res.au_dessus;
-      q.alerte="résonance AU-DESSUS de la bande simulée, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz (au port, une self qui monte : impédance "+
-        d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+"j Ω) : le motif est trop court";
+      q.alerte="aucune résonance dans la bande simulée : au port, une self qui monte (impédance "+d(r.z0_re, 1)+" + "+d(Math.abs(r.z0_im), 1)+
+        "j Ω). Pour un F inversé, c'est une résonance AU-DESSUS de la bande, estimée vers "+d(res.au_dessus/1e6, 0)+" MHz : motif trop court";
     }else
     q.alerte=res.panne==="court"?"PORT EN COURT-CIRCUIT (impédance d'entrée "+z+(res.L_nH!=null?", une self de "+d(res.L_nH, 2)+" nH":"")+
         ") : le port touche la masse, l'antenne n'est pas mesurée — ce résultat ne juge pas le motif"
@@ -507,7 +507,7 @@ function rechFinalistes(){
       if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
       /* Résonance estimée au-dessus de la bande : on allonge d'autant ; si la zone ne le loge
          pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
-      else if(q.f_estimee)for(const part of [1, 0.75, 0.5, 0.25]){
+      else if(q.f_estimee&&rechParallele(x.cand))for(const part of [1, 0.75, 0.5, 0.25]){
         cand=rechAccorder(x.cand, fc+(q.f_estimee-fc)*part, fc);
         if(cand)break;
       }
@@ -526,10 +526,14 @@ function rechFinalistes(){
      shortcut: loi en d² d'une prise sur un résonateur, sans la boucle du pied ; à remplacer par
      une loi mesurée si les essais montrent qu'elle vise mal.
    → le candidat retouché (avec `retouche`, le texte de ce qui a changé), ou null. */
+/* Les motifs dont le port voit une résonance PARALLÈLE (pied de court-circuit) : pour eux seuls
+   une self qui monte veut dire « trop court ». Un monopôle trop LONG montre la même self. */
+function rechParallele(cand){ return !!cand&&(cand.motif==="ifa"||cand.motif==="mifa"); }
+
 function rechRetoucher(cand, q, carte, spec){
   spec=spec||RECH.spec; carte=carte||RECH.carte;
   const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
-  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:q.f_estimee;
+  const fm=!q.sans_resonance?q.f0:q.anti?q.anti.f:rechParallele(cand)?q.f_estimee:null;
   let n=null;
   if(fm>0&&Math.abs(fm/fc-1)>0.01){
     for(const part of [1, 0.75, 0.5, 0.25]){
@@ -538,7 +542,7 @@ function rechRetoucher(cand, q, carte, spec){
     }
   }
   const c=(n||cand).cotes||{};
-  if(q.anti&&(cand.motif==="ifa"||cand.motif==="mifa")&&c.d>0&&(q.anti.r>100||q.anti.r<25)){
+  if(q.anti&&rechParallele(cand)&&c.d>0&&(q.anti.r>100||q.anti.r<25)){
     const d=+Math.max(c.d*Math.sqrt(50/q.anti.r), (c.wb||0)+0.3).toFixed(3);
     if(Math.abs(d-c.d)>0.01){
       const m=rechClone(n||cand); m.cotes.d=d;

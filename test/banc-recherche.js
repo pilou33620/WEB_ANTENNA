@@ -465,7 +465,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const fm=[733.6e6, 867e6, 1000.5e6];
     const haut=rechResume({f:fm, s11_db:[-0.13, -0.13, -0.45], z_re:[0.47, 0.54, 2.68], z_im:[24.72, 33.88, 52.04], f0:1000.5e6, s11_min_db:-0.45, z0_re:2.68, z0_im:52.04}, SPEC);
     verifie("self qui monte : résonance estimée au-dessus de la bande (≈ 1,36 GHz), et ce n'est pas un court-circuit",
-            haut.panne===""&&haut.sans_resonance===true&&proche(haut.f_estimee, 1361e6, 5e6)&&/AU-DESSUS.*136\d MHz.*trop court/.test(haut.alerte), haut.alerte+" "+haut.f_estimee);
+            haut.panne===""&&haut.sans_resonance===true&&proche(haut.f_estimee, 1361e6, 5e6)&&/self qui monte.*AU-DESSUS.*136\d MHz.*trop court/.test(haut.alerte), haut.alerte+" "+haut.f_estimee);
     verifie("self droite (vrai court-circuit) : aucune résonance estimée", antResonanceAuDessus({f:fm, z_im:[2.49, 2.94, 3.4]})===null&&court.f_estimee===undefined);
     const bord=rechResume({f:fb, s11_db:fb.map(()=>-0.4), f0:1000.5e6, s11_min_db:-0.41, z0_re:40, z0_im:-159}, SPEC);
     verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
@@ -480,10 +480,14 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const fc=(RECH.spec.f1+RECH.spec.f2)/2;
     global.rechAccorder=(c, f0)=>{ vus.push(f0/fc); return f0/fc>1.3?null:Object.assign({}, c, {id:c.id+"r"}); };
     RECH.spec.finalistes=1;
-    RECH.etat={essais:[{cand:{id:"m1"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
+    RECH.etat={essais:[{cand:{id:"m1", motif:"mifa"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
     rechFinalistes();
     verifie("résonance estimée à 1,5 × la cible : essais à 1,5 puis 1,375 puis 1,25, et le motif est allongé",
             vus.length===3&&proche(vus[0],1.5,1e-9)&&proche(vus[1],1.375,1e-9)&&proche(vus[2],1.25,1e-9)&&RECH.etat.finalistes[0].cand.id==="m1r", JSON.stringify(vus));
+    vus.length=0;
+    RECH.etat={essais:[{cand:{id:"p1", motif:"monopole"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
+    rechFinalistes();
+    verifie("la même self sur un monopôle (trop LONG, lui) : pas de réaccord par extrapolation", vus.length===0&&RECH.etat.finalistes[0].cand.id==="p1");
     RECH.etat=g[0]; global.rechAccorder=g[1]; RECH.spec.finalistes=g[2]; }
   { /* La retouche mesurée d'un finaliste : relevé d'une simulation complète réelle (MIFA, 868 MHz). */
     const src=fs.readFileSync(path.join(JS, "16-resultats.js"), "utf8");

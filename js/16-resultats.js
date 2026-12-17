@@ -455,7 +455,7 @@ function antResonance(r){
     out.au_dessus=out.anti?null:antResonanceAuDessus(r);
     if(out.anti||out.au_dessus){
       /* pas une panne : le pied de court-circuit d'un F inversé, vu sous la résonance */
-    }else if(re<5&&Math.abs(im)<50){
+    }else if(re<5&&im>-5&&im<50){   // un court-circuit est une petite SELF : une petite capacité n'en est pas un
       out.panne="court";
       if(im>0&&r.f0>0)out.L_nH=im/(2*Math.PI*r.f0)*1e9;
     }else if(re>350||im<-300)out.panne="ouvert";
