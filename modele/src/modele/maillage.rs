@@ -513,6 +513,24 @@ pub const AXE_LARGEUR_MIN_MM: f64 = 0.1;
 pub const AXE_LIGNES_MAX: usize = 2000;
 
 /// Pose une ligne dans l'axe de chaque cuivre sans ligne. Rend (lignes en x, lignes en y).
+/// LES CUIVRES PLUS PETITS QUE LA MAILLE DANS LES DEUX SENS (un raccord d'angle de piste, une
+/// pastille) QUI TIENNENT POURTANT UN NOEUD DE LA GRILLE : aucun milieu d'arete n'y tombe, openEMS les dit « Unused primitive » et c'est sans
+/// consequence -- les pistes qu'ils raccordent se touchent deja au noeud. Les compter permet au
+/// solveur de ne s'alarmer que des AUTRES cuivres ignores.
+pub(super) fn _cuivres_ponctuels(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usize {
+    // une arete le long de `t` (milieu dans [a, b]) portee par une ligne de `u` dans [c, d]
+    let arete = |t: &[f64], a: f64, b: f64, u: &[f64], c: f64, d: f64| {
+        let i = _place(u, c);
+        i < u.len() && u[i] <= d && t.windows(2).any(|w| (a..=b).contains(&((w[0] + w[1]) / 2.0)))
+    };
+    cuivre.iter().flat_map(|b| &b.polys).filter(|p| {
+        etendue(p).is_some_and(|[x0, x1, y0, y1]| {
+            let dedans = |t: &[f64], a: f64, b: f64| t.get(_place(t, a)).is_some_and(|v| *v <= b);
+            dedans(mx, x0, x1) && dedans(my, y0, y1) && !arete(mx, x0, x1, my, y0, y1) && !arete(my, y0, y1, mx, x0, x1)
+        })
+    }).count()
+}
+
 pub(super) fn _axer_cuivre(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
     let mut n = (0, 0);
     for poly in cuivre.iter().flat_map(|b| &b.polys) {
@@ -1622,6 +1640,10 @@ mod essais_axe {
         assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (1, 1));
         assert!(mx.contains(&5.997) && my.iter().any(|y| (y - 44.4609).abs() < 1e-9));
         assert!(mx.windows(2).all(|w| w[0] < w[1]) && my.windows(2).all(|w| w[0] < w[1]));
+        // un raccord d'angle sur un noeud est « ponctuel » ; le ruban de 0,05 mm sans ligne ne l'est pas
+        assert_eq!(_cuivres_ponctuels(&cuivre, &mx, &my), 0);
+        let coin = [Bloc { polys: vec![rect(5.797, 44.2609, 6.197, 44.6609)], ..cuivre[0].clone() }];
+        assert_eq!(_cuivres_ponctuels(&coin, &mx, &my), 1);
         // le copeau de 0,05 mm reste ignore ; un second passage ne pose plus rien
         assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (0, 0));
     }
