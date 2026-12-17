@@ -1793,6 +1793,12 @@ des charges.
    et la fente sont essayées. **Zone stricte** : cochée, tout le cuivre de l'antenne et son port
    tiennent dans la zone (la masse avance alors sous le pied, dans la zone) ; décochée, le pied
    d'alimentation peut entrer de quelques millimètres dans la masse.
+   **Zone de la ligne d'excitation** (facultatif) : un second rectangle, dessiné de la même façon,
+   où la piste qui amène le signal doit passer. Il touche la zone d'antenne et finit à la puce
+   radio. Le motif est glissé le long du bord (retourné s'il le faut) pour que son pied y tombe ;
+   la ligne, de la largeur du pied (limites de piste respectées), part du pied, droite ou avec un
+   coude, et arrive au bout le plus loin de l'antenne, où est posé le port : le S11 est celui vu
+   de là. Ne vaut que pour les antennes imprimées et en fil.
    **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :
    simulation, balayage, tableau S, campagne) : avant le calcul, la maille du diélectrique est
    divisée par deux — deux fois au plus — tant que le maillage soude l'antenne à la masse, et les

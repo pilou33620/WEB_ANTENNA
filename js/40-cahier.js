@@ -68,7 +68,8 @@ const RECH={
     patch:{L:25, W:25, H:4, er:20}     // mm, pavé céramique du patch
   },
   zone:null,             // {x1,y1,x2,y2,h} en mm, x1<x2, y1<y2, repère de la carte affichée ;
-                         // h ≥ 0 au-dessus de la face du dessus (0 : zone plane)
+                         // h ≥ 0 au-dessus de la face du dessus (0 : zone plane) ;
+                         // ligne : {x1,y1,x2,y2} | null, la zone imposée à la ligne d'excitation
   carte:null,            // rendu par rechCarteCapturer() (41), figé au lancement
   etat:null              // l'avancement de la recherche (42)
 };
@@ -97,8 +98,12 @@ function rechReposer(d){
   const z=d.zone;
   // une zone gardée avant le volume n'a pas de h : elle est plane ; un ancien hb est laissé là
   RECH.zone=z&&[z.x1, z.y1, z.x2, z.y2].every(Number.isFinite)?
-    {x1:z.x1, y1:z.y1, x2:z.x2, y2:z.y2, h:rechHaut(z.h)}:null;
+    {x1:z.x1, y1:z.y1, x2:z.x2, y2:z.y2, h:rechHaut(z.h), ligne:rechLigneLue(z.ligne)}:null;
   return true;
+}
+
+function rechLigneLue(l){
+  return l&&[l.x1, l.y1, l.x2, l.y2].every(Number.isFinite)?{x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2}:null;
 }
 
 /* Une recherche tourne : le cahier des charges ne se retouche plus. */
@@ -174,6 +179,17 @@ function rechSpecErreurs(){
       if(bords.length===4)out.push("La zone d'antenne couvre toute la carte : il ne reste pas de masse.");
     }
   }
+  const l=z&&z.ligne;
+  if(l){
+    if(![l.x1, l.y1, l.x2, l.y2].every(fini)||!(l.x2-l.x1>=0.3)||!(l.y2-l.y1>=0.3))
+      out.push("La zone de la ligne d'excitation est vide ou à l'envers (il faut x1 < x2 et y1 < y2, 0,3 mm au moins).");
+    else if(b&&(l.x1<b.x1-t||l.y1<b.y1-t||l.x2>b.x2+t||l.y2>b.y2+t))
+      out.push("La zone de la ligne d'excitation sort de la carte.");
+    else if(l.x1>z.x2+0.5||l.x2<z.x1-0.5||l.y1>z.y2+0.5||l.y2<z.y1-0.5)
+      out.push("La zone de la ligne d'excitation ne touche pas la zone d'antenne : la ligne doit rejoindre le pied de l'antenne.");
+    else if(l.x1>=z.x1&&l.x2<=z.x2&&l.y1>=z.y1&&l.y2<=z.y2)
+      out.push("La zone de la ligne d'excitation est tout entière dans la zone d'antenne : elle doit en sortir, vers la puce radio.");
+  }
   if(z&&(!(z.h>=0)||!fini(z.h)))
     out.push("La hauteur de la zone au-dessus de la carte doit être un nombre positif ou nul.");
   if(!(s.f1>0)||!(s.f2>0)||!fini(s.f1)||!fini(s.f2))out.push("La bande n'est pas renseignée (f1 et f2, en MHz).");
@@ -212,6 +228,9 @@ function rechSpecAvis(){
   if(tech.includes("lds")&&!(typeof ANT!=="undefined"&&ANT.pieces&&ANT.pieces.length))
     out.push("« LDS » est coché mais aucune pièce n'est posée : sans boîtier à métalliser, cette "+
              "technologie ne donnera aucun candidat. Posez le boîtier, ou décochez « LDS ».");
+  if(z&&z.ligne&&tech.some(x=>x!=="pcb"&&x!=="fil"))
+    out.push("La zone de la ligne d'excitation ne vaut que pour les antennes imprimées et en fil : les autres "+
+             "technologies cochées gardent leur alimentation d'origine.");
   const p=RECH.spec.patch;
   if(z&&p&&tech.includes("patch")){
     const dx=z.x2-z.x1, dy=z.y2-z.y1, t=0.02;
@@ -229,28 +248,32 @@ function rechSpecAvis(){
    d'où qu'ils viennent.
    -------------------------------------------------------------------------- */
 function rechZoneVisible(){
-  if(RECH_UI.trace)return RECH_UI.trace.zone;
+  if(RECH_UI.trace&&!RECH_UI.trace.ligne)return RECH_UI.trace.zone;
   // pendant la recherche, la carte affichée est la carte équivalente : sa zone est dans RECH.carte
   if(rechEnCours()&&RECH.carte&&RECH.carte.zone&&typeof CON!=="undefined"&&CON.actif)return RECH.carte.zone;
   return RECH.zone;
 }
 function rechZonePlacer(){
+  const zv=rechZoneVisible();
+  rechCadrePlacer("rechZone", zv, "zone d'antenne ");
+  rechCadrePlacer("rechLigne", RECH_UI.trace&&RECH_UI.trace.ligne?RECH_UI.trace.zone:zv&&zv.ligne||null, "ligne ");
+}
+function rechCadrePlacer(id, z, nom){
   const cv=document.getElementById("carte"), box=document.getElementById("recherche");
   if(!cv||!cv.parentElement)return;
-  let el=document.getElementById("rechZone");
-  const z=rechZoneVisible();
+  let el=document.getElementById(id);
   const montre=!!z&&!cv.hidden&&!!V.bbox&&(RECH_UI.trace||(box&&!box.hidden));
   if(!montre){ if(el)el.hidden=true; return; }
   if(!el){
     el=document.createElement("div");
-    el.id="rechZone";
+    el.id=id;
     cv.parentElement.appendChild(el);
   }
   const k=1/antKmm(), a=w2s(z.x1*k, z.y1*k), b=w2s(z.x2*k, z.y2*k);
   const css="left:"+(cv.offsetLeft+Math.min(a.x, b.x)).toFixed(1)+"px;top:"+(cv.offsetTop+Math.min(a.y, b.y)).toFixed(1)+
             "px;width:"+Math.abs(b.x-a.x).toFixed(1)+"px;height:"+Math.abs(b.y-a.y).toFixed(1)+"px";
   if(el.dataset.css!==css){ el.dataset.css=css; el.style.cssText=css; }
-  const txt="zone d'antenne "+rechArr(z.x2-z.x1)+" × "+rechArr(z.y2-z.y1)+" mm";
+  const txt=nom+rechArr(z.x2-z.x1)+" × "+rechArr(z.y2-z.y1)+" mm";
   if(el.dataset.txt!==txt){ el.dataset.txt=txt; el.textContent=txt; }
   el.hidden=false;
 }
@@ -379,7 +402,8 @@ function rechZone3dSouris(){
    geste. La molette et le clic droit restent à la visionneuse : on peut
    zoomer avant de tirer.
    -------------------------------------------------------------------------- */
-function rechZoneTracer(){
+function rechZoneTracer(ligne){
+  ligne=ligne===true;
   if(RECH_UI.trace){ rechZoneTraceFin(); return; }
   const cv=document.getElementById("carte");
   if(!cv||cv.hidden||!rechCarteBoite()){
@@ -392,7 +416,7 @@ function rechZoneTracer(){
   };
   const pris=e=>{ e.stopPropagation(); e.preventDefault(); };
   // redessiner l'emprise ne défait pas la hauteur déjà donnée
-  const t=RECH_UI.trace={a:null, zone:null, h:RECH.zone?RECH.zone.h:0, ecoute:{
+  const t=RECH_UI.trace={a:null, zone:null, ligne:ligne, h:RECH.zone?RECH.zone.h:0, ecoute:{
     pointerdown(e){
       if(e.target!==cv||e.button!==0)return;
       pris(e);
@@ -413,7 +437,8 @@ function rechZoneTracer(){
       const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h}, b, 8/V.vue.scale*antKmm());
       rechZoneTraceFin();
       if(z.x2-z.x1<0.5||z.y2-z.y1<0.5)RECH_UI.msg="Zone trop petite : tirez un rectangle d'au moins 0,5 mm de côté.";
-      else{ RECH.zone=z; RECH_UI.msg=""; rechGarder(); }
+      else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(z); RECH_UI.msg=""; rechGarder(); }
+      else{ RECH.zone=Object.assign(z, {ligne:RECH.zone&&RECH.zone.ligne||null}); RECH_UI.msg=""; rechGarder(); }
       rechRendre();
     },
     pointercancel(){ rechZoneTraceFin(); rechRendre(); },
@@ -421,7 +446,8 @@ function rechZoneTracer(){
   }};
   for(const k of Object.keys(t.ecoute))window.addEventListener(k, t.ecoute[k], true);
   cv.classList.add("rechTrace");
-  RECH_UI.msg="Tirez un rectangle sur la carte, en partant d'un bord (Échap pour renoncer).";
+  RECH_UI.msg=ligne?"Tirez le rectangle où la ligne d'excitation doit passer, de la zone d'antenne jusqu'à la puce radio (Échap pour renoncer)."
+    :"Tirez un rectangle sur la carte, en partant d'un bord (Échap pour renoncer).";
   rechZoneSuivre();
   rechRendre();
 }
@@ -460,7 +486,13 @@ function rechBatir(box){
       ["x1", "y1", "x2", "y2"].map(c=>rechChamp("zone."+c, c, "", "Coin de la zone, en mm, dans le repère de la carte affichée")).join("")+
     '</div><div class="rechLigne">'+
       rechChamp("zone.h", "Hauteur au-dessus", "", "Hauteur de la zone au-dessus de la face du dessus de la carte, en mm (0 : zone plane). Se tire aussi à la souris dans la vue 3D, par la face du dessus du volume.", ' min="0"')+
-    '</div><label class="rechTechno" title="Cochée : tout le cuivre de l\'antenne, pied d\'alimentation compris, tient dans la zone. Décochée : le pied peut entrer de quelques millimètres dans la masse."><input type="checkbox" data-rech-case="stricte"> Zone stricte (pied d\'alimentation compris)</label></fieldset>'+
+    '</div><label class="rechTechno" title="Cochée : tout le cuivre de l\'antenne, pied d\'alimentation compris, tient dans la zone. Décochée : le pied peut entrer de quelques millimètres dans la masse."><input type="checkbox" data-rech-case="stricte"> Zone stricte (pied d\'alimentation compris)</label>'+
+      '<div class="rechBloc"><b>Zone de la ligne d\'excitation (facultatif)</b>'+
+      '<p class="rechNote">Le rectangle où la ligne doit passer : elle part du pied de l\'antenne, droite ou avec un coude, et arrive au bout le plus loin de l\'antenne, où est posé le port. Il doit toucher la zone d\'antenne.</p>'+
+      '<div class="rechLigne"><button class="tb" data-rech-tracer-ligne>Dessiner la zone de la ligne</button>'+
+      '<button class="tb" data-rech-oter-ligne>Supprimer</button></div><div class="rechLigne">'+
+      ["x1", "y1", "x2", "y2"].map(c=>rechChamp("ligne."+c, c, "", "Coin de la zone de la ligne d'excitation, en mm, dans le repère de la carte affichée")).join("")+
+      '</div></div></fieldset>'+
     '<fieldset data-rech-bloc="bande"><legend>La bande</legend>'+
       '<label class="rechChamp large"><span>Protocole</span><select data-rech="protocole">'+
         RECH_PROTOCOLES.map(p=>'<option value="'+p.id+'">'+rechEsc(p.nom)+"</option>").join("")+
@@ -511,7 +543,9 @@ function rechBatir(box){
     RECH.spec.technos=[...box.querySelectorAll("[data-rech-techno]")].filter(q=>q.checked).map(q=>q.dataset.rechTechno);
     rechGarder(); rechRendre();
   });
-  box.querySelector("[data-rech-tracer]").onclick=rechZoneTracer;
+  box.querySelector("[data-rech-tracer]").onclick=()=>rechZoneTracer();
+  box.querySelector("[data-rech-tracer-ligne]").onclick=()=>rechZoneTracer(true);
+  box.querySelector("[data-rech-oter-ligne]").onclick=()=>{ if(RECH.zone)RECH.zone.ligne=null; rechGarder(); rechRendre(); };
   /* Les fonctions des autres fichiers : appelées si elles sont là, et leur refus affiché. */
   const appel=async(nom, apres)=>{
     try{
@@ -549,6 +583,9 @@ function rechChampLire(cle, texte){
   else if(cle==="essais"||cle==="finalistes")s[cle]=Math.round(v);
   else if(cle==="budget_min")s.budget_s=Math.round(v*60);
   else if(/^(cms|patch)\./.test(cle)){ const c=cle.split("."); s[c[0]][c[1]]=v; }
+  else if(cle.startsWith("ligne.")){
+    if(RECH.zone)RECH.zone.ligne=Object.assign({x1:0, y1:0, x2:0, y2:0}, RECH.zone.ligne, {[cle.slice(6)]:v});
+  }
   else if(cle.startsWith("zone.")){
     // les quatre champs en secours du tracé : la zone existe dès qu'on en remplit un
     const b=rechCarteBoite()||{x1:0, y1:0, x2:0, y2:0}, c=cle.slice(5);
@@ -560,6 +597,7 @@ function rechChampValeur(cle){
   const s=RECH.spec;
   const v=cle==="f1"||cle==="f2"?+(s[cle]/1e6).toFixed(4):cle==="budget_min"?+(s.budget_s/60).toFixed(2):
           /^(cms|patch)\./.test(cle)?s[cle.split(".")[0]][cle.split(".")[1]]:
+          cle.startsWith("ligne.")?(RECH.zone&&RECH.zone.ligne?RECH.zone.ligne[cle.slice(6)]:null):
           cle.startsWith("zone.")?(RECH.zone?RECH.zone[cle.slice(5)]:null):s[cle];
   return v==null||(typeof v==="number"&&!Number.isFinite(v))?"":String(v);
 }
@@ -584,9 +622,15 @@ function rechRendre(){
   box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
   box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";
   const tr=box.querySelector("[data-rech-tracer]");
-  tr.textContent=RECH_UI.trace?"Renoncer au tracé":RECH.zone?"Redessiner la zone":"Dessiner la zone";
-  tr.classList.toggle("on", !!RECH_UI.trace);
+  const tl=RECH_UI.trace&&RECH_UI.trace.ligne, zl=RECH.zone&&RECH.zone.ligne;
+  tr.textContent=RECH_UI.trace&&!tl?"Renoncer au tracé":RECH.zone?"Redessiner la zone":"Dessiner la zone";
+  tr.classList.toggle("on", !!RECH_UI.trace&&!tl);
   tr.disabled=court;
+  const trl=box.querySelector("[data-rech-tracer-ligne]");
+  trl.textContent=tl?"Renoncer au tracé":zl?"Redessiner la zone de la ligne":"Dessiner la zone de la ligne";
+  trl.classList.toggle("on", !!tl);
+  trl.disabled=court||!RECH.zone;
+  box.querySelector("[data-rech-oter-ligne]").disabled=court||!zl;
   box.querySelector("[data-rech-erreurs]").innerHTML=court?"":err.map(e=>"<li>"+rechEsc(e)+"</li>").join("");
   box.querySelector("[data-rech-avis]").innerHTML=court?"":rechSpecAvis().map(e=>"<li>"+rechEsc(e)+"</li>").join("");
   box.querySelector("[data-rech-msg]").textContent=RECH_UI.msg;

@@ -52,7 +52,8 @@ function cliFaire(){
      ["Chaque pièce a une matière simulée (pas « ignorée »)", pieces.every(p=>p.corps.some(c=>c.matiere!=="ignore"))]],
     [["Rectangle dessiné sur la carte", carte&&!!z],
      ["Il tient dans la carte et touche un bord, sans la couvrir", !!z&&sans(CLI_RE.zone)],
-     ["Hauteur donnée, pour une antenne en volume", !!z&&z.h>0, true]],
+     ["Hauteur donnée, pour une antenne en volume", !!z&&z.h>0, true],
+     ["Zone de la ligne d'excitation dessinée, si le routage l'impose", !!z&&!!z.ligne, true]],
     [["Bande donnée : f1 < f2, en MHz", sans(CLI_RE.bande)]],
     [["Limites valides : S11, efficacité, directivité, gain", sans(CLI_RE.lim)],
      ["Au moins une technologie permise, avec ses cotes", sans(CLI_RE.tech)]],
@@ -156,7 +157,10 @@ function cliCorps(et, faire){
   if(n===4)return "<p>Dessinez sur la carte, à la souris, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
     "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
     cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+
-      "5 mm pour un fil.")+l+corriger;
+      "5 mm pour un fil.")+
+    "<p>Facultatif : dessinez aussi la <b>zone de la ligne d'excitation</b>, le rectangle où la piste qui amène le signal doit passer. "+
+    "Elle touche la zone d'antenne et finit à la puce radio ; l'outil y trace la ligne et pose le port au bout.</p>"+
+    cliAide("<b>Exemple</b> : un couloir de 3 × 10 mm entre la sortie RF de la puce et le bas de la zone d'antenne.")+l+corriger;
   if(n===5)return "<p>Choisissez le protocole : la bande se remplit seule. Sinon, donnez f1 et f2.</p>"+
     cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger;
   if(n===6)return "<p>Dites ce que l'antenne doit tenir, et les technologies permises dans le produit.</p>"+

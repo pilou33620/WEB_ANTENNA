@@ -121,6 +121,12 @@ function rechCarteCapturer(){
            h:Math.max(+zs.h||0, 0)};
   if(!(z.x2-z.x1>RECH_BORD_TOL)||!(z.y2-z.y1>RECH_BORD_TOL))
     throw new Error("La zone d'antenne est vide ou hors de la carte ("+rechNb(L)+" × "+rechNb(W)+" mm).");
+  if(zs.ligne){
+    const l=zs.ligne;
+    z.ligne={x1:borne(l.x1-ox, L), y1:borne(l.y1-oy, W), x2:borne(l.x2-ox, L), y2:borne(l.y2-oy, W)};
+    if(!(z.ligne.x2-z.ligne.x1>RECH_BORD_TOL)||!(z.ligne.y2-z.ligne.y1>RECH_BORD_TOL))
+      throw new Error("La zone de la ligne d'excitation est vide ou hors de la carte.");
+  }
   /* Le bord touché. En coin, celui que la zone longe le plus : le motif s'étire le long du bord. */
   const large=z.x2-z.x1, haute=z.y2-z.y1;
   const touche={haut:z.y2>=W-RECH_BORD_TOL, bas:z.y1<=RECH_BORD_TOL,
@@ -156,6 +162,7 @@ function rechRepere(carte){
   R.a=enX?z.x2-z.x1:z.y2-z.y1;       // le long du bord
   R.p=enX?z.y2-z.y1:z.x2-z.x1;       // en profondeur
   R.pt=(u, v)=>[R.o[0]+u*R.u[0]+v*R.v[0], R.o[1]+u*R.u[1]+v*R.v[1]];
+  R.inv=(x, y)=>[(x-R.o[0])*R.u[0]+(y-R.o[1])*R.u[1], (x-R.o[0])*R.v[0]+(y-R.o[1])*R.v[1]];
   R.rect=function(u1, v1, u2, v2){
     const a=R.pt(u1, v1), b=R.pt(u2, v2);
     return {x1:Math.min(a[0], b[0]), y1:Math.min(a[1], b[1]), x2:Math.max(a[0], b[0]), y2:Math.max(a[1], b[1])};
@@ -356,6 +363,58 @@ const RECH_PROPRES={
 };
 
 /* ==========================================================================
+   La ligne d'excitation dans SON couloir (zone.ligne, facultatif)
+   --------------------------------------------------------------------------
+   Le client impose où la ligne passe et où elle arrive : le motif est glissé
+   le long du bord pour que son pied tombe dans le couloir, et une piste de la
+   largeur du pied (bornée par les limites de piste) part du pied, droite ou
+   avec UN coude, jusqu'au bout du couloir le plus loin de l'antenne — là est
+   posé le port. Tout en (u, v) ; `du` est le glissement qu'aurait eu le motif.
+   Rend {du, pts, w, long}, ou lève une Error lisible.
+   shortcut: un seul coude et un couloir rectangulaire ; un vrai routage le
+   jour où il faut contourner un composant.
+   ========================================================================== */
+function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
+  const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
+  const w=q.wf>0?q.wf:Math.max(pmin, pmax>0?Math.min(port.w, pmax):port.w), m=w/2+RECH_JEU;
+  const a=R.inv(ligne.x1, ligne.y1), b=R.inv(ligne.x2, ligne.y2);
+  const C={u1:Math.min(a[0], b[0])+m, u2:Math.max(a[0], b[0])-m, v1:Math.min(a[1], b[1])+m, v2:Math.max(a[1], b[1])};
+  const pv=port.y+dy;
+  if(C.u2<C.u1)throw new Error(nom+" : zone de la ligne trop étroite pour une piste de "+rechNb(w)+" mm");
+  if(C.v2<pv-0.5)throw new Error(nom+" : la zone de la ligne s'arrête à "+rechNb(pv-C.v2)+" mm du pied de l'antenne — étendez-la jusqu'à la zone d'antenne");
+  if(C.v1>pv)throw new Error(nom+" : la zone de la ligne ne descend pas sous le pied de l'antenne");
+  const profond=C.v2-C.v1>=C.u2-C.u1, borne=(v, lo, hi)=>Math.min(hi, Math.max(lo, v));
+  const vise=profond?(C.u1+C.u2)/2:borne(port.x+du, C.u1, C.u2);
+  const du2=borne(vise-port.x, RECH_JEU-B.u1, R.a-RECH_JEU-B.u2), pu=port.x+du2;
+  if(pu<C.u1-1e-6||pu>C.u2+1e-6)
+    throw new Error(nom+" : son pied ne peut pas tomber dans la zone de la ligne (il en reste à "+
+                    rechNb(Math.max(C.u1-pu, pu-C.u2))+" mm) — élargissez-la ou déplacez-la le long du bord");
+  /* Le reste du motif (court-circuit d'un F inversé…) : la ligne ne doit pas le toucher. */
+  const autres=loc.filter(el=>!el.trou).map(conBoite)
+    .filter(o=>!(port.x>=o.x1-1e-6&&port.x<=o.x2+1e-6&&pv>=o.y1-1e-6&&pv<=o.y2+1e-6));
+  const libre=function(pts){
+    for(let i=1; i<pts.length; i++){
+      const x1=Math.min(pts[i-1][0], pts[i][0])-m-du2, x2=Math.max(pts[i-1][0], pts[i][0])+m-du2;
+      const y1=Math.min(pts[i-1][1], pts[i][1])-m, y2=Math.max(pts[i-1][1], pts[i][1])+m;
+      if(autres.some(o=>o.x1<x2&&o.x2>x1&&o.y1<y2&&o.y2>y1))return false;
+    }
+    return true;
+  };
+  /* Couloir profond : l'arrivée au milieu du fond. Couloir large : à un bout, le plus loin du pied d'abord. */
+  const vm=Math.max(C.v1, Math.min(pv, (C.v1+C.v2-m)/2));
+  const bouts=profond?[[(C.u1+C.u2)/2, C.v1]]:
+    [C.u1, C.u2].sort((x, y)=>Math.abs(y-pu)-Math.abs(x-pu)).map(u=>[u, vm]);
+  for(const A of bouts){
+    const pts=[[pu, pv], [pu, A[1]], A].filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
+    if(!libre(pts))continue;
+    let long=0;
+    for(let i=1; i<pts.length; i++)long+=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+    return {du:du2, pts:pts, w:w, long:long};
+  }
+  throw new Error(nom+" : la ligne d'excitation toucherait le reste du motif dans sa zone");
+}
+
+/* ==========================================================================
    Le tracé d'un candidat dans la zone
    --------------------------------------------------------------------------
    Rend le motif EN COORDONNÉES DE CARTE, sans rien poser : c'est la même
@@ -385,9 +444,18 @@ function rechTracer(carte, cand, spec){
   const etend=function(x1, y1, x2, y2){
     B.u1=Math.min(B.u1, x1); B.v1=Math.min(B.v1, y1); B.u2=Math.max(B.u2, x2); B.v2=Math.max(B.v2, y2);
   };
+  /* RETOURNÉ le long du bord (place.miroir) : pour amener le pied d'un motif imprimé dans la zone
+     de sa ligne. Jamais un fil : une hélice changerait de sens. */
+  const miroir=!!(cand.place&&cand.place.miroir)&&!propre&&!t.fils;
+  if(miroir)t.port=Object.assign({}, t.port, {x:-t.port.x});
   const loc=formes.map(function(fo){
     const el=Object.assign({}, fo);
     if(fo.pts)el.pts=fo.pts.map(a=>a.slice());
+    if(miroir){
+      if(el.type==="rect"){ const x=el.x1; el.x1=-el.x2; el.x2=-x; }
+      else if(el.type==="via")el.x=-el.x;
+      else el.pts.forEach(a=>{ a[0]=-a[0]; });
+    }
     conDeplacer(el, 0, dy);
     if(!el.trou){ const b=conBoite(el); etend(b.x1, b.y1, b.x2, b.y2); }
     return el;
@@ -423,7 +491,9 @@ function rechTracer(carte, cand, spec){
   if(spec.stricte&&B.v1<-1e-6)
     throw new Error(nom+" : zone stricte, et le motif sortirait de la zone de "+rechNb(-B.v1)+" mm côté masse");
   const pos=(cand.place&&cand.place.pos)||"centre";
-  const du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
+  let du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
+  const exc=(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom):null;
+  if(exc)du=exc.du;
   const elements=loc.map(function(el){
     conDeplacer(el, du, 0);
     if(el.type==="rect")Object.assign(el, R.rect(el.x1, el.y1, el.x2, el.y2));
@@ -431,7 +501,9 @@ function rechTracer(carte, cand, spec){
     else el.pts=el.pts.map(p=>R.pt(p[0], p[1]));
     return conArrondir(el);
   });
-  const pp=R.pt(t.port.x+du, t.port.y+dy), tourne=R.u[0]===0;
+  if(exc&&exc.pts.length>1)elements.push(conArrondir(gPiste("haut", "ANTENNE", exc.pts.map(p=>R.pt(p[0], p[1])), exc.w)));
+  const arr=exc?exc.pts[exc.pts.length-1]:null;
+  const pp=arr?R.pt(arr[0], arr[1]):R.pt(t.port.x+du, t.port.y+dy), tourne=R.u[0]===0;
   fils.forEach(function(gen){
     const p=R.pt(gen.pied[0]+du, gen.pied[1]);
     gen.pied=[+p[0].toFixed(4), +p[1].toFixed(4), 0];
@@ -451,8 +523,10 @@ function rechTracer(carte, cand, spec){
   const choc=(carte.pieces&&carte.pieces.length)?rechCollision(carte, rechPoints(fils, prims)):null;
   if(choc)throw new Error(nom+" : il couperait la pièce « "+choc.piece+" » (corps « "+choc.corps+" »)");
   return {
-    elements:elements, fils:fils, ligne:t.ligne||null, prims:prims,
-    port:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
+    /* Avec un couloir, le port est au bout de la ligne : rien n'est ramené, le S11 est celui vu de là. */
+    elements:elements, fils:fils, ligne:exc?null:t.ligne||null, prims:prims,
+    port:exc?{x:pp[0], y:pp[1], w:exc.w, l:exc.w}:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
+    excitation:exc?{w:exc.w, long:+exc.long.toFixed(2)}:null, miroir:miroir,
     /* L'emprise de ce qui est DANS la zone, et de combien le pied d'alimentation en sort côté masse. */
     emprise:Object.assign(R.rect(B.u1+du, Math.max(B.v1, 0), B.u2+du, B.v2), {z:+B.z2.toFixed(4)}),
     pied:+Math.max(-B.v1, 0).toFixed(4),
@@ -522,8 +596,15 @@ function rechJeux(motif, carte, spec, c){
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
     const wz=lp(d.wb), Q=conMifaQuart(c);
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
-    const Lx2=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3);
-    [0.7, 0.5, 0.35, 0.25].forEach(function(k){
+    const pleine=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[pleine];
+    /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
+       raccourcie à ce qui reste du côté le plus long du couloir — rechCandidats essaie aussi le motif retourné. */
+    if(carte.zone.ligne){
+      const l=carte.zone.ligne, uc=(R.inv(l.x1, l.y1)[0]+R.inv(l.x2, l.y2)[0])/2;
+      const court=+Math.min(Q*0.7, Math.max(uc, R.a-uc)+d.d-RECH_JEU-2*wz-0.5).toFixed(3);
+      if(court>0&&court<pleine)empreintes.push(court);
+    }
+    empreintes.forEach(Lx2=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
       const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
       if(!(haut>0.3)||!(dents>0))return;
@@ -531,7 +612,7 @@ function rechJeux(motif, carte, spec, c){
       if(Lx2/n/2-wz<wz/2)return;
       jeu({Lx:Lx2, n:n, ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone");
-    });
+    }));
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
        pied et l'inclinaison, jusqu'à ce que la hauteur de la zone permet. */
@@ -639,15 +720,25 @@ function rechCandidats(carte, spec){
       catch(e){ refus.push(RECH_NOMS[motif]+" : "+e.message); return []; }
       const bons=[], vus=new Set();
       let raison=jeux.raison||"";
+      const couloir=!!carte.zone.ligne;
       jeux.forEach(function(j){
-        const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes, place:j.place,
-                    accord:RECH_ACCORD[motif], note:j.note};
-        if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
-        const cle=JSON.stringify([j.cotes, j.place]);
+        const cle=JSON.stringify([j.cotes, couloir?Object.assign({}, j.place, {pos:0}):j.place]);
         if(vus.has(cle))return;
         vus.add(cle);
-        try{ rechTracer(carte, cand, spec); bons.push(cand); }
-        catch(e){ if(!raison)raison=e.message; }
+        /* Avec une zone imposée à la ligne, le motif est essayé à l'endroit puis retourné : le premier qui tient. */
+        for(const miroir of couloir?[false, true]:[false]){
+          const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes,
+                      place:miroir?Object.assign({}, j.place, {miroir:true}):j.place, accord:RECH_ACCORD[motif], note:j.note};
+          if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
+          try{
+            const tr=rechTracer(carte, cand, spec);
+            if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
+            bons.push(cand);
+            break;
+          }
+          /* le refus qui parle de la zone de la ligne passe devant : c'est elle que le client peut corriger */
+          catch(e){ if(!raison||(/ligne/.test(e.message)&&!/ligne/.test(raison)))raison=e.message; }
+        }
       });
       if(!bons.length)refus.push(raison.indexOf(RECH_NOMS[motif])===0?raison:RECH_NOMS[motif]+" : "+(raison||"aucun jeu de cotes"));
       return bons;

@@ -37,6 +37,10 @@
   border:1.5px dashed var(--yellow);background:rgba(255,210,60,.10);
   color:var(--yellow);font-size:10.5px;line-height:1.2;padding:2px 4px;white-space:nowrap}
 #rechZone[hidden]{display:none}
+#rechLigne{position:absolute;box-sizing:border-box;pointer-events:none;z-index:3;overflow:hidden;
+  border:1.5px dashed #4aa3ff;background:rgba(74,163,255,.12);
+  color:#4aa3ff;font-size:10.5px;line-height:1.2;padding:2px 4px;white-space:nowrap}
+#rechLigne[hidden]{display:none}
 canvas.rechTrace{cursor:crosshair!important}
 
 /* Le suivi de la recherche (js/42-recherche.js) */

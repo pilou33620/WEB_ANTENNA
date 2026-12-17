@@ -484,6 +484,11 @@ function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre,prims){
   if(zone)
     s+='<rect x="'+X(zone.x1)+'" y="'+Y(zone.y2)+'" width="'+((zone.x2-zone.x1)*k).toFixed(2)+'" height="'+
        ((zone.y2-zone.y1)*k).toFixed(2)+'" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
+  if(zone&&zone.ligne){
+    const l=zone.ligne;
+    s+='<rect x="'+X(l.x1)+'" y="'+Y(l.y2)+'" width="'+((l.x2-l.x1)*k).toFixed(2)+'" height="'+
+       ((l.y2-l.y1)*k).toFixed(2)+'" fill="none" stroke="#1d6fd1" stroke-dasharray="5 3"/>';
+  }
   for(const o of prims||[])s+=rrSvgPrim(o,0,1,X,Y);
   for(const p of ports||[])
     if(isFinite(p.x)&&isFinite(p.y))
@@ -705,6 +710,9 @@ function rechRapportHtml(etat,spec,carte){
              " d'une carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":C?"carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":"—"]),
     rrLigne(["Zone stricte", spec.stricte?"oui : tout le cuivre de l'antenne, pied d'alimentation compris, tient dans la zone"
              :"non : le pied d'alimentation peut sortir de la zone"])]
+   .concat(C&&C.zone&&C.zone.ligne?[rrLigne(["Zone de la ligne d'excitation", rrNbc(C.zone.ligne.x2-C.zone.ligne.x1,2)+" × "+
+             rrNbc(C.zone.ligne.y2-C.zone.ligne.y1,2)+" mm (pointillé bleu) : la ligne part du pied de l'antenne et arrive au bout le plus loin, "+
+             "où est le port — le S11 est celui vu de là"])]:[])
    .concat(+spec.piste_min>0||+spec.piste_max>0?[rrLigne(["Largeur des pistes imprimées",
              (+spec.piste_min>0?"≥ "+rrNbc(+spec.piste_min,2)+" mm":"")+(+spec.piste_min>0&&+spec.piste_max>0?", ":"")+
              (+spec.piste_max>0?"≤ "+rrNbc(+spec.piste_max,2)+" mm":"")])]:[])
