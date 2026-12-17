@@ -630,6 +630,7 @@ async function rechArreter(){
 function rechAvance(tout){
   if(tout&&typeof rechRendre==="function")try{ rechRendre(); }catch(_){}
   rechSuiviRendre();
+  if(typeof antBoutonsEtat==="function")antBoutonsEtat();   // l'en-tête et le pied de page suivent aussi
 }
 
 function rechSuiviRendre(){
@@ -645,8 +646,7 @@ function rechSuiviRendre(){
              "aucun élément (déjà adaptée)";
     };
     const n=complet?e.finalistes.length:e.essais.length;
-    const tache=RECH_C.enCours&&ANT.tache?" — "+esc(ANT.tache.etat||"")+
-                (ANT.tache.progres!=null?" "+ANT.tache.progres+" %":""):"";
+    const tache="";
     h+='<p class="rechAvance">'+(
       e.phase==="fini"?(e.meilleur<0?"Recherche terminée : aucun candidat n'a rendu de résultat exploitable.":
         "Recherche terminée : « "+esc(e.finalistes[e.meilleur].cand.nom||e.finalistes[e.meilleur].cand.id)+" » est retenu"+
@@ -654,7 +654,8 @@ function rechSuiviRendre(){
          ", le plus proche du cahier des charges — il ne le tient PAS en entier.")):
       (reelle?"Vérification du retenu sur la carte réelle":
        (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n)+
-      (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":tache))+"</p>";
+      (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":tache))+"</p>"+
+      (RECH_C.enCours&&typeof progHtml==="function"?progHtml(true):"");
     if(e.plan&&(e.plan.reduit||e.plan.depasse))h+='<p class="rechNote">'+esc(e.plan.texte)+"</p>";
     const ligne=function(rang, cand, f, classe){
       const q=(f&&f.resume)||{};
