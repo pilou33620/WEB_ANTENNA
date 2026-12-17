@@ -123,7 +123,7 @@ function rechCarteCapturer(){
     throw new Error("La zone d'antenne est vide ou hors de la carte ("+rechNb(L)+" × "+rechNb(W)+" mm).");
   if(zs.ligne){
     const l=zs.ligne;
-    z.ligne={x1:borne(l.x1-ox, L), y1:borne(l.y1-oy, W), x2:borne(l.x2-ox, L), y2:borne(l.y2-oy, W)};
+    z.ligne={x1:borne(l.x1-ox, L), y1:borne(l.y1-oy, W), x2:borne(l.x2-ox, L), y2:borne(l.y2-oy, W), bout:l.bout||"auto"};
     if(!(z.ligne.x2-z.ligne.x1>RECH_BORD_TOL)||!(z.ligne.y2-z.ligne.y1>RECH_BORD_TOL))
       throw new Error("La zone de la ligne d'excitation est vide ou hors de la carte.");
   }
@@ -383,7 +383,18 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
   if(C.u2<C.u1)throw new Error(nom+" : zone de la ligne trop étroite pour une piste de "+rechNb(w)+" mm");
   if(C.v2<pv-0.5)throw new Error(nom+" : la zone de la ligne s'arrête à "+rechNb(pv-C.v2)+" mm du pied de l'antenne — étendez-la jusqu'à la zone d'antenne");
   if(C.v1>pv)throw new Error(nom+" : la zone de la ligne ne descend pas sous le pied de l'antenne");
-  const profond=C.v2-C.v1>=C.u2-C.u1, borne=(v, lo, hi)=>Math.min(hi, Math.max(lo, v));
+  /* LE BOUT D'ARRIVÉE choisi par le client (un côté de sa zone, sur la carte) : vu d'ici, le fond
+     (−v), ou un bout le long du bord (−u, +u). Le côté de l'antenne n'est pas une arrivée. */
+  let cote=null;
+  if(ligne.bout&&ligne.bout!=="auto"){
+    const s={gauche:[-1, 0], droite:[1, 0], bas:[0, -1], haut:[0, 1]}[ligne.bout];
+    if(s){
+      const su=s[0]*R.u[0]+s[1]*R.u[1], sv=s[0]*R.v[0]+s[1]*R.v[1];
+      if(sv>0.5)throw new Error(nom+" : le bout d'arrivée choisi pour la ligne (« "+ligne.bout+" ») est du côté de l'antenne — choisissez-en un autre");
+      cote=sv<-0.5?"fond":su<0?"u1":"u2";
+    }
+  }
+  const profond=cote?cote==="fond":C.v2-C.v1>=C.u2-C.u1, borne=(v, lo, hi)=>Math.min(hi, Math.max(lo, v));
   const vise=profond?(C.u1+C.u2)/2:borne(port.x+du, C.u1, C.u2);
   const du2=borne(vise-port.x, RECH_JEU-B.u1, R.a-RECH_JEU-B.u2), pu=port.x+du2;
   if(pu<C.u1-1e-6||pu>C.u2+1e-6)
@@ -402,7 +413,7 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
   };
   /* Couloir profond : l'arrivée au milieu du fond. Couloir large : à un bout, le plus loin du pied d'abord. */
   const vm=Math.max(C.v1, Math.min(pv, (C.v1+C.v2-m)/2));
-  const bouts=profond?[[(C.u1+C.u2)/2, C.v1]]:
+  const bouts=profond?[[(C.u1+C.u2)/2, C.v1]]:cote?[[C[cote], vm]]:
     [C.u1, C.u2].sort((x, y)=>Math.abs(y-pu)-Math.abs(x-pu)).map(u=>[u, vm]);
   for(const A of bouts){
     const pts=[[pu, pv], [pu, A[1]], A].filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
@@ -501,7 +512,8 @@ function rechTracer(carte, cand, spec){
     else el.pts=el.pts.map(p=>R.pt(p[0], p[1]));
     return conArrondir(el);
   });
-  if(exc&&exc.pts.length>1)elements.push(conArrondir(gPiste("haut", "ANTENNE", exc.pts.map(p=>R.pt(p[0], p[1])), exc.w)));
+  /* `ligne` : la marque que lit la carte réelle (45) pour isoler cette piste du cuivre existant, segment par segment. */
+  if(exc&&exc.pts.length>1)elements.push(Object.assign(conArrondir(gPiste("haut", "ANTENNE", exc.pts.map(p=>R.pt(p[0], p[1])), exc.w)), {ligne:true}));
   const arr=exc?exc.pts[exc.pts.length-1]:null;
   const pp=arr?R.pt(arr[0], arr[1]):R.pt(t.port.x+du, t.port.y+dy), tourne=R.u[0]===0;
   fils.forEach(function(gen){

@@ -1798,7 +1798,10 @@ des charges.
    radio. Le motif est glissé le long du bord (retourné s'il le faut) pour que son pied y tombe ;
    la ligne, de la largeur du pied (limites de piste respectées), part du pied, droite ou avec un
    coude, et arrive au bout le plus loin de l'antenne, où est posé le port : le S11 est celui vu
-   de là. Ne vaut que pour les antennes imprimées et en fil.
+   de là. « Arrivée de la ligne » choisit ce bout (gauche, droite, bas, haut de la zone ;
+   automatique : le fond d'une zone profonde, le bout le plus loin du pied d'une zone large).
+   Sur la carte réelle, le cuivre existant de la couche du dessus cède la place à la ligne et au
+   pied, à 0,3 mm près, et le rapport le dit. Ne vaut que pour les antennes imprimées et en fil.
    **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :
    simulation, balayage, tableau S, campagne) : avant le calcul, la maille du diélectrique est
    divisée par deux — deux fois au plus — tant que le maillage soude l'antenne à la masse, et les

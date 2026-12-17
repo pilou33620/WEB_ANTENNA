@@ -190,7 +190,7 @@ verifie("un champ de zone crée la zone à partir de l'emprise de la carte",
 console.log("6. La garde et la relecture");
 raz(); RECH.spec.s11_db=-6; RECH.spec.technos=["fil","patch"]; RECH.spec.cms.er=9.8; RECH.zone.h=12;
 RECH.spec.stricte=true; RECH.spec.budget_s=300; RECH.spec.cms.degL=7; RECH.spec.patch.H=2;
-RECH.zone.ligne={x1:26,y1:5,x2:30,y2:9};
+RECH.zone.ligne={x1:26,y1:5,x2:30,y2:9,bout:"gauche"};
 rechGarder();
 verifie("gardé sous la clé du contrat", "antenne.recherche.spec" in STOCK);
 const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone});

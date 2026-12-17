@@ -173,6 +173,28 @@ verifie("la masse coulée dessus cède la place au pied, et c'est dit",
 verifie("la capture n'est pas abîmée, un second appel rend le même document",
         RECH_REELLE.doc===avant&&JSON.stringify(rechReelleDocument(motif, RECH.carte).doc.plans.length)===JSON.stringify(d.plans.length));
 
+{ /* La zone imposée à la ligne d'excitation : sous la masse coulée du dessus, la ligne et le pied s'isolent. */
+  window.poser(JSON.parse(avant), "carte.xml");
+  const li={x1:OX+26, y1:OY+14, x2:OX+30, y2:OY+28};
+  RECH.zone=Object.assign({}, ZONE, {ligne:li});
+  RECH.carte=rechCarteCapturer();
+  const cl=rechCandidats(RECH.carte, RECH.spec).find(c=>c.motif==="ifa");
+  const ml=cl&&rechMotifSeul(RECH.carte, cl, RECH.spec), rl=ml&&rechReelleDocument(ml, RECH.carte);
+  const dl=rl&&rl.doc; if(dl)mdlCharger(dl, "essai");
+  const lig=ml&&ml.elements.find(el=>el.ligne), pts=[];
+  if(lig)for(let i=1; i<lig.pts.length; i++)for(let k=0; k<=10; k++)
+    pts.push([lig.pts[i-1][0]+(lig.pts[i][0]-lig.pts[i-1][0])*k/10, lig.pts[i-1][1]+(lig.pts[i][1]-lig.pts[i-1][1])*k/10]);
+  if(lig)for(let k=0; k<=4; k++)pts.push([lig.pts[0][0], lig.pts[0][1]+(ZONE.y1-lig.pts[0][1])*k/4]);     // le pied, de la ligne à la zone
+  verifie("zone de la ligne : un IFA, sa ligne dans la zone, le port au bout", !!lig&&Math.abs(rl.port.x-(OX+28))<1e-6&&rl.port.y<OY+15&&
+          lig.pts.every(q=>q[0]>=li.x1&&q[0]<=li.x2&&q[1]>=li.y1), lig&&JSON.stringify(lig.pts));
+  verifie("la masse coulée du dessus cède sous toute la ligne et sous le pied, et c'est dit",
+          pts.length>0&&pts.every(q=>cuivreEn(dl, noms[0], q[0], q[1]).indexOf("GND")<0)&&/ligne d'excitation/.test(rl.avis.join(" ")),
+          JSON.stringify(pts.filter(q=>cuivreEn(dl, noms[0], q[0], q[1]).indexOf("GND")>=0)));
+  verifie("la masse de référence reste pleine sous la ligne", pts.slice(0, -5).every(q=>cuivreEn(dl, rl.reference, q[0], q[1])[0]==="GND"));
+  verifie("à 2 mm de la ligne, la masse du dessus est intacte", !!lig&&cuivreEn(dl, noms[0], lig.pts[0][0]+2, OY+20).indexOf("GND")>=0);
+  window.poser(JSON.parse(avant), "carte.xml");
+}
+
 console.log("3. La couche de référence et les refus");
 window.poser(JSON.parse(avant), "carte.xml");
 carteReelle({sansMasse2:true}); rechReelleCapturer(); recherche("ifa");

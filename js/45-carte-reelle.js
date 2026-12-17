@@ -233,28 +233,47 @@ function rechReelleDocument(motif, carte){
      existant de sa couche lui cède la place, à RECH_REELLE_JEU près — sans quoi une masse
      coulée sur le dessus le court-circuiterait. Ce qui est ôté là est DIT (`avis`). */
   const Z=rechReelleBoite(zone), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
+  const garder=function(b, couche){
+    const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
+    gardes.push(garde);
+    rechReelleOter(doc, garde, new Set([couche])).forEach(n=>cedes.add(n));
+  };
+  /* LA LIGNE D'EXCITATION DE LA ZONE IMPOSÉE (marque `ligne`, 41) : le port est à son bout, le pied
+     de l'antenne à son départ. Elle s'isole segment par segment — la boîte d'un coude ôterait
+     tout le rectangle — et c'est son DÉPART qui désigne alors le pied à isoler. */
+  const pieds=[[port.x, port.y]];
   els.forEach(function(el){
-    if(el.trou||el.type==="via"||el.net==="GND")return;
+    if(!el.ligne||!el.pts)return;
+    pieds.push(el.pts[0]);
+    const d=(el.w||0)/2;
+    for(let i=1; i<el.pts.length; i++){
+      const p=el.pts[i-1], q=el.pts[i];
+      garder({x1:Math.min(p[0], q[0])-d, y1:Math.min(p[1], q[1])-d, x2:Math.max(p[0], q[0])+d, y2:Math.max(p[1], q[1])+d}, dessus);
+    }
+  });
+  els.forEach(function(el){
+    if(el.trou||el.type==="via"||el.net==="GND"||el.ligne)return;
     let b=conBoite(el);
     if(b.x1>=Z.x1&&b.x2<=Z.x2&&b.y1>=Z.y1&&b.y2<=Z.y2&&el.cu!=="bas")return;
     /* Une piste ne cède que là où elle SORT de la zone : la boîte de toute la polyligne ôtait
        la masse sur la largeur de l'antenne. */
     if(el.type==="piste"&&el.pts&&el.cu!=="bas"){
-      const h=el.pts.filter(q=>q[0]<Z.x1||q[0]>Z.x2||q[1]<Z.y1||q[1]>Z.y2), d=(el.w||0)/2;
+      const dehors=el.pts.filter(q=>q[0]<Z.x1||q[0]>Z.x2||q[1]<Z.y1||q[1]>Z.y2), d=(el.w||0)/2;
+      /* … et jusqu'au bord de la zone : une garde autour du seul bout laissait le pied d'une piste fine sur la masse coulée. */
+      const h=dehors.concat(dehors.map(q=>[Math.min(Z.x2, Math.max(Z.x1, q[0])), Math.min(Z.y2, Math.max(Z.y1, q[1]))]));
       if(h.length)b={x1:Math.min.apply(null, h.map(q=>q[0]))-d, y1:Math.min.apply(null, h.map(q=>q[1]))-d,
                      x2:Math.max.apply(null, h.map(q=>q[0]))+d, y2:Math.max.apply(null, h.map(q=>q[1]))+d};
     }
     /* SEUL LE PIED D'ALIMENTATION s'isole. Le pied de court-circuit d'un IFA n'est pas au net
        « GND » dans le motif, mais il DOIT toucher la masse : isolé lui aussi, l'antenne perdait
        son retour, et sa garde recouvrait celle de l'alimentation (deux trous l'un sur l'autre). */
-    if(port.x<b.x1||port.x>b.x2||port.y<b.y1||port.y>b.y2)return;
-    const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
-    gardes.push(garde);
-    rechReelleOter(doc, garde, new Set([el.cu==="bas"?reference:dessus])).forEach(n=>cedes.add(n));
+    const e=1e-6*s;
+    if(!pieds.some(q=>q[0]>=b.x1-e&&q[0]<=b.x2+e&&q[1]>=b.y1-e&&q[1]<=b.y2+e))return;
+    garder(b, el.cu==="bas"?reference:dessus);
   });
   rechReelleOterPonctuels(doc, [zone].concat(trous, gardes));
   const avis=[];
-  if(cedes.size)avis.push("Hors de la zone, le pied d'alimentation a fait ôter du cuivre existant ("+
+  if(cedes.size)avis.push("Hors de la zone, "+(pieds.length>1?"la ligne d'excitation et le pied d'alimentation ont":"le pied d'alimentation a")+" fait ôter du cuivre existant ("+
     Array.from(cedes).map(n=>"« "+(doc.nets[n]!=null?doc.nets[n]:"sans net")+" »").join(", ")+") : à reprendre au routage.");
 
   let net=doc.nets.indexOf(RECH_NET_ANTENNE);

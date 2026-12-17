@@ -166,6 +166,12 @@ verifie("plusieurs jeux de cotes par motif",
   verifie("zone de la ligne au milieu : ligne droite dans la zone, port au fond", dans(em, m)&&em.t.every(t=>Math.abs(t.port.x-16)<1e-6&&t.port.y<19), em.l.length+" "+(em.l.raison||""));
   verifie("zone de la ligne à droite : le motif est retourné pour y amener son pied", dans(ed, d)&&ed.l.some(x=>x.place.miroir), ed.l.length+" "+(ed.l.raison||""));
   verifie("zone de la ligne large : un coude, arrivée au bout le plus loin du pied", dans(eg, g)&&eg.t.every(t=>t.elements[t.elements.length-1].pts.length===3), eg.l.length+" "+(eg.l.raison||""));
+  const bout=(b, li)=>essai(Object.assign({bout:b}, li));
+  const bd=bout("droite", g), bg=bout("gauche", g), bb=bout("bas", g), bh=bout("haut", g);
+  verifie("arrivée choisie : droite, gauche ou bas de la zone, le port y est",
+          dans(bd, g)&&bd.t.every(t=>t.port.x>29)&&dans(bg, g)&&bg.t.every(t=>t.port.x<6)&&dans(bb, g)&&bb.t.every(t=>t.port.y<24.7),
+          [bd, bg, bb].map(e=>e.l.length+":"+(e.t[0]?e.t[0].port.x.toFixed(1)+","+e.t[0].port.y.toFixed(1):e.l.raison)).join(" | "));
+  verifie("arrivée choisie du côté de l'antenne : refus, et la raison le dit", bh.l.length===0&&/côté de l'antenne/.test(bh.l.raison||""), bh.l.raison);
   const loin=essai({x1:14, y1:10, x2:18, y2:20}).l;
   verifie("zone de la ligne qui ne rejoint pas le pied : aucun candidat, et la raison le dit", loin.length===0&&/zone de la ligne s'arrête/.test(loin.raison||""), loin.raison);
 }

@@ -103,7 +103,8 @@ function rechReposer(d){
 }
 
 function rechLigneLue(l){
-  return l&&[l.x1, l.y1, l.x2, l.y2].every(Number.isFinite)?{x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2}:null;
+  return l&&[l.x1, l.y1, l.x2, l.y2].every(Number.isFinite)?
+    {x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2, bout:["gauche", "droite", "bas", "haut"].includes(l.bout)?l.bout:"auto"}:null;
 }
 
 /* Une recherche tourne : le cahier des charges ne se retouche plus. */
@@ -437,7 +438,7 @@ function rechZoneTracer(ligne){
       const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h}, b, 8/V.vue.scale*antKmm());
       rechZoneTraceFin();
       if(z.x2-z.x1<0.5||z.y2-z.y1<0.5)RECH_UI.msg="Zone trop petite : tirez un rectangle d'au moins 0,5 mm de côté.";
-      else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(z); RECH_UI.msg=""; rechGarder(); }
+      else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(Object.assign(z, {bout:RECH.zone.ligne&&RECH.zone.ligne.bout})); RECH_UI.msg=""; rechGarder(); }
       else{ RECH.zone=Object.assign(z, {ligne:RECH.zone&&RECH.zone.ligne||null}); RECH_UI.msg=""; rechGarder(); }
       rechRendre();
     },
@@ -492,7 +493,10 @@ function rechBatir(box){
       '<div class="rechLigne"><button class="tb" data-rech-tracer-ligne>Dessiner la zone de la ligne</button>'+
       '<button class="tb" data-rech-oter-ligne>Supprimer</button></div><div class="rechLigne">'+
       ["x1", "y1", "x2", "y2"].map(c=>rechChamp("ligne."+c, c, "", "Coin de la zone de la ligne d'excitation, en mm, dans le repère de la carte affichée")).join("")+
-      '</div></div></fieldset>'+
+      '</div><label class="rechChamp large" title="Le côté de cette zone où la ligne arrive et où le port est posé (côté puce radio), vu sur la carte affichée. Automatique : le fond d\'une zone profonde, le bout le plus loin du pied pour une zone large."><span>Arrivée de la ligne</span>'+
+      '<select data-rech="ligne.bout"><option value="auto">Automatique</option><option value="gauche">Côté gauche</option>'+
+      '<option value="droite">Côté droit</option><option value="bas">Côté bas</option><option value="haut">Côté haut</option></select></label>'+
+      '</div></fieldset>'+
     '<fieldset data-rech-bloc="bande"><legend>La bande</legend>'+
       '<label class="rechChamp large"><span>Protocole</span><select data-rech="protocole">'+
         RECH_PROTOCOLES.map(p=>'<option value="'+p.id+'">'+rechEsc(p.nom)+"</option>").join("")+
@@ -572,6 +576,7 @@ function rechBatir(box){
 function rechChampLire(cle, texte){
   const s=RECH.spec, vide=String(texte).trim()==="", v=vide?NaN:Number(String(texte).replace(",", "."));
   if(cle==="protocole"){ rechProtocoleChoisir(texte); return; }
+  if(cle==="ligne.bout"){ if(RECH.zone&&RECH.zone.ligne)RECH.zone.ligne.bout=texte; return; }
   if(cle==="dir_max_dbi"||cle==="gain_min_dbi"){ if(vide)s[cle]=null; else if(Number.isFinite(v))s[cle]=v; return; }
   if(!Number.isFinite(v))return;
   if(cle==="f1"||cle==="f2"){
@@ -584,7 +589,7 @@ function rechChampLire(cle, texte){
   else if(cle==="budget_min")s.budget_s=Math.round(v*60);
   else if(/^(cms|patch)\./.test(cle)){ const c=cle.split("."); s[c[0]][c[1]]=v; }
   else if(cle.startsWith("ligne.")){
-    if(RECH.zone)RECH.zone.ligne=Object.assign({x1:0, y1:0, x2:0, y2:0}, RECH.zone.ligne, {[cle.slice(6)]:v});
+    if(RECH.zone)RECH.zone.ligne=Object.assign({x1:0, y1:0, x2:0, y2:0, bout:"auto"}, RECH.zone.ligne, {[cle.slice(6)]:v});
   }
   else if(cle.startsWith("zone.")){
     // les quatre champs en secours du tracé : la zone existe dès qu'on en remplit un
@@ -597,6 +602,7 @@ function rechChampValeur(cle){
   const s=RECH.spec;
   const v=cle==="f1"||cle==="f2"?+(s[cle]/1e6).toFixed(4):cle==="budget_min"?+(s.budget_s/60).toFixed(2):
           /^(cms|patch)\./.test(cle)?s[cle.split(".")[0]][cle.split(".")[1]]:
+          cle==="ligne.bout"?(RECH.zone&&RECH.zone.ligne&&RECH.zone.ligne.bout||"auto"):
           cle.startsWith("ligne.")?(RECH.zone&&RECH.zone.ligne?RECH.zone.ligne[cle.slice(6)]:null):
           cle.startsWith("zone.")?(RECH.zone?RECH.zone[cle.slice(5)]:null):s[cle];
   return v==null||(typeof v==="number"&&!Number.isFinite(v))?"":String(v);
