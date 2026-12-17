@@ -964,15 +964,28 @@ ANT_CORPS.port=function(){
    le résultat faux — c'est la panne la plus courante, et la moins visible.</p>
 
 ${onglets}
-${ANT.ports.length>1?`<div class="champ">
-  <label class="ck"><input type="checkbox" id="antPexc"${p.excite?" checked":""}>
+${ANT.ports.length>1?(function(){
+  const mode=antExcMode(), o=(v,t)=>'<option value="'+v+'"'+(mode===v?" selected":"")+">"+t+"</option>";
+  return `<div class="champ">
+  <label>Excitation</label>
+  <select id="antPmode">${o("un","Un port à la fois — paramètres S, couplage")}${o("diff","Différentiel 0° / 180° — dipôle, boucle, sortie de balun")}${o("reseau","Réseau déphasé — plusieurs ports émettent ensemble")}</select>
+  ${mode==="un"?`<label class="ck"><input type="checkbox" id="antPexc"${p.excite?" checked":""}>
     Ce port excite
     <small>Un seul à la fois, et ce n'est pas un réglage mais une définition :
     S(j,i) vaut « ce qui sort de j quand SEUL i excite ». Les autres sont
     fermés sur leur impédance — ils mesurent, ils n'émettent pas. Une
     simulation rend donc UNE colonne du tableau S ; l'autre demande une
-    seconde simulation, l'excitation déplacée.</small></label>
-</div>`:""}
+    seconde simulation, l'excitation déplacée.</small></label>`
+  :mode==="diff"?`<p class="note">Les deux ports excités émettent en <b>opposition de phase</b>
+    (${ANT.ports.map((q,k)=>q.excite?"port "+(k+1)+" : "+mdlNb(+q.phase||0)+"°":"").filter(Boolean).join(", ")}).
+    Le Γ actif rendu est le S<sub>dd11</sub> d'une structure symétrique, et
+    l'impédance différentielle vaut la somme des deux impédances actives —
+    deux fois celle du port 1 si les deux brins sont identiques.</p>`
+  :`<label class="ck"><input type="checkbox" id="antPexc"${p.excite?" checked":""}>
+    Ce port émet
+    <small>Chaque port coché émet, avec sa phase ; les autres sont fermés sur
+    leur impédance. Il en faut au moins un.</small></label>`}
+</div>`;})():""}
 
 <div class="champ ligne">
   <span><label>Genre</label>
@@ -1171,9 +1184,18 @@ ANT_LIER.port=function(box){
   if(exc)exc.onchange=function(){
     /* Décocher n'a pas de sens : il faut bien que quelqu'un excite. Cocher
        déplace l'excitation ici, et l'enlève partout ailleurs. */
-    antPortExciter(ANT.portActif);
+    if(antExcMode()==="reseau"){
+      const p=ANT.port;
+      p.excite=exc.checked;
+      if(!ANT.ports.some(q=>q.excite))p.excite=true;
+    }
+    else antPortExciter(ANT.portActif);
     antMaj(true);
+    exc.blur();   // une case cochée garde le foyer, et un champ au foyer n'est jamais refait
+    antAssistantRendre(true);
   };
+  const pm=box.querySelector("#antPmode");
+  if(pm)pm.onchange=function(){ antExcPoser(pm.value); antMaj(true); antAssistantRendre(true); };
 
   box.querySelector("#bPosePort").onclick=function(){
     ANT.posePort=!ANT.posePort;

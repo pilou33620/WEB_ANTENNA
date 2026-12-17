@@ -231,6 +231,26 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
         return out;
     }
     for p in liste(&m["ports"]) {
+        // UN PORT DANS LE PLAN ENJAMBE UN ECART. Du cuivre en son milieu le
+        // court-circuite, et la page n'est pas seule a devoir le dire : un
+        // balayage deplace le cuivre sans repasser par son verdict.
+        if !p["coax"].vrai() && matches!(txt(&p["dir"]), "x" | "y") && p["de"].vrai() {
+            let x = (f(&p["x1"]) + f(&p["x2"])) / 2.0;
+            let y = (f(&p["y1"]) + f(&p["y2"])) / 2.0;
+            let vu = _cuivre_sous(cuivre, txt(&p["de"]), x, y);
+            if vu.antenne || vu.masse {
+                out.push(avis(
+                    "grave",
+                    format!("Le port {} est court-circuite par le cuivre qu'il traverse", ent(&p["n"])),
+                    format!("En ({:.3} ; {:.3}) mm, le milieu du port est sur du cuivre {} de \
+                             « {} ». Un port dans le plan enjambe un ECART entre deux \
+                             conducteurs : celui-ci est ferme par du metal, et le S11 rendu \
+                             ne dira rien de l'antenne. Deplacez le port sur l'ecart, ou \
+                             reduisez sa longueur.",
+                            x, y, if vu.antenne { "de l'antenne" } else { "de la masse" }, txt(&p["de"]))));
+            }
+            continue;
+        }
         if p["coax"].vrai() || txt(&p["dir"]) != "z" || !p["de"].vrai() || !p["a"].vrai() || p["de"] == p["a"] {
             continue;
         }

@@ -278,6 +278,31 @@ function antPortExciter(i){
   ANT.ports.forEach(function(p,k){ p.excite=(k===i); });
 }
 
+/* LE MODE D'EXCITATION SE LIT DANS LES PORTS, il ne s'enregistre pas à côté :
+   un seul excité, c'est une colonne du tableau S ; deux excités en opposition
+   de phase, une alimentation différentielle ; tout le reste, un réseau. Le
+   serveur fait la même lecture (`_ports`, `_retards` de structure.rs). */
+function antExcMode(){
+  const ex=ANT.ports.filter(p=>p.excite);
+  if(ex.length<2)return "un";
+  const d=(((+ex[0].phase||0)-(+ex[1].phase||0))%360+360)%360;
+  return ex.length===2&&Math.abs(d-180)<1e-6?"diff":"reseau";
+}
+
+/* Passer d'un mode à l'autre, depuis le port actif. Le différentiel prend le
+   port actif (0°) et le premier autre (180°) ; le réseau allume tout le monde
+   et garde les phases saisies. */
+function antExcPoser(mode){
+  const i=ANT.portActif;
+  if(mode==="diff"&&ANT.ports.length>1){
+    const j=ANT.ports.findIndex((p,k)=>k!==i);
+    ANT.ports.forEach(function(p,k){ p.excite=(k===i||k===j); if(p.excite)p.phase=(k===i)?0:180; });
+  }else if(mode==="reseau"&&ANT.ports.length>1){
+    const etait=antExcMode()==="diff";
+    ANT.ports.forEach(function(p){ p.excite=true; if(etait)p.phase=0; });
+  }else antPortExciter(i);
+}
+
 function antPortAjouter(){
   if(ANT.ports.length>=9)return false;   // MAX_PORTS, openems_modele.py
   const modele=ANT.port;

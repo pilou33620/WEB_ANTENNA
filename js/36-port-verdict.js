@@ -139,6 +139,15 @@ function antPortVerdict(p){
           "point d'alimentation dont la masse est plus proche — le "+
           "connecteur, le point de test — donnera une mesure plus propre."});
     }
+    /* DEUX BRINS D'ANTENNE DE PART ET D'AUTRE D'UN ÉCART : c'est ainsi qu'on
+       alimente un dipôle, une boucle, la sortie d'un balun. Le port mesure
+       alors l'impédance différentielle, sans masse en jeu. */
+    else if(paire==="antenne|antenne"&&!milieu)
+      out.push({ok:null,t:"Les deux bornes sont sur l'antenne, de part et "+
+        "d'autre d'un écart de "+aL(2*e)+" : alimentation DIFFÉRENTIELLE "+
+        "(dipôle, boucle). Le S₁₁ est celui de la paire, sans référence à "+
+        "la masse — c'est juste si l'antenne est bien équilibrée, faux si "+
+        "ces deux cuivres se rejoignent ailleurs à quelques millimètres."});
     else if(b1===b2&&b1)
       out.push({ok:false,t:"Les deux bornes touchent "+nom(b1)+" : le port "+
         "relie ce cuivre à lui-même, il ne mesurera rien."});
