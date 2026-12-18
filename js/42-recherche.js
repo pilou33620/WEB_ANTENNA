@@ -282,10 +282,12 @@ function rechNote(resultat, spec, phase, adapte){
    note = (spec.s11_db − S11 au creux) − 25·|f0−fc|/fc : 1 dB pour 4 % d'écart, un réaccord
    lointain étant une extrapolation. Mesuré à 5,5 GHz : un IFA sur la bande mais à 19 Ω
    (−5,3 dB, sans remède) passait devant un MIFA creusé à −17 dB, 27 % trop haut.
+   Seulement si le creux TIENT le S11 demandé : un creux de −3 à −5 dB ne dit rien (mesuré à
+   868 MHz : le plus creusé des trois, à 3,35 mm de la masse, rendait 18 % contre 27 %).
    Sans vraie résonance, ou si la zone ne loge pas le réaccord, la note de rechNote reste. */
 function rechJugerCreux(x){
   const f=x.rapide, q=f&&f.resume, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
-  if(!q||f.erreur||x.cand.adapte||q.sans_resonance||q.s11_min_db==null||!(q.f0>0)||spec.s11_db==null)return;
+  if(!q||f.erreur||x.cand.adapte||q.sans_resonance||!(q.s11_min_db<=spec.s11_db)||!(q.f0>0))return;
   let n=null;
   try{ n=rechAccorder(x.cand, q.f0, fc); }catch(_){}
   if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc;

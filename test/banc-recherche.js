@@ -222,6 +222,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("les finalistes sont c06, c08, c09, c10, c12 : c11, que la zone ne laisse pas réaccorder, n'en est pas", e.finalistes.map(x=>x.cand.id.slice(0,3)).sort().join()==="c06,c08,c09,c10,c12", ids(e.finalistes));
   verifie("un essai réaccordable est jugé sur le creux de son S11 : (voulu − creux) − 25·|f0−fc|/fc",
           proche(e.essais[5].rapide.note, (SPEC.s11_db-e.essais[5].rapide.resume.s11_min_db)-25*Math.abs(e.essais[5].rapide.resume.f0-FC)/FC, 1e-9), e.essais[5].rapide.note);
+  { const x={cand:{id:"c01"}, rapide:{note:-7, resume:{f0:FC*1.1, s11_min_db:-5}}}; rechJugerCreux(x);
+    verifie("… un creux qui ne tient pas le S11 demandé (−5 dB) ne change pas la note", x.rapide.note===-7); }
   verifie("… un essai non réaccordable (c11) garde sa note sur la bande, plus basse", e.essais[10].rapide.note<0&&e.essais[10].rapide.note<e.essais[19].rapide.note, e.essais[10].rapide.note);
   verifie("chaque réaccord avec f0 mesurée et f cible ; les 5 finalistes réaccordés", ACCORDS.every(a=>a[2]===FC&&a[1]>2e9)&&
           e.finalistes.filter(x=>/r$/.test(x.cand.id)).length===5, ACCORDS.length);

@@ -1820,7 +1820,7 @@ des charges.
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :
 
-Un essai rapide que la zone laisse réaccorder est classé sur **le creux de son S₁₁**, pas sur son
+Un essai rapide dont le creux tient le S₁₁ demandé et que la zone laisse réaccorder est classé sur **le creux de son S₁₁**, pas sur son
 S₁₁ dans la bande : la fréquence se corrige, la profondeur du creux non (un écart de 4 % coûte
 1 dB). Et le devis du serveur étant un plafond, la recherche garde sur le poste **la part que ses
 calculs en consomment vraiment** (20 à 70 % mesurés) et planifie avec ; la vérification sur la
