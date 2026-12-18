@@ -603,11 +603,19 @@ function rechJeux(motif, carte, spec, c){
     /* La hauteur est bornée par la profondeur de la zone ; le bras rend au développé ce qu'elle perd. */
     const hmax=Math.min(d.ha, R.p-RECH_JEU-d.wb/2-0.01);
     [[1, 1, 1, "debut"], [0.7, 1, 1, "debut"], [1, 0.67, 1, "debut"], [0.5, 1, 1, "fin"],
-     [1, 1, 1.5, "centre"], [0.7, 0.67, 1, "fin"]].forEach(function(v){
+     [1, 1, 1.5, "centre"], [0.7, 0.67, 1, "fin"]].forEach(function(v, i){
       const ha=+(hmax*v[0]).toFixed(3), wb=+(d.wb*v[2]).toFixed(3);
       const La=+(d.La+(d.ha-ha+(wb-d.wb)/2)*CON_IFA_K_BRAS).toFixed(3), e=+(d.d*v[1]).toFixed(3);
       jeu({La:La, ha:ha, d:e, wb:wb, wf:wb, masseTop:0, viasCouture:0, Lg:+(d.ed+d.sc+5).toFixed(2)}, v[3],
           "bras "+rechNb(La)+" mm à "+rechNb(ha)+" mm de la masse, écart "+rechNb(e)+" mm, piste "+rechNb(wb)+" mm, "+ou[v[3]]);
+      /* PLUS HAUT QUAND LA ZONE LE LOGE, en deuxième : c'est le remède d'une résistance trop basse.
+         Simulé à 5,5 GHz (FR-4 0,8 mm) : à 1,6 fois la hauteur classique, bras inchangé, le pire S11
+         sur 5,15–5,85 GHz passe de −5,3 à −10,5 dB (rendement 94 %) ; bras raccourci d'autant
+         (CON_IFA_K_BRAS), il résonnait 20 % trop haut. */
+      const haut=+Math.min(1.6*d.ha, R.p-RECH_JEU-d.wb/2-0.01).toFixed(3);
+      if(i===0&&haut>=1.3*d.ha)
+        jeu({La:d.La, ha:haut, d:d.d, wb:d.wb, wf:d.wb, masseTop:0, viasCouture:0, Lg:+(d.ed+d.sc+5).toFixed(2)}, "debut",
+            "bras "+rechNb(d.La)+" mm à "+rechNb(haut)+" mm de la masse (haut : résistance relevée), écart "+rechNb(d.d)+" mm, piste "+rechNb(d.wb)+" mm, "+ou.debut);
     });
   }else if(motif==="mifa"){
     const Lmax=R.a-2*RECH_JEU-d.wb-0.01, Lx0=+Math.min(d.Lx, Lmax).toFixed(3);

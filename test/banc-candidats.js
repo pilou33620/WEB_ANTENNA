@@ -145,6 +145,12 @@ verifie("technos = fil seul : brin et hélice",
         (rechCandidats(cH, spec({technos:["fil"]}))));
 verifie("plusieurs jeux de cotes par motif",
         (l=>["ifa", "mifa"].every(m=>l.filter(x=>x.motif===m).length>=3))(rechCandidats(cH, spec({technos:["pcb"]}))));
+{ /* L'IFA haut : proposé en deuxième quand la zone loge 1,3 fois la hauteur classique, jamais sinon. */
+  const l=rechCandidats(cH, spec({technos:["pcb"]})).filter(x=>x.motif==="ifa"), h=l.filter(x=>/haut : résistance relevée/.test(x.note));
+  verifie("IFA haut : en deuxième, bras inchangé, 1,3 à 1,6 fois la hauteur classique — ou absent si la zone ne le loge pas",
+          h.length===0?l.every(x=>x.cotes.ha<=l[0].cotes.ha*1.3):h.length===1&&l[1]===h[0]&&h[0].cotes.La===l[0].cotes.La&&
+          h[0].cotes.ha>=1.3*l[0].cotes.ha-1e-9&&h[0].cotes.ha<=1.6*l[0].cotes.ha+1e-3, l.map(x=>x.cotes.ha).join(" ")+" / "+h.length);
+  console.log("    (IFA haut présent sur cette zone : "+(h.length===1)+")"); }
 { /* La zone d'un client réel : 35,22 × 11,97 mm à 868 MHz, pistes de 0,2 à 0,4 mm, imprimé seul. */
   const l=rechCandidats(carteAvec({x1:0, y1:28.03, x2:35.22, y2:40, h:0}), spec({f1:863e6, f2:870e6, technos:["pcb"], piste_min:0.2, piste_max:0.4}));
   verifie("zone courte de 35 × 12 mm à 868 MHz : des MIFA taillés pour la zone, replis calculés sur la profondeur",
