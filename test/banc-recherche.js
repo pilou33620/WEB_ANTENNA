@@ -701,6 +701,67 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("retouche mesurée : le motif retouché est bien lancé au solveur", LANCES.some(l=>/s$/.test(l.cand.id)&&l.complet), LANCES.map(l=>l.cand.id).join());
   }
 
+  /* ----------------------------------------------------------------------- */
+  console.log("12. La recorrection sur la carte réelle");
+  {
+    /* La carte réelle déplace la résonance : `decale` multiplie le f0 du motif posé. `sourde` : elle
+       ne répond pas à la retouche (résonance fixée par autre chose que la longueur). */
+    let decale=0.95, sourde=false;
+    const poserReelle=global.rechReellePoser;
+    global.rechReellePoser=fin=>{
+      POSES_R.push(fin.cand.id);
+      CON.actif=false; CON.elements=[];
+      POSE=Object.assign({},fin.cand,{profondeur:fin.cand.profondeur-2, f0:sourde?FC*decale:fin.cand.f0*decale});
+    };
+    RENDEMENT.c08rs=0.9;
+    const dessinDe=fin=>(typeof fin.complet.dessin==="string"?JSON.parse(fin.complet.dessin):fin.complet.dessin).el[0].id;
+    CON.actif=false; CON.elements=[]; V.modele={}; V.fichier="client.xml"; reellePossible=true; POSES_R=[];
+    raz(); await rechLancer(true);
+    let e=RECH.etat, fin=e.finalistes[e.meilleur];
+    verifie("non conforme sur la carte réelle : le retenu est retouché d'après SA mesure, reposé et resimulé une fois", POSES_R.join()==="c08r,c08rs"&&
+            LANCES.length===26&&LANCES[25].cand.id==="c08rs"&&LANCES[25].complet&&proche(ACCORDS[ACCORDS.length-1][1]/FC,0.95,0.01), POSES_R.join()+" "+LANCES.length);
+    verifie("la retouche fait mieux : elle est gardée, conforme, et le retenu EST le motif retouché (candidat et dessin)", e.phase==="fini"&&e.reelle.conforme===true&&
+            fin.cand.id==="c08rs"&&dessinDe(fin)==="c08rs"&&e.reelle_essai===null&&/sur la carte réelle — mieux, gardé$/.test(e.reelle.resume.retouche),
+            JSON.stringify([e.reelle.conforme,fin.cand.id,e.reelle.resume.retouche]));
+    verifie("`premiere` garde ce que le motif d'avant mesurait sur la carte réelle", e.reelle.premiere.conforme===false&&
+            proche(e.reelle.premiere.f0/FC,0.95,0.01)&&e.reelle.premiere.s11_pire_db>-10, JSON.stringify(e.reelle.premiere));
+    verifie("le suivi dit la retouche, et l'écran ne montre pas un résultat d'un autre cuivre", /Retouche mesurée : .*sur la carte réelle — mieux, gardé/.test(SUIVI.innerHTML)&&
+            POSE.id==="c08rs"&&ANT.resultat!==fin.complet.resultat);
+
+    sourde=true; POSES_R=[];
+    raz(); await rechLancer(true);
+    e=RECH.etat; fin=e.finalistes[e.meilleur];
+    verifie("la retouche ne fait pas mieux : motif précédent gardé, reposé sur la carte réelle, et c'est dit", e.phase==="fini"&&POSES_R.join()==="c08r,c08rs,c08r"&&
+            LANCES.length===26&&fin.cand.id==="c08r"&&dessinDe(fin)==="c08r"&&e.reelle.conforme===false&&!e.reelle.premiere&&e.reelle_essai===null&&
+            /pas mieux : motif précédent gardé$/.test(e.reelle.resume.retouche), POSES_R.join()+" "+e.reelle.resume.retouche);
+    sourde=false;
+
+    decale=1; POSES_R=[];
+    raz(); await rechLancer(true);
+    verifie("conforme d'emblée sur la carte réelle : aucune retouche, une seule simulation", POSES_R.join()==="c08r"&&LANCES.length===25&&!RECH.etat.reelle.resume.retouche);
+    decale=0.95;
+
+    /* coupée pendant le calcul de la retouche : l'état garde la première vérification ET la retouche en cours */
+    let photo=null;
+    raz(); surSuivi=async k=>{ if(k===26){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };
+    await rechLancer(true);
+    const p4=JSON.parse(photo);
+    verifie("coupée pendant la retouche : première vérification, retouche en cours et tâche sont gardées", p4.phase==="reelle"&&p4.tache&&p4.reelle.conforme===false&&
+            p4.reelle_essai.cand.id==="c08rs"&&p4.reelle_essai.passe===1&&p4.finalistes[p4.meilleur].cand.id==="c08r", JSON.stringify([p4.phase,p4.tache,p4.reelle_essai&&p4.reelle_essai.cand.id]));
+    COURANT={cand:Object.assign({},p4.reelle_essai.cand,{profondeur:p4.reelle_essai.cand.profondeur-2, f0:p4.reelle_essai.cand.f0*decale}), complet:true};
+    STOCK["antenne.recherche.etat"]=photo;
+    RECH.etat=null; RECH.carte=null; ANT.tache=null; ANT.resultat=null; POSES_R=[]; reellePossible=false;
+    raz();
+    (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
+    await attendre();
+    e=RECH.etat; fin=e.finalistes[e.meilleur];
+    verifie("reprise après rechargement : le calcul suivi est celui de la RETOUCHE, pas confondu avec la première vérification", e.phase==="fini"&&SUIVIS[0]===p4.tache&&
+            LANCES.length===0&&POSES_R.length===0&&e.reelle.conforme===true&&e.reelle.premiere.conforme===false&&fin.cand.id==="c08rs"&&dessinDe(fin)==="c08rs",
+            JSON.stringify([e.phase,e.reelle&&e.reelle.conforme,fin.cand.id]));
+    reellePossible=true;
+    global.rechReellePoser=poserReelle;
+  }
+
   console.log("\n"+ok+" vérification(s) réussie(s), "+ko.length+" ratée(s)");
   if(ko.length){ ko.forEach(n=>console.log("  RATE "+n)); process.exit(1); }
 })().catch(err=>{ console.log("  RATE le banc a planté : "+(err&&err.stack||err)); process.exit(1); });

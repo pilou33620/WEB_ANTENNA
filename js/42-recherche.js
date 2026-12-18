@@ -384,6 +384,10 @@ function rechPoserEssai(cand, phase){
   rechReglages(phase);
   RECH_C.nous=conEtatDessin();
 }
+/* Le dessin de l'essai à l'écran, avec ses primitives de motif : ce que le rapport et le DXF relisent. */
+function rechDessinPose(){
+  return Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))});
+}
 
 /* ==========================================================================
    Le devis
@@ -643,7 +647,8 @@ function rechConclure(){
     if(typeof antResultatsReveler==="function")antResultatsReveler();
   }else if(m)try{
     rechPoserEssai(m.cand, "complet");
-    if(m.complet.resultat){
+    // retouché sur la carte réelle, le retenu n'a plus de résultat sur la carte équivalente : rien à montrer ici
+    if(m.complet.resultat&&!(e.reelle&&e.reelle.premiere)){
       ANT.resultat=m.complet.resultat;
       if(typeof antResultatsRendre==="function")antResultatsRendre();
       if(typeof antResultatsReveler==="function")antResultatsReveler();
@@ -753,22 +758,66 @@ async function rechCalcul(poser, phase, adapte){
 /* LA VÉRIFICATION SUR LA CARTE RÉELLE : le retenu injecté dans la carte importée
    (rechReellePoser, 45-carte-reelle.js), simulé aux réglages d'usine, noté comme
    une phase complète. Un échec est noté dans `reelle.erreur` : la recherche
-   finit quand même. → false si le suivi s'est interrompu. */
+   finit quand même. → false si le suivi s'est interrompu.
+
+   ET SA RECORRECTION : la carte réelle déplace la résonance (routage, vraie masse), et la
+   carte équivalente ne peut pas le prédire. Non conforme, le retenu est donc retouché d'après
+   CE QUE LA CARTE RÉELLE A MESURÉ (rechRetoucher, la même loi que sur la carte équivalente),
+   reposé sur la carte réelle et resimulé — gardé seulement si sa note monte. Le cuivre gardé
+   est toujours celui du résultat gardé : `fin.cand` et son dessin suivent, `reelle.premiere`
+   garde ce que le motif d'avant mesurait.
+   `etat.reelle_essai` {cand, passe, dessin} : la retouche en cours de calcul, gardée avec
+   l'état — un rechargement reprend son suivi sans la confondre avec la première vérification.
+   shortcut: ces simulations ne sont pas au devis (comme les retouches de la phase complète),
+   RECH_REELLE_RETOUCHES en borne le nombre ; à compter dans rechPlan si le temps maxi doit tenir. */
+const RECH_REELLE_RETOUCHES=2;
 async function rechReelle(){
   const e=RECH.etat, fin=e.finalistes[e.meilleur];
-  e.reelle=null; e.reelle_raison=null;
+  if(!e.reelle_essai)e.reelle=null;
+  e.reelle_raison=null;
   if(!fin){ e.reelle_raison="aucun candidat retenu"; return true; }
   if(!e.tache){
-    e.reelle_raison=rechReelleRaison();
-    if(e.reelle_raison)return true;
+    const raison=rechReelleRaison();
+    if(raison&&e.reelle_essai){      // la carte importée s'est perdue en pleine retouche : la première vérification reste
+      e.reelle.resume.retouche=(e.reelle.resume.retouche?e.reelle.resume.retouche+" ; puis ":"")+e.reelle_essai.cand.retouche+
+        ", sur la carte réelle — non simulé ("+raison+")";
+      e.reelle_essai=null;
+      return true;
+    }
+    e.reelle_raison=raison;
+    if(raison)return true;
   }
-  const fiche=await rechCalcul(async function(){
-    await rechReellePoser(fin);
-    rechReglages("complet");
-  }, "reelle", fin.cand.adapte);
-  if(!fiche)return false;
-  e.reelle=Object.assign({resultat:null}, fiche);
-  e.tache=null;
+  let rejete=false;
+  for(;;){
+    const essai=e.reelle_essai, avant=e.reelle;
+    const fiche=await rechCalcul(async function(){
+      if(essai){ rechPoserEssai(essai.cand, "complet"); essai.dessin=rechDessinPose(); }
+      await rechReellePoser(essai?{cand:essai.cand}:fin);
+      rechReglages("complet");
+      // aucun creux vu sur la carte réelle : on regarde plus large pour le MESURER (comme en phase complète)
+      if(essai&&avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
+    }, "reelle", (essai?essai.cand:fin.cand).adapte);
+    if(!fiche)return false;
+    e.tache=null;
+    if(!essai)e.reelle=Object.assign({resultat:null}, fiche);
+    else{
+      const dit=(avant.resume.retouche?avant.resume.retouche+" ; puis ":"")+essai.cand.retouche+", sur la carte réelle";
+      e.reelle_essai=null;
+      if(fiche.resultat&&fiche.note>avant.note){
+        fiche.resume.retouche=dit+" — mieux, gardé";
+        fiche.premiere=avant.premiere||{f0:avant.resume.f0, s11_pire_db:avant.resume.s11_pire_db, conforme:avant.conforme};
+        fin.cand=essai.cand;
+        if(fin.complet)fin.complet.dessin=essai.dessin;
+        e.reelle=fiche;
+      }else{ avant.resume.retouche=dit+" — essayé, pas mieux : motif précédent gardé"; rejete=true; break; }
+    }
+    if(!e.reelle.resultat||e.reelle.conforme||(essai?essai.passe:0)>=RECH_REELLE_RETOUCHES)break;
+    const n=rechRetoucher(fin.cand, e.reelle.resume);
+    if(!n)break;
+    e.reelle_essai={cand:n, passe:(essai?essai.passe:0)+1};
+  }
+  // la retouche rejetée est à l'écran et dans RECH_REELLE.fentes : on y remet le motif gardé, sans calcul
+  if(rejete)try{ await rechReellePoser(fin); rechReglages("complet"); }catch(_){}
   return true;
 }
 
@@ -797,7 +846,7 @@ async function rechDerouler(){
       const x=liste[e.k], phase=e.phase;
       const fiche=await rechCalcul(function(){
         rechPoserEssai(x.cand, phase);
-        e.fiche=complet?{dessin:Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))})}:null;
+        e.fiche=complet?{dessin:rechDessinPose()}:null;
       }, phase, x.cand.adapte);
       if(!fiche)break;
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
@@ -816,7 +865,7 @@ async function rechDerouler(){
             /* aucun creux vu : on regarde plus large (0,6 à 1,6 × la bande) pour le MESURER —
                le creux d'un F inversé est 1,2 à 1,7 fois au-dessus de sa résonance parallèle */
             if(avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
-            e.fiche={dessin:Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))})};
+            e.fiche={dessin:rechDessinPose()};
           }, phase, n.adapte);
           if(!f2){ arret=true; break; }
           const dit=(avant.resume.retouche?avant.resume.retouche+" ; puis ":"")+n.retouche;
@@ -922,7 +971,7 @@ function rechSuiviRendre(){
         v.erreur?"en erreur — "+esc(v.erreur)+".":
         (v.conforme?"conforme":"NON conforme")+" (f₀ "+(qv.f0!=null?nb(qv.f0/1e6, 0):"–")+" MHz, S11 pire "+nb(qv.s11_pire_db, 1)+
         " dB"+(qv.reseau?" avec "+esc(reseau(qv)):"")+", efficacité "+(qv.rendement>0?nb(10*Math.log10(qv.rendement), 1):"–")+" dB)."+
-        (qv.controle?" Contrôle : "+esc(qv.controle)+".":"")+(qv.repris?" Calcul "+esc(qv.repris)+".":"")+(qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
+        (qv.retouche?" Retouche mesurée : "+esc(qv.retouche)+".":"")+(qv.controle?" Contrôle : "+esc(qv.controle)+".":"")+(qv.repris?" Calcul "+esc(qv.repris)+".":"")+(qv.alerte?" <b>⚠ "+esc(qv.alerte)+".</b>":""))+"</p>";
     }
   }
   box.innerHTML=h;

@@ -746,7 +746,11 @@ function rechRapportHtml(etat,spec,carte){
       const tenu=e=>!e?"—":e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok);
       const eq={}; for(const e of comp.ecarts||[])eq[e.critere]=e;
       const lus=(reel.ecarts||[]).length?reel.ecarts:comp.ecarts||[];
-      h+='<p>Le motif retenu a été injecté dans la carte importée (son routage, ses plans de masse, ses pièces) et resimulé une fois, en réglages complets. '+
+      /* `premiere` : ce que le motif d'AVANT la retouche mesurait sur la carte réelle (rechReelle, 42-recherche.js). */
+      const pr=reel.premiere||null;
+      h+='<p>Le motif retenu a été injecté dans la carte importée (son routage, ses plans de masse, ses pièces) et resimulé'+(pr?'':' une fois')+', en réglages complets. '+
+         (pr?'Il y résonnait à '+rrHz(pr.f0)+' (S11 au pire dans la bande '+rrDb(pr.s11_pire_db)+') : <b>il a été retouché d\'après cette mesure, puis resimulé sur la carte réelle</b>. '+
+             'Le cuivre de ce rapport est le motif retouché ; la colonne « carte équivalente » est celle du motif d\'avant la retouche. ':'')+
          (reel.conforme?'<b class="oui">Il y tient tous les critères.</b>':'<b class="rouge">Il n\'y tient pas tous les critères.</b>')+'</p>';
       if(lus.length)
         h+=rrTable(["Critère","#Voulu","#Carte équivalente","Tenu","#Carte réelle","Tenu"],lus.map(function(e){
@@ -756,10 +760,11 @@ function rechRapportHtml(etat,spec,carte){
         }));
       const rz=!!(q.reseau||qr.reseau), ge=rrGrandeurs(q,rz), gr=rrGrandeurs(qr,rz);
       h+=rrTable(["Grandeur mesurée","#Carte équivalente","#Carte réelle"],ge.map((g,i)=>rrLigne([g[0],[g[1]],[gr[i][1]]])));
-      if(isFinite(q.f0)&&isFinite(qr.f0)&&q.f0>0)
-        h+='<p class="sous">De la carte équivalente à la carte réelle, la résonance se déplace de '+rrNb((qr.f0-q.f0)/1e6,1)+' MHz ('+
-           rrNb(100*(qr.f0-q.f0)/q.f0,1)+' %)'+(isFinite(q.s11_pire_db)&&isFinite(qr.s11_pire_db)?' et le S11 au pire dans la bande de '+
-           rrNb(qr.s11_pire_db-q.s11_pire_db,1)+' dB':'')+'. Seul le motif retenu a été vérifié ainsi.</p>';
+      const fr=pr?pr.f0:qr.f0, sr=pr?pr.s11_pire_db:qr.s11_pire_db;      // le même motif sur les deux cartes
+      if(isFinite(q.f0)&&isFinite(fr)&&q.f0>0)
+        h+='<p class="sous">De la carte équivalente à la carte réelle, la résonance '+(pr?'du motif d\'avant la retouche ':'')+'se déplace de '+rrNb((fr-q.f0)/1e6,1)+' MHz ('+
+           rrNb(100*(fr-q.f0)/q.f0,1)+' %)'+(isFinite(q.s11_pire_db)&&isFinite(sr)?' et le S11 au pire dans la bande de '+
+           rrNb(sr-q.s11_pire_db,1)+' dB':'')+'. Seul le motif retenu a été vérifié ainsi.</p>';
     }else
       h+='<p><b class="rouge">Le motif retenu n\'a pas été vérifié sur la carte réelle</b> : '+esc(reelRaison)+'. '+
          'Tous les nombres de ce rapport viennent de la carte équivalente.</p>';
@@ -874,7 +879,7 @@ function rechRapportHtml(etat,spec,carte){
   const tk=cand&&cand.techno, aReseau=!!(q.reseau||qr.reseau);
   h+=h2('Limites de ce résultat')+'<ul class="limites">'+
      '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et une masse pleine partout hors de la zone d\'antenne. '+
-     (reel?'Les essais rapides et le classement des finalistes en viennent : <b>le routage réel n\'y est pas repris</b>. Seul le motif retenu a ensuite été injecté dans la carte réelle et resimulé une fois ; '+
+     (reel?'Les essais rapides et le classement des finalistes en viennent : <b>le routage réel n\'y est pas repris</b>. Seul le motif retenu a ensuite été injecté dans la carte réelle et resimulé'+(reel.premiere?', puis retouché d\'après cette mesure et resimulé':' une fois')+' ; '+
            'les autres finalistes ne l\'ont pas été, et l\'un d\'eux pourrait s\'y comporter mieux. Le motif retenu reste à mesurer sur un prototype.'
       :'<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
        '<b>La vérification sur la carte réelle n\'a pas eu lieu</b> ('+esc(reelRaison)+') : le motif retenu est à resimuler sur la carte réelle, puis à mesurer.')+'</li>'+

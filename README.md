@@ -1857,8 +1857,11 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    éloigné, et il est dit non conforme.
 5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le
    motif retenu y est injecté — la zone vidée de son cuivre sur toutes les couches, l'antenne
-   posée sous le net `ANTENNE_RECH` — et resimulé une fois. C'est ce résultat-là qui fait le
-   verdict du rapport. La carte ainsi augmentée reste à l'écran en fin de recherche ; enregistrer
+   posée sous le net `ANTENNE_RECH` — et resimulé. S'il n'y tient pas le cahier des charges, il
+   est retouché d'après la résonance que la carte réelle a mesurée, reposé et resimulé — deux
+   retouches au plus, chacune gardée seulement si la note monte ; ces simulations ne sont pas
+   comptées dans le temps maxi. C'est le résultat gardé qui fait le
+   verdict du rapport, et le cuivre exporté est celui de ce résultat. La carte ainsi augmentée reste à l'écran en fin de recherche ; enregistrer
    le projet n'écrit alors que la recherche, et la carte d'origine du projet reste la sienne
    (« Exporter .json » garde la carte augmentée).
 6. **Rapport** : un document HTML autonome et imprimable — verdict critère par critère, carte

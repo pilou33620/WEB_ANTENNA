@@ -275,6 +275,18 @@ verifie("un autre finaliste que le retenu garde sa simulation sur carte équival
           delete global.RECH;
           return a.contenu.includes("carte equivalente")&&b.contenu.includes("carte reelle")&&c.nom.includes("-carte-reelle-"); })());
 
+/* Retouché d'après la carte réelle (rechReelle, 42-recherche.js) : `premiere` est ce que le motif d'avant y mesurait. */
+const RT=avec(e=>{ e.reelle=reelle(-11.8,true); e.reelle.premiere={f0:2.38e9, s11_pire_db:-6.1, conforme:false};
+                   e.reelle.resume.retouche="longueur × 0,97 (résonance mesurée à 2380 MHz), sur la carte réelle — mieux, gardé"; });
+h=rend("réelle conforme après retouche sur la carte réelle",RT,SPEC2,CARTE);
+t=plat(h);
+verifie("retouché d'après la carte réelle : c'est dit, et l'écart entre cartes est celui du motif d'avant la retouche",
+        t.includes("il a été retouché d'après cette mesure, puis resimulé sur la carte réelle")&&
+        t.includes("la colonne « carte équivalente » est celle du motif d'avant la retouche")&&
+        t.includes("la résonance du motif d'avant la retouche se déplace de −60,0 MHz")&&
+        t.includes("Retouche mesurée : longueur × 0,97")&&t.includes("puis retouché d'après cette mesure et resimulé")&&!t.includes("resimulé une fois"),
+        (t.match(/Le motif retenu a été injecté[^<]{0,420}/)||[""])[0]+" | "+(t.match(/la résonance [^.]*/)||[""])[0]);
+
 const RN=avec(e=>{ e.reelle=reelle(-7.4,false); });
 h=SORTIES.reelle_nonconforme=rend("réelle non conforme alors que l'équivalente l'était",RN,SPEC2,CARTE);
 t=plat(h);
