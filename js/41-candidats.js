@@ -907,7 +907,26 @@ function rechAccorder(cand, f0, fcible, carte, spec){
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){
-    try{ rechTracer(carte, n, spec); }catch(_){ return null; }
+    try{ rechTracer(carte, n, spec); }catch(_){ return rechMifaReplier(n, carte, spec); }
   }
   return n;
+}
+
+/* Un MIFA réaccordé dont les dents butent sur la profondeur de la zone : la longueur demandée
+   est logée en replis plus nombreux, sur la piste la plus fine du cahier des charges s'il le
+   faut — toujours deux largeurs de piste entre brins. null si rien ne tient. */
+function rechMifaReplier(n, carte, spec){
+  if(n.motif!=="mifa")return null;
+  const q=n.cotes, R=rechRepere(carte), pmin=+spec.piste_min||0;
+  const quart=rechAvec(carte, spec, conMifaQuart)*(q.kd||100)/100;
+  for(const w of [q.wb].concat(pmin>0&&pmin<q.wb?[pmin]:[])){
+    const haut=R.p-RECH_JEU-q.ha-w-0.05;
+    const nn=Math.ceil((quart-q.ha-q.sc-q.Lx)/CON_MIFA_DENT/(2*haut));
+    if(!(haut>0.3)||!(nn>q.n)||q.Lx/nn/2-w<2*w)continue;
+    const m=rechClone(n);
+    Object.assign(m.cotes, {n:nn, wb:w, wf:w});
+    m.note+=", "+nn+" replis en piste de "+rechNb(w)+" mm";
+    try{ rechTracer(carte, m, spec); return m; }catch(_){}
+  }
+  return null;
 }

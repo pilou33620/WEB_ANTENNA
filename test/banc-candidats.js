@@ -169,6 +169,10 @@ verifie("plusieurs jeux de cotes par motif",
   verifie("zone de la ligne au milieu du bord : refus plutôt qu'un méandre trop serré, et la raison le dit", mil.length===0&&/pied ne peut pas tomber dans la zone de la ligne/.test(mil.raison||""), mil.length+" "+(mil.raison||""));
   verifie("zone de la ligne à droite : le motif est retourné pour y amener son pied", dans(ed, d)&&ed.l.some(x=>x.place.miroir), ed.l.length+" "+(ed.l.raison||""));
   verifie("zone de la ligne large : un coude, arrivée au bout le plus loin du pied", dans(eg, g)&&eg.t.every(t=>t.elements[t.elements.length-1].pts.length===3), eg.l.length+" "+(eg.l.raison||""));
+  /* Retouche d'un MIFA dont les dents butent sur la zone : plus de replis, en piste plus fine s'il le faut. */
+  const mg=eg.l.find(x=>x.motif==="mifa"), rg=mg&&rechAccorder(mg, 1.33*(sp.f1+sp.f2)/2, (sp.f1+sp.f2)/2, eg.c, sp);
+  verifie("MIFA réaccordé qui bute sur la zone : replié plus serré, deux largeurs de piste entre brins",
+          !!rg&&rg.cotes.n>mg.cotes.n&&rg.cotes.wb>=sp.piste_min&&rg.cotes.Lx/rg.cotes.n/2-rg.cotes.wb>=2*rg.cotes.wb-1e-9, rg?JSON.stringify([rg.cotes.n, rg.cotes.wb]):"null");
   const bout=(b, li)=>essai(Object.assign({bout:b}, li));
   const bd=bout("droite", g), bg=bout("gauche", g), bb=bout("bas", g), bh=bout("haut", g);
   verifie("arrivée choisie : droite, gauche ou bas de la zone, le port y est",
