@@ -330,6 +330,8 @@ for(const f of [868e6,2.45e9,5.8e9]){
   const gm=conGabarit("mifa"), qm=conGabaritCotes(gm,cf,conGabaritDefauts(gm,cf));
   verifie("MIFA a "+f/1e9+" GHz : le brin d'alimentation ne touche pas le court-circuit",
           qm.d>=(qm.wf+qm.wb)/2+0.2, JSON.stringify({d:qm.d,wf:qm.wf,wb:qm.wb}));
+  verifie("MIFA a "+f/1e9+" GHz : deux dents tant qu'elles tiennent, un bras droit quand la piste est au plancher",
+          f>4.5e9 ? qm.n===1&&qm.Lx>=conMifaQuart(cf)-qm.ha-qm.sc-1e-6 : qm.n===2, JSON.stringify({n:qm.n,Lx:qm.Lx,wb:qm.wb}));
 }
 const pPatch=conGabaritDefauts(CON_MOTIF_PATCH,cx);
 const eeP=conEeff(cx.er,cx.h,pPatch.W);

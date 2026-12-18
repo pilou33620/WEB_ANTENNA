@@ -916,14 +916,19 @@ const CON_MOTIF_MIFA={
        circuit ne descend jamais sous ce qui les sépare : deux demi-largeurs
        et 0,3 mm de vide. */
     const d=Math.max(quart*0.35/4,1.0,wb+0.3);
+    const droit=quart*0.35<6*wb;
     const ed=Math.max(0.8,sc);
     const gd=Math.max(0.6,+(Math.min(wb,Math.max(0.6,(d-dVia)/2-0.2))).toFixed(3));
     return {
       /* Une empreinte au tiers du quart d'onde et deux replis : c'est le
          compromis des modules du commerce — assez court pour que le méandre
          serve, assez lâche pour que le couplage reste supportable. */
-      Lx:quart*0.35,
-      n:2,
+      /* Quand la largeur de piste est au plancher (au-delà de 4,5 GHz environ)
+         deux dents ne tiennent plus dans le tiers du quart d'onde : simulé à
+         5,5 GHz, le méandre donne un S11 plat (−6,6 dB) et le bras droit
+         −9,7 dB à +2,5 %. On rend alors un F inversé droit. */
+      Lx:droit?Math.max(quart*0.35,conMifaQuart(c)-ha-sc):quart*0.35,
+      n:droit?1:2,
       ha:ha,
       wb:wb,
       d:d, ed:ed, gd:gd,
