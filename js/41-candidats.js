@@ -625,8 +625,10 @@ function rechJeux(motif, carte, spec, c){
     /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
        raccourcie à ce qui reste du côté le plus long du couloir — rechCandidats essaie aussi le motif retourné. */
     if(carte.zone.ligne){
-      const l=carte.zone.ligne, uc=(R.inv(l.x1, l.y1)[0]+R.inv(l.x2, l.y2)[0])/2;
-      const court=+Math.min(Q*0.7, Math.max(uc, R.a-uc)+d.d-RECH_JEU-2*wz-0.5).toFixed(3);
+      /* le pied se pose n'importe où dans le couloir : au bord le plus favorable, pas au milieu
+         (au milieu, un couloir large de 13 mm au centre du bord perdait 7 mm d'empreinte) */
+      const l=carte.zone.ligne, ua=R.inv(l.x1, l.y1)[0], ub=R.inv(l.x2, l.y2)[0], m=wz/2+RECH_JEU;
+      const court=+Math.min(Q*0.7, Math.max(Math.max(ua, ub)-m, R.a-Math.min(ua, ub)-m)+d.d-RECH_JEU-2*wz-1).toFixed(3);
       if(court>0&&court<pleine)empreintes.push(court);
     }
     empreintes.forEach(Lx2=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){

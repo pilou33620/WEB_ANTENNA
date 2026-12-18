@@ -161,6 +161,15 @@ verifie("le via dans la zone est parti, celui dehors reste",
 verifie("les vias de l'antenne vont du dessus à la référence",
         d.percages.filter(t=>t.n===r.net).every(t=>d.couches[t.sa]===noms[0]&&d.couches[t.sb]===noms[1]));
 verifie("port sur la masse de référence, hors de tout trou", cuivreEn(d, r.reference, r.port.x, r.port.y)[0]==="GND");
+{ /* Un via de masse existant dont la PASTILLE touche le pied, centre hors de la garde : il part (simulé : court-circuit du port). */
+  const garde=RECH_REELLE.doc, D=JSON.parse(garde), vx=r.port.x-(r.port.w/2+0.35*r.s), vy=r.port.y-0.2*r.s;
+  D.percages.push({x:vx, y:vy, d:0.45*r.s, p:"PLATED", ps:"", n:RECH_REELLE.netMasse, sa:0, sb:D.couches.length-1});
+  RECH_REELLE.doc=JSON.stringify(D);
+  const rv=rechReelleDocument(motif, RECH.carte);
+  verifie("un via existant dont la pastille touche le pied est ôté, et c'est dit",
+          !rv.doc.percages.some(t=>t.x===vx&&t.y===vy)&&/via\(s\) ou pastille/.test(rv.avis.join(" ")), rv.avis.join(" | "));
+  RECH_REELLE.doc=garde;
+}
 verifie("la masse coulée dessus cède la place au pied, et c'est dit",
         cuivreEn(d, noms[0], r.port.x, r.port.y).indexOf("GND")<0&&r.avis.length===1&&/GND/.test(r.avis[0]), r.avis.join(" "));
 { /* Le pied de court-circuit : hors zone lui aussi, mais il reste SUR la masse du dessus. */

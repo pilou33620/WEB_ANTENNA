@@ -163,16 +163,28 @@ function rechReelleOter(doc, forme, couches){
 
 /* Pastilles et perçages dont le centre est dans l'une des formes : ils partent
    en entier, toutes couches (une pastille ne se coupe pas). */
-function rechReelleOterPonctuels(doc, formes){
-  const dans=(x, y)=>formes.some(f=>mdlDansPoly(f, x, y));
-  doc.percages=doc.percages.filter(t=>!dans(t.x, t.y));
-  doc.pads=(doc.pads||[]).filter(p=>!dans(p.x, p.y));
+function rechReelleOterPonctuels(doc, formes, gardes){
+  /* Autour du pied et de la ligne (`gardes`), c'est la COLLERETTE qui compte, pas le centre : un
+     via de masse à 0,35 mm du pied, centre hors de la garde, le court-circuitait par sa pastille
+     (simulé : Z = 0 + 1,4j). Rayon : celui du padstack, à défaut le diamètre du trou. */
+  const B=(gardes||[]).map(rechReelleBoite);
+  const rayon=o=>{ const ps=doc.padstacks&&doc.padstacks[o.ps]; return Math.max(ps&&+ps.pad||0, 2*(+o.d||0))/2; };
+  let otes=0;
+  const dans=function(x, y, o){
+    if(formes.some(f=>mdlDansPoly(f, x, y)))return true;
+    const r=o?rayon(o):0, pres=B.some(b=>x>b.x1-r&&x<b.x2+r&&y>b.y1-r&&y<b.y2+r);
+    if(pres)otes++;
+    return pres;
+  };
+  doc.percages=doc.percages.filter(t=>!dans(t.x, t.y, t));
+  doc.pads=(doc.pads||[]).filter(p=>!dans(p.x, p.y, p));
   (doc.composants||[]).forEach(function(c){
     c.pads=(c.pads||[]).filter(function(p){
       const q=mdlPlacer(p.x, p.y, c.x, c.y, c.r, !!c.m);
-      return !dans(q.x, q.y);
+      return !dans(q.x, q.y, p);
     });
   });
+  return otes;
 }
 
 /* Un élément de dessin (mm) dans l'unité du fichier. */
@@ -271,8 +283,9 @@ function rechReelleDocument(motif, carte){
     if(!pieds.some(q=>q[0]>=b.x1-e&&q[0]<=b.x2+e&&q[1]>=b.y1-e&&q[1]<=b.y2+e))return;
     garder(b, el.cu==="bas"?reference:dessus);
   });
-  rechReelleOterPonctuels(doc, [zone].concat(trous, gardes));
+  const otes=rechReelleOterPonctuels(doc, [zone].concat(trous), gardes);
   const avis=[];
+  if(otes)avis.push("Hors de la zone, "+otes+" via(s) ou pastille(s) existant(s) touchai"+(otes>1?"en":"")+"t le pied d'alimentation ou sa ligne : ôté(s), à reprendre au routage.");
   if(cedes.size)avis.push("Hors de la zone, "+(pieds.length>1?"la ligne d'excitation et le pied d'alimentation ont":"le pied d'alimentation a")+" fait ôter du cuivre existant ("+
     Array.from(cedes).map(n=>"« "+(doc.nets[n]!=null?doc.nets[n]:"sans net")+" »").join(", ")+") : à reprendre au routage.");
 
