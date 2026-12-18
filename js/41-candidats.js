@@ -621,7 +621,7 @@ function rechJeux(motif, carte, spec, c){
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
     const wz=lp(d.wb), Q=conMifaQuart(c);
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
-    const pleine=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[pleine];
+    const pleine=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
     /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
        raccourcie à ce qui reste du côté le plus long du couloir — rechCandidats essaie aussi le motif retourné. */
     if(carte.zone.ligne){
@@ -629,9 +629,13 @@ function rechJeux(motif, carte, spec, c){
          (au milieu, un couloir large de 13 mm au centre du bord perdait 7 mm d'empreinte) */
       const l=carte.zone.ligne, ua=R.inv(l.x1, l.y1)[0], ub=R.inv(l.x2, l.y2)[0], m=wz/2+RECH_JEU;
       const court=+Math.min(Q*0.7, Math.max(Math.max(ua, ub)-m, R.a-Math.min(ua, ub)-m)+d.d-RECH_JEU-2*wz-1).toFixed(3);
-      if(court>0&&court<pleine)empreintes.push(court);
+      /* Aussi l'empreinte ENTIÈRE, le pied éloigné du court-circuit jusqu'au couloir. Simulé à 868 MHz,
+         aucune des deux ne résonne seule : capacitive pied éloigné (13 − 95j à 31 − 316j Ω), anti-résonance
+         en pleine bande une fois raccourcie (1 265 + 1 200j Ω) ; passer de 12 à 19 replis en piste de
+         0,2 mm n'y change rien. La recherche simule les deux et les juge derrière le réseau d'adaptation. */
+      if(court>0&&court<pleine)empreintes.push([pleine, +(d.d+pleine-court).toFixed(3)], [court, d.d]);
     }
-    empreintes.forEach(Lx2=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
+    empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
       const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
       if(!(haut>0.3)||!(dents>0))return;
@@ -639,8 +643,8 @@ function rechJeux(motif, carte, spec, c){
       /* Deux largeurs de piste entre brins, pas moins : simulé à 1,3 largeur, le couplage entre
          dents remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. */
       if(Lx2/n/2-wz<2*wz)return;
-      jeu({Lx:Lx2, n:n, ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
-          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone");
+      jeu({Lx:Lx2, n:n, ha:ha, d:dd, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
+          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone"+(dd>d.d?", pied à "+rechNb(dd)+" mm du court-circuit":""));
     }));
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
@@ -907,26 +911,7 @@ function rechAccorder(cand, f0, fcible, carte, spec){
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){
-    try{ rechTracer(carte, n, spec); }catch(_){ return rechMifaReplier(n, carte, spec); }
+    try{ rechTracer(carte, n, spec); }catch(_){ return null; }
   }
   return n;
-}
-
-/* Un MIFA réaccordé dont les dents butent sur la profondeur de la zone : la longueur demandée
-   est logée en replis plus nombreux, sur la piste la plus fine du cahier des charges s'il le
-   faut — toujours deux largeurs de piste entre brins. null si rien ne tient. */
-function rechMifaReplier(n, carte, spec){
-  if(n.motif!=="mifa")return null;
-  const q=n.cotes, R=rechRepere(carte), pmin=+spec.piste_min||0;
-  const quart=rechAvec(carte, spec, conMifaQuart)*(q.kd||100)/100;
-  for(const w of [q.wb].concat(pmin>0&&pmin<q.wb?[pmin]:[])){
-    const haut=R.p-RECH_JEU-q.ha-w-0.05;
-    const nn=Math.ceil((quart-q.ha-q.sc-q.Lx)/CON_MIFA_DENT/(2*haut));
-    if(!(haut>0.3)||!(nn>q.n)||q.Lx/nn/2-w<2*w)continue;
-    const m=rechClone(n);
-    Object.assign(m.cotes, {n:nn, wb:w, wf:w});
-    m.note+=", "+nn+" replis en piste de "+rechNb(w)+" mm";
-    try{ rechTracer(carte, m, spec); return m; }catch(_){}
-  }
-  return null;
 }
