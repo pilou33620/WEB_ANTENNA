@@ -324,6 +324,11 @@ function rechZoneCle(){ return JSON.stringify([RECH.zone, typeof V!=="undefined"
    dans le mauvais repère (celui de la carte du client, qui n'est plus à l'écran). */
 function rechCarte(){
   if(RECH.carte&&CON.actif&&RECH_C.zoneCle===rechZoneCle())return RECH.carte;
+  /* Un essai posé (le chiffrage en pose) renomme le fichier à l'écran : la clé ne correspond plus, et
+     recapturer ici faisait oublier la carte importée — « Chiffrer » puis « Lancer » sautait la
+     vérification sur la carte réelle. Tant que l'écran montre l'un de nos essais et que la zone n'a pas bougé, on garde. */
+  if(RECH.carte&&CON.actif&&RECH_C.nous!=null&&RECH_C.nous===conEtatDessin()&&RECH_C.zoneCle&&
+     JSON.stringify(JSON.parse(RECH_C.zoneCle)[0])===JSON.stringify(RECH.zone))return RECH.carte;
   // le seul moment où la carte importée est encore à l'écran : 45-carte-reelle.js la met de côté
   RECH_C.deReelle=!CON.actif&&typeof V!=="undefined"&&!!(V&&V.modele);
   if(typeof rechReelleCapturer==="function")try{ rechReelleCapturer(); }catch(_){}

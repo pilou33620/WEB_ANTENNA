@@ -632,11 +632,19 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("carte importée plus en mémoire : reelle null, la raison est dite", e.phase==="fini"&&e.reelle===null&&/plus en mémoire/.test(e.reelle_raison)&&
           POSES_R.length===0&&LANCES.length===24&&/NON faite — la carte importée n'est plus en mémoire/.test(SUIVI.innerHTML), e.reelle_raison);
   reellePossible=true;
-  V.fichier="dessin.xml";                                // une autre carte, DESSINÉE : l'écran est en conception à la capture
+  V.fichier="dessin.xml"; CON.elements=[{type:"rect", x1:0, y1:0, x2:1, y2:1}];   // une autre carte, DESSINÉE : l'écran est en conception à la capture, et ce n'est pas l'un de nos essais
   raz(); await rechLancer(true);
   e=RECH.etat;
   verifie("partie d'une carte dessinée : pas de vérification réelle, même si une carte importée traîne en mémoire", e.phase==="fini"&&e.reelle===null&&
           /pas de carte importée : la recherche est partie d'une carte dessinée/.test(e.reelle_raison)&&POSES_R.length===0, e.reelle_raison);
+  V.fichier="client.xml"; CON.actif=false; CON.elements=[];
+
+  /* « Chiffrer » pose un essai : l'écran passe en conception et son fichier est renommé. « Lancer » ensuite ne doit pas recapturer. */
+  raz(); await rechChiffrer();
+  V.fichier="conception";
+  await rechLancer(true);
+  e=RECH.etat;
+  verifie("Chiffrer puis Lancer : la carte importée n'est pas oubliée, la vérification réelle se fait", e.phase==="fini"&&!!e.reelle&&!e.reelle_raison, e.phase+" "+e.reelle_raison);
   V.fichier="client.xml"; CON.actif=false; CON.elements=[];
 
   raz();
