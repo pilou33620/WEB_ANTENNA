@@ -277,6 +277,20 @@ function rechNote(resultat, spec, phase, adapte){
   return {note:conforme?somme:deficit, conforme:conforme, ecarts:ecarts};
 }
 
+/* UN ESSAI RAPIDE RÉACCORDABLE EST JUGÉ SUR LE CREUX DE SON S11, pas sur son S11 dans la bande :
+   la fréquence se corrige (réaccord, puis retouches mesurées), la profondeur du creux non.
+   note = (spec.s11_db − S11 au creux) − 25·|f0−fc|/fc : 1 dB pour 4 % d'écart, un réaccord
+   lointain étant une extrapolation. Mesuré à 5,5 GHz : un IFA sur la bande mais à 19 Ω
+   (−5,3 dB, sans remède) passait devant un MIFA creusé à −17 dB, 27 % trop haut.
+   Sans vraie résonance, ou si la zone ne loge pas le réaccord, la note de rechNote reste. */
+function rechJugerCreux(x){
+  const f=x.rapide, q=f&&f.resume, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
+  if(!q||f.erreur||x.cand.adapte||q.sans_resonance||q.s11_min_db==null||!(q.f0>0)||spec.s11_db==null)return;
+  let n=null;
+  try{ n=rechAccorder(x.cand, q.f0, fc); }catch(_){}
+  if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc;
+}
+
 /* Les rangs d'une liste de fiches {note, conforme, erreur} (ou null), du
    meilleur au moins bon ; les essais en erreur ou pas encore faits n'y sont pas. */
 function rechClasser(fiches, parConformite){
@@ -377,29 +391,47 @@ function rechPoserEssai(cand, phase){
    une règle de trois. C'est une ESTIMATION, et le texte le dit.
    → {moyR, moyC, lignes} : la durée moyenne d'un essai rapide et d'une
    simulation complète (0 si rien n'a pu être chiffré). */
+/* LA PART DU DEVIS QU'UN CALCUL CONSOMME VRAIMENT. Le devis du serveur est un plafond (tous les
+   pas de `nmax`) ; l'énergie arrête presque toujours avant — mesuré : 20 à 70 % du devis. Chaque
+   calcul fini de la recherche note sa part (durée/devis), gardée sur ce poste par phase ; elle
+   monte d'un coup et ne redescend que lentement : un plan trop optimiste dépasse le temps maxi.
+   rechPart(phase) la lit (1 tant que rien n'est mesuré), rechPart(phase, r) la met à jour. */
+const RECH_CLE_PART="antenne.recherche.part";
+function rechPart(phase, r){
+  let p={};
+  try{ p=JSON.parse(localStorage.getItem(RECH_CLE_PART)||"{}")||{}; }catch(_){}
+  const vu=p[phase]>0&&p[phase]<=1, k=vu?p[phase]:1;
+  if(!(r>0))return k;
+  p[phase]=+Math.min(1, vu?Math.max(r, 0.7*k+0.3*r):r).toFixed(3);
+  try{ localStorage.setItem(RECH_CLE_PART, JSON.stringify(p)); }catch(_){}
+  return p[phase];
+}
+
 async function rechEstimer(cands){
   const lignes=[];
-  let rapide=0, nRapide=0, sommeC=0, nC=0;
+  let rapide=0, nRapide=0, sommeC=0, brutC=0, nC=0;
   for(const techno of [...new Set(cands.map(c=>c.techno))]){
     const groupe=cands.filter(c=>c.techno===techno);
     try{
       rechPoserEssai(groupe[0], "rapide");
-      const r=(await oePreparer()).estimation.duree_s;
+      const r=(await oePreparer()).estimation.duree_s*rechPart("rapide");
       rechReglages("complet");
-      const c=(await oePreparer()).estimation.duree_s;
+      const brut=(await oePreparer()).estimation.duree_s, c=brut*rechPart("complet");
       if(!(r>0)||!(c>0))throw new Error("le serveur n'a pas rendu de durée");
-      rapide+=r*groupe.length; nRapide+=groupe.length; sommeC+=c; nC++;
+      rapide+=r*groupe.length; nRapide+=groupe.length; sommeC+=c; brutC+=brut; nC++;
       lignes.push(techno+" ("+groupe.length+" essai(s)) : ≈ "+rechDuree(r)+" l'essai rapide, ≈ "+
                   rechDuree(c)+" la simulation complète");
     }catch(e){ lignes.push(techno+" : REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   }
-  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, lignes:lignes};
+  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, brutC:nC?brutC/nC:0, lignes:lignes};
 }
 
 /* CE QUE LE BUDGET LAISSE. `n` candidats trouvés, `moyR`/`moyC` les durées
    moyennes (0 : non chiffré), `reelle` : la vérification sur la carte réelle
    aura lieu — elle est comptée comme UNE simulation complète (la carte réelle
-   est d'ordinaire plus lourde que l'équivalente : c'est un plancher).
+   est d'ordinaire plus lourde que l'équivalente : c'est un plancher) ; un NOMBRE
+   est sa durée, en secondes (le devis complet NON corrigé de rechPart : mesuré,
+   la carte réelle consomme tout son devis).
    coût = essais·moyR + finalistes·moyC + réelle. S'il dépasse spec.budget_s :
      1. les ESSAIS descendent, sans passer sous max(3, finalistes) ;
      2. puis les FINALISTES descendent, sans passer sous 1 ;
@@ -411,7 +443,7 @@ function rechBudget(spec){ return spec.budget_s==null?RECH_BUDGET_S:Math.max(0, 
 function rechPlan(spec, n, moyR, moyC, reelle){
   const budget=rechBudget(spec);
   const dem={essais:Math.max(0, spec.essais|0), finalistes:Math.max(1, spec.finalistes|0)};
-  const chiffre=moyR>0&&moyC>0, vr=reelle&&chiffre?moyC:0, min=Math.min(RECH_MIN_ESSAIS, n);
+  const chiffre=moyR>0&&moyC>0, vr=reelle&&chiffre?(reelle>1?reelle:moyC):0, min=Math.min(RECH_MIN_ESSAIS, n);
   const cout=(a, b)=>a*moyR+b*moyC+vr, tient=(reste, un)=>Math.floor(reste/un+1e-9);
   const n0=n, f0=Math.min(dem.finalistes, n);
   let nf=f0;
@@ -448,10 +480,10 @@ async function rechChiffrer(){
   catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   const est=await rechEstimer(cands);
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
-  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null);
+  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
           texte:est.lignes.concat(plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
-                                  "technologie au débit supposé du poste.").join("\n")};
+                                  "technologie"+(rechPart("complet")<1?", corrigée de ce que les calculs précédents de ce poste ont réellement duré.":" au débit supposé du poste.")).join("\n")};
 }
 
 /* campDuree arrondit à la minute : un essai rapide dure moins. */
@@ -490,7 +522,7 @@ async function rechLancer(neuve){
   RECH_C.enCours=true; RECH_C.stop=false;
   try{
     const est=rechBudget(spec)?await rechEstimer(cands):{moyR:0, moyC:0};
-    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null);
+    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC||true));
     if(plan.essais<cands.length){
       // redemandés à 41-candidats.js plutôt que tronqués : la répartition par techno est la sienne
       const moins=rechCandidats(carte, Object.assign({}, spec, {essais:plan.essais}));
@@ -701,6 +733,7 @@ async function rechCalcul(poser, phase, adapte){
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
       fiche.resume.diag=rechDiag(t, ANT.resultat);
+      if(phase!=="reelle"&&fiche.resume.diag.devis_s>0)rechPart(p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
@@ -767,6 +800,7 @@ async function rechDerouler(){
       if(!fiche)break;
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
       x[phase]=fiche;
+      if(!complet)rechJugerCreux(x);
       if(complet&&fiche.resultat&&!fiche.conforme){
         /* Jusqu'à TROIS retouches mesurées, chacune resimulée, tant que la note monte : la loi
            longueur → fréquence n'est linéaire pour aucun motif, c'est la mesure qui converge. */

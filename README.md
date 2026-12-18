@@ -1820,6 +1820,12 @@ des charges.
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :
 
+Un essai rapide que la zone laisse réaccorder est classé sur **le creux de son S₁₁**, pas sur son
+S₁₁ dans la bande : la fréquence se corrige, la profondeur du creux non (un écart de 4 % coûte
+1 dB). Et le devis du serveur étant un plafond, la recherche garde sur le poste **la part que ses
+calculs en consomment vraiment** (20 à 70 % mesurés) et planifie avec ; la vérification sur la
+carte réelle reste comptée à son devis entier.
+
 Un finaliste non conforme après sa simulation complète est retouché jusqu'à trois fois d'après ce qu'elle a mesuré — longueur recalée sur le creux mesuré du S11 — et resimulé à chaque fois ; la retouche s'arrête dès que la note ne monte plus, et la meilleure fiche reste. Quand aucun creux n'est vu, la retouche resimule sur 0,6 à 1,6 fois la bande pour le mesurer. Un F inversé (IFA, MIFA) s'adapte à 50 Ω au creux du S11, qui se trouve 1,2 à 1,7 fois au-dessus de sa résonance parallèle (≈ 1 kΩ, S11 plat) : c'est ce creux qui est amené sur la cible, et l'écart alimentation / court-circuit n'est plus touché. Une antenne imprimée qui ne tient toujours pas le S11 est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
 
 Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Les gabarits imprimés sans masse dessous tiennent compte de ce qu'un substrat mince devant l'onde charge moins (mesuré sur openEMS, FR-4 1,6 mm, de 868 MHz à 5,5 GHz) : à 868 MHz un monopôle ou un dipôle est 12 % plus long qu'avec la seule formule (εr + 1) / 2, un IFA 24 %. Le MIFA se dimensionne sur sa longueur électrique mesurée : la partie droite compte en entier, les dents serrées du méandre pour un quart. Hors de cette plage ou sur un autre substrat, la loi n'est pas vérifiée : la recherche du mode client mesure et retouche, un gabarit posé à la main se recale d'après sa simulation. Le script `scripts/verif_gabarits.py` simule les gabarits d'usine à 868 MHz et 2,45 GHz et dit ceux qui s'écartent.

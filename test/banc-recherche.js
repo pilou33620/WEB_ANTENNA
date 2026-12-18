@@ -219,10 +219,12 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("le mieux noté en rapide est le candidat centré (c10)", attendu[0]==="c10", attendu.join(" "));
   verifie("les 5 finalistes sont les 5 mieux notés, dans l'ordre", e.finalistes.length===5&&
           e.finalistes.map(x=>x.cand.id.replace("r","")).join()===attendu.join(), ids(e.finalistes));
-  verifie("les finalistes sont c08 à c12", e.finalistes.map(x=>x.cand.id.slice(0,3)).sort().join()==="c08,c09,c10,c11,c12");
-  verifie("chacun réaccordé une fois, avec f0 mesurée et f cible", ACCORDS.length===5&&ACCORDS.every(a=>a[2]===FC&&a[1]>2e9));
-  verifie("réaccord refusé (null) : le candidat est gardé tel quel", e.finalistes.some(x=>x.cand.id==="c11")&&
-          e.finalistes.filter(x=>/r$/.test(x.cand.id)).length===4);
+  verifie("les finalistes sont c06, c08, c09, c10, c12 : c11, que la zone ne laisse pas réaccorder, n'en est pas", e.finalistes.map(x=>x.cand.id.slice(0,3)).sort().join()==="c06,c08,c09,c10,c12", ids(e.finalistes));
+  verifie("un essai réaccordable est jugé sur le creux de son S11 : (voulu − creux) − 25·|f0−fc|/fc",
+          proche(e.essais[5].rapide.note, (SPEC.s11_db-e.essais[5].rapide.resume.s11_min_db)-25*Math.abs(e.essais[5].rapide.resume.f0-FC)/FC, 1e-9), e.essais[5].rapide.note);
+  verifie("… un essai non réaccordable (c11) garde sa note sur la bande, plus basse", e.essais[10].rapide.note<0&&e.essais[10].rapide.note<e.essais[19].rapide.note, e.essais[10].rapide.note);
+  verifie("chaque réaccord avec f0 mesurée et f cible ; les 5 finalistes réaccordés", ACCORDS.every(a=>a[2]===FC&&a[1]>2e9)&&
+          e.finalistes.filter(x=>/r$/.test(x.cand.id)).length===5, ACCORDS.length);
   verifie("chaque finaliste garde son essai rapide, son résultat et son dessin", e.finalistes.every(x=>x.rapide&&x.complet&&
           x.complet.resultat&&x.complet.resultat.nf2ff&&x.complet.dessin&&x.complet.dessin.el[0].id===x.cand.id&&x.complet.dessin.ports));
   verifie("le résumé porte les neuf grandeurs du contrat", Object.keys(e.finalistes[0].complet.resume).join()===
@@ -544,6 +546,12 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   p=rechPlan(B(900),20,30,60,true);
   verifie("la vérification réelle compte pour une simulation complète : 600+300+60 = 960 s → 18 essais, 900 s", p.essais===18&&p.finalistes===5&&p.reelle_s===60&&
           p.total_s===900&&/1 vérification sur la carte réelle/.test(p.texte), p.texte);
+  p=rechPlan(B(900),20,30,60,240);
+  verifie("la vérification réelle donnée en secondes (devis complet non corrigé) : 240 s → 12 essais, 900 s", p.essais===12&&p.finalistes===5&&p.reelle_s===240&&p.total_s===900, p.texte);
+  delete STOCK["antenne.recherche.part"];
+  verifie("part du devis consommée : 1 tant que rien n'est mesuré, puis la première mesure", rechPart("complet")===1&&rechPart("complet",0.3)===0.3&&rechPart("complet")===0.3&&rechPart("rapide")===1);
+  verifie("… elle monte d'un coup (0,6), redescend lentement (0,7·0,6 + 0,3·0,2 = 0,48) et ne dépasse pas 1", rechPart("complet",0.6)===0.6&&rechPart("complet",0.2)===0.48&&rechPart("complet",3)===1);
+  delete STOCK["antenne.recherche.part"];
   p=rechPlan(B(900),20,30,60,false);
   verifie("900 s tout juste : rien n'est réduit, et c'est dit", p.essais===20&&p.finalistes===5&&p.reduit===false&&/suffit/.test(p.texte));
   p=rechPlan(B(400),20,30,200,false);
