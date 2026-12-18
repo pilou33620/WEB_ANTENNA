@@ -181,6 +181,13 @@ verifie("plusieurs jeux de cotes par motif",
   verifie("port d'un F inversé : à 0,2 mm au moins de toute découpe de la masse",
           l.length>0&&l.every(function(x){ const t=rechTracer(c, x, sp);
             return t.elements.filter(el=>el.trou&&el.type==="rect").every(el=>t.port.x<el.x1-0.19||t.port.x>el.x2+0.19||t.port.y<el.y1-0.19||t.port.y>el.y2+0.19); }), l.length);
+  /* Le brin d'alimentation d'un MIFA touche le bras : sous une dent il restait en l'air (S11 plat, mesuré). */
+  const surSeg=(q, a, b)=>{ const dx=b[0]-a[0], dy=b[1]-a[1], k=Math.max(0, Math.min(1, ((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy||1))); return Math.hypot(q[0]-a[0]-k*dx, q[1]-a[1]-k*dy)<1e-3; };
+  const mifas=l.filter(x=>x.motif==="mifa");
+  verifie("brin d'alimentation d'un MIFA : il touche le bras, quel que soit le nombre de replis",
+          mifas.length>0&&mifas.some(x=>x.cotes.n>2)&&mifas.every(function(x){ const P=rechTracer(c, x, sp).elements.filter(el=>el.pts);
+            const brin=P.filter(el=>el.pts.length===2), bras=P.filter(el=>el.pts.length>2);
+            return brin.length>0&&brin.every(el=>el.pts.some(q=>bras.some(B=>B.pts.some((w, i)=>i>0&&surSeg(q, B.pts[i-1], w))))); }), mifas.map(x=>x.cotes.n).join(","));
 }
 const petite=rechCandidats(carteAvec({x1:25, y1:38, x2:30, y2:40, h:1}), spec({f1:863e6, f2:870e6}));
 verifie("zone trop petite pour la bande : liste vide et raison lisible",

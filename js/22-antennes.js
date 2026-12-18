@@ -948,7 +948,16 @@ const CON_MOTIF_MIFA={
     const ed=Math.max(p.ed!=null?+p.ed:p.sc,0.2);
     const gd=Math.max(p.gd!=null?+p.gd:0.6,0.2);
     const yd=yg-ed;
-    const xf=x0+p.d;
+    /* Le brin d'alimentation doit toucher le bras. Sous le sommet d'une dent
+       il n'y a pas de cuivre à sa hauteur : il resterait en l'air (mesuré :
+       Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus
+       proche — jamais sur le court-circuit lui-même. */
+    let dR=p.d;
+    if(hm>0.01&&dR<p.Lx){
+      const i=Math.floor(dR/pas), r=dR-i*pas;
+      if(r<pas/2-1e-9)dR=(i>0&&r<pas/4)?i*pas:i*pas+pas/2;
+    }
+    const xf=x0+dR;
     const xg1=xf-p.wf/2-gd;
     const xg2=xf+p.wf/2+gd;
     /* Le tracé part du pied du court-circuit, monte à la hauteur du bras,
@@ -984,7 +993,7 @@ const CON_MOTIF_MIFA={
       ["Longueur électrique visée (kd × λ/4)", conLong(quart,3)],
       ["Longueur électrique dessinée (sc + ha + Lx + 0,24 × dents)", conLong(elec,3)],
       ["Développé dessiné (sc + ha + Lx + 2·n·hm)", conLong(dev,3)],
-      ["Court-circuit → alimentation", conLong(p.d,3)],
+      ["Court-circuit → alimentation", conLong(dR,3)+(dR!==p.d?" (d ramené sur un montant de dent : sous une dent, le brin ne toucherait pas le bras)":"")],
       ["Décroché de masse (ed × (wf + 2·gd))",
          conLong(ed,2)+" × "+conLong(p.wf+2*gd,2)+" — isole l'alimentation"],
       ["Hauteur des dents hm",
@@ -1022,7 +1031,7 @@ const CON_MOTIF_MIFA={
         gCote("ha",0,yg,0,yb,-2.2,"ha"),
         gCote("Lg",Lb,0,Lb,p.Lg,2.2,"Lg"),
         gCote("n",x0,yb,x0,yb+hm,-1.4,"hm"),
-        gCote("d",x0,yg,x0+p.d,yg,-1.4,"d"),
+        gCote("d",x0,yg,xf,yg,-1.4,"d"),
         gCote("marge",0,Wb,x0,Wb,2.2,"m",true),
         gRepere("wb",x0+(n-1)*pas+pas/4,yb+hm+p.wb/2,
                 Lb+3.5,yb+hm+2,"wb"),
