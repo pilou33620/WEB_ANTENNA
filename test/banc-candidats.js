@@ -161,9 +161,12 @@ verifie("plusieurs jeux de cotes par motif",
       p.pts.slice(1).every(q=>q[0]>=li.x1&&q[0]<=li.x2&&q[1]>=li.y1&&q[1]<=li.y2)&&
       Math.abs(t.port.x-p.pts[p.pts.length-1][0])<1e-6&&Math.abs(t.port.y-p.pts[p.pts.length-1][1])<1e-6;
   });
-  const m={x1:14, y1:18, x2:18, y2:28.03}, d={x1:28, y1:18, x2:32, y2:28.03}, g={x1:5, y1:24, x2:30, y2:28.5};
+  const m={x1:3.6, y1:18, x2:7.6, y2:28.03}, d={x1:28, y1:18, x2:32, y2:28.03}, g={x1:5, y1:24, x2:30, y2:28.5};
   const em=essai(m), ed=essai(d), eg=essai(g);
-  verifie("zone de la ligne au milieu : ligne droite dans la zone, port au fond", dans(em, m)&&em.t.every(t=>Math.abs(t.port.x-16)<1e-6&&t.port.y<19), em.l.length+" "+(em.l.raison||""));
+  verifie("zone de la ligne profonde sous le pied : ligne droite dans la zone, port au fond", dans(em, m)&&em.t.every(t=>Math.abs(t.port.x-5.6)<0.01&&t.port.y<19), em.l.length+" "+(em.l.raison||""));
+  /* Au milieu du bord il faudrait un motif raccourci aux dents trop serrées (simulé : +30 % sur la résonance) : refus. */
+  const mil=essai({x1:14, y1:18, x2:18, y2:28.03}).l;
+  verifie("zone de la ligne au milieu du bord : refus plutôt qu'un méandre trop serré, et la raison le dit", mil.length===0&&/pied ne peut pas tomber dans la zone de la ligne/.test(mil.raison||""), mil.length+" "+(mil.raison||""));
   verifie("zone de la ligne à droite : le motif est retourné pour y amener son pied", dans(ed, d)&&ed.l.some(x=>x.place.miroir), ed.l.length+" "+(ed.l.raison||""));
   verifie("zone de la ligne large : un coude, arrivée au bout le plus loin du pied", dans(eg, g)&&eg.t.every(t=>t.elements[t.elements.length-1].pts.length===3), eg.l.length+" "+(eg.l.raison||""));
   const bout=(b, li)=>essai(Object.assign({bout:b}, li));

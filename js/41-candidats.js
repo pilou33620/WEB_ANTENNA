@@ -617,7 +617,7 @@ function rechJeux(motif, carte, spec, c){
     /* TAILLÉS POUR LA ZONE : la partie droite compte en entier, les dents pour un quart (mesuré).
        L'empreinte prend donc toute la zone (ou 70 % de la longueur électrique), et le nombre de
        replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
-       gardent une demi-largeur de piste entre eux. Plus bas sur la masse = plus de place pour
+       gardent deux largeurs de piste entre eux. Plus bas sur la masse = plus de place pour
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
     const wz=lp(d.wb), Q=conMifaQuart(c);
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
@@ -634,7 +634,9 @@ function rechJeux(motif, carte, spec, c){
       const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
       if(!(haut>0.3)||!(dents>0))return;
       const n=Math.max(2, Math.ceil(dents/(2*haut)));
-      if(Lx2/n/2-wz<wz/2)return;
+      /* Deux largeurs de piste entre brins, pas moins : simulé à 1,3 largeur, le couplage entre
+         dents remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. */
+      if(Lx2/n/2-wz<2*wz)return;
       jeu({Lx:Lx2, n:n, ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone");
     }));
