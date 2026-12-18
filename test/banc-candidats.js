@@ -158,17 +158,20 @@ verifie("plusieurs jeux de cotes par motif",
   const dans=(e, li)=>e.t.length>0&&e.t.every(function(t){
     const p=t.elements[t.elements.length-1];
     return t.excitation&&t.ligne===null&&p.type==="piste"&&p.w<=0.4+1e-9&&
-      p.pts.slice(1).every(q=>q[0]>=li.x1&&q[0]<=li.x2&&q[1]>=li.y1&&q[1]<=li.y2)&&
+      p.pts.slice(e.l[e.t.indexOf(t)].place.deporte?2:1).every(q=>q[0]>=li.x1&&q[0]<=li.x2&&q[1]>=li.y1&&q[1]<=li.y2)&&
       Math.abs(t.port.x-p.pts[p.pts.length-1][0])<1e-6&&Math.abs(t.port.y-p.pts[p.pts.length-1][1])<1e-6;
   });
   const m={x1:3.6, y1:18, x2:7.6, y2:28.03}, d={x1:28, y1:18, x2:32, y2:28.03}, g={x1:5, y1:24, x2:30, y2:28.5};
   const em=essai(m), ed=essai(d), eg=essai(g);
   verifie("zone de la ligne profonde sous le pied : ligne droite dans la zone, port au fond", dans(em, m)&&em.t.every(t=>Math.abs(t.port.x-5.6)<0.01&&t.port.y<19), em.l.length+" "+(em.l.raison||""));
-  /* Au milieu du bord, pas de motif raccourci aux dents serrées (simulé : +30 % sur la résonance) :
-     l'empreinte reste entière et c'est le pied qui s'éloigne du court-circuit jusqu'au couloir. */
-  const mi={x1:14, y1:18, x2:18, y2:28.03}, emi=essai(mi);
-  verifie("zone de la ligne au milieu du bord : empreinte entière, pied éloigné, jamais de méandre trop serré",
-          dans(emi, mi)&&emi.l.every(x=>x.cotes.d>10&&x.cotes.Lx>33&&x.cotes.Lx/x.cotes.n/2-x.cotes.wb>=2*x.cotes.wb-1e-9), emi.l.length+" "+(emi.l.raison||""));
+  /* Au milieu du bord, le pied n'y tombe d'aucune façon : il est DÉPORTÉ par une piste couchée entre la masse
+     et le bras. Le motif garde son empreinte et son écart d'alimentation, jamais de méandre trop serré. */
+  const mi={x1:14, y1:18, x2:18, y2:28.03}, emi=essai(mi), dep=emi.l.filter(x=>x.place.deporte);
+  verifie("zone de la ligne au milieu du bord : pied déporté, la piste couchée reste entre la masse et le bras",
+          dans(emi, mi)&&dep.length>0&&dep.every(function(x){
+            const p=emi.t[emi.l.indexOf(x)].elements.slice(-1)[0].pts;
+            return p.length===3&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>28.03+0.2&&p[0][1]<28.03+x.cotes.ha-0.2&&/pied déporté/.test(x.note);
+          }), emi.l.length+" dont "+dep.length+" déporté(s) "+(emi.l.raison||""));
   verifie("zone de la ligne à droite : le motif est retourné pour y amener son pied", dans(ed, d)&&ed.l.some(x=>x.place.miroir), ed.l.length+" "+(ed.l.raison||""));
   verifie("zone de la ligne large : un coude, arrivée au bout le plus loin du pied", dans(eg, g)&&eg.t.every(t=>t.elements[t.elements.length-1].pts.length===3), eg.l.length+" "+(eg.l.raison||""));
   const bout=(b, li)=>essai(Object.assign({bout:b}, li));

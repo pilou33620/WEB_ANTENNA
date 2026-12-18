@@ -1800,11 +1800,11 @@ des charges.
    coude, et arrive au bout le plus loin de l'antenne, où est posé le port : le S11 est celui vu
    de là. « Arrivée de la ligne » choisit ce bout (gauche, droite, bas, haut de la zone ;
    automatique : le fond d'une zone profonde, le bout le plus loin du pied d'une zone large).
-   La zone est à placer de préférence sous le pied du motif, près d'un bout du bord : c'est là
-   que le F inversé résonne seul (simulé à 839 MHz pour 868). Au milieu du bord, la recherche
-   propose l'empreinte entière avec le pied éloigné du court-circuit, puis une empreinte
-   raccourcie ; aucune des deux ne résonne seule dans une petite zone (simulé), et l'accord
-   repose alors sur le réseau d'adaptation. Jamais de brins plus serrés que deux largeurs de piste.
+   Quand le pied du motif ne peut tomber dans la zone ni à l'endroit ni retourné (zone au milieu
+   du bord), il est **déporté** : une piste couchée entre la masse et le bras, à mi-hauteur,
+   l'amène jusqu'à la zone, et le motif garde toute son empreinte (simulé : résonance à
+   868 MHz pour 868 visés, 9,5 Ω, comme avec le pied dans la zone ; raccourcir le motif ou
+   éloigner son pied le désaccordait, et des replis plus serrés n'y changeaient rien).
    Sur la carte réelle, le cuivre existant de la couche du dessus cède la place à la ligne et au
    pied, à 0,3 mm près, et le rapport le dit. Ne vaut que pour les antennes imprimées et en fil.
    **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :

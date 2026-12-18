@@ -374,7 +374,7 @@ const RECH_PROPRES={
    shortcut: un seul coude et un couloir rectangulaire ; un vrai routage le
    jour où il faut contourner un composant.
    ========================================================================== */
-function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
+function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
   const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
   const w=q.wf>0?q.wf:Math.max(pmin, pmax>0?Math.min(port.w, pmax):port.w), m=w/2+RECH_JEU;
   const a=R.inv(ligne.x1, ligne.y1), b=R.inv(ligne.x2, ligne.y2);
@@ -397,7 +397,12 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
   const profond=cote?cote==="fond":C.v2-C.v1>=C.u2-C.u1, borne=(v, lo, hi)=>Math.min(hi, Math.max(lo, v));
   const vise=profond?(C.u1+C.u2)/2:borne(port.x+du, C.u1, C.u2);
   const du2=borne(vise-port.x, RECH_JEU-B.u1, R.a-RECH_JEU-B.u2), pu=port.x+du2;
-  if(pu<C.u1-1e-6||pu>C.u2+1e-6)
+  /* PIED DÉPORTÉ : le pied d'un F inversé qui ne peut pas tomber dans le couloir y est amené par une
+     piste couchée entre la masse et le bras, à mi-hauteur. Le motif garde ainsi toute son empreinte
+     et son écart d'alimentation (raccourci ou pied éloigné, il ne résonne plus seul : simulé).
+     shortcut: le bas du brin d'alimentation reste en bout mort sous la piste ; à rogner si la simulation le montre gênant. */
+  const hors=pu<C.u1-1e-6||pu>C.u2+1e-6, vj=dy+q.Lg+q.ha/2;
+  if(hors&&!(deporte&&q.ha>0))
     throw new Error(nom+" : son pied ne peut pas tomber dans la zone de la ligne (il en reste à "+
                     rechNb(Math.max(C.u1-pu, pu-C.u2))+" mm) — élargissez-la ou déplacez-la le long du bord");
   /* Le reste du motif (court-circuit d'un F inversé…) : la ligne ne doit pas le toucher. */
@@ -414,9 +419,9 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom){
   /* Couloir profond : l'arrivée au milieu du fond. Couloir large : à un bout, le plus loin du pied d'abord. */
   const vm=Math.max(C.v1, Math.min(pv, (C.v1+C.v2-m)/2));
   const bouts=profond?[[(C.u1+C.u2)/2, C.v1]]:cote?[[C[cote], vm]]:
-    [C.u1, C.u2].sort((x, y)=>Math.abs(y-pu)-Math.abs(x-pu)).map(u=>[u, vm]);
+    [C.u1, C.u2].sort((x, y)=>(hors?-1:1)*(Math.abs(y-pu)-Math.abs(x-pu))).map(u=>[u, vm]);
   for(const A of bouts){
-    const pts=[[pu, pv], [pu, A[1]], A].filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
+    const pts=(hors?[[pu, vj], [A[0], vj], A]:[[pu, pv], [pu, A[1]], A]).filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
     if(!libre(pts))continue;
     let long=0;
     for(let i=1; i<pts.length; i++)long+=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
@@ -516,7 +521,7 @@ function rechTracer(carte, cand, spec){
     throw new Error(nom+" : zone stricte, et le motif sortirait de la zone de "+rechNb(-B.v1)+" mm côté masse");
   const pos=(cand.place&&cand.place.pos)||"centre";
   let du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
-  const exc=(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom):null;
+  const exc=(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom, !!(cand.place&&cand.place.deporte)):null;
   if(exc)du=exc.du;
   const elements=loc.map(function(el){
     conDeplacer(el, du, 0);
@@ -629,11 +634,7 @@ function rechJeux(motif, carte, spec, c){
          (au milieu, un couloir large de 13 mm au centre du bord perdait 7 mm d'empreinte) */
       const l=carte.zone.ligne, ua=R.inv(l.x1, l.y1)[0], ub=R.inv(l.x2, l.y2)[0], m=wz/2+RECH_JEU;
       const court=+Math.min(Q*0.7, Math.max(Math.max(ua, ub)-m, R.a-Math.min(ua, ub)-m)+d.d-RECH_JEU-2*wz-1).toFixed(3);
-      /* Aussi l'empreinte ENTIÈRE, le pied éloigné du court-circuit jusqu'au couloir. Simulé à 868 MHz,
-         aucune des deux ne résonne seule : capacitive pied éloigné (13 − 95j à 31 − 316j Ω), anti-résonance
-         en pleine bande une fois raccourcie (1 265 + 1 200j Ω) ; passer de 12 à 19 replis en piste de
-         0,2 mm n'y change rien. La recherche simule les deux et les juge derrière le réseau d'adaptation. */
-      if(court>0&&court<pleine)empreintes.push([pleine, +(d.d+pleine-court).toFixed(3)], [court, d.d]);
+      if(court>0&&court<pleine)empreintes.push([court, d.d]);
     }
     empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
@@ -759,13 +760,14 @@ function rechCandidats(carte, spec){
         if(vus.has(cle))return;
         vus.add(cle);
         /* Avec une zone imposée à la ligne, le motif est essayé à l'endroit puis retourné : le premier qui tient. */
-        for(const miroir of couloir?[false, true]:[false]){
+        /* … puis, si son pied n'y tombe d'aucune façon, avec le pied déporté (rechExcitation). */
+        for(const [miroir, deporte] of couloir?[[false, false], [true, false], [false, true], [true, true]]:[[false, false]]){
           const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes,
-                      place:miroir?Object.assign({}, j.place, {miroir:true}):j.place, accord:RECH_ACCORD[motif], note:j.note};
+                      place:(miroir||deporte)?Object.assign({}, j.place, miroir?{miroir:true}:{}, deporte?{deporte:true}:{}):j.place, accord:RECH_ACCORD[motif], note:j.note};
           if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
           try{
             const tr=rechTracer(carte, cand, spec);
-            if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
+            if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+(deporte?", pied déporté":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
             bons.push(cand);
             break;
           }
