@@ -402,7 +402,7 @@ verifie(".s1p : le S11 relu est celui du résultat", Math.abs(+ls[1].trim().spli
 const csv=rechExportCsv(F);
 verifie(".csv : {nom,contenu,mime}", forme(csv,".csv"));
 const lc=csv.contenu.split("\r\n");
-verifie(".csv : S11 (81 lignes) puis diagramme (73 angles, 2 plans)", lc[0]==="source;simulation complete sur la carte equivalente (masse pleine hors zone)"&&lc[1].startsWith("frequence_Hz;s11_dB")&&lc[83]===""&&
+verifie(".csv : S11 (81 lignes) puis diagramme (73 angles, 2 plans)", lc[0]==="source;simulation complete sur la carte equivalente (masse de la carte hors zone)"&&lc[1].startsWith("frequence_Hz;s11_dB")&&lc[83]===""&&
         lc[85]==="theta_deg;phi_0_deg_dB;phi_90_deg_dB"&&lc.length===86+73, lc.length+" "+lc[85]);
 verifie(".csv : virgule décimale, colonnes constantes", !/\d\.\d/.test(csv.contenu)&&lc.slice(1,83).every(l=>l.split(";").length===7)&&
         lc.slice(86).every(l=>l.split(";").length===3));

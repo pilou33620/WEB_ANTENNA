@@ -208,7 +208,7 @@ function rrSource(fin,reelle){
   return r?{r:r, reel:true, reseau:rrResume(reelle).reseau}
           :{r:rrResultat(fin), reel:false, reseau:rrResume(fin&&fin.complet).reseau};
 }
-const RR_SOURCE=["simulation complete sur la carte equivalente (masse pleine hors zone)",
+const RR_SOURCE=["simulation complete sur la carte equivalente (masse de la carte hors zone)",
                  "verification finale sur la carte reelle (motif injecte dans la carte importee)"];
 
 /* Touchstone à un port, dans la convention d'antExportS1p (16-resultats.js) :
@@ -880,7 +880,7 @@ function rechRapportHtml(etat,spec,carte){
   /* ---- 11. les limites : TOUJOURS ---- */
   const tk=cand&&cand.techno, aReseau=!!(q.reseau||qr.reseau);
   h+=h2('Limites de ce résultat')+'<ul class="limites">'+
-     '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et une masse pleine partout hors de la zone d\'antenne. '+
+     '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et '+(carte&&carte.masse?'le vrai contour de sa masse (versements et fentes du plan de masse, sans le routage ni les dégagements de via)':'une masse pleine partout')+' hors de la zone d\'antenne. '+
      (reel?'Les essais rapides et le classement des finalistes en viennent : <b>le routage réel n\'y est pas repris</b>. Seul le motif retenu a ensuite été injecté dans la carte réelle et resimulé'+(reel.premiere?', puis retouché d\'après cette mesure et resimulé':' une fois')+' ; '+
            'les autres finalistes ne l\'ont pas été, et l\'un d\'eux pourrait s\'y comporter mieux. Le motif retenu reste à mesurer sur un prototype.'
       :'<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+

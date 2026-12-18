@@ -365,7 +365,7 @@ function rechEcranAPerdre(){
 }
 function rechConfirmer(quoi){
   return !rechEcranAPerdre()||window.confirm(quoi+" remplace le dessin en cours (une carte importée "+
-    "est remplacée par sa carte équivalente : rectangle, empilage, masse pleine hors de la zone). Continuer ?");
+    "est remplacée par sa carte équivalente : emprise, empilage, contour de sa masse hors de la zone). Continuer ?");
 }
 
 /* Pourquoi la vérification sur la carte réelle ne peut pas se faire ; null si elle le peut. */
@@ -576,8 +576,9 @@ function rechFinalistes(){
 
 /* LA RETOUCHE D'UN FINALISTE D'APRÈS SA SIMULATION COMPLÈTE — mesurée, plus estimée : la
    longueur, quand le creux mesuré du S11 (sinon le creux estimé du motif, rechHorsBande) est à
-   plus de 1 % de la cible. L'écart d'alimentation n'est plus touché : la loi en d² visait la
-   résonance parallèle, où un F inversé ne s'adapte pas (mesuré).
+   plus de 1 % de la cible. L'ancienne loi en d² de l'écart d'alimentation visait la résonance
+   parallèle, où un F inversé ne s'adapte pas (mesuré) : elle n'est pas revenue. Le F inversé
+   droit dont le creux est MESURÉ a sa propre retouche, sur deux cotes (rechRetoucherIfa).
    → le candidat retouché (avec `retouche`, le texte de ce qui a changé), ou null. */
 /* Les motifs dont le port voit une résonance PARALLÈLE (pied de court-circuit) : pour eux seuls
    une self qui monte veut dire « trop court ». Un monopôle trop LONG montre la même self. */
@@ -595,9 +596,45 @@ function rechHorsBande(cand, q){
   return cand&&["monopole", "brin", "helice"].includes(cand.motif)?h.serie||null:null;
 }
 
+/* LE F INVERSÉ DROIT SE RETOUCHE SUR DEUX COTES, pour deux cibles : la fréquence du creux ET la
+   résistance qu'il présente. MESURÉ sur openEMS (FR-4 1,6 mm, 2,45 GHz, bras 21,9 mm, écart
+   d'alimentation 5,5 mm, creux à 1997 MHz et 53 Ω) :
+   - bras × 0,76 : creux × 1,20, mais 70 − 20j Ω au creux — raccourcir seul amène le creux sur la
+     cible et le désadapte : c'étaient les S11 « plats » à −8…−12 dB des finalistes réaccordés ;
+   - écart d'alimentation × 2 : creux × 1,245, résistance inchangée (52,6 Ω).
+   Soit f ∝ bras^−0,67 · écart^0,32 et R ∝ 1/bras : le bras met la résistance à 50 Ω, l'écart
+   rattrape la fréquence. Bornée (bras × 1 à 1,4, écart × 0,5 à 2,2) : la loi vient d'UNE
+   géométrie ; la simulation qui suit la juge, et la retouche suivante repart de sa mesure.
+   D'UN SEUL CÔTÉ : elle n'est mesurée que pour une résistance de 50 Ω ou plus. Essayée sur une
+   résistance basse (18 Ω à 5,5 GHz, FR-4 0,8 mm), raccourcir le bras a ramené l'écart à 0,7 mm
+   pour finir à 23 + 16j Ω : sous 42 Ω elle se tait, la retouche de longueur reprend la main.
+   Le F à méandres n'y a pas droit : son écart ne déplace ni le creux ni la résistance (mesuré :
+   × 2 → +3 % et 90 → 94 Ω ; × 0,5 → rien).
+   → le candidat retouché, ou null : pas un F inversé, pas de creux mesuré, résistance basse,
+   déjà juste (creux à 1 %, résistance à 15 %), ou la zone ne loge ni le pas entier ni sa moitié. */
+const RECH_IFA_F_BRAS=-0.67, RECH_IFA_F_ECART=0.32;
+function rechRetoucherIfa(cand, q, fc, carte, spec){
+  const R=q.diag&&q.diag.z_re, c=cand.cotes, nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
+  if(cand.motif!=="ifa"||q.sans_resonance||!(q.f0>0)||!(R>0)||!c||!(c.La>0)||!(c.d>0))return null;
+  if(R/50<0.85||(Math.abs(q.f0/fc-1)<=0.01&&R/50<=1.15))return null;
+  const borne=(v, a, b)=>Math.min(b, Math.max(a, v));
+  const l=borne(R/50, 1, 1.4), g=borne(Math.pow(fc/q.f0*Math.pow(l, -RECH_IFA_F_BRAS), 1/RECH_IFA_F_ECART), 0.5, 2.2);
+  for(const part of [1, 0.5]){
+    const n=rechClone(cand), kl=Math.pow(l, part), kg=Math.pow(g, part);
+    n.cotes.La=+(c.La*kl).toFixed(3); n.cotes.d=+(c.d*kg).toFixed(3);
+    if(n.cotes.d<(c.wb||0))continue;      // un écart plus étroit que la piste n'est plus un écart
+    try{ if(carte&&spec)rechTracer(carte, n, spec); }catch(_){ continue; }
+    n.retouche="bras × "+nb(kl)+" et écart d'alimentation × "+nb(kg)+" (creux mesuré à "+nb(q.f0/1e6)+" MHz, "+Math.round(R)+" Ω)";
+    return n;
+  }
+  return null;
+}
+
 function rechRetoucher(cand, q, carte, spec){
   spec=spec||RECH.spec; carte=carte||RECH.carte;
   const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
+  const ifa=rechRetoucherIfa(cand, q, fc, carte, spec);
+  if(ifa){ ifa.id=cand.id+"s"; return ifa; }
   const fm=!q.sans_resonance?q.f0:rechHorsBande(cand, q);
   let n=null;
   if(fm>0&&Math.abs(fm/fc-1)>0.01){

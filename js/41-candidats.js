@@ -23,8 +23,9 @@
    44-antennes-boitier.js) entrent par RECH_MOTIFS_PLUS : elles rendent leurs
    candidats, posent leur antenne et la réaccordent elles-mêmes.
 
-   LA MASSE est un rectangle L × W sur la DEUXIÈME couche de cuivre — celle
-   contre laquelle `conPoser` pose le port —, la zone en découpe.
+   LA MASSE est sur la DEUXIÈME couche de cuivre — celle contre laquelle
+   `conPoser` pose le port —, la zone en découpe : le VRAI CONTOUR de la masse
+   d'une carte importée (rechMasseDeCarte), à défaut un rectangle L × W.
    shortcut: une seule couche de masse et aucun routage repris de la carte du
    client ; à reprendre le jour où la carte équivalente ne suffit plus.
 
@@ -101,10 +102,66 @@ function rechPileDeCarte(){
   return pile;
 }
 
+/* LA VRAIE MASSE D'UNE CARTE IMPORTÉE : les versements du net de masse sur la couche que la
+   carte équivalente prend pour sa masse (le second cuivre), en mm dans son repère, avec leurs
+   trous d'au moins RECH_MASSE_TROU mm de long (une fente ; le dégagement d'un via ne change
+   rien au rayonnement). MESURÉ sur openEMS, carte en L à 2,45 GHz : le même F inversé résonne
+   à 2354 MHz sur le rectangle plein et à 2660 MHz sur la carte réelle — la recherche triait ses
+   candidats sur une masse qui n'existe pas.
+   → [{o:[[x, y]…], t:[[[x, y]…]…]}], ou null : masse non désignée, absente de cette couche,
+   ou rectangle plein de l'emprise — rechPoserBase pose alors le rectangle, comme avant.
+   shortcut: le substrat reste le rectangle L × W (du diélectrique là où la carte est échancrée)
+   et seuls les versements comptent, pas les pistes de masse ; à reprendre si l'écart entre carte
+   équivalente et carte réelle reste grand sur une carte échancrée.
+   shortcut: au-delà de RECH_MASSE_PTS sommets on garde le rectangle (l'état de la recherche est
+   gardé dans le navigateur, dessin de chaque finaliste compris) ; simplifier le contour le jour
+   où une carte le dépasse. */
+const RECH_MASSE_TROU=2;
+const RECH_MASSE_PTS=3000;
+function rechMasseDeCarte(k, ox, oy, L, W){
+  const m=V.modele||{}, n=typeof ANT!=="undefined"?ANT.netMasse:-1, c=(m.couches||[]).indexOf(LT.cu[1].nom);
+  if(!(n>=0)||c<0)return null;
+  const pts=function(plat){
+    const o=[];
+    for(let i=0; i+1<plat.length; i+=2)o.push([+(plat[i]*k-ox).toFixed(4), +(plat[i+1]*k-oy).toFixed(4)]);
+    if(o.length>3&&o[0][0]===o[o.length-1][0]&&o[0][1]===o[o.length-1][1])o.pop();      // contour refermé par le fichier
+    return o;
+  };
+  const long=function(q){ const xs=q.map(v=>v[0]), ys=q.map(v=>v[1]);
+                          return Math.max(Math.max.apply(null, xs)-Math.min.apply(null, xs), Math.max.apply(null, ys)-Math.min.apply(null, ys)); };
+  const aire=q=>Math.abs(q.reduce((s, v, i)=>s+v[0]*q[(i+1)%q.length][1]-q[(i+1)%q.length][0]*v[1], 0))/2;
+  const out=[];
+  let nb=0;
+  (m.plans||[]).forEach(function(g){
+    if(g.c!==c||g.n!==n)return;
+    (g.g||[]).forEach(function(ct){
+      if(!ct.o||ct.o.length<6)return;
+      const v={o:pts(ct.o), t:(ct.t||[]).filter(t=>t.length>=6).map(pts).filter(t=>long(t)>=RECH_MASSE_TROU)};
+      nb+=v.o.length+v.t.reduce((s, t)=>s+t.length, 0);
+      out.push(v);
+    });
+  });
+  if(!out.length||nb>RECH_MASSE_PTS)return null;
+  if(out.length===1&&!out[0].t.length&&aire(out[0].o)>=L*W*(1-1e-6))return null;
+  return out;
+}
+
+/* Y a-t-il de la masse en (x, y) ? Toujours, tant que la carte équivalente a son rectangle plein. */
+function rechSurMasse(carte, x, y){
+  if(!carte.masse)return true;
+  const dans=function(q){
+    let d=false;
+    for(let i=0, j=q.length-1; i<q.length; j=i++)
+      if((q[i][1]>y)!==(q[j][1]>y)&&x<(q[j][0]-q[i][0])*(y-q[i][1])/(q[j][1]-q[i][1])+q[i][0])d=!d;
+    return d;
+  };
+  return carte.masse.some(v=>dans(v.o)&&!v.t.some(dans));
+}
+
 function rechCarteCapturer(){
   const zs=(typeof RECH!=="undefined")?RECH.zone:null;
   if(!zs)throw new Error("Aucune zone d'antenne : dessinez-la sur la carte.");
-  let L, W, pile, ox=0, oy=0, k=1;
+  let L, W, pile, ox=0, oy=0, k=1, masse=null;
   if(CON.actif){
     L=CON.carte.L; W=CON.carte.W;
     if(conCuivres().length<2)throw new Error("Empilage incomplet : il faut au moins deux couches de cuivre.");
@@ -115,6 +172,7 @@ function rechCarteCapturer(){
     ox=V.bbox.x1*k; oy=V.bbox.y1*k;
     L=+((V.bbox.x2-V.bbox.x1)*k).toFixed(4); W=+((V.bbox.y2-V.bbox.y1)*k).toFixed(4);
     pile=rechPileDeCarte();
+    masse=rechMasseDeCarte(k, ox, oy, L, W);
   }
   const borne=(v, max)=>+Math.min(Math.max(v, 0), max).toFixed(4);
   const z={x1:borne(zs.x1-ox, L), y1:borne(zs.y1-oy, W), x2:borne(zs.x2-ox, L), y2:borne(zs.y2-oy, W),
@@ -141,7 +199,7 @@ function rechCarteCapturer(){
     q.rotation=r.rotation.slice();
     return q;
   });
-  return {L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)]};
+  return {L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)], masse:masse};
 }
 
 /* ==========================================================================
@@ -552,6 +610,14 @@ function rechTracer(carte, cand, spec){
   }));
   const choc=(carte.pieces&&carte.pieces.length)?rechCollision(carte, rechPoints(fils, prims)):null;
   if(choc)throw new Error(nom+" : il couperait la pièce « "+choc.piece+" » (corps « "+choc.corps+" »)");
+  /* LE MOTIF DOIT TROUVER LA VRAIE MASSE sous son port et sous ses vias de retour. Une masse en
+     retrait de 2 mm du bord laissait en l'air le court-circuit d'un F inversé posé au début de
+     la zone — simulé à 5,5 GHz : 33 + 46j Ω au port, S11 plat à −6 dB.
+     shortcut: le candidat est refusé, pas glissé le long du bord jusqu'à la masse ; à faire si
+     une carte à masse en retrait manque de candidats. */
+  const hors=[[pp[0], pp[1], "port"]].concat(elements.filter(el=>el.type==="via").map(el=>[el.x, el.y, "court-circuit"]))
+    .find(p=>!rechSurMasse(carte, p[0], p[1]));
+  if(hors)throw new Error(nom+" : pas de masse de la carte sous son "+hors[2]+" (x "+rechNb(hors[0])+", y "+rechNb(hors[1])+" mm)");
   return {
     /* Avec un couloir, le port est au bout de la ligne : rien n'est ramené, le S11 est celui vu de là. */
     elements:elements, fils:fils, ligne:exc?null:t.ligne||null, prims:prims,
@@ -829,7 +895,13 @@ function rechPoserBase(carte, spec, trous){
   /* Ce n'est plus le motif pur : ses cotes ne se balayent pas, sa fiche ne vaut plus. */
   CON.gabarit=null; CON.gabaritP={}; CON.gabaritTouche={}; CON.calcul=null;
   const bas=conCuivres()[1].e.uid;
-  CON.elements.push(conArrondir(gRect(bas, "GND", 0, 0, carte.L, carte.W)));
+  /* La masse : le vrai contour de la carte importée quand il a été repris, sinon le rectangle.
+     Marquée `masse` : rechMotifSeul ne l'emporte pas sur la carte réelle, qui a la sienne. */
+  if(carte.masse)carte.masse.forEach(function(v){
+    CON.elements.push(conArrondir({type:"poly", cu:bas, net:"GND", trou:false, masse:true, pts:rechClone(v.o)}));
+    v.t.forEach(t=>CON.elements.push(conArrondir({type:"poly", cu:bas, net:"", trou:true, masse:true, pts:rechClone(t)})));
+  });
+  else CON.elements.push(conArrondir(Object.assign(gRect(bas, "GND", 0, 0, carte.L, carte.W), {masse:true})));
   (trous||[carte.zone]).forEach(function(r){ CON.elements.push(conArrondir(gRect(bas, "", r.x1, r.y1, r.x2, r.y2, true))); });
   ANT.primitives=ANT.primitives.filter(o=>!o.motif);
   if(typeof antPiecesRelire==="function"){
@@ -886,7 +958,7 @@ function rechMotifSeul(carte, cand, spec){
   rechPoser(carte, cand, spec);
   const cu=conCuivres(), o=carte.origine||[0, 0];
   const elements=rechClone(CON.elements)
-    .filter(el=>!(el.net==="GND"&&el.type==="rect"&&el.x1===0&&el.y1===0&&el.x2===carte.L&&el.y2===carte.W))
+    .filter(el=>!el.masse)
     .map(function(el){ el.cu=el.cu===cu[1].e.uid?"bas":"haut"; conDeplacer(el, o[0], o[1]); return el; });
   const primitives=rechClone(ANT.primitives.filter(p=>p.motif)).map(function(p){
     (p.pts||[]).concat([p.a, p.b, p.c, p.gen&&p.gen.pied].filter(Boolean)).forEach(q=>{ q[0]=+(q[0]+o[0]).toFixed(4); q[1]=+(q[1]+o[1]).toFixed(4); });

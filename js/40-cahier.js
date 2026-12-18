@@ -479,7 +479,7 @@ function rechChamp(cle, libelle, unite, titre, extra){
 function rechBatir(box){
   box.innerHTML='<h3>Recherche d\'antenne</h3><p class="rechNote">Dessinez la zone où l\'antenne peut aller, '+
     "donnez ce qu'elle doit tenir : l'outil essaie les motifs en simulation rapide, puis resimule les "+
-    "meilleurs en complet. La recherche se fait sur une carte équivalente (emprise, empilage, masse pleine "+
+    "meilleurs en complet. La recherche se fait sur une carte équivalente (emprise, empilage, contour de la masse "+
     "hors zone) ; le dessin en cours est remplacé.</p>"+
     '<fieldset data-rech-bloc="zone"><legend>La zone d\'antenne (mm)</legend>'+
       '<div class="rechLigne"><button class="tb" data-rech-tracer>Dessiner la zone</button>'+

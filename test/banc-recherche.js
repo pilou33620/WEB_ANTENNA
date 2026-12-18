@@ -518,6 +518,30 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("retouche : rien à changer → null ; un monopôle sans creux mesuré n'est pas retouché",
             rechRetoucher({id:"x", motif:"mifa", cotes:{d:1}}, {f0:fc, s11_min_db:-20}, {}, SPEC)===null&&
             rechRetoucher({id:"y", motif:"monopole", cotes:{Lm:30, d:4}}, q, {}, SPEC)===null);
+    /* Le F inversé droit, creux mesuré : deux cotes pour deux cibles (fréquence et résistance). */
+    const ifa={id:"i1", motif:"ifa", techno:"pcb", accord:"La", cotes:{La:16.6, d:5.5, ha:6.14, wb:1.2, wf:1.2}};
+    const mes=(f0, R)=>({f0:f0, s11_min_db:-12, diag:{z_re:R, z_im:-20}});
+    let ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
+    const gi=Math.pow(fc/2397e6*Math.pow(1.4, 0.67), 1/0.32);
+    verifie("F inversé désadapté au creux (70 Ω) : bras allongé de R/50, écart d'alimentation élargi pour rattraper la fréquence",
+            ri&&ri.id==="i1s"&&proche(ri.cotes.La, 16.6*1.4, 1e-3)&&gi>1.5&&gi<2.2&&proche(ri.cotes.d, 5.5*gi, 1e-3)&&ri.cotes.ha===6.14&&
+            /^bras × 1,4 et écart d'alimentation × .* 70 Ω/.test(ri.retouche), ri&&ri.retouche);
+    ri=rechRetoucher(ifa, mes(1500e6, 200), {}, SPEC);
+    verifie("loin de la cible : les deux pas sont bornés (bras × 1,4, écart × 2,2)", ri&&proche(ri.cotes.La, 16.6*1.4, 1e-3)&&proche(ri.cotes.d, 5.5*2.2, 1e-3));
+    verifie("creux sur la cible et résistance à 15 % près : rien à retoucher", rechRetoucher(ifa, mes(fc, 55), {}, SPEC)===null);
+    ri=rechRetoucher(ifa, mes(2700e6, 18), {}, SPEC);
+    verifie("résistance basse (18 Ω) : hors de ce qui a été mesuré, la retouche de longueur seule", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche), ri&&ri.retouche);
+    ri=rechRetoucher(ifa, mes(2700e6, 50), {}, SPEC);
+    verifie("résistance juste, creux trop haut : le bras ne bouge pas, l'écart d'alimentation se resserre", ri&&ri.cotes.La===16.6&&ri.cotes.d<5.5&&ri.cotes.d>=1.2, ri&&ri.retouche);
+    let refus=1;
+    global.rechTracer=()=>{ if(refus-->0)throw new Error("déborde"); return {}; };
+    ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
+    verifie("la zone refuse le pas entier : la moitié du pas (racine des deux facteurs)", ri&&proche(ri.cotes.La, 16.6*Math.sqrt(1.4), 1e-3)&&proche(ri.cotes.d, 5.5*Math.sqrt(gi), 1e-3));
+    global.rechTracer=()=>{ throw new Error("déborde"); };
+    ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
+    verifie("la zone refuse les deux : la retouche de longueur seule, comme avant", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche), ri&&ri.retouche);
+    ri=rechRetoucher(Object.assign({}, ifa, {motif:"mifa"}), mes(2397e6, 70), {}, SPEC);
+    verifie("un F à méandres garde la retouche de longueur seule (son écart ne règle rien, mesuré)", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche));
     delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);

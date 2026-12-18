@@ -551,5 +551,44 @@ verifie("une techno du crochet passe aussi : sa primitive décalée, le trou de 
         sPlus.elements.length===1&&sPlus.elements[0].trou&&sPlus.elements[0].x1===15&&sPlus.elements[0].y2===60);
 RECH_MOTIFS_PLUS.length=0;
 
+console.log("13. Le vrai contour de masse d'une carte importée");
+/* carte en L de 60 × 40 (origine 10, 20) : échancrée en haut à droite, une fente et un dégagement de via dans la masse */
+const enL=[10,20, 70,20, 70,45, 55,45, 55,60, 10,60, 10,20];      // refermé, comme le lecteur IPC-2581 le rend
+CON.actif=false;
+V.bbox={x1:10, y1:20, x2:70, y2:60};
+V.modele={couches:["TOP", "CORE", "BOTTOM"], nets:["", "GND", "VCC"], plans:[
+  {c:2, n:1, g:[{o:enL, t:[[20,30, 40,30, 40,31, 20,31], [30,40, 30.6,40, 30.6,40.6, 30,40.6]]}]},
+  {c:2, n:2, g:[{o:[60,22, 68,22, 68,30, 60,30], t:[]}]},
+  {c:0, n:1, g:[{o:[10,20, 20,20, 20,30, 10,30], t:[]}]}]};
+ANT.netMasse=1;
+RECH.zone={x1:10, y1:48, x2:55, y2:60, h:0};
+const cL=rechCarteCapturer();
+verifie("masse reprise du second cuivre, au net de masse, dans le repère de la carte : le L, sa fente, pas le dégagement de via",
+        cL.masse&&cL.masse.length===1&&cL.masse[0].o.length===6&&cL.masse[0].o[3].join()==="45,25"&&
+        cL.masse[0].t.length===1&&cL.masse[0].t[0][0].join()==="10,10", JSON.stringify(cL.masse));
+const xL=rechCandidats(cL, SPEC).find(y=>y.motif==="ifa");
+rechPoser(cL, xL, SPEC);
+const masseL=CON.elements.filter(e=>e.masse);
+verifie("posée telle quelle sous l'antenne : un polygone de masse et sa fente en découpe, plus de rectangle plein",
+        masseL.length===2&&masseL[0].type==="poly"&&masseL[0].net==="GND"&&masseL[1].trou&&
+        !CON.elements.some(e=>e.type==="rect"&&e.net==="GND"&&e.x2-e.x1===60), JSON.stringify(masseL));
+verifie("le motif seul n'emporte ni cette masse ni sa fente sur la carte réelle",
+        !rechMotifSeul(cL, xL, SPEC).elements.some(e=>e.masse||e.type==="poly"));
+CON.actif=false; ANT.netMasse=1;        // rechPoser est entré en conception, qui oublie la masse désignée
+V.modele.plans[0].g[0]={o:[10,20, 70,20, 70,60, 10,60], t:[]};
+verifie("masse pleine sur toute l'emprise : rien à reprendre, le rectangle comme avant", rechCarteCapturer().masse===null);
+/* masse en retrait de 4 mm du bord gauche : le court-circuit d'un F inversé « au début » n'a plus rien dessous */
+V.modele.plans[0].g[0]={o:[14,20, 70,20, 70,60, 14,60], t:[]};
+const cRet=rechCarteCapturer();
+let refusMasse="";
+try{ rechTracer(cRet, xL, SPEC); }catch(e){ refusMasse=e.message; }
+const lRet=rechCandidats(cRet, SPEC);
+verifie("masse en retrait : le candidat dont le court-circuit ou le port tombe hors de la masse est refusé, avec la raison",
+        cRet.masse&&/pas de masse de la carte sous son (court-circuit|port)/.test(refusMasse)&&rechSurMasse(cRet, 4.5, 10)&&!rechSurMasse(cRet, 3.5, 10), refusMasse);
+verifie("masse en retrait : il reste des candidats, tous posés sur la masse",
+        lRet.length>0&&lRet.every(function(y){ const t=rechTracer(cRet, y, SPEC); return t.port.x>=4&&t.elements.every(e=>e.type!=="via"||e.x>=4); }), lRet.length+" candidat(s)");
+ANT.netMasse=-1; V.modele.plans[0].g[0].o=enL;
+verifie("masse non désignée : rectangle, comme avant", rechCarteCapturer().masse===null);
+
 console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" | "):""));
 process.exit(ko.length?1:0);
