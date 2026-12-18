@@ -771,7 +771,9 @@ function rechRapportHtml(etat,spec,carte){
   }
 
   /* ---- 3. les finalistes ---- */
-  const classes=finalistes.slice().sort((a,b)=>rrNote(b.complet)-rrNote(a.complet));
+  /* le même ordre que la recherche (rechRangFiche, 42) : conforme seule, puis derrière un réseau, puis la note */
+  const rg=f=>typeof rechRangFiche==="function"?rechRangFiche(f.complet):0;
+  const classes=finalistes.slice().sort((a,b)=>rg(b)-rg(a)||rrNote(b.complet)-rrNote(a.complet));
   h+=h2('Classement des finalistes (simulation complète, carte équivalente)');
   h+=classes.length?rrTable(["#Rang","Motif","Technologie","#f₀","#S11 pire","Bande −10 dB","#Rendement","#Directivité","#Gain réalisé","#Note","Conforme"],
     classes.map(function(f,i){

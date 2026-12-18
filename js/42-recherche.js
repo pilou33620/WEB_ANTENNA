@@ -297,9 +297,14 @@ function rechJugerCreux(x){
    meilleur au moins bon ; les essais en erreur ou pas encore faits n'y sont pas. */
 function rechClasser(fiches, parConformite){
   return fiches.map((x, i)=>i).filter(i=>fiches[i]&&!fiches[i].erreur&&fiches[i].note>RECH_NOTE_NULLE)
-    .sort((a, b)=>(parConformite?(fiches[b].conforme?1:0)-(fiches[a].conforme?1:0):0)||
+    .sort((a, b)=>(parConformite?rechRangFiche(fiches[b])-rechRangFiche(fiches[a]):0)||
                   fiches[b].note-fiches[a].note||a-b);
 }
+/* LE CUIVRE D'ABORD : 2 = conforme SEULE, 1 = conforme derrière un réseau d'adaptation, 0 = non
+   conforme. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
+   exactes) : mesuré, elle dépassait celle de trois finalistes qui tenaient −12 à −16 dB sans
+   aucun composant, et c'est le motif à −7,6 dB brut qui était retenu. */
+function rechRangFiche(f){ return !f||!f.conforme?0:f.resume&&f.resume.reseau?1:2; }
 
 /* ==========================================================================
    Ce qui se garde
@@ -609,14 +614,16 @@ function rechRetoucher(cand, q, carte, spec){
 /* Une antenne IMPRIMÉE qui ne tient pas seule le S11 est jugée derrière un réseau d'adaptation de
    deux composants, comme une antenne CMS : le rapport en donne les valeurs. La fiche est rejugée
    sur le même résultat, sans nouveau calcul. */
-function rechAdapterImprime(x){
-  const f=x.complet, s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
-  if(!f||!f.resultat||x.cand.adapte||x.cand.techno!=="pcb"||!s11||s11.ok!==false)return false;
+function rechAdapterImprime(x){ return rechAdapterFiche(x.cand, x.complet); }
+/* `f` : la fiche à rejuger — la simulation complète, ou la vérification sur la carte réelle. */
+function rechAdapterFiche(cand, f){
+  const s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
+  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||cand.techno!=="pcb"||!s11||s11.ok!==false)return false;
   const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
   if(!r.reseau||!(autre.note>f.note))return false;
   ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
   Object.assign(f, autre, {resume:r});
-  x.cand.adapte=true;
+  cand.adapte=true;
   return true;
 }
 
@@ -768,6 +775,10 @@ async function rechCalcul(poser, phase, adapte){
    garde ce que le motif d'avant mesurait.
    `etat.reelle_essai` {cand, passe, dessin} : la retouche en cours de calcul, gardée avec
    l'état — un rechargement reprend son suivi sans la confondre avec la première vérification.
+   LE CUIVRE D'ABORD, ICI AUSSI : une antenne imprimée est jugée NUE sur la carte réelle, même
+   retenue derrière un réseau sur la carte équivalente — sinon le réseau la dit conforme et la
+   retouche ne part jamais (mesuré : résonance déplacée de 14 à 23 %, « conforme » quand même).
+   Le réseau n'est recalculé qu'à la fin, sur la courbe gardée, si le cuivre n'a pas suffi.
    shortcut: ces simulations ne sont pas au devis (comme les retouches de la phase complète),
    RECH_REELLE_RETOUCHES en borne le nombre ; à compter dans rechPlan si le temps maxi doit tenir. */
 const RECH_REELLE_RETOUCHES=2;
@@ -788,6 +799,7 @@ async function rechReelle(){
     if(raison)return true;
   }
   let rejete=false;
+  const nue=c=>c.techno==="pcb"?false:c.adapte;
   for(;;){
     const essai=e.reelle_essai, avant=e.reelle;
     const fiche=await rechCalcul(async function(){
@@ -796,7 +808,7 @@ async function rechReelle(){
       rechReglages("complet");
       // aucun creux vu sur la carte réelle : on regarde plus large pour le MESURER (comme en phase complète)
       if(essai&&avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
-    }, "reelle", (essai?essai.cand:fin.cand).adapte);
+    }, "reelle", nue(essai?essai.cand:fin.cand));
     if(!fiche)return false;
     e.tache=null;
     if(!essai)e.reelle=Object.assign({resultat:null}, fiche);
@@ -818,6 +830,7 @@ async function rechReelle(){
   }
   // la retouche rejetée est à l'écran et dans RECH_REELLE.fentes : on y remet le motif gardé, sans calcul
   if(rejete)try{ await rechReellePoser(fin); rechReglages("complet"); }catch(_){}
+  rechAdapterFiche(fin.cand, e.reelle);       // dernier recours, sans calcul : le réseau, sur la courbe gardée
   return true;
 }
 

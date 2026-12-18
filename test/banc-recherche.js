@@ -759,6 +759,32 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
             LANCES.length===0&&POSES_R.length===0&&e.reelle.conforme===true&&e.reelle.premiere.conforme===false&&fin.cand.id==="c08rs"&&dessinDe(fin)==="c08rs",
             JSON.stringify([e.phase,e.reelle&&e.reelle.conforme,fin.cand.id]));
     reellePossible=true;
+
+    /* LE CUIVRE D'ABORD */
+    const fi=(conforme,note,reseau)=>({conforme, note, erreur:null, resume:reseau?{reseau:{}}:{}});
+    verifie("classement des finalistes : conforme SEULE, puis conforme derrière un réseau (même mieux notée), puis non conforme",
+            rechClasser([fi(false,-0.5), fi(true,4.2,true), fi(true,1.3), fi(true,0.4)], true).join()==="2,3,1,0"&&
+            rechClasser([fi(false,-0.5), fi(true,4.2,true), fi(true,1.3)]).join()==="1,2,0");
+    const rz=charge(20,0,50); rz.nf2ff={rendement:0.9, dmax_dbi:2, gain_dbi:1.5, gain_realise_dbi:1.4};
+    const fr=Object.assign({resultat:rz}, rechNote(rz,RECH.spec,"complet",false), {resume:rechResume(rz,RECH.spec,false)});
+    const dejaAdapte={id:"x", techno:"pcb", adapte:true};      // retenu derrière un réseau sur la carte équivalente
+    verifie("le réseau en dernier recours vaut pour une fiche de carte réelle jugée nue, une seule fois, et pour l'imprimé seulement",
+            fr.conforme===false&&rechAdapterFiche({id:"f", techno:"fil"}, fr)===false&&rechAdapterFiche(dejaAdapte, fr)===true&&fr.conforme===true&&
+            fr.resume.reseau.elements.length===2&&fr.resume.s11_pire_db<-10&&rechAdapterFiche(dejaAdapte, fr)===false, JSON.stringify([fr.conforme, fr.note]));
+
+    /* une antenne imprimée dont la carte réelle fait une charge de 20 Ω, sans creux à déplacer */
+    const cands0=global.rechCandidats;
+    global.rechCandidats=(c,sp)=>cands0(c,sp).map(x=>Object.assign(x,{techno:"pcb"}));
+    global.rechReellePoser=fin=>{ POSES_R.push(fin.cand.id); CON.actif=false; CON.elements=[]; POSE=fin.cand; ZCHARGE=[20,0]; };
+    POSES_R=[];
+    raz(); await rechLancer(true);
+    ZCHARGE=null;
+    e=RECH.etat; fin=e.finalistes[e.meilleur];
+    verifie("imprimée, non conforme nue sur la carte réelle, rien à retoucher : jugée derrière le réseau en dernier recours, sans calcul de plus",
+            e.phase==="fini"&&POSES_R.length===1&&LANCES.length===25&&e.reelle.conforme===true&&e.reelle.resume.reseau.elements.length===2&&
+            e.reelle.resume.reseau.s11_pire_db_brut>-10&&fin.cand.adapte===true&&!fin.complet.resume.reseau,
+            JSON.stringify([e.reelle.conforme, POSES_R, LANCES.length, e.reelle.resume.reseau&&e.reelle.resume.reseau.s11_pire_db_brut]));
+    global.rechCandidats=cands0;
     global.rechReellePoser=poserReelle;
   }
 

@@ -1860,7 +1860,10 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    posée sous le net `ANTENNE_RECH` — et resimulé. S'il n'y tient pas le cahier des charges, il
    est retouché d'après la résonance que la carte réelle a mesurée, reposé et resimulé — deux
    retouches au plus, chacune gardée seulement si la note monte ; ces simulations ne sont pas
-   comptées dans le temps maxi. C'est le résultat gardé qui fait le
+   comptées dans le temps maxi. **Le cuivre d'abord** : parmi les finalistes, une antenne conforme
+   sans composant passe devant une antenne conforme derrière un réseau d'adaptation ; sur la carte
+   réelle, une antenne imprimée est jugée nue puis retouchée, et le réseau n'est recalculé qu'à la
+   fin, sur la courbe gardée, si le cuivre n'a pas suffi. C'est le résultat gardé qui fait le
    verdict du rapport, et le cuivre exporté est celui de ce résultat. La carte ainsi augmentée reste à l'écran en fin de recherche ; enregistrer
    le projet n'écrit alors que la recherche, et la carte d'origine du projet reste la sienne
    (« Exporter .json » garde la carte augmentée).
