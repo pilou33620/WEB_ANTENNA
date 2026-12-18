@@ -2088,6 +2088,13 @@ verifie("et pose bien le nouveau substrat",
 conAppliquerModele("fr4-4c-16");
 verifie("un modele d'un autre compte refait l'empilage",
         conCuivres().length===4&&CON.modele==="fr4-4c-16");
+{ /* L'antenne est chargée par toute l'épaisseur de la carte, pas par le premier préimprégné. */
+  const q4=conMifaQuart(conContexte()), h4=conSubstrat();
+  conAppliquerModele("fr4-2c-16");
+  const q2=conMifaQuart(conContexte());
+  verifie("4 couches : la longueur d'un MIFA est celle d'un 2 couches de même épaisseur, à 3 % près",
+          h4.hAnt>1.2&&h4.h<0.5&&Math.abs(q4/q2-1)<0.03, JSON.stringify([h4, q4, q2]));
+}
 CON.pile=conPileDefaut();
 CON.elements=[];
 

@@ -41,7 +41,10 @@ const CON_C0=2.99792458e11;
    mesurée par motif (monopôle et dipôle 0,16 : +12 % à 868 MHz ; IFA 0,25, à ±4 %).
    shortcut: deux points par motif, un seul substrat ; borné à ±30 %, à recaler sur d'autres
    mesures (433 MHz, substrats minces) — la recherche du mode client, elle, mesure et retouche. */
-function conChargeSubstrat(c){ return 1-Math.exp(-c.h*4*c.f/CON_C0/0.046); }
+/* L'épaisseur qui charge une ANTENNE est celle de toute la carte (hAnt) : sous elle, le cuivre de
+   toutes les couches est ôté. Celle du premier isolant (h) ne vaut que pour une ligne. Sur 4 couches
+   (0,175 mm de préimprégné), la confondre allongeait un MIFA de 868 MHz jusqu'à résonner sous 700 MHz. */
+function conChargeSubstrat(c){ return 1-Math.exp(-(c.hAnt||c.h)*4*c.f/CON_C0/0.046); }
 function conMince(c,p){
   const ref=1-Math.exp(-1.53*4*2.45e9/CON_C0/0.046);   // le calage : 2,45 GHz, 1,53 mm de FR-4
   return Math.min(1.3,Math.max(0.77,Math.pow(ref/conChargeSubstrat(c),p)));
@@ -66,7 +69,9 @@ function conSubstrat(){
     h+=e.ep; s+=e.ep*(e.er||1); sdf+=e.ep*(e.df||0);
   }
   if(!(h>0))return {h:1.6, er:4.3, df:0.02, complet:false};
-  return {h:h, er:s/h, df:sdf/h, complet:true};
+  let hAnt=0;
+  for(let i=cu[0].i+1;i<cu[cu.length-1].i;i++)if(CON.pile[i].k==="die")hAnt+=CON.pile[i].ep;
+  return {h:h, hAnt:hAnt, er:s/h, df:sdf/h, complet:true};
 }
 
 /* ==========================================================================
@@ -115,7 +120,7 @@ function conContexte(){
   const wmax=(CON.wmax>0)?CON.wmax:0;
   const wf50=conLargeurMicroruban(50,s.er,s.h);
   return {
-    f:CON.fcible, s:s, er:s.er, h:s.h, df:s.df,
+    f:CON.fcible, s:s, er:s.er, h:s.h, hAnt:s.hAnt, df:s.df,
     /* La largeur de piste maximale, quand on en a imposé une (0 : aucune).
        `wf50` garde la largeur que 50 Ω demanderait, `wf` celle qu'on a le
        droit de dessiner : la fiche compare les deux pour dire ce que la
