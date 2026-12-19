@@ -446,6 +446,18 @@ function journalActifIfa(){
             outStop&&/utilisateur/.test(outStop.bilan.meta.arret_raison)&&RAPPORTS.length===1&&
             JSON.stringify(RECH.spec)===specOrig&&JSON.stringify(RECH.zone)===zoneOrig&&
             APPR.gele===false&&APPR.sansModele===false&&APPR.salve===null);
+    {
+      /* la fabrique ne retouche pas : le modèle n'apprend que du premier calcul de chaque finaliste */
+      const avant=JOURNAL.length;
+      APPR.fabrique={fait:0, total:1};
+      await apprPreparerCarte(apprCarteHasard(apprAlea(5), "ifa"), "ifa");
+      await rechLancer(true);
+      APPR.fabrique=null;
+      const neuves=JOURNAL.slice(avant).filter(l=>l.type==="simulation");
+      verifie("fabrique : des simulations complètes, aucune retouche",
+              neuves.some(l=>l.phase==="complet")&&neuves.every(l=>!l.pas),
+              JSON.stringify([neuves.length, neuves.filter(l=>l.pas).length]));
+    }
   }
 
   console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" | "):""));

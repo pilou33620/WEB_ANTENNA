@@ -1150,7 +1150,10 @@ async function rechDerouler(){
            Une retouche qui ne fait pas mieux laisse quand même son point de mesure : la suivante
            repart du motif gardé avec des sensibilités mieux connues. */
         let arret=false;
-        for(let passe=0; passe<RECH_RETOUCHES&&rechInsuffisant(x[phase]); passe++){
+        /* La fabrique de données ne retouche pas : le modèle n'apprend que du premier calcul de chaque
+           finaliste (apprExemples), et les retouches prenaient la moitié du temps d'une carte. */
+        const retouches=typeof APPR!=="undefined"&&APPR.fabrique?0:RECH_RETOUCHES;
+        for(let passe=0; passe<retouches&&rechInsuffisant(x[phase]); passe++){
           const avant=x[phase];
           if(avant.conforme&&!rechTempsReste())break;
           const n=rechRetoucher(x.cand, avant.resume, null, null, x.points, RECH_RETOUCHES-1-passe);

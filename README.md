@@ -1937,7 +1937,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   fendue, zone sur le bord du haut —, **chacune taillée pour un type d'antenne** : zone profonde
   pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
   céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
-  type, sans limite de temps (6 essais rapides, 3 finalistes : il faut des cartes différentes
+  type, sans limite de temps (6 essais rapides, 3 finalistes, aucune retouche — le modèle n'apprend que du premier calcul
+  d'un finaliste, et les retouches prenaient la moitié du temps : il faut des cartes différentes
   plus que des finalistes). Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
   servis **à tour de rôle**, ceux qui ont déjà de quoi s'activer sautant leur tour : une fabrique
   interrompue tôt laisse des données pour chacun. Un type qui ne s'active pas (ses cartes ne
