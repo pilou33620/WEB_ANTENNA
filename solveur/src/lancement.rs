@@ -1680,6 +1680,30 @@ pub fn arreter(ident: &str) -> Res<Json> {
     Ok(obj! {"arrete" => arrete, "etat" => t.etat()})
 }
 
+/// EFFACER LE DOSSIER D'UN CALCUL FINI. La fabrique de donnees de la page ne garde que la
+/// ligne du journal des simulations : sans projet ouvert, ses dossiers de calcul restaient
+/// dans le dossier temporaire — 29 Go en une nuit, disque plein. Seulement un calcul de CE
+/// serveur, qui ne tourne plus, et rangé DANS LE DOSSIER TEMPORAIRE : un calcul d'un projet ne
+/// s'efface jamais d'ici.
+pub fn effacer(ident: &str) -> Res<Json> {
+    let t = tache(ident).ok_or_else(|| refus(format!("Cette simulation n'existe plus ({ident})."), ""))?;
+    if matches!(t.etat(), "prepare" | "calcule") {
+        return Err(refus("Ce calcul tourne encore : il ne s'efface pas.", "Arretez-le d'abord."));
+    }
+    let d = t.dossier();
+    let sous_temp = match (d.parent().map(std::fs::canonicalize), std::fs::canonicalize(_base_temporaire())) {
+        (Some(Ok(p)), Ok(b)) => p == b,
+        _ => false,
+    };
+    if !sous_temp {
+        return Err(refus(format!("Ce calcul n'est pas dans le dossier temporaire : il ne s'efface pas d'ici ({}).", d.display()), ""));
+    }
+    let octets = _poids_dossier(&d);
+    std::fs::remove_dir_all(&d).map_err(|e| refus(format!("Effacement impossible de {} : {e}", d.display()), ""))?;
+    verrou(&TACHES).retain(|x| x.id != ident);
+    Ok(obj! {"efface" => true, "octets" => octets as i64})
+}
+
 /// Le dossier de calcul d'une tache, resolu et verifie : la seule porte par laquelle un
 /// identifiant venu d'une requete devient un chemin. On n'ouvre que ce qu'on a cree
 /// soi-meme : une route qui ouvre un chemin venu de la requete ouvrirait n'importe quel

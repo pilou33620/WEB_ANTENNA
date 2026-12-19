@@ -124,6 +124,10 @@ pub fn arreter(ident: &str) -> Res<Json> {
     lancement::arreter(ident)
 }
 
+pub fn effacer(ident: &str) -> Res<Json> {
+    lancement::effacer(ident)
+}
+
 pub fn liste() -> Json {
     lancement::liste_taches()
 }

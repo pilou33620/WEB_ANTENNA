@@ -125,6 +125,29 @@ fn une_simulation() {
 }
 
 #[test]
+fn effacer_un_calcul_fini() {
+    let (_v, racine) = poste("");
+    // dans un projet : refuse, le dossier reste
+    let dans_projet = antenne::lancer(&doc("essais/ref/champ_lointain/document.json")).unwrap()["id"].as_str().unwrap().to_string();
+    let v = attendre(&dans_projet);
+    let d1 = PathBuf::from(v["dossier"].as_str().unwrap());
+    assert!(d1.starts_with(racine.join("calculs")));
+    assert!(lancement::effacer(&dans_projet).unwrap_err().message.contains("pas dans le dossier temporaire") && d1.is_dir());
+    // dans le dossier temporaire : efface, et oublie
+    lancement::definir_racine_calculs("");
+    let ident = antenne::lancer(&doc("essais/ref/champ_lointain/document.json")).unwrap()["id"].as_str().unwrap().to_string();
+    let v = attendre(&ident);
+    assert_eq!(v["etat"].as_str(), Some("fini"));
+    let d2 = PathBuf::from(v["dossier"].as_str().unwrap());
+    assert!(d2.is_dir());
+    let e = lancement::effacer(&ident).unwrap();
+    assert!(matches!(e["efface"], antenne_modele::Json::Bool(true)) && e["octets"].as_i64().unwrap() > 0 && !d2.exists());
+    assert!(lancement::journal(&ident, 0).is_err() && lancement::effacer(&ident).is_err());
+    // un identifiant inconnu, ou un chemin : refuse
+    assert!(lancement::effacer("../../etc").is_err() && lancement::effacer("0123456789ab").is_err());
+}
+
+#[test]
 fn echec_et_arret() {
     let (_v, racine) = poste("plante");
     let d = doc("essais/ref/localise/document.json");
@@ -271,8 +294,11 @@ fn banc_de_vitesse() {
     // la table va au modele, le debit non : une boite vide n'est pas une antenne
     assert_eq!(modele::banc().len(), essais.len());
     assert!(modele::debit_mesure().is_none());
-    // a vitesse egale a 3 % pres, le plus petit gagne
-    assert_eq!(antenne::fils()["meilleur"].as_i64(), Some(1));
+    // a vitesse egale a 3 % pres, le plus petit gagne. L'attendu se calcule sur les essais faits :
+    // ils vont jusqu'au nombre de coeurs du poste (1 gagne a 4 coeurs, 12 a 12 coeurs).
+    let top = 100.0 + *essais.iter().max().unwrap() as f64;
+    let attendu = *essais.iter().filter(|n| 100.0 + **n as f64 >= 0.97 * top).min().unwrap();
+    assert_eq!(antenne::fils()["meilleur"].as_i64(), Some(attendu));
     assert!(!v["dossier"].as_str().unwrap().contains("calculs"), "le banc n'ecrit pas dans le projet");
 
     // un banc et un calcul ne se superposent pas...

@@ -820,6 +820,7 @@ impl Poste {
             "/api/openems/tableau-s" => Self::api(r, |r| Self::oe_modele(r, antenne::tableau_s)),
             "/api/openems/tableau-s/lancer" => Self::api(r, |r| Self::oe_modele(r, antenne::lancer_tableau_s)),
             "/api/openems/arreter" => Self::api(r, |r| Self::oe_arreter(r)),
+            "/api/openems/effacer" => Self::api(r, |r| antenne::effacer(&Self::identifiant(r)?).map_err(de_modele(409))),
             "/api/openems/fils" => Self::api(r, |r| Self::oe_fils(r)),
             "/api/openems/banc/lancer" => Self::api(r, |_| antenne::lancer_banc(false).map_err(de_modele(409))),
             "/api/openems/dossier" => Self::api(r, |r| Self::oe_voir(r)),

@@ -995,6 +995,10 @@ async function rechCalcul(poser, phase, adapte, cand){
       fiche.resume.diag=rechDiag(t, ANT.resultat);
       if(fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
       rechJournal(phase, cand, fiche);
+      /* la fabrique de données ne garde que la ligne du journal : sans projet, le dossier de calcul
+         resterait dans le dossier temporaire (29 Go en une nuit, disque plein) */
+      if(typeof APPR!=="undefined"&&APPR.fabrique&&typeof oePost==="function")
+        oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(t.id), {}).catch(()=>{});
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
