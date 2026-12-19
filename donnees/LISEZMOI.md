@@ -61,10 +61,23 @@ actif : il en faut 20 cartes utiles (une résonance trouvée) et 60 finalistes.
 résonance qu'une fois sur deux, et en demande donc 32 à elle seule) — de l'ordre de 12 à 15 heures
 de fabrique sur une machine comparable.
 
-**Examen anticipé** (le modèle jugé dès aujourd'hui, sans attendre les 20 cartes) : il ne corrige
-pas encore l'essai rapide, sauf pour le F inversé à méandres (9,4 % ramenés à 7,3 %). Pour le F
-inversé, il fait 10,5 % contre 8,4 %. Avec si peu de cartes, il apprend encore leurs particularités
-plus que la loi ; seules davantage de cartes diront s'il y arrive.
+**Examen anticipé** (les deux modèles jugés dès aujourd'hui, sans attendre les 20 cartes ; écart
+restant sur des cartes qu'ils n'ont pas vues, à comparer à l'essai rapide seul) :
+
+| Type | Essai rapide seul | Loi de puissance | Processus gaussien |
+|---|---|---|---|
+| F inversé | 8,4 % | 10,5 % | 9,1 % |
+| F inversé à méandres | 9,4 % | 7,3 % | **6,2 %** |
+| Monopôle | 8,4 % | 10,9 % | 12,7 % |
+| Fente | 9,5 % | 10,5 % | 9,6 % |
+| Brin | 5,5 % | 10,2 % | 6,6 % |
+| Hélice (4 cartes) | 2,7 % | 0,6 % | 0,5 % |
+| Patch | 5,7 % | 9,9 % | 6,6 % |
+
+Le processus gaussien fait mieux que la loi sur six types sur sept, mais seul le F inversé à
+méandres bat déjà l'essai rapide (l'hélice, sur 4 cartes, ne compte pas). Avec si peu de cartes,
+les modèles apprennent encore leurs particularités plus que la loi ; seules davantage de cartes
+diront s'ils y arrivent.
 
 **Deux fabriques sur le même Mac** : 0,50 simulation complète par minute contre 0,51 pour une
 seule (26 minutes mesurées contre 45) — les deux calculs se partagent la mémoire de la machine et

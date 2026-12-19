@@ -28,7 +28,7 @@ const entre=(a, b)=>a+(b-a)*h();
    carte, ± 2 % que rien dans les traits n'explique (`inconnu`) : le plancher d'erreur du modèle. */
 const loiF=(c, q)=>3.4e10*c.inconnu*Math.pow(q.La, -0.67)*Math.pow(q.d, 0.32)*Math.pow(c.pile[1].er, -0.3)*Math.pow(c.pile[1].ep, -0.05);
 const loiR=q=>50*20/q.La*Math.pow(q.ha/5, 0.4);
-function journal(nCartes, parCarte, biais, auHasard){
+function journal(nCartes, parCarte, biais, auHasard, creux){
   const l=[];
   for(let i=0; i<nCartes; i++){
     const L=entre(30, 80), W=entre(30, 80), p=entre(6, 14);
@@ -38,7 +38,8 @@ function journal(nCartes, parCarte, biais, auHasard){
     const fc=[2.44e9, 5.5e9, 1.58e9][i%3];
     /* LE BIAIS DE L'ESSAI RAPIDE sur cette carte : lié à l'épaisseur (−biais, 0, +biais), ou de signe tiré au hasard
        (`auHasard` : rien dans les traits ne l'explique), à ± 0,5 % près */
-    const bc=auHasard?biais*(h()<0.5?-1:1):biais*(i%3-1);
+    /* `creux` : l'épaisseur du milieu biaise d'un côté, les deux autres de l'autre — aucune droite ne le suit */
+    const bc=auHasard?biais*(h()<0.5?-1:1):creux?biais*(i%3===1?1:-1):biais*(i%3-1);
     for(let j=0; j<parCarte; j++){
       const q={d:entre(2, 6), ha:entre(3, 8), wb:1, masseTop:0};
       /* les trois premiers calculs de chaque carte sont des finalistes tout juste réaccordés ; les autres, des retouches */
@@ -95,6 +96,28 @@ function journal(nCartes, parCarte, biais, auHasard){
   JOURNAL=journal(20, 4, 0.8);
   await apprCharger();
   verifie("un biais de 80 % est borné à × 1,6, comme une retouche", proche(apprBiais(APPR.cartes.k0, JOURNAL[2]), -Math.log(1.6), 1e-12), apprBiais(APPR.cartes.k0, JOURNAL[2]));
+
+  console.log("3 bis. Le processus gaussien, second modèle");
+  {
+    /* un biais en U selon la longueur de la carte : aucune loi de puissance ne le suit */
+    JOURNAL=journal(20, 3, 0.1);
+    const enU=c=>0.1*(2*((c.L-55)/25)**2-1);
+    JOURNAL.forEach(l=>{ if(l.type==="simulation"&&!l.pas)l.vise=l.f0/Math.exp(enU(JOURNAL.find(c=>c.id===l.carte).carte)); });
+    await apprCharger();
+    const m=APPR.modeles.ifa, c1=APPR.cartes.k1, s1=JOURNAL.find(l=>l.carte==="k1"&&l.type==="simulation");
+    verifie("biais en U selon la longueur de la carte : la loi de puissance ne le suit pas, le processus gaussien si ; l'examen le retient, ACTIF",
+            m.actif&&m.genre==="gp"&&m.erreur_gp<2&&m.erreur_loi>0.8*m.base, JSON.stringify([m.genre, m.erreur_loi, m.erreur_gp, m.base]));
+    verifie("… il a trouvé seul que la longueur de la carte compte : son poids est le plus fort",
+            m.gp.w[m.gp.R.noms.indexOf("ln carte L")]===Math.max.apply(null, m.gp.w), JSON.stringify(m.gp.R.noms.map((k, i)=>k+":"+m.gp.w[i])));
+    verifie("… et il prédit le biais d'une carte à quelques dixièmes de pour cent", proche(apprBiais(c1, s1), enU(c1), 0.01), [apprBiais(c1, s1), enU(c1)]);
+    const loin=Object.assign({}, c1, {L:400});
+    verifie("une carte loin de toutes celles vues (400 mm) : trop incertain, il laisse la visée de l'essai rapide (null)",
+            apprBiais(loin, s1)===null&&apprGPPredire(m.gp, apprTraits(loin, s1)).sd>apprGPPredire(m.gp, apprTraits(c1, s1)).sd);
+  }
+  JOURNAL=journal(20, 4, 0.1);
+  await apprCharger();
+  verifie("biais qui suit l'épaisseur pas à pas : les deux modèles le trouvent, et l'examen garde le meilleur",
+          APPR.modeles.ifa.actif&&APPR.modeles.ifa.erreur===Math.min(APPR.modeles.ifa.erreur_loi, APPR.modeles.ifa.erreur_gp), JSON.stringify([APPR.modeles.ifa.erreur_loi, APPR.modeles.ifa.erreur_gp]));
 
   console.log("4. Le garde-fou : le modèle doit corriger l'essai rapide");
   JOURNAL=journal(30, 3, 0.1, true);

@@ -155,6 +155,90 @@ function apprExemples(lignes, cartes, motif){
     }).filter(Boolean);
 }
 
+/* LE PROCESSUS GAUSSIEN, second modèle, à côté de la loi de puissance : l'outil standard des
+   modèles de substitution en conception d'antennes quand les simulations sont rares. Il ne suppose
+   pas la forme de la loi (il capte qu'une cote compte plus sur une carte épaisse que sur une mince),
+   et il sait où il ne sait pas : loin des cartes déjà vues, son incertitude grandit. Noyau gaussien
+   sur les traits centrés-réduits, plus une constante (la moyenne du biais) et le bruit ; la portée
+   et le bruit sont choisis sur une petite grille par la vraisemblance marginale.
+   shortcut: tout le journal à chaque recherche, en n³ et six recherches de poids (0,1 s à 60
+   finalistes, quelques secondes à 300) ; échantillonner, ou garder le modèle d'une carte à l'autre, au-delà. */
+function apprReduire(X){
+  const noms=[...new Set(X.flatMap(x=>Object.keys(x)))].sort(), n=X.length;
+  const moy=noms.map(k=>X.reduce((s, x)=>s+(+x[k]||0), 0)/n);
+  const ecart=noms.map((k, j)=>Math.sqrt(X.reduce((s, x)=>s+((+x[k]||0)-moy[j])**2, 0)/n));
+  const z=x=>noms.map((k, j)=>ecart[j]>1e-9?((+x[k]||0)-moy[j])/ecart[j]:0);
+  return {noms:noms, moy:moy, ecart:ecart, z:z};
+}
+function apprCholesky(A){
+  const n=A.length, L=A.map(()=>new Float64Array(n));
+  for(let i=0; i<n; i++)for(let j=0; j<=i; j++){
+    let s=A[i][j];
+    for(let k=0; k<j; k++)s-=L[i][k]*L[j][k];
+    if(i===j){ if(!(s>0))return null; L[i][i]=Math.sqrt(s); }else L[i][j]=s/L[j][j];
+  }
+  return L;
+}
+function apprResoudre(L, b){                       // (L Lᵀ) x = b
+  const n=L.length, y=new Float64Array(n), x=new Float64Array(n);
+  for(let i=0; i<n; i++){ let s=b[i]; for(let k=0; k<i; k++)s-=L[i][k]*y[k]; y[i]=s/L[i][i]; }
+  for(let i=n-1; i>=0; i--){ let s=y[i]; for(let k=i+1; k<n; k++)s-=L[k][i]*x[k]; x[i]=s/L[i][i]; }
+  return x;
+}
+const APPR_GP_PORTEES=[0.5, 1, 2, 4], APPR_GP_BRUITS=[0.05, 0.2, 0.5, 1];   // × √d ; × la variance du biais
+const APPR_GP_POIDS=[0, 0.25, 1, 4];                // le poids d'un trait dans la distance (0 : il ne compte pas)
+/* La portée par trait (« ARD ») : un noyau qui pèse pareil tous les traits ne voit pas qu'une seule
+   cote compte, noyée dans vingt autres. Mesuré : un biais en U selon une seule dimension de la
+   carte, 7,3 % → 6,3 % sans poids par trait. Les poids se cherchent un trait à la fois, deux passes. */
+function apprGP(X, y){
+  const R=apprReduire(X), Z=X.map(R.z), n=y.length, d=Math.max(1, R.noms.length);
+  const v=Math.max(1e-6, y.reduce((s, b)=>s+b*b, 0)/n);
+  const D2=R.noms.map((_, k)=>Z.map(a=>Z.map(b=>(a[k]-b[k])**2)));          // par trait
+  const essai=function(p, r, w){
+    const l2=p*p*d, K=Z.map((_, i)=>Z.map(function(_, j){
+      let q=0; for(let k=0; k<w.length; k++)if(w[k])q+=w[k]*D2[k][i][j];
+      return v*Math.exp(-q/(2*l2))+v+(i===j?r*v:0);
+    }));
+    const L=apprCholesky(K);
+    if(!L)return null;
+    const a=apprResoudre(L, y);
+    return {vm:-0.5*y.reduce((s, b, i)=>s+b*a[i], 0)-L.reduce((s, row, i)=>s+Math.log(row[i]), 0), l2:l2, p:p, r:r, w:w.slice(), L:L, a:a};
+  };
+  const mieux=(m, c)=>c&&(!m||c.vm>m.vm)?c:m;
+  const grille=function(w){ let m=null; APPR_GP_PORTEES.forEach(p=>APPR_GP_BRUITS.forEach(r=>{ m=mieux(m, essai(p, r, w)); })); return m; };
+  let m=grille(R.noms.map(()=>1));
+  for(let passe=0; m&&passe<2; passe++)for(let k=0; k<d&&k<R.noms.length; k++)APPR_GP_POIDS.forEach(function(wk){
+    if(wk===m.w[k])return;
+    const w=m.w.slice(); w[k]=wk; m=mieux(m, essai(m.p, m.r, w));
+  });
+  m=m&&mieux(m, grille(m.w));
+  return m&&Object.assign(m, {R:R, Z:Z, v:v});
+}
+/* → {b, sd} : le biais prédit et son incertitude (écart-type, en log). */
+function apprGPPredire(m, x){
+  const z=m.R.z(x), k=m.Z.map(zi=>m.v*Math.exp(-zi.reduce((s, a, j)=>s+m.w[j]*(a-z[j])**2, 0)/(2*m.l2))+m.v);
+  const w=apprResoudre(m.L, k), varr=2*m.v-k.reduce((s, ki, i)=>s+ki*w[i], 0);
+  return {b:k.reduce((s, ki, i)=>s+ki*m.a[i], 0), sd:Math.sqrt(Math.max(0, varr))};
+}
+/* L'examen du processus gaussien, en cinq groupes de cartes : chaque groupe est prédit par un
+   processus gaussien qui ne l'a pas vu, POIDS COMPRIS. Mesuré : poids choisis avec toutes les
+   cartes, un biais que rien n'explique passait l'examen une fois sur quatre (20 cartes). Cinq
+   groupes plutôt qu'une carte à la fois : la recherche des poids coûte, refaite cinq fois.
+   → Σ des écarts au carré. */
+const APPR_GP_GROUPES=5;
+function apprGPExamen(ex){
+  const ids=[...new Set(ex.map(e=>e.carte))].sort();
+  let se=0;
+  for(let g=0; g<APPR_GP_GROUPES; g++){
+    const caches=new Set(ids.filter((_, i)=>i%APPR_GP_GROUPES===g));
+    const vus=ex.filter(e=>!caches.has(e.carte)), m=caches.size&&apprGP(vus.map(e=>e.x), vus.map(e=>e.b));
+    if(!caches.size)continue;
+    if(!m)return Infinity;
+    ex.filter(e=>caches.has(e.carte)).forEach(e=>{ const d=e.b-apprGPPredire(m, e.x).b; se+=d*d; });
+  }
+  return se;
+}
+
 /* Le modèle d'un motif et sa validation. → {n, cartes, f, erreur, base, actif, raison} :
    `base` est l'écart-type (en %) du biais de l'essai rapide, `erreur` celui de ce qu'il en reste
    une fois corrigé du biais prédit — le modèle prédisant chaque carte SANS l'avoir vue. Il part
@@ -174,8 +258,14 @@ function apprEntrainer(ex){
     const dedans=ex.filter(e=>e.carte!==id), mf=apprAjuster(dedans.map(e=>e.x), dedans.map(e=>e.b));
     ex.filter(e=>e.carte===id).forEach(function(e){ const d=e.b-apprEvaluer(mf, e.x); se+=d*d; sb+=e.b*e.b; });
   });
-  m.erreur=100*Math.sqrt(se/ex.length); m.base=100*Math.sqrt(sb/ex.length);
+  m.base=100*Math.sqrt(sb/ex.length);
+  m.erreur_loi=100*Math.sqrt(se/ex.length);
   m.f=apprAjuster(ex.map(e=>e.x), ex.map(e=>e.b));
+  /* LE SECOND MODÈLE, au même examen : le meilleur des deux sert pour ce type */
+  const g=apprGP(ex.map(e=>e.x), ex.map(e=>e.b));
+  m.erreur_gp=g?100*Math.sqrt(apprGPExamen(ex)/ex.length):null;
+  if(g&&isFinite(m.erreur_gp)&&m.erreur_gp<m.erreur_loi){ m.genre="gp"; m.gp=g; m.erreur=m.erreur_gp; }
+  else{ m.genre="loi"; m.erreur=m.erreur_loi; }
   m.actif=m.erreur<APPR_MARGE*m.base;
   m.raison=m.actif?"":"corrigé, il reste "+m.erreur.toFixed(1)+" % d'écart, pas 20 % de moins que l'essai rapide seul ("+m.base.toFixed(1)+" %)";
   return m;
@@ -199,11 +289,19 @@ async function apprCharger(){
 }
 
 /* Le biais prédit de l'essai rapide pour ce candidat (ln f0 / visée), borné à × 1,6 comme une
-   retouche, ou null si le modèle du motif n'est pas actif. */
+   retouche, par celui des deux modèles que l'examen a retenu ; null si le modèle du motif n'est
+   pas actif, ou si le processus gaussien est moins sûr de lui que l'essai rapide n'est dispersé. */
 function apprBiais(carte, cand){
   const m=APPR.modeles[cand.motif];
   if(!m||!m.actif)return null;
-  return Math.max(-Math.log(1.6), Math.min(Math.log(1.6), apprEvaluer(m.f, apprTraits(carte, cand))));
+  let b;
+  if(m.genre==="gp"){
+    /* loin des cartes déjà vues, il n'en sait pas plus que l'essai rapide : on garde sa visée */
+    const p=apprGPPredire(m.gp, apprTraits(carte, cand));
+    if(p.sd>m.base/100)return null;
+    b=p.b;
+  }else b=apprEvaluer(m.f, apprTraits(carte, cand));
+  return Math.max(-Math.log(1.6), Math.min(Math.log(1.6), b));
 }
 
 /* LA VISÉE D'UN FINALISTE, corrigée par le modèle. `accorder(vise)` est le réaccord d'après
@@ -235,10 +333,11 @@ function apprEtat(){
   return "Modèle appris : "+sims+" simulation(s) au journal. Un type d'antenne s'active à "+APPR_MIN_LIGNES+" finalistes simulés de "+APPR_MIN_CARTES+
     " cartes, s'il corrige l'essai rapide. "+Object.keys(APPR.modeles).map(function(k){
     const m=APPR.modeles[k];
-    return apprNom(k)+" : "+(m.actif?"ACTIF (sur une carte inconnue, l'essai rapide manque de "+m.base.toFixed(1)+" %, corrigé de "+m.erreur.toFixed(1)+" %)":
+    return apprNom(k)+" : "+(m.actif?"ACTIF, "+apprGenre(m)+" (sur une carte inconnue, l'essai rapide manque de "+m.base.toFixed(1)+" %, corrigé de "+m.erreur.toFixed(1)+" %)":
       m.manque?m.n+" de "+m.cartes+" carte(s)":"inactif — "+m.raison);
   }).join(" ; ")+"."+(APPR.arretMsg?" "+APPR.arretMsg:"");
 }
+function apprGenre(m){ return m.genre==="gp"?"processus gaussien":"loi de puissance"; }
 function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
 
 /* ============================================================================

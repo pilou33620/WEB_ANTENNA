@@ -30,7 +30,7 @@
 <div class="doux" id="etat">Lecture du journal…</div>
 <div class="tuiles" id="tuiles"></div>
 <h2>Par type d'antenne</h2>
-<div class="doux">Un type s'active à 20 cartes utiles et 60 finalistes, s'il corrige l'essai rapide d'au moins 20 % sur des cartes qu'il n'a pas vues.</div>
+<div class="doux">Un type s'active à 20 cartes utiles et 60 finalistes, si l'un des deux modèles — loi de puissance ou processus gaussien — corrige l'essai rapide d'au moins 20 % sur des cartes qu'il n'a pas vues ; le meilleur des deux sert.</div>
 <table><thead><tr><th>Type</th><th>Cartes utiles</th><th>Finalistes</th><th>Cartes essayées</th><th>Modèle</th></tr></thead><tbody id="types"></tbody></table>
 <h2>Dernières cartes</h2>
 <table><thead><tr><th>Heure</th><th>Type</th><th>Simulations</th><th>Résonance trouvée</th></tr></thead><tbody id="cartes"></tbody></table>
@@ -71,8 +71,10 @@ async function rafraichir(){
   const essayees=k=>new Set(sims.filter(l=>l.motif===k).map(l=>l.carte)).size;
   $("types").innerHTML=Object.keys(APPR.modeles).map(function(k){
     const m=APPR.modeles[k];
-    const etat=m.actif?'<span class="actif">actif</span> — corrige '+m.base.toFixed(1)+" % en "+m.erreur.toFixed(1)+" %":
-      m.manque?"en attente de données":"inactif — "+esc(m.raison);
+    /* les deux modèles passent le même examen ; le meilleur sert (50-apprentissage.js) */
+    const deux=m.erreur_loi!=null?' <span class="doux">(loi '+m.erreur_loi.toFixed(1)+" %, processus gaussien "+(m.erreur_gp!=null?m.erreur_gp.toFixed(1)+" %":"—")+")</span>":"";
+    const etat=m.actif?'<span class="actif">actif</span>, '+apprGenre(m)+" — corrige "+m.base.toFixed(1)+" % en "+m.erreur.toFixed(1)+" %"+deux:
+      m.manque?"en attente de données":"inactif — "+esc(m.raison)+deux;
     return "<tr><td>"+esc(apprNom(k))+"</td><td>"+barre(m.cartes, APPR_MIN_CARTES)+"</td><td>"+barre(m.n, APPR_MIN_LIGNES)+
            "</td><td>"+essayees(k)+"</td><td>"+etat+"</td></tr>";
   }).join("");
@@ -80,7 +82,7 @@ async function rafraichir(){
   $("cartes").innerHTML=cartes.slice(-10).reverse().map(function(c){
     const s=sims.filter(l=>l.carte===c.id&&l.date>=c.date), motif=(s[0]||{}).motif;
     const creux=s.some(l=>l.phase==="complet"&&!l.sans_resonance&&l.f0>0);
-    return "<tr><td>"+heure(c.date)+"</td><td>"+esc(motif?apprNom(motif):"—")+"</td><td>"+s.length+"</td><td>"+(s.some(l=>l.phase==="complet")?(creux?"oui":"non"):"en cours")+"</td></tr>";
+    return "<tr><td>"+heure(c.date)+"</td><td>"+esc(motif?apprNom(motif):"—")+"</td><td>"+s.length+"</td><td>"+(s.some(l=>l.phase==="complet")?(creux?"oui":"non"):enCours?"en cours":"interrompue")+"</td></tr>";
   }).join("");
 }
 rafraichir();

@@ -1928,8 +1928,20 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   * **tout reste sur le poste** : quelques dizaines de coefficients par motif, calculés dans la
     page ; aucun service extérieur.
 
-  C'est une loi de puissance, sans interaction entre ses traits. Il prédit la fréquence, pas la
-  résistance, la bande passante ni le rendement, et il ne choisit pas la famille d'antenne.
+  **Deux modèles, le même examen, le meilleur sert** (par type d'antenne) :
+  * une **loi de puissance** : `ln(f0 / visée)` linéaire en ln des traits, sans interaction ;
+  * un **processus gaussien** (« krigeage », l'outil habituel des modèles de substitution en
+    conception d'antennes) : il ne suppose pas la forme de la loi et cherche lui-même le poids de
+    chaque trait (un biais en U selon la seule longueur de la carte, que la loi ne suit pas :
+    7,3 % ramenés à 0,8 % sur 20 cartes). Il sait aussi où il ne sait pas : sur une carte trop
+    loin de celles déjà vues, son incertitude dépasse la dispersion de l'essai rapide, et la
+    visée de l'essai rapide est gardée. Son examen se fait en cinq groupes de cartes, poids
+    rechoisis sans le groupe examiné — choisis avec toutes les cartes, un biais que rien
+    n'explique passait l'examen une fois sur quatre. Avec les deux en lice, un tel biais active à
+    tort l'un ou l'autre 3,5 fois sur 100 à 20 cartes, une fois sur 100 à 30.
+
+  Ils prédisent la fréquence, pas la résistance, la bande passante ni le rendement, et ne
+  choisissent pas la famille d'antenne.
 * **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche, ou
   lancement direct par l'adresse :
   `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice,patch`).
