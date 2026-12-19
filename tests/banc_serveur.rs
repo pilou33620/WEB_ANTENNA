@@ -164,6 +164,7 @@ fn banc() {
     let etat = lire("/api/openems").json();
     let solveur = etat["solveur"].as_objet().unwrap();
     b.verifier("état : préparer toujours, et le solveur dit ses exécutables", (etat["preparer"].clone(), solveur.contains_key("executable"), solveur.contains_key("nf2ff"), solveur.contains_key("python")), (Json::Bool(true), true, true, false));
+    b.verifier("état : place libre sur le disque annoncée en octets", etat["disque_libre_octets"].as_i64().is_some_and(|n| n > 0), true);
     b.verifier("fils : un nombre, borné", (poster("/api/openems/fils?n=3", "{}").json()["regle"].as_i64(), poster("/api/openems/fils?n=abc", "{}").texte()), (Some(3), r#"{"detail": "Nombre de fils illisible : 'abc'"}"#.to_string()));
     b.verifier("simulation inconnue : 404", (lire("/api/openems/journal?id=abc").code, lire("/api/openems/champs?id=..").code, lire("/api/openems/journal").code), (404, 404, 400));
     // 3. écrire sur le disque, et relire
@@ -202,6 +203,17 @@ fn banc() {
         "journal des simulations : relu ligne par ligne pour le modele appris, une ligne coupee sautee",
         (relu.code, match &relu.json()["lignes"] { antenne_modele::Json::Liste(l) => Some(l.len()), _ => None }, relu.json()["lignes"][2]["f0"].as_i64()),
         (200, Some(3), Some(2450000000)),
+    );
+    let rs = poster("/api/projet/rapport-salve", r#"{"date": "2026-12-19_10-00", "html": "<!doctype html><p>salve</p>", "json": {"total": {"cartes": 2}}}"#);
+    b.verifier(
+        "rapport de salve : HTML et JSON écrits à la racine des projets, date invalide refusée",
+        (
+            rs.code,
+            fs::read_to_string(projets.join("rapport-salve-test-2026-12-19_10-00.html")).unwrap_or_default(),
+            fs::read_to_string(projets.join("rapport-salve-test-2026-12-19_10-00.json")).unwrap_or_default(),
+            poster("/api/projet/rapport-salve", r#"{"date": "../dehors", "html": "x"}"#).code,
+        ),
+        (200, "<!doctype html><p>salve</p>".to_string(), r#"{"total":{"cartes":2}}"#.to_string(), 422),
     );
     b.verifier("projet : un nom qui sort du dossier est refusé", poster("/api/projet/enregistrer", r#"{"nom": "../dehors"}"#).code, 422);
     b.verifier("projet : --projets et les fils rangés n'écrivent que les fils dans le réglage du poste",

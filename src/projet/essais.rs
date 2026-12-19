@@ -304,7 +304,8 @@ fn liens_pieges() {
     use std::os::unix::fs::symlink;
     let _v = verrou(&VERROU);
     let bac = bac("banc-liens");
-    poser_racine(Some(joindre(&bac, "travail")));
+    let travail = joindre(&bac, "travail");
+    poser_racine(Some(travail.clone()));
     let dossier = enregistrer(&doc(r#"{"nom": "Piege"}"#)).unwrap()["dossier"].as_str().unwrap().to_string();
     let cible = joindre(&bac, "bashrc");
     std::fs::write(&cible, "intact").unwrap();
@@ -327,7 +328,37 @@ fn liens_pieges() {
     symlink(&bac, joindre(&dossier, D_CALCULS)).unwrap();
     assert!(ouvrir("Piege").unwrap_err().message.contains("lien symbolique"));
 
+    // rapport de salve : un lien symbolique est refusé, et une date hors liste blanche aussi
+    symlink(&cible, joindre(&travail, "rapport-salve-test-2026-01-01.html")).unwrap();
+    assert!(rapport_salve(&doc(r#"{"date": "2026-01-01", "html": "<p>x</p>"}"#)).unwrap_err().message.contains("lien symbolique"));
+    assert!(intact());
+    std::fs::remove_file(joindre(&travail, "rapport-salve-test-2026-01-01.html")).unwrap();
+
     fermer();
+    poser_racine(None);
+    let _ = std::fs::remove_dir_all(&bac);
+}
+
+#[test]
+fn rapport_salve_ecriture() {
+    let _v = verrou(&VERROU);
+    let bac = bac("banc-salve");
+    let travail = joindre(&bac, "travail");
+    poser_racine(Some(travail.clone()));
+
+    let out = rapport_salve(&doc(r#"{"date": "2026-12-19_09-00-00", "html": "<!DOCTYPE html><p>ok</p>", "json": {"cartes": 5}}"#)).unwrap();
+    assert_eq!(out["html"].as_str(), Some("rapport-salve-test-2026-12-19_09-00-00.html"));
+    assert_eq!(out["json"].as_str(), Some("rapport-salve-test-2026-12-19_09-00-00.json"));
+    assert_eq!(std::fs::read_to_string(joindre(&travail, "rapport-salve-test-2026-12-19_09-00-00.html")).unwrap(), "<!DOCTYPE html><p>ok</p>");
+    assert_eq!(std::fs::read_to_string(joindre(&travail, "rapport-salve-test-2026-12-19_09-00-00.json")).unwrap(), r#"{"cartes":5}"#);
+
+    for mauvais in ["", "../dehors", "a/b", "2026:12:19", "a.b", &"x".repeat(41)] {
+        assert!(rapport_salve(&obj! {"date" => mauvais, "html" => "x"}).is_err(), "date refusée : {:?}", mauvais);
+    }
+    assert!(rapport_salve(&doc(r#"{"date": "2026-12-19", "html": 123}"#)).is_err());
+    assert!(rapport_salve(&doc(r#"{"date": "2026-12-19", "json": [1, 2]}"#)).is_err());
+    assert!(rapport_salve(&doc(r#"{"date": "2026-12-19"}"#)).is_err());
+
     poser_racine(None);
     let _ = std::fs::remove_dir_all(&bac);
 }

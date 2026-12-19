@@ -769,6 +769,66 @@ pub fn journal_lire() -> Res<Json> {
     Ok(obj! {"lignes" => Json::Liste(lignes)})
 }
 
+// Date admise dans le nom `rapport-salve-test-<date>.html/.json` : aucun separateur,
+// aucun point, aucun deux-points (interdit sous Windows).
+static DATE_SALVE_OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9A-Za-z_-]{1,40}$").unwrap());
+
+/// Le rapport d'une salve de test, ecrit a la racine des projets (aucun projet
+/// n'est ouvert pendant une salve) : `rapport-salve-test-<date>.html` et `.json`.
+/// Meme garde-fou que les projets : le nom est fabrique ici, aucun chemin ne vient de la requete.
+pub fn rapport_salve(charge: &Json) -> Res<Json> {
+    let Json::Objet(c) = charge else { return Err(refus("Document de rapport de salve illisible.", "")) };
+    let date = charge["date"].as_str().unwrap_or("");
+    if !DATE_SALVE_OK.is_match(date) {
+        return Err(refus(
+            "Date de rapport de salve invalide.",
+            "Seuls les chiffres, lettres, tirets et soulignes sont permis (40 caracteres au plus).",
+        ));
+    }
+    let html = match c.get("html") {
+        None | Some(Json::Nul) => None,
+        Some(Json::Texte(t)) => Some(t.as_str()),
+        Some(_) => return Err(refus("« html » doit etre un texte.", "")),
+    };
+    let json = match c.get("json") {
+        None | Some(Json::Nul) => None,
+        Some(v @ Json::Objet(_)) => Some(v),
+        Some(_) => return Err(refus("« json » doit etre un objet JSON.", "")),
+    };
+    if html.is_none() && json.is_none() {
+        return Err(refus("Aucun contenu de rapport a ecrire (html ou json attendu).", ""));
+    }
+    let base = racine();
+    std::fs::create_dir_all(&base).map_err(|exc| refus(format!("Le dossier des projets n'a pas pu etre cree : {}", erreur_os(&exc, &base)), ""))?;
+    let base_reel = realpath(&base);
+    let mut ecrits = Vec::new();
+    let mut nom_html = Json::Nul;
+    let mut nom_json = Json::Nul;
+    if let Some(t) = html {
+        let nom = format!("rapport-salve-test-{date}.html");
+        let chemin = joindre(&base, &nom);
+        _refuser_lien(&chemin)?;
+        if !realpath(&chemin).starts_with(&base_reel) {
+            return Err(refus("Ce nom de rapport sort du dossier de travail.", ""));
+        }
+        _ecrire_texte(&chemin, t)?;
+        ecrits.push(Json::from(nom.clone()));
+        nom_html = Json::from(nom);
+    }
+    if let Some(v) = json {
+        let nom = format!("rapport-salve-test-{date}.json");
+        let chemin = joindre(&base, &nom);
+        _refuser_lien(&chemin)?;
+        if !realpath(&chemin).starts_with(&base_reel) {
+            return Err(refus("Ce nom de rapport sort du dossier de travail.", ""));
+        }
+        _ecrire_json(&chemin, v)?;
+        ecrits.push(Json::from(nom.clone()));
+        nom_json = Json::from(nom);
+    }
+    Ok(obj! {"dossier" => base, "html" => nom_html, "json" => nom_json, "ecrits" => Json::Liste(ecrits)})
+}
+
 // ==========================================================================
 // Le projet ouvert
 // ==========================================================================

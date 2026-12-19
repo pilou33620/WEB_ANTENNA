@@ -2,29 +2,27 @@
 /* ============================================================================
    L'APPRENTISSAGE — un petit modèle appris du journal des simulations
    ============================================================================
-   CE QU'IL FAIT. Il prédit, pour un candidat sur une carte, la fréquence du creux
-   et la résistance qu'il présente EN SIMULATION COMPLÈTE, à partir de ses cotes et
-   de la carte. La recherche s'en sert pour donner à un finaliste sa longueur de
-   départ, à la place du réaccord d'après l'essai rapide — mesuré : un essai rapide
-   annonçait 6089 MHz là où la simulation complète a vu 4748 MHz, 28 % d'écart.
+   CE QU'IL FAIT. Il apprend DE COMBIEN L'ESSAI RAPIDE SE TROMPE : un finaliste réaccordé
+   d'après son essai rapide (maillage grossier) tombe, en simulation complète, à côté du centre
+   de la bande — mesuré : un essai rapide annonçait 6089 MHz là où la simulation complète a vu
+   4748 MHz. Le modèle prédit ce biais pour un candidat sur une carte, et la recherche vise
+   d'autant à côté pour que la simulation complète tombe au centre.
 
    CE QU'IL NE FAIT PAS. Il n'écarte aucun candidat et ne juge rien : la simulation
-   reste le juge, et la retouche mesurée rattrape une longueur de départ fausse. Une
-   mauvaise prédiction coûte un calcul, pas un mauvais résultat.
+   reste le juge, et la retouche mesurée rattrape une visée fausse. Une mauvaise
+   prédiction coûte un calcul, pas un mauvais résultat.
 
    QUAND IL SERT. Jamais tant qu'il n'a pas fait ses preuves. Un modèle par motif,
    VALIDÉ EN LAISSANT UNE CARTE DE CÔTÉ à tour de rôle (il ne connaît pas la carte
-   qu'il prédit) : il n'est actif que si son erreur sur la fréquence est plus
-   petite que celle du réaccord d'après l'essai rapide, mesurée sur les mêmes
-   simulations, avec au moins APPR_MIN_LIGNES simulations de APPR_MIN_CARTES cartes.
+   qu'il prédit) : il n'est actif que si, corrigé du biais prédit, l'écart restant est
+   d'au moins 20 % plus petit que le biais lui-même (APPR_MARGE), avec au moins APPR_MIN_LIGNES finalistes de
+   APPR_MIN_CARTES cartes. Partir de l'essai rapide plutôt que de rien : prédire la
+   fréquence entière, mesuré sur 8 cartes de F inversé, faisait 33 % d'erreur contre 7,5 %.
 
    LE MODÈLE. Une loi de puissance par motif, ajustée par moindres carrés amortis :
-   ln f et ln R linéaires en ln du substrat, de la zone, de la carte, et de chaque
-   cote du motif. LA FRÉQUENCE VISÉE N'EST PAS UN TRAIT : les finalistes du journal
-   sont déjà réaccordés, leur creux est près du centre de la bande, et un modèle qui
-   la verrait apprendrait « le creux est là où on le veut » au lieu du cuivre. C'est la forme des lois mesurées à la main
-   (f ∝ bras^−0,67 · écart^0,32) ; quelques dizaines de coefficients, calculés dans
-   la page en une milliseconde, sans aucun service extérieur.
+   ln(f0 / visée) linéaire en ln du substrat, de la zone, de la carte, et de chaque
+   cote du motif ; quelques dizaines de coefficients, calculés dans la page en une
+   milliseconde, sans aucun service extérieur.
    shortcut: une loi de puissance, sans interaction entre traits ; passer à des
    arbres quand le journal aura quelques milliers de lignes et que l'erreur stagne.
 
@@ -32,9 +30,66 @@
    (apprFabriquer) le remplit sans personne : des cartes tirées au hasard, une
    recherche entière sur chacune.
    ============================================================================ */
-const APPR={lignes:null, cartes:{}, modeles:{}, fabrique:null};
-const APPR_MIN_LIGNES=60, APPR_MIN_CARTES=8;      // par motif : simulations complètes, cartes distinctes
+const APPR={lignes:null, cartes:{}, modeles:{}, fabrique:null, test:null, salve:null, sansModele:false, gele:false, surJournal:null, stopAttente:null, arretMsg:""};
+const APPR_MIN_LIGNES=60, APPR_MIN_CARTES=20;     // par motif : premiers calculs complets de finalistes, cartes distinctes
+/* Mesuré sur 300 tirages d'un biais que rien n'explique : « mieux que l'essai rapide » s'obtient
+   par hasard une fois sur huit, à 12 comme à 30 cartes ; « 20 % de mieux » une fois sur seize à
+   12 cartes, une sur 75 à 20, jamais à 30. Une fausse activation coûte une retouche. */
+const APPR_MARGE=0.8;
 const APPR_AMORTI=1;                               // l'amortissement des moindres carrés, traits réduits
+const APPR_DISQUE_MIN=5*1024*1024*1024;            // 5 Go : sous ce seuil, toute salve s'arrête proprement
+
+/* Générateur pseudo-aléatoire à graine (mulberry32), dans [0, 1[ : reproductible sans
+   dépendance, même graine -> mêmes cartes. Sans graine entière, Math.random. */
+function apprAlea(graine){
+  if(graine==null||graine===""||!Number.isFinite(+graine))return Math.random;
+  let a=(+graine)>>>0;
+  return function(){
+    a=(a+0x6D2B79F5)>>>0;
+    let t=Math.imul(a^(a>>>15), 1|a);
+    t=(t+Math.imul(t^(t>>>7), 61|t))^t;
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+}
+
+/* Liste des types valides pour une salve (tableau ou chaîne séparée par des virgules),
+   bornée à APPR_FABRIQUE et sans doublon. Vide ou absent : tous ceux de APPR_FABRIQUE. */
+function apprTypesValides(types){
+  const brut=Array.isArray(types)?types:typeof types==="string"?types.split(","):[];
+  const vus=[], ok=new Set(APPR_FABRIQUE);
+  brut.forEach(function(t){
+    const k=String(t||"").trim().toLowerCase();
+    if(ok.has(k)&&vus.indexOf(k)<0)vus.push(k);
+  });
+  return vus.length?vus:APPR_FABRIQUE.slice();
+}
+
+/* Garde-fou disque : interroge GET /api/openems avant une carte. Un raté réseau passager
+   ne déclare pas le disque plein ; seuls des octets mesurés sous le seuil arrêtent la salve. */
+async function apprDisqueVerifier(seuil){
+  const min=seuil>0?seuil:APPR_DISQUE_MIN;
+  if(typeof oeAppel!=="function"||typeof OE_ROUTE==="undefined")return {ok:true, octets:null, message:""};
+  try{
+    const e=await oeAppel(OE_ROUTE);
+    const o=e&&typeof e.disque_libre_octets==="number"&&isFinite(e.disque_libre_octets)?e.disque_libre_octets:null;
+    if(o!==null&&o<min){
+      const go=v=>(v/1073741824).toFixed(1).replace(".", ",");
+      return {ok:false, octets:o, message:"moins de "+Math.round(min/1073741824)+" Go libres sur le disque ("+go(o)+" Go restants)."};
+    }
+    return {ok:true, octets:o, message:""};
+  }catch(_){
+    return {ok:true, octets:null, message:""};
+  }
+}
+
+/* Pause interruptible par « Arrêter » (rechArreter appelle APPR.stopAttente). */
+function apprAttendre(ms){
+  if(!(ms>0))return Promise.resolve();
+  return new Promise(function(resolve){
+    const id=setTimeout(function(){ APPR.stopAttente=null; resolve(); }, ms);
+    APPR.stopAttente=function(){ clearTimeout(id); APPR.stopAttente=null; resolve(); };
+  });
+}
 
 /* Les traits communs à tous les motifs : le substrat, la zone, la carte, la place. */
 function apprTraitsCarte(carte, place){
@@ -87,53 +142,49 @@ function apprEvaluer(m, x){
   return m.noms.reduce((s, k, j)=>s+(m.ecart[j]>1e-9?m.w[j]*((+x[k]||0)-m.moy[j])/m.ecart[j]:0), m.b);
 }
 
-/* Les exemples d'un motif, tirés du journal : une simulation COMPLÈTE sur la carte équivalente,
-   creux mesuré. `premier` : le finaliste tel que le réaccord D'APRÈS L'ESSAI RAPIDE l'a livré
-   (aucune retouche encore, et pas une longueur donnée par le modèle : `depart`) — c'est là que
-   se mesure l'erreur de la voie sans modèle, qui visait le centre de la bande. */
+/* Les exemples d'un motif, tirés du journal : le PREMIER calcul complet de chaque finaliste
+   (aucune retouche encore), creux mesuré. `b` = ln(f0 / visée) : de combien le réaccord d'après
+   l'essai rapide a manqué sa visée — le biais de l'essai rapide, ce que le modèle apprend.
+   La visée est `vise` (le modèle l'a déplacée) ou, à défaut, le centre de la bande. */
 function apprExemples(lignes, cartes, motif){
-  return lignes.filter(l=>l.type==="simulation"&&l.phase==="complet"&&l.motif===motif&&!l.sans_resonance&&l.f0>0&&cartes[l.carte]&&l.cotes)
+  return lignes.filter(l=>l.type==="simulation"&&l.phase==="complet"&&l.motif===motif&&!l.pas&&!l.sans_resonance&&l.f0>0&&cartes[l.carte]&&l.cotes)
     .map(function(l){
-      const fc=(l.f1+l.f2)/2;
       try{
-        return {x:apprTraits(cartes[l.carte], l), f:Math.log(l.f0), r:l.z&&l.z[0]>0?Math.log(l.z[0]):null,
-                carte:l.carte, premier:!l.pas&&l.depart!=="modele", base:Math.log(l.f0/fc)};
+        return {x:apprTraits(cartes[l.carte], l), b:Math.log(l.f0/(l.vise||(l.f1+l.f2)/2)), carte:l.carte};
       }catch(_){ return null; }       // une carte du journal illisible ne casse pas l'apprentissage
     }).filter(Boolean);
 }
 
-/* Le modèle d'un motif et sa validation. → {n, cartes, f, r, erreur, base, actif, raison} :
-   `erreur` et `base` sont les écarts-types (en %) de la fréquence prédite et de celle que le
-   réaccord d'après l'essai rapide a obtenue, sur les premiers calculs des finalistes — le modèle
-   prédisant chaque carte SANS l'avoir vue.
-   shortcut: une fois actif, ses propres départs ne sont plus comparés à rien (la retouche les
-   rattrape) ; les noter aussi, et le désactiver s'il dérive, quand il aura servi sur de vraies cartes. */
+/* Le modèle d'un motif et sa validation. → {n, cartes, f, erreur, base, actif, raison} :
+   `base` est l'écart-type (en %) du biais de l'essai rapide, `erreur` celui de ce qu'il en reste
+   une fois corrigé du biais prédit — le modèle prédisant chaque carte SANS l'avoir vue. Il part
+   donc de l'essai rapide et ne peut que le corriger : mesuré sur 8 cartes de F inversé, prédire
+   la fréquence entière faisait 33 % d'erreur contre 7,5 % pour l'essai rapide.
+   shortcut: une fois actif, ses propres visées entrent dans l'apprentissage comme les autres
+   (b reste mesuré contre la visée) ; le désactiver s'il dérive, quand il aura servi sur de vraies cartes. */
 function apprEntrainer(ex){
   const ids=[...new Set(ex.map(e=>e.carte))], m={n:ex.length, cartes:ids.length, actif:false, erreur:null, base:null};
   if(ex.length<APPR_MIN_LIGNES||ids.length<APPR_MIN_CARTES){
     m.manque=true;
-    m.raison="il faut "+APPR_MIN_LIGNES+" simulations complètes de "+APPR_MIN_CARTES+" cartes, il y en a "+ex.length+" de "+ids.length;
+    m.raison="il faut "+APPR_MIN_LIGNES+" finalistes simulés de "+APPR_MIN_CARTES+" cartes, il y en a "+ex.length+" de "+ids.length;
     return m;
   }
-  let se=0, sb=0, k=0;
+  let se=0, sb=0;
   ids.forEach(function(id){
-    const dedans=ex.filter(e=>e.carte!==id), dehors=ex.filter(e=>e.carte===id&&e.premier);
-    if(!dehors.length)return;
-    const mf=apprAjuster(dedans.map(e=>e.x), dedans.map(e=>e.f));
-    dehors.forEach(function(e){ const d=apprEvaluer(mf, e.x)-e.f; se+=d*d; sb+=e.base*e.base; k++; });
+    const dedans=ex.filter(e=>e.carte!==id), mf=apprAjuster(dedans.map(e=>e.x), dedans.map(e=>e.b));
+    ex.filter(e=>e.carte===id).forEach(function(e){ const d=e.b-apprEvaluer(mf, e.x); se+=d*d; sb+=e.b*e.b; });
   });
-  if(!k){ m.raison="aucun premier calcul de finaliste à comparer"; return m; }
-  m.erreur=100*Math.sqrt(se/k); m.base=100*Math.sqrt(sb/k);
-  m.f=apprAjuster(ex.map(e=>e.x), ex.map(e=>e.f));
-  const avecR=ex.filter(e=>e.r!=null);
-  m.r=avecR.length>=APPR_MIN_LIGNES?apprAjuster(avecR.map(e=>e.x), avecR.map(e=>e.r)):null;
-  m.actif=m.erreur<m.base;
-  m.raison=m.actif?"":"son erreur ("+m.erreur.toFixed(1)+" %) n'est pas sous celle du réaccord d'après l'essai rapide ("+m.base.toFixed(1)+" %)";
+  m.erreur=100*Math.sqrt(se/ex.length); m.base=100*Math.sqrt(sb/ex.length);
+  m.f=apprAjuster(ex.map(e=>e.x), ex.map(e=>e.b));
+  m.actif=m.erreur<APPR_MARGE*m.base;
+  m.raison=m.actif?"":"corrigé, il reste "+m.erreur.toFixed(1)+" % d'écart, pas 20 % de moins que l'essai rapide seul ("+m.base.toFixed(1)+" %)";
   return m;
 }
 
-/* Relit le journal et réentraîne tout. Sans serveur de projets, ou journal vide : aucun modèle. */
+/* Relit le journal et réentraîne tout. Figé (`APPR.gele`) pendant la salve de test,
+   pour ne pas apprendre de ses propres cartes. Sans serveur de projets, ou journal vide : aucun modèle. */
 async function apprCharger(){
+  if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};
   try{
     const r=await prjAppel(PRJ_ROUTE+"/journal");
@@ -147,44 +198,46 @@ async function apprCharger(){
   return APPR;
 }
 
-/* Ce que le modèle prédit pour ce candidat : {f0, R} (R null s'il n'est pas appris), ou null. */
-function apprPredire(carte, cand){
+/* Le biais prédit de l'essai rapide pour ce candidat (ln f0 / visée), borné à × 1,6 comme une
+   retouche, ou null si le modèle du motif n'est pas actif. */
+function apprBiais(carte, cand){
   const m=APPR.modeles[cand.motif];
   if(!m||!m.actif)return null;
-  const x=apprTraits(carte, cand);
-  return {f0:Math.exp(apprEvaluer(m.f, x)), R:m.r?Math.exp(apprEvaluer(m.r, x)):null};
+  return Math.max(-Math.log(1.6), Math.min(Math.log(1.6), apprEvaluer(m.f, apprTraits(carte, cand))));
 }
 
-/* LA LONGUEUR DE DÉPART D'UN FINALISTE, par le modèle : la cote du réaccord qui met le creux
-   prédit au centre de la bande. null — et la recherche garde le réaccord d'après l'essai rapide —
-   si le modèle n'est pas actif pour ce motif, s'il a appris pour cette cote une sensibilité hors
-   de f ∝ cote^−0,2…−2 (il ne sait rien de sûr), ou si la zone ne loge pas le résultat. Le pas est
-   borné à × 1,6, comme une retouche. */
-function apprAccorder(cand, carte, spec){
-  const m=APPR.modeles[cand.motif], p=m&&m.actif&&cand.accord?apprPredire(carte, cand):null;
-  if(!p)return null;
-  const j=m.f.noms.indexOf("cote "+cand.accord), s=j>=0&&m.f.ecart[j]>1e-9?m.f.w[j]/m.f.ecart[j]:0;
-  if(!(s<-0.2&&s>-2))return null;
-  const fc=(spec.f1+spec.f2)/2, k=Math.min(1.6, Math.max(1/1.6, Math.exp(Math.log(fc/p.f0)/s)));
-  let n=null;
-  try{ n=rechAccorder(cand, k, 1, carte, spec); }catch(_){}
-  if(n)n.depart="modele";
-  if(n)n.note=cand.note+" — longueur de départ × "+rechNb(k)+" par le modèle appris ("+m.n+" simulations, creux prédit à "+Math.round(p.f0/1e6)+" MHz)";
+/* LA VISÉE D'UN FINALISTE, corrigée par le modèle. `accorder(vise)` est le réaccord d'après
+   l'essai rapide (42-recherche.js) : on réaccorde une fois au centre de la bande, on demande au
+   modèle de combien ce finaliste-là manquerait, et on réaccorde en visant d'autant à côté.
+   null — et la recherche garde le réaccord simple — si le modèle n'est pas actif pour ce motif,
+   si le réaccord est refusé, ou si l'interrupteur `APPR.sansModele` est mis. */
+function apprAccorder(cand, carte, spec, accorder){
+  if(APPR.sansModele||typeof accorder!=="function")return null;
+  const fc=(spec.f1+spec.f2)/2, c0=accorder(fc), b=c0?apprBiais(carte, c0):null;
+  if(b==null)return null;
+  const vise=fc*Math.exp(-b), n=accorder(vise), m=APPR.modeles[cand.motif];
+  if(!n)return null;
+  n.vise=vise; n.depart="modele";
+  n.note=(n.note||cand.note||"")+" — visée à "+Math.round(vise/1e6)+" MHz par le modèle appris (l'essai rapide manque de "+
+         (b>0?"+":"")+(100*b).toFixed(1)+" % ici, d'après "+m.n+" finalistes)";
   return n;
 }
 
 /* L'état, pour le panneau : ce que le journal contient et ce que chaque modèle vaut, type par type. */
 function apprEtat(){
   if(APPR.fabrique)return "Fabrique de données : carte "+Math.min(APPR.fabrique.fait+1, APPR.fabrique.total)+" / "+APPR.fabrique.total+
-    (APPR.fabrique.motif?" ("+apprNom(APPR.fabrique.motif)+")":"")+" — « Arrêter » l'interrompt.";
-  if(!APPR.lignes)return "";
+    (APPR.fabrique.motif?" ("+apprNom(APPR.fabrique.motif)+")":"")+" — "+(APPR.fabrique.lignes||0)+" ligne(s) journalisée(s) — « Arrêter » l'interrompt.";
+  if(APPR.test)return "Salve de test : carte "+Math.min(APPR.test.fait+1, Math.max(1, APPR.test.total))+" / "+APPR.test.total+
+    (APPR.test.motif?" ("+apprNom(APPR.test.motif)+(APPR.test.passe?", passe "+APPR.test.passe:"")+")":"")+
+    " — "+(APPR.test.lignes||0)+" ligne(s) journalisée(s) — « Arrêter » l'interrompt.";
+  if(!APPR.lignes)return APPR.arretMsg||"";
   const sims=APPR.lignes.filter(l=>l.type==="simulation").length;
-  return "Modèle appris : "+sims+" simulation(s) au journal. Un type d'antenne s'active à "+APPR_MIN_LIGNES+" simulations complètes de "+APPR_MIN_CARTES+
-    " cartes, s'il prédit mieux que l'essai rapide. "+Object.keys(APPR.modeles).map(function(k){
+  return "Modèle appris : "+sims+" simulation(s) au journal. Un type d'antenne s'active à "+APPR_MIN_LIGNES+" finalistes simulés de "+APPR_MIN_CARTES+
+    " cartes, s'il corrige l'essai rapide. "+Object.keys(APPR.modeles).map(function(k){
     const m=APPR.modeles[k];
-    return apprNom(k)+" : "+(m.actif?"ACTIF (fréquence prédite à "+m.erreur.toFixed(1)+" % près sur une carte inconnue, contre "+m.base.toFixed(1)+" % par l'essai rapide)":
+    return apprNom(k)+" : "+(m.actif?"ACTIF (sur une carte inconnue, l'essai rapide manque de "+m.base.toFixed(1)+" %, corrigé de "+m.erreur.toFixed(1)+" %)":
       m.manque?m.n+" de "+m.cartes+" carte(s)":"inactif — "+m.raison);
-  }).join(" ; ")+".";
+  }).join(" ; ")+"."+(APPR.arretMsg?" "+APPR.arretMsg:"");
 }
 function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
 
@@ -259,56 +312,82 @@ function apprCarteHasard(h, motif){
    l'ordre de APPR_FABRIQUE départageant. Un type qui a essayé APPR_PAR_TYPE cartes de plus que
    le moins servi cède son tour (ses cartes ne résonnent pas, ou ne logent rien). Quand plus rien
    ne manque : le moins servi de tous, et la fabrique continue d'enrichir le journal. */
-function apprTypeSuivant(faits){
+function apprTypeSuivant(faits, types){
+  const liste=Array.isArray(types)&&types.length?types:APPR_FABRIQUE;
   const m=k=>APPR.modeles[k]||{n:0, cartes:0}, vu=k=>faits[k]||0;
-  const moins=l=>l.slice().sort((a, b)=>vu(a)-vu(b)||APPR_FABRIQUE.indexOf(a)-APPR_FABRIQUE.indexOf(b))[0];
-  const min=Math.min.apply(null, APPR_FABRIQUE.map(vu));
-  const manque=APPR_FABRIQUE.filter(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
-  return moins(manque.length?manque:APPR_FABRIQUE);
+  const moins=l=>l.slice().sort((a, b)=>vu(a)-vu(b)||liste.indexOf(a)-liste.indexOf(b))[0];
+  const min=Math.min.apply(null, liste.map(vu));
+  const manque=liste.filter(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
+  return moins(manque.length?manque:liste);
+}
+
+/* Charge une carte tirée au hasard et règle RECH pour la simuler sur ce seul motif,
+   aux exigences d'usine (indépendantes de ce que l'utilisateur avait saisi au panneau). */
+async function apprPreparerCarte(c, motif){
+  await charger(new File([c.xml], c.nom+".xml", {type:"text/xml"}));
+  RECH.zone=Object.assign({}, c.zone); RECH.etat=null; RECH.carte=null;
+  Object.assign(RECH.spec, {s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, stricte:false, piste_min:0, piste_max:0,
+                            f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
+                            technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
+  if(typeof rechRendre==="function")rechRendre();
 }
 
 /* LA FABRIQUE : `n` cartes au hasard, chacune taillée pour un type d'antenne (apprTypeSuivant),
    une recherche entière sur chacune, sans limite de temps, de ce seul type : 6 essais rapides,
    3 finalistes — il faut des cartes différentes plus que des finalistes. Chaque calcul rejoint
    le journal. Elle REMPLACE la carte affichée et ferme le projet ouvert (une recherche écrirait
-   dedans) : elle le dit et demande d'abord. « Arrêter » arrête la recherche en cours et la
-   fabrique avec elle. Le cahier des charges est rendu à la fin. Une carte où le type ne loge
-   pas est retirée, sans compter. */
-async function apprFabriquer(n){
+   dedans) : elle le dit et demande d'abord, sauf si `opts.confirmer === false` (lancement par
+   l'adresse). `opts` : {graine, types, confirmer, pause_ms, seuil_disque}. « Arrêter » arrête
+   la recherche en cours et la fabrique avec elle. Le cahier des charges est rendu à la fin. */
+async function apprFabriquer(n, opts){
   n=Math.floor(+n);
-  if(!(n>0)||APPR.fabrique||RECH_C.enCours)return;
-  if(!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (5 à 20 minutes par carte, un seul type d'antenne).\n\n"+
-                     "La carte affichée sera remplacée et le projet ouvert fermé : enregistrez d'abord votre travail.\n\nContinuer ?"))return;
+  opts=opts||{};
+  if(!(n>0)||APPR.fabrique||APPR.test||RECH_C.enCours)return null;
+  if(opts.confirmer!==false&&!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (5 à 20 minutes par carte, un seul type d'antenne).\n\n"+
+                     "La carte affichée sera remplacée et le projet ouvert fermé : enregistrez d'abord votre travail.\n\nContinuer ?"))return null;
   const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone}), demander=window.confirm, faits={};
-  APPR.fabrique={fait:0, total:n, motif:""};
+  const types=apprTypesValides(opts.types), h=apprAlea(opts.graine), pauseMs=opts.pause_ms!=null?opts.pause_ms:30000;
+  let fait=0, arret="";
+  APPR.arretMsg="";
+  if(typeof RECH_UI!=="undefined")RECH_UI.msg="";
+  if(typeof RECH_C!=="undefined")RECH_C.stop=false;
+  APPR.fabrique={fait:0, total:n, motif:"", lignes:0, graine:opts.graine!=null?opts.graine:null, types:types};
   try{
     try{ await prjFermer(); }catch(_){}
     await apprCharger();
     window.confirm=()=>true;                         // la recherche demande confirmation à chaque lancement
-    for(let i=0, tours=0; i<n&&tours<3*n+10; tours++){
-      const motif=apprTypeSuivant(faits), c=apprCarteHasard(Math.random, motif);
+    for(let tours=0; fait<n&&tours<3*n+10; tours++){
+      if(RECH_C.stop){ arret="stop"; break; }
+      const disque=await apprDisqueVerifier(opts.seuil_disque);
+      if(!disque.ok){
+        arret="disque";
+        APPR.arretMsg="Fabrique arrêtée : "+disque.message;
+        if(typeof RECH_UI!=="undefined")RECH_UI.msg=APPR.arretMsg;
+        break;
+      }
+      const motif=apprTypeSuivant(faits, types), c=apprCarteHasard(h, motif);
       faits[motif]=(faits[motif]||0)+1;
-      Object.assign(APPR.fabrique, {fait:i, motif:motif});
-      await charger(new File([c.xml], c.nom+".xml", {type:"text/xml"}));
-      RECH.zone=c.zone; RECH.etat=null; RECH.carte=null;
-      Object.assign(RECH.spec, {f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
-                                technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
-      rechRendre();
+      Object.assign(APPR.fabrique, {fait:fait, motif:motif});
+      await apprPreparerCarte(c, motif);
+      if(RECH_C.stop){ arret="stop"; break; }
       try{ await rechLancer(true); }catch(_){ continue; }        // le type ne loge pas sur cette carte : une autre
-      if(RECH_C.stop)break;                                        // « Arrêter »
+      if(RECH_C.stop){ arret="stop"; break; }                    // « Arrêter »
       /* Arrêtée sans qu'on le demande (suivi perdu : le serveur n'a plus répondu) : la carte ne
          compte pas, on souffle et on passe à la suivante — plutôt que de finir la nuit là. */
-      if(!RECH.etat||RECH.etat.phase!=="fini"){ await new Promise(r=>setTimeout(r, 30000)); continue; }
-      i++;                                                         // rechLancer a relu le journal : apprTypeSuivant voit ce qui manque encore
+      if(!RECH.etat||RECH.etat.phase!=="fini"){ await apprAttendre(pauseMs); continue; }
+      fait++;                                                    // rechLancer a relu le journal : apprTypeSuivant voit ce qui manque encore
+      APPR.fabrique.fait=fait;
     }
+    return {fait:fait, total:n, lignes:APPR.fabrique.lignes, arret:arret};
   }finally{
     window.confirm=demander;
     const g=JSON.parse(garde);
     RECH.spec=g.spec; RECH.zone=g.zone;
     APPR.fabrique=null;
+    APPR.stopAttente=null;
     if(typeof rechGarder==="function")rechGarder();
     await apprCharger();
-    rechRendre();
+    if(typeof rechRendre==="function")rechRendre();
   }
 }
 

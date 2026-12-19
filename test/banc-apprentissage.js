@@ -28,7 +28,7 @@ const entre=(a, b)=>a+(b-a)*h();
    carte, ± 2 % que rien dans les traits n'explique (`inconnu`) : le plancher d'erreur du modèle. */
 const loiF=(c, q)=>3.4e10*c.inconnu*Math.pow(q.La, -0.67)*Math.pow(q.d, 0.32)*Math.pow(c.pile[1].er, -0.3)*Math.pow(c.pile[1].ep, -0.05);
 const loiR=q=>50*20/q.La*Math.pow(q.ha/5, 0.4);
-function journal(nCartes, parCarte, biais){
+function journal(nCartes, parCarte, biais, auHasard){
   const l=[];
   for(let i=0; i<nCartes; i++){
     const L=entre(30, 80), W=entre(30, 80), p=entre(6, 14);
@@ -36,13 +36,16 @@ function journal(nCartes, parCarte, biais){
              zone:{x1:0, y1:W-p, x2:entre(15, 30), y2:W, h:0}, bord:"haut", origine:[0, 0], masse:null, inconnu:entre(0.98, 1.02)};
     l.push({type:"carte", id:"k"+i, carte:c});
     const fc=[2.44e9, 5.5e9, 1.58e9][i%3];
+    /* LE BIAIS DE L'ESSAI RAPIDE sur cette carte : lié à l'épaisseur (−biais, 0, +biais), ou de signe tiré au hasard
+       (`auHasard` : rien dans les traits ne l'explique), à ± 0,5 % près */
+    const bc=auHasard?biais*(h()<0.5?-1:1):biais*(i%3-1);
     for(let j=0; j<parCarte; j++){
       const q={d:entre(2, 6), ha:entre(3, 8), wb:1, masseTop:0};
-      /* le premier calcul de chaque carte porte l'erreur du réaccord d'après l'essai rapide (`biais`) ; les autres s'éparpillent */
-      const vise=fc*(j===0?1+biais*(h()<0.5?-1:1):entre(0.9, 1.1));
+      /* les trois premiers calculs de chaque carte sont des finalistes tout juste réaccordés ; les autres, des retouches */
+      const vise=fc*(j<3?Math.exp(bc+entre(-0.005, 0.005)):entre(0.9, 1.1));
       q.La=Math.pow(vise/loiF(c, Object.assign({La:1}, q)), -1/0.67);
       l.push({type:"simulation", phase:"complet", carte:"k"+i, motif:"ifa", f1:fc*0.98, f2:fc*1.02, cotes:q, place:{pos:["debut", "centre", "fin"][j%3]},
-              pas:j?[0.01*j, 0]:null, f0:loiF(c, q), z:[loiR(q), 0], sans_resonance:false});
+              pas:j>=3?[0.01*j, 0]:null, f0:loiF(c, q), z:[loiR(q), 0], sans_resonance:false});
     }
   }
   return l;
@@ -63,45 +66,44 @@ function journal(nCartes, parCarte, biais){
   JOURNAL=journal(4, 6, 0.1);
   await apprCharger();
   let m=APPR.modeles.ifa;
-  verifie("trop peu de données (24 simulations de 4 cartes) : inactif, et la raison le dit", m&&!m.actif&&m.n===24&&m.cartes===4&&/il faut 60 simulations complètes de 8 cartes, il y en a 24 de 4/.test(m.raison), m&&m.raison);
-  verifie("… rien n'est prédit, et le réaccord reste celui de l'essai rapide", apprPredire(APPR.cartes.k0, JOURNAL[1])===null&&
-          apprAccorder({id:"a", motif:"ifa", accord:"La", cotes:JOURNAL[1].cotes, note:""}, APPR.cartes.k0, {f1:2.4e9, f2:2.48e9})===null);
-  JOURNAL=journal(12, 8, 0.1);
+  verifie("trop peu de données (12 finalistes de 4 cartes ; les retouches ne comptent pas) : inactif, et la raison le dit",
+          m&&!m.actif&&m.n===12&&m.cartes===4&&/il faut 60 finalistes simulés de 20 cartes, il y en a 12 de 4/.test(m.raison), m&&m.raison);
+  const accordeur=function(cand, vus){ return v=>{ vus.push(v); return Object.assign({}, cand, {id:cand.id+"r"}); }; };
+  verifie("… rien n'est prédit, et le réaccord reste celui de l'essai rapide", apprBiais(APPR.cartes.k0, JOURNAL[1])===null&&
+          apprAccorder({id:"a", motif:"ifa", cotes:JOURNAL[1].cotes, note:""}, APPR.cartes.k0, {f1:2.4e9, f2:2.48e9}, accordeur({id:"a"}, []))===null);
+  JOURNAL=journal(20, 4, 0.1);
   await apprCharger();
   m=APPR.modeles.ifa;
-  verifie("96 simulations de 12 cartes, essai rapide faux de 10 % : le modèle prédit une carte jamais vue bien mieux, il est ACTIF",
-          m.actif&&m.n===96&&m.cartes===12&&proche(m.base, 10, 0.6)&&m.erreur<5, JSON.stringify([m.erreur, m.base]));
-  const c0=APPR.cartes.k0, sim=JOURNAL[2], spec={f1:sim.f1, f2:sim.f2};
-  const p=apprPredire(c0, sim);
-  verifie("la fréquence et la résistance prédites sont celles de la loi, à quelques pour cent",
-          proche(p.f0/sim.f0, 1, 0.03)&&proche(p.R/sim.z[0], 1, 0.06), JSON.stringify([p.f0/sim.f0, p.R/sim.z[0]]));
-  const iLa=m.f.noms.indexOf("cote La"), sLa=m.f.w[iLa]/m.f.ecart[iLa];
-  verifie("la sensibilité apprise à la longueur est celle de la loi (f ∝ La^−0,67) — pas « le creux est là où on le vise »", proche(sLa, -0.67, 0.05)&&m.f.noms.indexOf("ln f")<0, sLa);
+  verifie("60 finalistes de 20 cartes, essai rapide biaisé de ± 10 % selon l'épaisseur : corrigé, une carte jamais vue ne garde que l'inexpliqué ; ACTIF",
+          m.actif&&m.n===60&&m.cartes===20&&proche(m.base, 8.2, 0.5)&&m.erreur<2, JSON.stringify([m.erreur, m.base]));
+  const c0=APPR.cartes.k0, sim=JOURNAL[2], spec={f1:sim.f1, f2:sim.f2}, fc=(spec.f1+spec.f2)/2;
+  verifie("le biais prédit pour la carte la plus mince est le sien (−10 %)", proche(apprBiais(c0, sim), -0.1, 0.01), apprBiais(c0, sim));
 
-  console.log("3. La longueur de départ d'un finaliste");
+  console.log("3. La visée d'un finaliste");
   {
-    const fc=(spec.f1+spec.f2)/2, cand={id:"c1", motif:"ifa", accord:"La", place:{pos:"debut"}, note:"bras", cotes:Object.assign({}, sim.cotes, {La:sim.cotes.La*1.2})};
-    const n=apprAccorder(cand, c0, spec);
-    verifie("bras 20 % trop long : la cote du réaccord est ramenée là où le creux prédit est au centre de la bande",
-            n&&n.id==="c1r"&&proche(loiF(c0, n.cotes)/fc, 1, 0.03)&&n.depart==="modele"&&/par le modèle appris \(96 simulations/.test(n.note), n&&[loiF(c0, n.cotes)/fc, n.note]);
-    const loin=apprAccorder(Object.assign({}, cand, {cotes:Object.assign({}, cand.cotes, {La:cand.cotes.La*4})}), c0, spec);
-    verifie("le pas est borné à × 1,6, comme une retouche", proche(loin.cotes.La/(cand.cotes.La*4), 1/1.6, 1e-6), loin.cotes.La/(cand.cotes.La*4));
-    verifie("la zone refuse, ou le motif n'a pas de modèle : null, la recherche garde l'essai rapide",
-            apprAccorder(Object.assign({}, cand, {id:"refuse"}), c0, spec)===null&&apprAccorder(Object.assign({}, cand, {motif:"mifa"}), c0, spec)===null);
+    const cand={id:"c1", motif:"ifa", accord:"La", place:{pos:"debut"}, note:"bras", cotes:sim.cotes}, vus=[];
+    const n=apprAccorder(cand, c0, spec, accordeur(cand, vus));
+    verifie("réaccordé d'abord au centre de la bande, puis visé 10 % plus haut pour que la simulation complète tombe au centre",
+            n&&vus.length===2&&vus[0]===fc&&proche(vus[1]/fc, Math.exp(0.1), 0.01)&&n.vise===vus[1]&&n.depart==="modele"&&
+            /visée à \d+ MHz par le modèle appris \(l'essai rapide manque de -(9|10)\.\d % ici, d'après 60 finalistes\)/.test(n.note), n&&[vus, n.note]);
+    verifie("le réaccord refusé (la zone ne loge pas), un motif sans modèle, ou l'interrupteur `sansModele` : null, la recherche garde l'essai rapide",
+            apprAccorder(cand, c0, spec, ()=>null)===null&&(c=>apprAccorder(c, c0, spec, accordeur(c, []))===null)(Object.assign({}, cand, {motif:"mifa"}))&&
+            (APPR.sansModele=true, apprAccorder(cand, c0, spec, accordeur(cand, []))===null)&&!(APPR.sansModele=false));
+    verifie("le biais d'un finaliste visé par le modèle se mesure contre SA visée, pas contre le centre de la bande",
+            proche(apprExemples([Object.assign({}, sim, {vise:sim.f0*1.05})], APPR.cartes, "ifa")[0].b, Math.log(1/1.05), 1e-12));
   }
+  JOURNAL=journal(20, 4, 0.8);
+  await apprCharger();
+  verifie("un biais de 80 % est borné à × 1,6, comme une retouche", proche(apprBiais(APPR.cartes.k0, JOURNAL[2]), -Math.log(1.6), 1e-12), apprBiais(APPR.cartes.k0, JOURNAL[2]));
 
-  console.log("4. Le garde-fou : le modèle doit battre l'essai rapide");
-  JOURNAL=journal(12, 8, 0.001);
+  console.log("4. Le garde-fou : le modèle doit corriger l'essai rapide");
+  JOURNAL=journal(30, 3, 0.1, true);
   await apprCharger();
   m=APPR.modeles.ifa;
-  verifie("essai rapide déjà juste à 0,1 %, cartes à ± 2 % d'inexpliqué : le modèle ne fait pas mieux, il reste INACTIF et le dit", !m.actif&&m.erreur>m.base&&/n'est pas sous celle du réaccord d'après l'essai rapide/.test(m.raison), m.raison);
-  JOURNAL=journal(12, 8, 0.1);
-  /* les longueurs de départ données par le modèle ne comptent pas dans l'erreur de la voie sans modèle */
-  JOURNAL.forEach(l=>{ if(l.type==="simulation"&&!l.pas)l.depart="modele"; });
-  await apprCharger();
-  verifie("aucun premier calcul fait SANS le modèle : pas de comparaison possible, inactif", !APPR.modeles.ifa.actif&&/aucun premier calcul/.test(APPR.modeles.ifa.raison), APPR.modeles.ifa.raison);
+  verifie("biais de signe tiré au hasard, que rien n'explique : corrigé, il ne fait pas mieux, il reste INACTIF et le dit",
+          !m.actif&&/pas 20 % de moins que l'essai rapide seul/.test(m.raison), JSON.stringify([m.erreur, m.base, m.raison]));
   verifie("l'état, pour le panneau : le compte du journal, la règle, et chaque type d'antenne — même sans donnée",
-          /^Modèle appris : 96 simulation\(s\) au journal\. Un type d'antenne s'active à 60 simulations complètes de 8 cartes, s'il prédit mieux que l'essai rapide\. ifa : inactif — aucun premier calcul.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; patch : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
+          /^Modèle appris : 90 simulation\(s\) au journal\. Un type d'antenne s'active à 60 finalistes simulés de 20 cartes, s'il corrige l'essai rapide\. ifa : inactif — corrigé, il reste.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; patch : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
   verifie("le type de la prochaine carte : à tour de rôle parmi ceux à qui il manque des données (ici le F inversé a les siennes), le moins servi d'abord",
           apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:1})==="monopole"&&apprTypeSuivant({mifa:1, monopole:1, fente:1, brin:1, helice:1, patch:1})==="mifa"&&
           apprTypeSuivant({mifa:2, monopole:2, fente:1, brin:2, helice:2, patch:2})==="fente", apprTypeSuivant({mifa:1}));
@@ -155,6 +157,56 @@ function journal(nCartes, parCarte, biais){
             en(12, 20)===2&&en(30, 20)===1&&en(18, 16)===1&&en(22, 16)===0&&en(36, 49)===0&&en(3, 20)===2&&en(37, 31)===0, JSON.stringify(g.lignes));
     global.ANT.netMasse=-1;
     verifie("masse non désignée, ou carte dessinée dans l'outil : rien", apprCuivre(carte)===null&&(global.ANT.netMasse=1, global.CON.actif=true, apprCuivre(carte))===null);
+  }
+
+  console.log("7. Graine reproductible, interrupteur sansModele, gel et garde-fou disque");
+  {
+    const h1=apprAlea(7), h2=apprAlea(7), h3=apprAlea(8), h0=apprAlea(0);
+    const s1=Array.from({length:10}, ()=>h1()), s2=Array.from({length:10}, ()=>h2()), s3=Array.from({length:10}, ()=>h3());
+    verifie("mulberry32 : même graine -> même suite dans [0, 1[, graine différente -> suite différente, graine 0 valide",
+            s1.every((v, i)=>v===s2[i]&&v>=0&&v<1)&&s1.some((v, i)=>v!==s3[i])&&h0()!==Math.random&&apprAlea(null)===Math.random&&apprAlea("")===Math.random);
+    verifie("apprTypesValides : filtre APPR_FABRIQUE, dédoublonne, replie sur tous si vide",
+            apprTypesValides("ifa, patch, ifa, inconnu").join()==="ifa,patch"&&apprTypesValides("").join()===APPR_FABRIQUE.join());
+
+    /* Interrupteur sansModele et gel (APPR.gele) */
+    JOURNAL=journal(20, 4, 0.1);
+    global.prjAppel=async()=>({lignes:JOURNAL});
+    APPR.gele=false; APPR.sansModele=false;
+    await apprCharger();
+    const nDepart=APPR.modeles.ifa.n, c0=APPR.cartes.k0, sim=JOURNAL[2], spec={f1:sim.f1, f2:sim.f2};
+    const cand={id:"c1", motif:"ifa", accord:"La", place:{pos:"debut"}, note:"bras", cotes:Object.assign({}, sim.cotes, {La:sim.cotes.La*1.2})};
+    APPR.sansModele=true;
+    const sans=apprAccorder(cand, c0, spec, v=>Object.assign({}, cand, {id:"c1r"}));
+    APPR.sansModele=false;
+    const avec=apprAccorder(cand, c0, spec, v=>Object.assign({}, cand, {id:"c1r"}));
+    verifie("interrupteur APPR.sansModele : vrai -> apprAccorder rend null ; faux -> rend le candidat accordé",
+            sans===null&&avec!==null&&avec.depart==="modele");
+
+    APPR.gele=true;
+    JOURNAL=journal(24, 4, 0.1);
+    let appels=0;
+    global.prjAppel=async()=>{ appels++; return {lignes:JOURNAL}; };
+    await apprCharger();
+    verifie("gel APPR.gele : apprCharger ne relit pas le journal et garde le même nombre de simulations",
+            appels===0&&APPR.modeles.ifa.n===nDepart);
+    APPR.gele=false;
+    await apprCharger();
+    verifie("dégelé : apprCharger relit le journal et met à jour le modèle", appels===1&&APPR.modeles.ifa.n===72);
+
+    /* apprTypeSuivant restreint à une liste de types */
+    verifie("apprTypeSuivant avec sous-ensemble de types : ne sort pas de la liste",
+            apprTypeSuivant({}, ["fente", "patch"])==="fente"&&apprTypeSuivant({fente:1}, ["fente", "patch"])==="patch");
+
+    /* Garde-fou disque */
+    global.OE_ROUTE="/api/openems";
+    global.oeAppel=async()=>({disque_libre_octets:4*1024*1024*1024});
+    const dBas=await apprDisqueVerifier();
+    global.oeAppel=async()=>({disque_libre_octets:10*1024*1024*1024});
+    const dOk=await apprDisqueVerifier();
+    global.oeAppel=async()=>{ throw new Error("réseau coupé"); };
+    const dErr=await apprDisqueVerifier();
+    verifie("garde-fou disque : refuse sous 5 Go avec message, passe au-dessus, tolère un raté réseau",
+            !dBas.ok&&/5 Go/.test(dBas.message)&&dOk.ok&&dErr.ok, JSON.stringify([dBas, dOk, dErr]));
   }
 
   console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" | "):""));

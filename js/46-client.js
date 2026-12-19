@@ -348,7 +348,7 @@ window.addEventListener("DOMContentLoaded", function(){
   if(b)b.onclick=()=>cliMode("client");
   const m=new URLSearchParams(location.search).get("mode");
   if(m==="client")cliMode("client");
-  else if(m!=="expert"&&!/[?&]tuto\b/.test(location.search)&&!rechEnCours())cliChoix();
+  else if(m!=="expert"&&!/[?&](?:tuto|salve)\b/.test(location.search)&&!rechEnCours())cliChoix();
   // shortcut: l'état (carte ouverte, pièce ajoutée, recherche finie) est relu chaque seconde, faute d'événements communs ; à brancher sur eux si la page en gagne
   setInterval(cliRendre, 1000);
 });

@@ -184,6 +184,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
 │   ├── 50-apprentissage.js  le modèle appris du journal des simulations, la fabrique de données
+│   ├── 51-salve.js         lancement des salves par l'adresse, salve de test A/B et rapport autonome (HTML/SVG + JSON)
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
 │   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
@@ -212,7 +213,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── patch-2450.xml      la carte d'essai IPC-2581 (fabriquée par tests/carte_antenne.rs)
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
 │   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js, banc-apprentissage.js,
-│   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
+│   │   banc-salve.js, banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique et ses salves, fichier par fichier
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
@@ -392,8 +393,9 @@ Il n'y a **aucune route de suppression**. Le serveur ne crée que des
 sous-dossiers dont le nom a passé une liste de ce qui est *permis* — pas de
 séparateur, pas de `..`, pas de nom réservé par Windows, quatre-vingts
 caractères au plus — et il n'écrit que les trois fichiers nommés ci-dessus, les deux de la
-recherche d'antenne (`recherche.json`, `rapport-recherche.html`), et
-les dossiers de calcul sous `calculs/`. Un
+recherche d'antenne (`recherche.json`, `rapport-recherche.html`), le journal des simulations
+(`journal-simulations.jsonl`), les rapports de salve de test (`rapport-salve-test-<date>.html` et
+`.json`, à la racine des projets), et les dossiers de calcul sous `calculs/`. Un
 outil qui écrit dans un dossier choisi à la main ne doit pas avoir de moyen
 d'en détruire le contenu par une requête.
 
@@ -1905,27 +1907,33 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   du S11 réduite à 41 points ; la carte équivalente y est écrite une fois par recherche, sous une
   empreinte que chaque ligne cite.
 * **Le modèle appris** (`js/50-apprentissage.js`). À chaque recherche, l'outil relit ce journal et
-  en tire, par motif, une loi qui prédit la fréquence du creux et sa résistance **en simulation
-  complète** d'après les cotes du candidat et la carte (substrat, zone, carte, part de masse,
-  place). Elle donne à chaque finaliste sa longueur de départ, à la place du réaccord d'après
-  l'essai rapide — celui-ci s'est trompé de 28 % sur une masse fendue (6089 MHz annoncés, 4748
-  mesurés). Trois garde-fous :
-  * **il ne sert que s'il a fait ses preuves** : par motif, au moins 60 simulations complètes de
-    8 cartes, et une erreur sur la fréquence — mesurée en prédisant chaque carte *sans l'avoir
-    vue* — plus petite que celle du réaccord d'après l'essai rapide sur les mêmes simulations.
-    Sinon il reste inactif, et le panneau de recherche dit pourquoi ;
+  en tire, par motif, une loi qui prédit **de combien l'essai rapide se trompe** : un finaliste
+  réaccordé d'après son essai rapide (maillage grossier) tombe, en simulation complète, à côté de
+  sa visée — de 28 % sur une masse fendue (6089 MHz annoncés, 4748 mesurés). La loi prédit ce
+  biais d'après les cotes du candidat et la carte (substrat, zone, carte, part de masse, place),
+  et la recherche vise d'autant à côté pour que la simulation complète tombe au centre de la
+  bande (`vise`, noté au journal). Prédire la fréquence entière, sans partir de l'essai rapide,
+  a été essayé : 33 % d'erreur sur une carte inconnue, contre 7,5 % pour l'essai rapide seul.
+  Trois garde-fous :
+  * **il ne sert que s'il a fait ses preuves** : par motif, au moins 60 finalistes simulés de
+    20 cartes, et, en prédisant chaque carte *sans l'avoir vue*, un écart restant d'au moins
+    20 % plus petit que le biais de l'essai rapide lui-même. Mesuré sur 300 tirages d'un biais que
+    rien n'explique, « mieux que l'essai rapide » s'obtient par hasard une fois sur huit ; avec
+    20 cartes et 20 % de marge, une fois sur 75. Sinon il reste inactif, et le panneau de
+    recherche dit pourquoi ;
   * **il n'écarte aucun candidat et ne juge rien** : les essais rapides choisissent toujours les
-    finalistes, la simulation complète reste le juge, et la retouche mesurée rattrape une longueur
-    de départ fausse. Une mauvaise prédiction coûte un calcul, pas un mauvais résultat ;
+    finalistes, la simulation complète reste le juge, et la retouche mesurée rattrape une visée
+    fausse ; le biais prédit est borné à × 1,6. Une mauvaise prédiction coûte un calcul, pas un
+    mauvais résultat ;
   * **tout reste sur le poste** : quelques dizaines de coefficients par motif, calculés dans la
     page ; aucun service extérieur.
 
-  C'est une loi de puissance, sans interaction entre ses traits, et la fréquence visée n'en fait
-  pas partie (les finalistes du journal étant déjà réaccordés, il apprendrait « le creux est là
-  où on le veut »). Il prédit la fréquence et la résistance, pas la bande passante ni le
-  rendement, et il ne choisit pas la famille d'antenne.
-* **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche). Elle
-  tire des cartes au hasard — deux couches FR-4, 868 MHz à 5,8 GHz, masse pleine, en retrait ou
+  C'est une loi de puissance, sans interaction entre ses traits. Il prédit la fréquence, pas la
+  résistance, la bande passante ni le rendement, et il ne choisit pas la famille d'antenne.
+* **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche, ou
+  lancement direct par l'adresse :
+  `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice,patch`).
+  Elle tire des cartes au hasard — deux couches FR-4, 868 MHz à 5,8 GHz, masse pleine, en retrait ou
   fendue, zone sur le bord du haut —, **chacune taillée pour un type d'antenne** : zone profonde
   pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
   céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
@@ -1936,14 +1944,43 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
   d'enrichir le journal. Elle saute la vérification sur carte réelle : une carte tirée au hasard
   n'a rien de plus que sa carte équivalente.
+  Tous les paramètres de l'adresse sont optionnels : `cartes` (300 par défaut), `graine` (entier
+  pour un tirage reproductible `mulberry32` — même graine, mêmes cartes —, sinon `Math.random`),
+  `types` (tous ceux de `APPR_FABRIQUE` par défaut). Par l'adresse, la salve démarre sans boîte de
+  confirmation et ouvre le panneau de recherche ; la ligne d'état indique la carte, le type en cours
+  et le nombre de lignes journalisées depuis le début de la salve. Après chaque calcul terminé ou
+  échoué, son dossier temporaire dans `openems_antenne/` est effacé (`POST /api/openems/effacer`) ;
+  avant chaque carte, la page interroge la place libre (`disque_libre_octets` dans
+  `GET /api/openems`) et arrête proprement la salve si elle passe sous **5 Go**. Une coupure du
+  serveur de moins de 2 minutes est encaissée sans perdre la carte ; au-delà, la carte est sautée
+  sans compter. « Arrêter » interrompt la salve et rend le cahier des charges de l'utilisateur.
   La puce CMS (son rayonnant est générique) et les antennes de boîtier (il leur faut le boîtier
   du produit) n'y sont pas ; l'hélice ne sort pas au-dessus de 3 GHz, le patch reste au GNSS et à
-  2,4 GHz, son usage. Elle remplace la carte affichée et ferme le projet ouvert, et le demande
-  d'abord ; « Arrêter » l'interrompt. Mesuré : 5 à 20 minutes par carte (essais rapides,
+  2,4 GHz, son usage. Mesuré : 5 à 20 minutes par carte (essais rapides,
   simulations complètes et leurs retouches), une seule simulation à la fois — 40 à 100 cartes
   par nuit. Le brin et l'hélice ne résonnent presque jamais seuls en essai rapide (8 à 10 Ω au
   port : c'est le réseau d'adaptation qui les accorde) ; ils nourrissent donc leur modèle plus
   lentement que les antennes imprimées.
+* **La salve de test** (`js/51-salve.js`, lancement par l'adresse :
+  `http://localhost:8733/?salve=test&par_type=5&graine=900001`). Elle mesure, sur un lot séparé de
+  cartes jamais vues (graine `900001` et `5` cartes par type par défaut ; paramètre `types`
+  facultatif), si le modèle appris améliore réellement la recherche par rapport à l'outil sans
+  modèle. Le modèle est chargé une seule fois au départ puis **figé** (`APPR.gele = true`) afin de
+  ne jamais apprendre de ses propres cartes de test. Seuls les types dont le modèle est actif au
+  départ sont testés ; les autres figurent au rapport avec leur raison. Chaque carte est simulée
+  deux fois — **passe A** sans modèle (`APPR.sansModele = true`) puis **passe B** avec
+  (`APPR.sansModele = false`) — sur la même carte, avec le même cahier des charges et les mêmes
+  essais rapides ; chaque ligne ajoutée au journal porte `salve: {nom: "test", passe: "A"|"B",
+  carte_test: <n>}`. Les mêmes garde-fous que la fabrique s'appliquent (effacement du dossier
+  temporaire après chaque calcul, arrêt automatique sous 5 Go libres, reprise sur coupure courte,
+  restitution du cahier des charges). En fin de salve (même arrêtée tôt), le serveur écrit dans le
+  dossier des projets `rapport-salve-test-<date>.html` (autonome, graphiques SVG écrits à la main)
+  et `rapport-salve-test-<date>.json` (`POST /api/projet/rapport-salve`) avec les cinq mesures par
+  type et au total (erreur de départ `|ln(f₀/fc)|` moyenne et médiane, nombre de simulations
+  complètes par finaliste, temps par carte, conformité S₁₁ sans réseau d'adaptation, médiane du
+  S₁₁ au pire nu), l'état des modèles au départ, les cartes refusées, les simulations
+  `sans_resonance: true` et une conclusion en une phrase par type — aucune différence n'étant
+  annoncée sur moins de 5 cartes.
 * **La carte du cuivre autour de la zone.** Avec une carte importée, la ligne « carte » du
   journal porte aussi une grille de 24 × 24 cases couvrant la zone élargie de sa profondeur :
   dans chaque case, le nombre de couches où un versement de masse passe dessous. C'est la matière

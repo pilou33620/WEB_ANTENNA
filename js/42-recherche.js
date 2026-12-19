@@ -430,7 +430,8 @@ function rechReelleRaison(){
   if(typeof rechReellePossible!=="function"||typeof rechReellePoser!=="function")
     return "la vérification sur la carte réelle n'est pas installée dans cette page";
   if(RECH_C.deReelle===false)return "pas de carte importée : la recherche est partie d'une carte dessinée";
-  if(typeof APPR!=="undefined"&&APPR.fabrique)return "fabrique de données : la carte tirée au hasard n'a rien de plus que sa carte équivalente";
+  if(typeof APPR!=="undefined"&&(APPR.fabrique||APPR.salve))
+    return (APPR.salve&&APPR.salve.nom==="test"?"salve de test":"fabrique de données")+" : la carte tirée au hasard n'a rien de plus que sa carte équivalente";
   if(!rechReellePossible())return "la carte importée n'est plus en mémoire (page rechargée depuis le lancement) : "+
     "rouvrez-la et relancez la recherche";
   return null;
@@ -611,8 +612,10 @@ async function rechLancer(neuve){
              reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
   rechEtatGarder(); rechProjet();
-  rechJournalEcrire([{type:"carte", v:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
-                      cuivre:typeof apprCuivre==="function"?apprCuivre(carte):null}]);
+  const ligneCarte={type:"carte", v:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
+                    cuivre:typeof apprCuivre==="function"?apprCuivre(carte):null};
+  if(typeof APPR!=="undefined"&&APPR.salve)ligneCarte.salve=Object.assign({}, APPR.salve);
+  rechJournalEcrire([ligneCarte]);
   return rechDerouler();
 }
 
@@ -625,20 +628,21 @@ function rechFinalistes(){
   e.finalistes=rechClasser(e.essais.map(x=>x.rapide)).slice(0, Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0)).map(function(i){
     const x=e.essais[i];
     let cand=null;
-    /* Sans résonance, f0 n'est qu'un bord de bande : réaccorder d'après lui allongerait au hasard. */
     const q=x.rapide.resume;
+    /* Le réaccord d'après l'essai rapide, vers une visée. Sans résonance, f0 n'est qu'un bord de
+       bande : on allonge d'après le creux estimé hors bande (rechHorsBande) ; si la zone ne le
+       loge pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
+    const accorder=function(vise){
+      if(!q.sans_resonance)return rechAccorder(x.cand, q.f0, vise);
+      const fh=rechHorsBande(x.cand, q);
+      if(fh)for(const part of [1, 0.75, 0.5, 0.25]){ const c=rechAccorder(x.cand, vise+(fh-vise)*part, vise); if(c)return c; }
+      return null;
+    };
     try{
       /* LE MODÈLE APPRIS D'ABORD, s'il a fait ses preuves pour ce motif (apprAccorder, null sinon) :
-         la longueur de départ vient de ce qu'il prédit en simulation complète, pas de l'essai rapide. */
-      if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec);
-      if(cand){}
-      else if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
-      /* Résonance estimée au-dessus de la bande : on allonge d'autant ; si la zone ne le loge
-         pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
-      else if(rechHorsBande(x.cand, q))for(const part of [1, 0.75, 0.5, 0.25]){
-        cand=rechAccorder(x.cand, fc+(rechHorsBande(x.cand, q)-fc)*part, fc);
-        if(cand)break;
-      }
+         il corrige la visée du biais qu'il a appris de l'essai rapide. */
+      if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec, accorder);
+      if(!cand)cand=accorder(fc);
     }catch(_){}
     return {cand:cand||x.cand, rapide:x.rapide, complet:null};
   });
@@ -922,17 +926,28 @@ function rechEmpreinte(o){
   return h.toString(36);
 }
 function rechJournalEcrire(lignes){
+  if(typeof APPR!=="undefined"&&typeof APPR.surJournal==="function")try{ APPR.surJournal(lignes); }catch(_){}
   if(typeof prjPost!=="function"||typeof PRJ==="undefined"||!PRJ.dispo)return;
-  try{ Promise.resolve(prjPost(PRJ_ROUTE+"/journal", {lignes:lignes})).catch(function(){}); }catch(_){}
+  const suivi=typeof APPR!=="undefined"?(APPR.fabrique||APPR.test):null;
+  if(suivi)suivi.lignes=(suivi.lignes||0)+lignes.length;
+  try{
+    Promise.resolve(prjPost(PRJ_ROUTE+"/journal", {lignes:lignes})).catch(function(){
+      if(suivi)suivi.lignes=Math.max(0, (suivi.lignes||0)-lignes.length);
+    });
+  }catch(_){
+    if(suivi)suivi.lignes=Math.max(0, (suivi.lignes||0)-lignes.length);
+  }
 }
 function rechJournalLigne(phase, cand, fiche, r){
   const s=RECH.spec, q=fiche.resume, d=q.diag||{}, f=(r&&r.f)||[], pas=Math.max(1, Math.ceil(f.length/RECH_JOURNAL_PTS));
-  return {type:"simulation", v:1, date:new Date().toISOString(), carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
-    techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null,
+  const ligne={type:"simulation", v:1, date:new Date().toISOString(), carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
+    techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null, vise:cand.vise||null,
     f0:q.f0, s11_min_db:q.s11_min_db, s11_pire_db:q.reseau?q.reseau.s11_pire_db_brut:q.s11_pire_db,      // l'antenne NUE
     z:[d.z_re, d.z_im], sans_resonance:!!q.sans_resonance, bp:[q.bp_f1, q.bp_f2], rendement:q.rendement, gain_realise_dbi:q.gain_realise_dbi,
     cellules:d.cellules, duree_s:d.duree_s,
     courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean)};      // [MHz, dB]
+  if(typeof APPR!=="undefined"&&APPR.salve)ligne.salve=Object.assign({}, APPR.salve);
+  return ligne;
 }
 function rechJournal(phase, cand, fiche){
   if(!cand||!RECH.carte||!fiche.resume)return;
@@ -983,8 +998,12 @@ async function rechCalcul(poser, phase, adapte, cand){
     }
     rechAvance(true);
     const t=await oeSuivre(()=>rechAvance(false));
-    if(!t)return null;               // suivi arrêté (autre projet ouvert) : la tâche est gardée, « Lancer » reprend son suivi
-    if(RECH_C.stop&&t.etat!=="fini"){ e.tache=null; return null; }  // la reprise refera ce calcul
+    if(!t||t.etat==="perdu")return null;               // suivi arrêté ou serveur muet > OE_PATIENCE_MS : la tâche est gardée, reprise ou carte suivante en salve
+    if(RECH_C.stop&&t.etat!=="fini"){
+      if(typeof APPR!=="undefined"&&(APPR.fabrique||APPR.salve)&&t.id&&t.etat!=="perdu"&&typeof oePost==="function")
+        oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(t.id), {}).catch(()=>{});
+      e.tache=null; return null;
+    }  // la reprise refera ce calcul
     if(t.etat==="fini"&&ANT.resultat){
       const p=complet?"complet":"rapide";
       Object.assign(fiche, rechNote(ANT.resultat, RECH.spec, p, adapte),
@@ -995,14 +1014,14 @@ async function rechCalcul(poser, phase, adapte, cand){
       fiche.resume.diag=rechDiag(t, ANT.resultat);
       if(fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
       rechJournal(phase, cand, fiche);
-      /* la fabrique de données ne garde que la ligne du journal : sans projet, le dossier de calcul
-         resterait dans le dossier temporaire (29 Go en une nuit, disque plein) */
-      if(typeof APPR!=="undefined"&&APPR.fabrique&&typeof oePost==="function")
-        oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(t.id), {}).catch(()=>{});
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
     }else fiche.erreur=t.etat+(t.detail?" — "+String(t.detail).split("\n")[0]:"");
+    /* les salves ne gardent que le journal : sans projet, tout dossier de calcul fini ou échoué
+       resterait dans le dossier temporaire (29 Go en une nuit, disque plein) */
+    if(typeof APPR!=="undefined"&&(APPR.fabrique||APPR.salve)&&t.id&&t.etat!=="perdu"&&typeof oePost==="function")
+      oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(t.id), {}).catch(()=>{});
     avant=fiche.resume&&(fiche.resume.panne==="court"?"court":fiche.resume.cuivre_ignore?"cuivre":"");
     if(passe||!avant||RECH_C.stop)break;
     e.tache=null;
@@ -1180,9 +1199,11 @@ function rechSuspendre(){
 }
 
 async function rechArreter(){
-  if(!RECH_C.enCours)return;
+  const enSalve=typeof APPR!=="undefined"&&!!(APPR.fabrique||APPR.test);
+  if(!RECH_C.enCours&&!enSalve)return;
   RECH_C.stop=true;
-  try{ await oeArreter(); }catch(_){}
+  if(typeof APPR!=="undefined"&&typeof APPR.stopAttente==="function")APPR.stopAttente();
+  if(RECH_C.enCours)try{ await oeArreter(); }catch(_){}
 }
 
 /* ==========================================================================
@@ -1261,6 +1282,8 @@ function rechSuiviRendre(){
 
 window.addEventListener("DOMContentLoaded", function(){
   RECH.etat=rechEtatLire();
+  /* Lancement demandé par l'adresse (?salve=...) : ne pas reprendre un calcul résiduel qui bloquerait la salve. */
+  if(typeof location!=="undefined"&&/[?&]salve=/.test(location.search||"")){ rechSuspendre(); return; }
   // une recherche coupée par un rechargement reprend d'elle-même, au suivi de sa tâche
   if(RECH.etat&&RECH_ACTIVES.includes(RECH.etat.phase)){
     if(RECH.etat.tache&&RECH.carte){

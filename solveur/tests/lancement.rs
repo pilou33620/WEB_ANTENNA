@@ -425,3 +425,15 @@ fn archivage_des_calculs() {
     let l = antenne::liste();
     assert_eq!(l["taches"][0]["id"].as_str(), Some(ident.as_str()));
 }
+
+#[test]
+fn place_libre_disque() {
+    let (_v, racine) = poste("");
+    let libre = lancement::disque_libre_octets();
+    assert!(libre.is_some_and(|n| n > 0), "disque_libre_octets : {:?}", libre);
+    // Un sous-dossier pas encore créé remonte jusqu'à son ancêtre existant.
+    let inexistant = racine.join("pas-encore-cree").join("calculs");
+    assert!(lancement::disque_libre_pour(&inexistant).is_some_and(|n| n > 0));
+    let etat = antenne::etat();
+    assert!(etat["disque_libre_octets"].as_i64().is_some_and(|n| n > 0), "etat : {:?}", etat["disque_libre_octets"]);
+}

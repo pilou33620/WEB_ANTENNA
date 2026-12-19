@@ -572,7 +572,7 @@ function rechBatir(box){
   box.querySelector("[data-rech-arreter]").onclick=()=>appel("rechArreter");
   box.querySelector("[data-rech-rapport]").onclick=()=>appel("rechRapportOuvrir");
   box.querySelector("[data-rech-fabriquer]").onclick=function(){
-    const n=parseInt(window.prompt("Combien de cartes au hasard ? (5 à 20 minutes chacune ; il en faut au moins 8 par type d'antenne)", "300"), 10);
+    const n=parseInt(window.prompt("Combien de cartes au hasard ? (5 à 20 minutes chacune ; il en faut au moins 20 par type d'antenne)", "300"), 10);
     if(n>0&&typeof apprFabriquer==="function")apprFabriquer(n).catch(err=>{ RECH_UI.msg=String(err&&err.message||err).split("\n")[0]; rechRendre(); });
   };
   /* ce que le journal contient et ce que le modèle vaut : relu à l'ouverture du panneau */
@@ -651,9 +651,10 @@ function rechRendre(){
   box.querySelector("[data-rech-msg]").textContent=RECH_UI.msg;
   const dv=box.querySelector("[data-rech-devis]");
   dv.hidden=!RECH_UI.devis; dv.textContent=RECH_UI.devis;
-  box.querySelector("[data-rech-chiffrer]").disabled=court||err.length>0;
-  box.querySelector("[data-rech-lancer]").disabled=court||err.length>0;
-  box.querySelector("[data-rech-arreter]").disabled=!court;
+  const enSalve=typeof APPR!=="undefined"&&!!(APPR.fabrique||APPR.test);
+  box.querySelector("[data-rech-chiffrer]").disabled=court||enSalve||err.length>0;
+  box.querySelector("[data-rech-lancer]").disabled=court||enSalve||err.length>0;
+  box.querySelector("[data-rech-arreter]").disabled=!court&&!enSalve;
   box.querySelector("[data-rech-rapport]").disabled=!RECH.etat;
   if(typeof rechSuiviRendre==="function")rechSuiviRendre();
   rechZoneSuivre();

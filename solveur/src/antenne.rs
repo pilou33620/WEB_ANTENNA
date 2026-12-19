@@ -51,6 +51,8 @@ pub fn etat() -> Json {
         poser(&mut out, "lancer_conseil", solveur["conseil"].as_str().unwrap_or(""));
     }
     poser(&mut out, "solveur", solveur);
+    // Lu à chaque appel (jamais mis en cache) : les salves s'en servent avant chaque carte.
+    poser(&mut out, "disque_libre_octets", lancement::disque_libre_octets().map(|o| Json::Entier(o.min(i64::MAX as u64) as i64)).unwrap_or(Json::Nul));
     out
 }
 

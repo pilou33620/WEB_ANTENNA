@@ -1704,6 +1704,56 @@ pub fn effacer(ident: &str) -> Res<Json> {
     Ok(obj! {"efface" => true, "octets" => octets as i64})
 }
 
+/// Place libre en octets sur le volume qui contient `chemin` (ou le premier ancêtre existant).
+/// Sert au garde-fou disque des salves nocturnes : sans cela, un disque plein arrêterait
+/// brutalement openEMS au milieu d'un calcul.
+pub fn disque_libre_pour(chemin: &Path) -> Option<u64> {
+    let existant = chemin.ancestors().find(|p| p.exists())?;
+    #[cfg(unix)]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let c = CString::new(existant.as_os_str().as_bytes()).ok()?;
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+            return None;
+        }
+        // Sur macOS APFS, f_bsize est la taille de transfert (1 Mo) et f_frsize la taille
+        // de bloc réelle (4 ko) : prendre f_frsize évite de surestimer d'un facteur 256.
+        let bloc = if st.f_frsize > 0 { st.f_frsize as u64 } else { st.f_bsize as u64 };
+        Some((st.f_bavail as u64).saturating_mul(bloc))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        extern "system" {
+            fn GetDiskFreeSpaceExW(
+                lpDirectoryName: *const u16,
+                lpFreeBytesAvailableToCaller: *mut u64,
+                lpTotalNumberOfBytes: *mut u64,
+                lpTotalNumberOfFreeBytes: *mut u64,
+            ) -> i32;
+        }
+        let large: Vec<u16> = existant.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let mut libre: u64 = 0;
+        let ok = unsafe { GetDiskFreeSpaceExW(large.as_ptr(), &mut libre, std::ptr::null_mut(), std::ptr::null_mut()) };
+        (ok != 0).then_some(libre)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = existant;
+        None
+    }
+}
+
+/// Place libre en octets sur le volume où écriront les prochains calculs
+/// (le projet ouvert s'il y en a un, sinon le dossier temporaire).
+pub fn disque_libre_octets() -> Option<u64> {
+    let r = verrou(&RACINE_CALCULS).clone();
+    let cible = if !r.is_empty() { PathBuf::from(r) } else { std::env::temp_dir() };
+    disque_libre_pour(&cible)
+}
+
 /// Le dossier de calcul d'une tache, resolu et verifie : la seule porte par laquelle un
 /// identifiant venu d'une requete devient un chemin. On n'ouvre que ce qu'on a cree
 /// soi-meme : une route qui ouvre un chemin venu de la requete ouvrirait n'importe quel

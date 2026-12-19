@@ -618,6 +618,12 @@ impl Poste {
         Self::pr_action(projet::recherche(&doc))
     }
 
+    /// Le rapport d'une salve de test (HTML + JSON), a la racine des projets.
+    fn pr_rapport_salve(r: &mut Requete) -> Rendu {
+        let doc = Self::document(r, MAX_PROJET)?;
+        Self::pr_action(projet::rapport_salve(&doc))
+    }
+
     fn pr_fermer() -> Rendu {
         projet::fermer();
         Self::pr_suivre();
@@ -829,6 +835,7 @@ impl Poste {
             "/api/projet/racine" => Self::api(r, Self::pr_racine),
             "/api/projet/enregistrer" => Self::api(r, Self::pr_enregistrer),
             "/api/projet/recherche" => Self::api(r, Self::pr_recherche),
+            "/api/projet/rapport-salve" => Self::api(r, Self::pr_rapport_salve),
             "/api/projet/journal" => Self::api(r, Self::pr_journal),
             "/api/projet/fermer" => Self::api(r, |_| Self::pr_fermer()),
             "/api/projet/dossier" => Self::api(r, |r| Self::pr_dossier(r)),
