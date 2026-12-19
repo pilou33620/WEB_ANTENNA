@@ -9,3 +9,6 @@
 # Les références des essais se comparent à l'octet : jamais de conversion de fins de ligne.
 modele/essais/** -text
 solveur/essais/ref/** -text
+# Le journal de la fabrique grandit sur plusieurs postes : une fusion garde les lignes des deux côtés.
+donnees/journal-simulations.jsonl merge=union
+*.ps1 text eol=crlf

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi de la fabrique de données</title>
+<!-- Le suivi de la fabrique : relit le journal des simulations toutes les minutes. Les modèles
+     sont jugés par le même code que l'outil (41-candidats.js, 50-apprentissage.js). -->
+<style>
+  :root{ --fond:#fff; --texte:#1d1d1f; --doux:#6e6e73; --trait:#e3e3e8; --barre:#eef0f4; --ok:#1d9e75; --en:#378add; --non:#b0b0b8; }
+  @media (prefers-color-scheme: dark){ :root{ --fond:#1c1c1e; --texte:#f2f2f7; --doux:#a1a1a8; --trait:#38383c; --barre:#2c2c30; --non:#5e5e64; } }
+  body{ font:15px/1.5 system-ui, -apple-system, sans-serif; background:var(--fond); color:var(--texte); margin:0; padding:20px; max-width:900px; }
+  h1{ font-size:20px; font-weight:500; margin:0 0 4px; }
+  .doux{ color:var(--doux); font-size:13px; }
+  .tuiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:16px 0; }
+  .tuile{ border:1px solid var(--trait); border-radius:10px; padding:10px 12px; }
+  .tuile b{ display:block; font-size:22px; font-weight:500; }
+  table{ width:100%; border-collapse:collapse; margin:8px 0 20px; }
+  th, td{ text-align:left; padding:7px 6px; border-bottom:1px solid var(--trait); vertical-align:middle; }
+  th{ font-weight:500; font-size:13px; color:var(--doux); }
+  .barre{ background:var(--barre); border-radius:4px; height:8px; width:120px; display:inline-block; vertical-align:middle; margin-right:6px; }
+  .barre i{ display:block; height:100%; border-radius:4px; background:var(--en); }
+  .actif{ color:var(--ok); font-weight:500; }
+  .pastille{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
+  h2{ font-size:16px; font-weight:500; margin:20px 0 4px; }
+</style>
+</head>
+<body>
+<h1>Suivi de la fabrique de données</h1>
+<div class="doux" id="etat">Lecture du journal…</div>
+<div class="tuiles" id="tuiles"></div>
+<h2>Par type d'antenne</h2>
+<div class="doux">Un type s'active à 20 cartes utiles et 60 finalistes, s'il corrige l'essai rapide d'au moins 20 % sur des cartes qu'il n'a pas vues.</div>
+<table><thead><tr><th>Type</th><th>Cartes utiles</th><th>Finalistes</th><th>Cartes essayées</th><th>Modèle</th></tr></thead><tbody id="types"></tbody></table>
+<h2>Dernières cartes</h2>
+<table><thead><tr><th>Heure</th><th>Type</th><th>Simulations</th><th>Résonance trouvée</th></tr></thead><tbody id="cartes"></tbody></table>
+
+<script>
+  /* ce que 41-candidats.js et 50-apprentissage.js attendent de la page de l'outil */
+  window.antKmm=()=>1;
+  var PRJ_ROUTE="/api/projet";
+  async function prjAppel(route){ const r=await fetch(route); if(!r.ok)throw new Error("HTTP "+r.status); return r.json(); }
+</script>
+<script src="js/41-candidats.js"></script>
+<script src="js/50-apprentissage.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const heure=d=>new Date(d).toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+const esc=s=>String(s).replace(/[&<>"]/g, c=>({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
+const barre=(v, max)=>'<span class="barre"><i style="width:'+Math.min(100, 100*v/max).toFixed(0)+'%"></i></span>'+v+" / "+max;
+
+async function rafraichir(){
+  try{ await apprCharger(); }catch(e){ $("etat").textContent="Journal illisible : "+e.message; return; }
+  const L=APPR.lignes||[], sims=L.filter(l=>l.type==="simulation"), cartes=L.filter(l=>l.type==="carte");
+  const maintenant=Date.now(), derniere=L.reduce((m, l)=>l.date&&l.date>m?l.date:m, "");
+  const calme=derniere?(maintenant-new Date(derniere))/60000:Infinity;
+  const heureEnCours=cartes.filter(l=>maintenant-new Date(l.date)<3600000).length;
+  let disque=null;
+  try{ const o=await (await fetch("/api/openems")).json(); disque=o.disque_libre_octets; }catch(_){}
+  const enCours=calme<15;
+  $("etat").innerHTML='<span class="pastille" style="background:var(--'+(enCours?"ok":"non")+')"></span>'+
+    (enCours?"La fabrique tourne":"Rien de nouveau depuis "+(isFinite(calme)?Math.round(calme)+" min":"toujours"))+
+    (derniere?" — dernière simulation à "+heure(derniere):"")+" · relu à "+heure(maintenant)+", toutes les minutes";
+  const tuile=(v, t)=>'<div class="tuile"><b>'+v+'</b><span class="doux">'+t+'</span></div>';
+  const actifs=Object.values(APPR.modeles).filter(m=>m.actif).length;
+  $("tuiles").innerHTML=tuile(cartes.length, "cartes simulées")+tuile(sims.length, "simulations au journal")+
+    tuile(heureEnCours, "cartes dans la dernière heure")+tuile(actifs+" / "+APPR_FABRIQUE.length, "types actifs")+
+    (disque!=null?tuile((disque/1073741824).toFixed(0)+" Go", "libres sur le disque"):"");
+
+  const essayees=k=>new Set(sims.filter(l=>l.motif===k).map(l=>l.carte)).size;
+  $("types").innerHTML=Object.keys(APPR.modeles).map(function(k){
+    const m=APPR.modeles[k];
+    const etat=m.actif?'<span class="actif">actif</span> — corrige '+m.base.toFixed(1)+" % en "+m.erreur.toFixed(1)+" %":
+      m.manque?"en attente de données":"inactif — "+esc(m.raison);
+    return "<tr><td>"+esc(apprNom(k))+"</td><td>"+barre(m.cartes, APPR_MIN_CARTES)+"</td><td>"+barre(m.n, APPR_MIN_LIGNES)+
+           "</td><td>"+essayees(k)+"</td><td>"+etat+"</td></tr>";
+  }).join("");
+
+  $("cartes").innerHTML=cartes.slice(-10).reverse().map(function(c){
+    const s=sims.filter(l=>l.carte===c.id&&l.date>=c.date), motif=(s[0]||{}).motif;
+    const creux=s.some(l=>l.phase==="complet"&&!l.sans_resonance&&l.f0>0);
+    return "<tr><td>"+heure(c.date)+"</td><td>"+esc(motif?apprNom(motif):"—")+"</td><td>"+s.length+"</td><td>"+(s.some(l=>l.phase==="complet")?(creux?"oui":"non"):"en cours")+"</td></tr>";
+  }).join("");
+}
+rafraichir();
+setInterval(rafraichir, 60000);
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@ pub const MAX_PROJET: usize = MAX_IPC;
 // par un point (ni « .. », ni fichier cache), et ni « \ » ni « : » ne passent :
 // sous Windows, « /C:%5cWindows%5cwin.ini » sortait du depot.
 // La carte d'exemple du mode client (js/46-client.js) : ce seul fichier de test/.
-pub static STATIQUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/(?:index\.html)?$|^/(?:css|js)(?:/[\w-][\w.-]*)+$|^/test/patch-2450\.xml$").unwrap());
+pub static STATIQUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/(?:index\.html|suivi\.html)?$|^/(?:css|js)(?:/[\w-][\w.-]*)+$|^/test/patch-2450\.xml$").unwrap());
 
 // WEB_SUITE : le lanceur qui a demarre cet outil donne son adresse sur ce poste
 // et, en mode reseau, son jeton (lanceur/outils.py, par l'environnement : une
@@ -883,7 +883,7 @@ mod essais {
 
     #[test]
     fn statique_et_types() {
-        for permis in ["/", "/index.html", "/css/theme.css", "/js/01-api.js", "/js/vendor/occt/occt-import-js.wasm", "/js/vendor", "/test/patch-2450.xml"] {
+        for permis in ["/", "/index.html", "/suivi.html", "/css/theme.css", "/js/01-api.js", "/js/vendor/occt/occt-import-js.wasm", "/js/vendor", "/test/patch-2450.xml"] {
             assert!(STATIQUE.is_match(permis), "{}", permis);
         }
         for refuse in [

@@ -85,7 +85,10 @@ function rechReglages(phase){
     ANT.maillage.res_die=+(lam/Math.sqrt(er)/k).toFixed(4);
   }else{
     ANT.arret.energie=-40;
-    ANT.nf2ff.actif=true;
+    /* La fabrique de données ne garde que le S11 : sans la boîte de rayonnement (le champ sur six
+       faces à chaque pas de temps, 60 Mo par face mesurés), moins de disque usé ; le maillage, lui,
+       n'en dépend pas. Rendement et gain manquent alors à ses lignes du journal. */
+    ANT.nf2ff.actif=!(typeof APPR!=="undefined"&&APPR.fabrique);
     ANT.maillage.res_air=0; ANT.maillage.res_die=0;                // zéro : au mailleur
   }
 }

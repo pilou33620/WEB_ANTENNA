@@ -1945,6 +1945,13 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
   d'enrichir le journal. Elle saute la vérification sur carte réelle : une carte tirée au hasard
   n'a rien de plus que sa carte équivalente.
+  En fabrique, les simulations complètes ne calculent pas le rayonnement (le modèle n'en a pas
+  besoin, et la boîte de champ lointain écrivait des centaines de Mo par calcul) : rendement et
+  gain manquent à ces lignes du journal. **Suivi** : `http://localhost:<port>/suivi.html` relit le
+  journal toutes les minutes — cartes utiles et finalistes par type, état des modèles, dernières
+  cartes, place libre. **Sous Windows**, `fabrique.cmd` fait tout d'un double-clic : l'outil, le
+  suivi, la fabrique, pas de mise en veille ; le journal s'écrit dans `donnees/` du dépôt, qui se
+  pousse comme le reste (`donnees/LISEZMOI.md`, avec l'état de la fabrique au 19 décembre).
   Tous les paramètres de l'adresse sont optionnels : `cartes` (300 par défaut), `graine` (entier
   pour un tirage reproductible `mulberry32` — même graine, mêmes cartes —, sinon `Math.random`),
   `types` (tous ceux de `APPR_FABRIQUE` par défaut). Par l'adresse, la salve démarre sans boîte de

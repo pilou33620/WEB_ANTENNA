@@ -454,6 +454,9 @@ function journalActifIfa(){
       await rechLancer(true);
       APPR.fabrique=null;
       const neuves=JOURNAL.slice(avant).filter(l=>l.type==="simulation");
+      APPR.fabrique={fait:0, total:1}; rechReglages("complet"); const sansRay=ANT.nf2ff.actif===false;
+      APPR.fabrique=null; rechReglages("complet");
+      verifie("fabrique : simulation complète sans boîte de rayonnement ; une recherche ordinaire la garde", sansRay&&ANT.nf2ff.actif===true);
       verifie("fabrique : des simulations complètes, aucune retouche",
               neuves.some(l=>l.phase==="complet")&&neuves.every(l=>!l.pas),
               JSON.stringify([neuves.length, neuves.filter(l=>l.pas).length]));
