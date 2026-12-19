@@ -35,6 +35,10 @@ const OE_ROUTE="/api/openems";
    Il s'allonge quand rien ne change (voir `oeSuivre`). */
 const OE_SONDAGE=2000;
 const OE_SONDAGE_MAX=8000;
+/* Combien de temps le suivi insiste quand le serveur ne répond plus, avant de dire le calcul
+   perdu. Mesuré : une seule réponse manquée, une nuit, a arrêté une fabrique de données
+   (js/50-apprentissage.js) au bout d'une heure, le serveur tournant toujours. */
+const OE_PATIENCE_MS=120000;
 
 function oeBase(){ return (typeof API_BASE==="string")?API_BASE:""; }
 
@@ -220,14 +224,22 @@ async function oeSuivre(surAvance){
   let vues=(ANT.tache.lignes||[]).length;
   let attente=OE_SONDAGE;
   const toutes=(ANT.tache.lignes||[]).slice();
+  let muet=0;                        // depuis quand le serveur ne répond plus (ms), 0 s'il répond
 
   while(mien===OE_SUIVI){
     let j;
     try{
       j=await oeAppel(OE_ROUTE+"/journal?id="+encodeURIComponent(id)
                       +"&depuis="+vues);
+      muet=0;
     }catch(e){
       if(mien!==OE_SUIVI)return null;
+      /* Un raté isolé (réseau qui hoquette, page ralentie écran éteint) : on réessaie, jusqu'à
+         OE_PATIENCE_MS sans réponse. Un refus du serveur (statut HTTP) n'est pas un raté. */
+      if(!e.statut&&(muet=muet||Date.now(), Date.now()-muet<OE_PATIENCE_MS)){
+        await new Promise(r=>setTimeout(r,OE_SONDAGE_MAX));
+        continue;
+      }
       /* Le serveur a redémarré, ou le réseau a hoqueté. On ne fait pas
          disparaître le calcul pour autant : il tourne dans son propre
          processus, et il continuera sans nous. */

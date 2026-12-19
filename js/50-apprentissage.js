@@ -295,7 +295,10 @@ async function apprFabriquer(n){
                                 technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
       rechRendre();
       try{ await rechLancer(true); }catch(_){ continue; }        // le type ne loge pas sur cette carte : une autre
-      if(RECH_C.stop||(RECH.etat&&RECH.etat.phase==="arrete"))break;
+      if(RECH_C.stop)break;                                        // « Arrêter »
+      /* Arrêtée sans qu'on le demande (suivi perdu : le serveur n'a plus répondu) : la carte ne
+         compte pas, on souffle et on passe à la suivante — plutôt que de finir la nuit là. */
+      if(!RECH.etat||RECH.etat.phase!=="fini"){ await new Promise(r=>setTimeout(r, 30000)); continue; }
       i++;                                                         // rechLancer a relu le journal : apprTypeSuivant voit ce qui manque encore
     }
   }finally{

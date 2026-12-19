@@ -3347,6 +3347,27 @@ global.oeAppel=async()=>({id:"neuf", etat:"fini", resultat:{f0:2}, lignes:["x"],
 const t2=await oeSuivre();
 verifie("un suivi relance ensuite rend son resultat",
         t2&&t2.etat==="fini"&&ANT.resultat&&ANT.resultat.f0===2);
+/* UN RATE ISOLE N'EST PAS UN CALCUL PERDU : le suivi reessaie tant que le serveur reste muet
+   moins de OE_PATIENCE_MS ; un refus du serveur (statut HTTP), lui, se dit tout de suite. */
+const stGarde=global.setTimeout;
+global.setTimeout=f=>{ f(); return 0; };
+let rates=0;
+global.oeAppel=async()=>{ if(rates++<3)throw new Error("Failed to fetch"); return {id:"neuf", etat:"fini", resultat:{f0:3}, lignes:[], n:1}; };
+ANT.tache={id:"neuf", lignes:[]};
+const t3=await oeSuivre();
+verifie("trois rates reseau de suite : le suivi reessaie et rend le resultat",
+        t3&&t3.etat==="fini"&&ANT.resultat.f0===3&&rates===4);
+global.oeAppel=async()=>{ const e=new Error("Requete refusee"); e.statut=403; throw e; };
+ANT.tache={id:"neuf", lignes:[]};
+const t4=await oeSuivre();
+verifie("un refus du serveur : perdu tout de suite", t4&&t4.etat==="perdu");
+const nowGarde=Date.now; let horloge=0;
+Date.now=()=>(horloge+=60000);
+global.oeAppel=async()=>{ throw new Error("Failed to fetch"); };
+ANT.tache={id:"neuf", lignes:[]};
+const t5=await oeSuivre();
+verifie("serveur muet plus de deux minutes : perdu", t5&&t5.etat==="perdu"&&/ne répond plus/.test(t5.detail));
+Date.now=nowGarde; global.setTimeout=stGarde;
 global.oeAppel=oeGarde;
 
 /* ENREGISTRER SOUS UN NOM PRIS demande confirmation ; refus -> rien d'envoye. */
