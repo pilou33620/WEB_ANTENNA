@@ -430,6 +430,7 @@ function rechReelleRaison(){
   if(typeof rechReellePossible!=="function"||typeof rechReellePoser!=="function")
     return "la vérification sur la carte réelle n'est pas installée dans cette page";
   if(RECH_C.deReelle===false)return "pas de carte importée : la recherche est partie d'une carte dessinée";
+  if(typeof APPR!=="undefined"&&APPR.fabrique)return "fabrique de données : la carte tirée au hasard n'a rien de plus que sa carte équivalente";
   if(!rechReellePossible())return "la carte importée n'est plus en mémoire (page rechargée depuis le lancement) : "+
     "rouvrez-la et relancez la recherche";
   return null;

@@ -1930,14 +1930,18 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
   céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
   type, sans limite de temps (6 essais rapides, 3 finalistes : il faut des cartes différentes
-  plus que des finalistes). Les types sont servis l'un après l'autre — F inversé, F inversé à
-  méandres, monopôle, fente, brin, hélice, patch —, chacun jusqu'à ce qu'il ait de quoi
-  s'activer, ou 12 cartes essayées ; une fabrique interrompue laisse donc des types complets.
+  plus que des finalistes). Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
+  servis **à tour de rôle**, ceux qui ont déjà de quoi s'activer sautant leur tour : une fabrique
+  interrompue tôt laisse des données pour chacun. Un type qui ne s'active pas (ses cartes ne
+  résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
+  d'enrichir le journal. Elle saute la vérification sur carte réelle : une carte tirée au hasard
+  n'a rien de plus que sa carte équivalente.
   La puce CMS (son rayonnant est générique) et les antennes de boîtier (il leur faut le boîtier
   du produit) n'y sont pas ; l'hélice ne sort pas au-dessus de 3 GHz, le patch reste au GNSS et à
   2,4 GHz, son usage. Elle remplace la carte affichée et ferme le projet ouvert, et le demande
-  d'abord ; « Arrêter » l'interrompt. Mesuré : 1 à 6 minutes par carte, une seule simulation à
-  la fois. Le brin et l'hélice ne résonnent presque jamais seuls en essai rapide (8 à 10 Ω au
+  d'abord ; « Arrêter » l'interrompt. Mesuré : 5 à 20 minutes par carte (essais rapides,
+  simulations complètes et leurs retouches), une seule simulation à la fois — 40 à 100 cartes
+  par nuit. Le brin et l'hélice ne résonnent presque jamais seuls en essai rapide (8 à 10 Ω au
   port : c'est le réseau d'adaptation qui les accorde) ; ils nourrissent donc leur modèle plus
   lentement que les antennes imprimées.
 * **La carte du cuivre autour de la zone.** Avec une carte importée, la ligne « carte » du

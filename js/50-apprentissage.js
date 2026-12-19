@@ -203,7 +203,7 @@ const APPR_ZONES={ifa:{p:[0.06, 0.14], a:[0.2, 0.45]}, mifa:{p:[0.06, 0.14], a:[
                   monopole:{p:[0.2, 0.3], a:[0.15, 0.4], fmin:2e9}, fente:{p:[0.08, 0.25], a:[0.2, 0.45]},
                   brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20], fmin:1.5e9}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmin:1.5e9, fmax:3e9},
                   patch:{fmin:1.5e9, fmax:2.5e9}};
-const APPR_PAR_TYPE=12;       // cartes essayées par type et par lancement de la fabrique, au plus
+const APPR_PAR_TYPE=12;       // l'avance, en cartes, au-delà de laquelle un type qui ne s'active pas cède son tour
 
 /* Une carte au hasard, en IPC-2581, TAILLÉE POUR UN TYPE D'ANTENNE (`motif`, F inversé à défaut) :
    deux couches FR-4, masse au dos — pleine, en retrait des bords, ou fendue près de l'antenne —,
@@ -253,15 +253,18 @@ function apprCarteHasard(h, motif){
       "</Contour></Features></Set></LayerFeature></Step></CadData></Ecad></IPC-2581>"};
 }
 
-/* LE TYPE D'ANTENNE DE LA PROCHAINE CARTE : le premier, dans l'ordre de APPR_FABRIQUE, à qui il
-   manque encore des simulations ou des cartes pour s'activer — un type après l'autre, pour qu'une
-   fabrique interrompue en laisse d'actifs. `faits` : les cartes déjà essayées par type dans ce
-   lancement ; à APPR_PAR_TYPE, le type cède la place (ses cartes ne résonnent pas, ou ne logent
-   rien). Quand plus rien ne manque : le type le moins servi. */
+/* LE TYPE D'ANTENNE DE LA PROCHAINE CARTE : À TOUR DE RÔLE, pour que chaque type ait des données
+   même si la fabrique s'arrête tôt — parmi ceux à qui il manque encore des simulations ou des
+   cartes pour s'activer, le moins servi dans ce lancement (`faits` : cartes essayées par type),
+   l'ordre de APPR_FABRIQUE départageant. Un type qui a essayé APPR_PAR_TYPE cartes de plus que
+   le moins servi cède son tour (ses cartes ne résonnent pas, ou ne logent rien). Quand plus rien
+   ne manque : le moins servi de tous, et la fabrique continue d'enrichir le journal. */
 function apprTypeSuivant(faits){
   const m=k=>APPR.modeles[k]||{n:0, cartes:0}, vu=k=>faits[k]||0;
-  return APPR_FABRIQUE.find(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)<APPR_PAR_TYPE)||
-         APPR_FABRIQUE.slice().sort((a, b)=>vu(a)-vu(b))[0];
+  const moins=l=>l.slice().sort((a, b)=>vu(a)-vu(b)||APPR_FABRIQUE.indexOf(a)-APPR_FABRIQUE.indexOf(b))[0];
+  const min=Math.min.apply(null, APPR_FABRIQUE.map(vu));
+  const manque=APPR_FABRIQUE.filter(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
+  return moins(manque.length?manque:APPR_FABRIQUE);
 }
 
 /* LA FABRIQUE : `n` cartes au hasard, chacune taillée pour un type d'antenne (apprTypeSuivant),
@@ -274,7 +277,7 @@ function apprTypeSuivant(faits){
 async function apprFabriquer(n){
   n=Math.floor(+n);
   if(!(n>0)||APPR.fabrique||RECH_C.enCours)return;
-  if(!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (1 à 6 minutes par carte, un seul type d'antenne).\n\n"+
+  if(!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (5 à 20 minutes par carte, un seul type d'antenne).\n\n"+
                      "La carte affichée sera remplacée et le projet ouvert fermé : enregistrez d'abord votre travail.\n\nContinuer ?"))return;
   const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone}), demander=window.confirm, faits={};
   APPR.fabrique={fait:0, total:n, motif:""};

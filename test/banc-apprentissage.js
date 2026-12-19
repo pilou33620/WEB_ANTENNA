@@ -102,10 +102,13 @@ function journal(nCartes, parCarte, biais){
   verifie("aucun premier calcul fait SANS le modèle : pas de comparaison possible, inactif", !APPR.modeles.ifa.actif&&/aucun premier calcul/.test(APPR.modeles.ifa.raison), APPR.modeles.ifa.raison);
   verifie("l'état, pour le panneau : le compte du journal, la règle, et chaque type d'antenne — même sans donnée",
           /^Modèle appris : 96 simulation\(s\) au journal\. Un type d'antenne s'active à 60 simulations complètes de 8 cartes, s'il prédit mieux que l'essai rapide\. ifa : inactif — aucun premier calcul.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; patch : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
-  verifie("le type de la prochaine carte : le premier à qui il manque des données (ici le F inversé a les siennes), dans l'ordre ; après 12 cartes essayées il cède la place",
-          apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:12})==="monopole"&&apprTypeSuivant({ifa:12, mifa:12, monopole:12, fente:12, brin:11})==="brin"&&
-          apprTypeSuivant({ifa:12, mifa:12, monopole:12, fente:12, brin:12, helice:12, patch:12})==="ifa"&&
-          apprTypeSuivant({ifa:13, mifa:12, monopole:12, fente:12, brin:12, helice:12, patch:12})==="mifa", apprTypeSuivant({ifa:12}));
+  verifie("le type de la prochaine carte : à tour de rôle parmi ceux à qui il manque des données (ici le F inversé a les siennes), le moins servi d'abord",
+          apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:1})==="monopole"&&apprTypeSuivant({mifa:1, monopole:1, fente:1, brin:1, helice:1, patch:1})==="mifa"&&
+          apprTypeSuivant({mifa:2, monopole:2, fente:1, brin:2, helice:2, patch:2})==="fente", apprTypeSuivant({mifa:1}));
+  verifie("… un type qui a 12 cartes d'avance sans s'activer cède son tour ; quand plus rien ne manque, le moins servi de tous",
+          apprTypeSuivant({mifa:0, monopole:12, fente:12, brin:12, helice:12, patch:12, ifa:0})==="mifa"&&
+          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:3})==="patch"&&
+          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:15})==="ifa", apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:15}));
   global.prjAppel=async()=>{ throw new Error("pas de serveur"); };
   await apprCharger();
   verifie("journal injoignable : aucun modèle, rien ne casse", APPR.lignes.length===0&&Object.keys(APPR.modeles).length===0&&/0 simulation/.test(apprEtat()));
