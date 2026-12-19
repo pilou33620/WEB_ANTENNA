@@ -606,6 +606,12 @@ impl Poste {
         Ok(out)
     }
 
+    /// Les simulations de la recherche, ajoutees au journal du dossier des projets.
+    fn pr_journal(r: &mut Requete) -> Rendu {
+        let doc = Self::document(r, MAX_PROJET)?;
+        Self::pr_action(projet::journal(&doc))
+    }
+
     /// L'etat et le rapport de la recherche d'antenne, dans le projet ouvert.
     fn pr_recherche(r: &mut Requete) -> Rendu {
         let doc = Self::document(r, MAX_PROJET)?;
@@ -780,6 +786,7 @@ impl Poste {
             "/api/projet" => Self::api(r, |_| Self::pr_etat()),
             "/api/projet/calculs" => Self::api(r, |_| Self::pr_calculs()),
             "/api/projet/lire" => Self::api(r, |_| Self::pr_lire()),
+            "/api/projet/journal" => Self::api(r, |_| Self::pr_action(projet::journal_lire())),
             "/api/github" => Self::api(r, |r| self.github_etat(r)),
             _ if route.starts_with("/api/") => rendre_detail(404, &format!("Route inconnue : {}", route)),
             _ => self.statique(r),
@@ -821,6 +828,7 @@ impl Poste {
             "/api/projet/racine" => Self::api(r, Self::pr_racine),
             "/api/projet/enregistrer" => Self::api(r, Self::pr_enregistrer),
             "/api/projet/recherche" => Self::api(r, Self::pr_recherche),
+            "/api/projet/journal" => Self::api(r, Self::pr_journal),
             "/api/projet/fermer" => Self::api(r, |_| Self::pr_fermer()),
             "/api/projet/dossier" => Self::api(r, |r| Self::pr_dossier(r)),
             "/api/projet/archiver" => Self::api(r, Self::pr_archiver),

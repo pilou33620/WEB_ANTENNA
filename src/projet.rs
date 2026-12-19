@@ -74,6 +74,10 @@ pub const F_RESULTATS: &str = "resultats.json";
 // `recherche` et par elle seule.
 pub const F_RECHERCHE: &str = "recherche.json";
 pub const F_RAPPORT: &str = "rapport-recherche.html";
+// Le journal des simulations de la recherche : a la RACINE des projets, pas
+// dans l'un d'eux — il traverse les projets, et une recherche menee sans
+// projet ouvert y ecrit aussi. Une ligne JSON par simulation (JSON Lines).
+pub const F_JOURNAL: &str = "journal-simulations.jsonl";
 pub const D_CALCULS: &str = "calculs";
 // La fiche qu'un dossier de calcul IMPORTE porte, et que les autres n'ont
 // pas : d'ou il vient, et quand il est arrive. Sans elle, un dossier importe
@@ -729,6 +733,40 @@ pub fn recherche(charge: &Json) -> Res<Json> {
         Some(_) => return Err(refus("« rapport » doit etre un texte.", "")),
     }
     Ok(obj! {"nom" => nom, "dossier" => dossier, "ecrits" => Json::Liste(ecrits)})
+}
+
+/// LE JOURNAL DES SIMULATIONS : chaque objet de `lignes` est AJOUTE, sur une
+/// ligne, a `journal-simulations.jsonl` dans le dossier des projets. Rien
+/// n'y est jamais relu ni reecrit par l'outil : c'est la matiere d'un futur
+/// modele appris (cotes, carte, resultat de chaque simulation), que la
+/// recherche jetait. Aucun chemin ne vient de la requete.
+pub fn journal(charge: &Json) -> Res<Json> {
+    let Json::Liste(lignes) = &charge["lignes"] else { return Err(refus("« lignes » doit etre une liste d'objets JSON.", "")) };
+    if lignes.iter().any(|l| !matches!(l, Json::Objet(_))) {
+        return Err(refus("« lignes » doit etre une liste d'objets JSON.", ""));
+    }
+    let racine = racine();
+    let chemin = joindre(&racine, F_JOURNAL);
+    _refuser_lien(&chemin)?;
+    let texte: String = lignes.iter().map(|l| compact(l) + "\n").collect();
+    let ecrire = || {
+        std::fs::create_dir_all(&racine)?;
+        std::fs::OpenOptions::new().append(true).create(true).open(&chemin)?.write_all(texte.as_bytes())
+    };
+    ecrire().map_err(|exc| refus(format!("« {} » n'a pas pu etre ecrit : {}", F_JOURNAL, erreur_os(&exc, &chemin)), ""))?;
+    Ok(obj! {"fichier" => chemin, "lignes" => lignes.len()})
+}
+
+/// Le journal relu, pour le modele appris de la page : {"lignes": [...]}. Une
+/// ligne illisible (ecriture coupee) est sautee. Pas de journal : aucune ligne.
+/// shortcut: tout le fichier a chaque recherche (1,5 ko par ligne) ; ne rendre que
+/// les simulations completes, sans leur courbe, au-dela de quelques milliers de lignes.
+pub fn journal_lire() -> Res<Json> {
+    let chemin = joindre(&racine(), F_JOURNAL);
+    _refuser_lien(&chemin)?;
+    let texte = std::fs::read_to_string(&chemin).unwrap_or_default();
+    let lignes: Vec<Json> = texte.lines().filter_map(|l| json_depuis_texte(l).ok()).collect();
+    Ok(obj! {"lignes" => Json::Liste(lignes)})
 }
 
 // ==========================================================================

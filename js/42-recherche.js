@@ -185,6 +185,58 @@ function rechAdapter(r, f1, f2){
           s11_db:mieux.s11, s11_pire_db:mieux.pire};
 }
 
+/* LA COURBE GLISSÉE EN FRÉQUENCE. Une retouche de longueur, comme un écart de fabrication
+   (permittivité, gravure), déplace toute la réponse sans guère la déformer : le pire S11 dans la
+   bande d'une réponse glissée d'un facteur k (creux à k·f0) se lit donc sur la courbe déjà
+   simulée, sans calcul — rechPireS11 aux bornes f1/k et f2/k. null hors de la bande simulée.
+
+   LE RECENTRAGE : le glissement k (± 10 %, pas de 0,25 %) qui donne le meilleur pire S11, et ce
+   qu'il gagne. C'est LA BANDE qu'on centre, pas le creux : mesuré à 5,5 GHz, un creux à moins de
+   1 % de la cible laissait le bord bas de 5,15–5,85 GHz à −10,0 dB pour −10 demandés, creux à −21. */
+function rechRecentre(r, spec){
+  const ici=rechPireS11(r, spec.f1, spec.f2);
+  if(ici==null)return null;
+  let k=1, pire=ici;
+  for(let i=-40; i<=40; i++){
+    const p=rechPireS11(r, spec.f1/(1+i*0.0025), spec.f2/(1+i*0.0025));
+    if(p!=null&&p<pire-1e-9){ pire=p; k=1+i*0.0025; }
+  }
+  return {k:+k.toFixed(4), gain_db:+(ici-pire).toFixed(2)};
+}
+/* LA TENUE AUX TOLÉRANCES DE FABRICATION : le pire S11 dans la bande si la réponse glisse de
+   ± RECH_TOLERANCE. null si la bande simulée ne couvre pas ce glissement.
+   CALÉ UNE FOIS PAR SIMULATION (F inversé à 2,4 GHz, FR-4 de 0,8 mm) : la permittivité à
+   + 5 % et − 5 % met le creux à 2319 et 2401 MHz, soit f ∝ εr^−0,35 — ± 2 % couvrent donc
+   εr ± 6 % ; et la courbe resimulée à 1,7 % du centre tient −16,1 dB, pour −16,0 lus ici.
+   shortcut: un glissement de fréquence seul, lu sur la courbe ; resimuler avec la permittivité
+   et les cotes décalées si un client demande une tenue garantie. */
+const RECH_TOLERANCE=0.02;
+function rechTolerance(r, spec){
+  const bas=rechPireS11(r, spec.f1/(1-RECH_TOLERANCE), spec.f2/(1-RECH_TOLERANCE));
+  const haut=rechPireS11(r, spec.f1/(1+RECH_TOLERANCE), spec.f2/(1+RECH_TOLERANCE));
+  return bas==null||haut==null?null:{pct:100*RECH_TOLERANCE, s11_pire_db:+Math.max(bas, haut).toFixed(3)};
+}
+/* Conforme, mais plus au premier écart de fabrication : le S11 ne tient pas la courbe glissée. */
+function rechFragile(f, spec){
+  const t=f&&f.resume&&f.resume.tolerance;
+  return !!(f&&f.conforme&&t&&t.s11_pire_db>+(spec||RECH.spec).s11_db);
+}
+/* Ce qui vaut encore une retouche : non conforme, ou conforme sans tenir les tolérances. */
+function rechInsuffisant(f){ return !!f&&!!f.resultat&&(!f.conforme||rechFragile(f)); }
+/* SUR LA CARTE RÉELLE, UN RECENTRAGE QUI PROMET GROS VAUT UN CALCUL, même conforme et solide :
+   c'est la carte qui sera fabriquée, et il n'y a qu'un motif à resimuler. Mesuré (carte en L,
+   2,4 GHz) : retenu conforme à −13,8 dB, creux 3 % trop haut, 7 dB à gagner en le recentrant. */
+const RECH_CONFORT_DB=3;
+function rechARecentrer(f){
+  const rc=f&&f.resultat&&f.resume&&f.resume.recentre;
+  return !!rc&&rc.gain_db>=RECH_CONFORT_DB;
+}
+/* Une fiche fait MIEUX qu'une autre : par son rang (rechRangFiche), puis par sa note. */
+function rechMieux(f, avant){
+  const d=rechRangFiche(f)-rechRangFiche(avant);
+  return !!f&&!!f.resultat&&(d>0||(d===0&&f.note>avant.note));
+}
+
 /* `adapte` (cand.adapte) : le pire S11 est celui derrière le réseau d'adaptation,
    et `reseau` le dit avec le pire S11 brut. f0, s11_min_db et la bande passante
    restent ceux de l'antenne NUE : le réaccord en a besoin. */
@@ -197,6 +249,11 @@ function rechResume(r, spec, adapte){
            gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
   const a=adapte&&r?rechAdapter(r, spec.f1, spec.f2):null;
   if(a){ q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau; }
+  if(r){
+    const rc=rechRecentre(r, spec), tol=rechTolerance(a?{f:r.f, s11_db:a.s11_db}:r, spec);
+    if(rc)q.recentre=rc;                 // de l'antenne NUE : c'est le cuivre qu'on retouche
+    if(tol)q.tolerance=tol;              // de ce qui est jugé : derrière le réseau s'il y en a un
+  }
   /* CE QUE LE PORT A VU, pour tout projet : un S11 plat n'est pas « une antenne désaccordée »
      quand l'impédance est celle d'un court-circuit. Même juge que la page (antResonance). */
   const res=r&&typeof antResonance==="function"?antResonance(r):null;
@@ -300,11 +357,11 @@ function rechClasser(fiches, parConformite){
     .sort((a, b)=>(parConformite?rechRangFiche(fiches[b])-rechRangFiche(fiches[a]):0)||
                   fiches[b].note-fiches[a].note||a-b);
 }
-/* LE CUIVRE D'ABORD : 2 = conforme SEULE, 1 = conforme derrière un réseau d'adaptation, 0 = non
-   conforme. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
+/* LE CUIVRE D'ABORD : 3 = conforme SEULE et tient les tolérances de fabrication (rechFragile),
+   2 = conforme seule, 1 = conforme derrière un réseau d'adaptation, 0 = non conforme. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
    exactes) : mesuré, elle dépassait celle de trois finalistes qui tenaient −12 à −16 dB sans
    aucun composant, et c'est le motif à −7,6 dB brut qui était retenu. */
-function rechRangFiche(f){ return !f||!f.conforme?0:f.resume&&f.resume.reseau?1:2; }
+function rechRangFiche(f){ return !f||!f.conforme?0:f.resume&&f.resume.reseau?1:rechFragile(f)?2:3; }
 
 /* ==========================================================================
    Ce qui se garde
@@ -406,13 +463,17 @@ function rechDessinPose(){
    pas de `nmax`) ; l'énergie arrête presque toujours avant — mesuré : 20 à 70 % du devis. Chaque
    calcul fini de la recherche note sa part (durée/devis), gardée sur ce poste par phase ; elle
    monte d'un coup et ne redescend que lentement : un plan trop optimiste dépasse le temps maxi.
-   rechPart(phase) la lit (1 tant que rien n'est mesuré), rechPart(phase, r) la met à jour. */
+   rechPart(phase) la lit (1 tant que rien n'est mesuré), rechPart(phase, r) la met à jour.
+   LA CARTE RÉELLE A LA SIENNE (« reelle »). Elle était comptée à tout son devis : mesuré sur dix
+   recherches, elle en consomme 18 à 33 %, comme une simulation complète (18 à 39 %) — et c'est
+   elle qui faisait dire 19 min pour 7 et ne laissait qu'un finaliste. Tant qu'aucune
+   vérification n'a tourné sur ce poste, elle prend la part des simulations complètes. */
 const RECH_CLE_PART="antenne.recherche.part";
 function rechPart(phase, r){
   let p={};
   try{ p=JSON.parse(localStorage.getItem(RECH_CLE_PART)||"{}")||{}; }catch(_){}
   const vu=p[phase]>0&&p[phase]<=1, k=vu?p[phase]:1;
-  if(!(r>0))return k;
+  if(!(r>0))return !vu&&phase==="reelle"&&p.complet>0&&p.complet<=1?p.complet:k;
   p[phase]=+Math.min(1, vu?Math.max(r, 0.7*k+0.3*r):r).toFixed(3);
   try{ localStorage.setItem(RECH_CLE_PART, JSON.stringify(p)); }catch(_){}
   return p[phase];
@@ -441,8 +502,10 @@ async function rechEstimer(cands){
    moyennes (0 : non chiffré), `reelle` : la vérification sur la carte réelle
    aura lieu — elle est comptée comme UNE simulation complète (la carte réelle
    est d'ordinaire plus lourde que l'équivalente : c'est un plancher) ; un NOMBRE
-   est sa durée, en secondes (le devis complet NON corrigé de rechPart : mesuré,
-   la carte réelle consomme tout son devis).
+   est sa durée, en secondes (le devis complet, corrigé de rechPart("reelle")).
+   LES RETOUCHES N'Y SONT PAS : jusqu'à RECH_RETOUCHES par finaliste non conforme, deux sur la carte
+   réelle — on ne sait pas d'avance lesquels en auront besoin. Le temps maxi borne le plan,
+   pas elles ; seule la retouche d'un finaliste DÉJÀ conforme lui est soumise (rechTempsReste).
    coût = essais·moyR + finalistes·moyC + réelle. S'il dépasse spec.budget_s :
      1. les ESSAIS descendent, sans passer sous max(3, finalistes) ;
      2. puis les FINALISTES descendent, sans passer sous 1 ;
@@ -491,7 +554,7 @@ async function rechChiffrer(){
   catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   const est=await rechEstimer(cands);
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
-  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC||true));
+  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
           texte:est.lignes.concat(plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
                                   "technologie"+(rechPart("complet")<1?", corrigée de ce que les calculs précédents de ce poste ont réellement duré.":" au débit supposé du poste.")).join("\n")};
@@ -527,13 +590,15 @@ async function rechLancer(neuve){
   if(err.length)throw new Error("Cahier des charges incomplet : "+err.join(" ; "));
   if(!rechConfirmer("La recherche"))return;
   const spec=RECH.spec, carte=rechCarte();
+  /* le modèle appris (50-apprentissage.js) est réentraîné sur le journal du moment ; sans lui, rien ne change */
+  if(typeof apprCharger==="function")try{ await apprCharger(); }catch(_){}
   let cands=rechCandidats(carte, spec), plan;
   if(!cands.length)throw new Error(cands.raison||"Aucun candidat ne tient dans la zone.");
   // le budget : chiffrer d'abord (sans limite de temps, rien à chiffrer), réduire ensuite
   RECH_C.enCours=true; RECH_C.stop=false;
   try{
     const est=rechBudget(spec)?await rechEstimer(cands):{moyR:0, moyC:0};
-    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC||true));
+    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
     if(plan.essais<cands.length){
       // redemandés à 41-candidats.js plutôt que tronqués : la répartition par techno est la sienne
       const moins=rechCandidats(carte, Object.assign({}, spec, {essais:plan.essais}));
@@ -545,6 +610,8 @@ async function rechLancer(neuve){
              reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
   rechEtatGarder(); rechProjet();
+  rechJournalEcrire([{type:"carte", v:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
+                      cuivre:typeof apprCuivre==="function"?apprCuivre(carte):null}]);
   return rechDerouler();
 }
 
@@ -560,7 +627,11 @@ function rechFinalistes(){
     /* Sans résonance, f0 n'est qu'un bord de bande : réaccorder d'après lui allongerait au hasard. */
     const q=x.rapide.resume;
     try{
-      if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
+      /* LE MODÈLE APPRIS D'ABORD, s'il a fait ses preuves pour ce motif (apprAccorder, null sinon) :
+         la longueur de départ vient de ce qu'il prédit en simulation complète, pas de l'essai rapide. */
+      if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec);
+      if(cand){}
+      else if(!q.sans_resonance)cand=rechAccorder(x.cand, q.f0, fc);
       /* Résonance estimée au-dessus de la bande : on allonge d'autant ; si la zone ne le loge
          pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
       else if(rechHorsBande(x.cand, q))for(const part of [1, 0.75, 0.5, 0.25]){
@@ -577,9 +648,8 @@ function rechFinalistes(){
 /* LA RETOUCHE D'UN FINALISTE D'APRÈS SA SIMULATION COMPLÈTE — mesurée, plus estimée : la
    longueur, quand le creux mesuré du S11 (sinon le creux estimé du motif, rechHorsBande) est à
    plus de 1 % de la cible. L'ancienne loi en d² de l'écart d'alimentation visait la résonance
-   parallèle, où un F inversé ne s'adapte pas (mesuré) : elle n'est pas revenue. Le F inversé
-   droit dont le creux est MESURÉ a sa propre retouche, sur deux cotes (rechRetoucherIfa).
-   → le candidat retouché (avec `retouche`, le texte de ce qui a changé), ou null. */
+   parallèle, où un F inversé ne s'adapte pas (mesuré) : elle n'est pas revenue. Quand le creux
+   est MESURÉ, la retouche porte sur deux cotes, à leurs sensibilités mesurées (plus bas). */
 /* Les motifs dont le port voit une résonance PARALLÈLE (pied de court-circuit) : pour eux seuls
    une self qui monte veut dire « trop court ». Un monopôle trop LONG montre la même self. */
 function rechParallele(cand){ return !!cand&&(cand.motif==="ifa"||cand.motif==="mifa"); }
@@ -596,56 +666,162 @@ function rechHorsBande(cand, q){
   return cand&&["monopole", "brin", "helice"].includes(cand.motif)?h.serie||null:null;
 }
 
-/* LE F INVERSÉ DROIT SE RETOUCHE SUR DEUX COTES, pour deux cibles : la fréquence du creux ET la
-   résistance qu'il présente. MESURÉ sur openEMS (FR-4 1,6 mm, 2,45 GHz, bras 21,9 mm, écart
-   d'alimentation 5,5 mm, creux à 1997 MHz et 53 Ω) :
-   - bras × 0,76 : creux × 1,20, mais 70 − 20j Ω au creux — raccourcir seul amène le creux sur la
-     cible et le désadapte : c'étaient les S11 « plats » à −8…−12 dB des finalistes réaccordés ;
-   - écart d'alimentation × 2 : creux × 1,245, résistance inchangée (52,6 Ω).
-   Soit f ∝ bras^−0,67 · écart^0,32 et R ∝ 1/bras : le bras met la résistance à 50 Ω, l'écart
-   rattrape la fréquence. Bornée (bras × 1 à 1,4, écart × 0,5 à 2,2) : la loi vient d'UNE
-   géométrie ; la simulation qui suit la juge, et la retouche suivante repart de sa mesure.
-   D'UN SEUL CÔTÉ : elle n'est mesurée que pour une résistance de 50 Ω ou plus. Essayée sur une
-   résistance basse (18 Ω à 5,5 GHz, FR-4 0,8 mm), raccourcir le bras a ramené l'écart à 0,7 mm
-   pour finir à 23 + 16j Ω : sous 42 Ω elle se tait, la retouche de longueur reprend la main.
-   Le F à méandres n'y a pas droit : son écart ne déplace ni le creux ni la résistance (mesuré :
-   × 2 → +3 % et 90 → 94 Ω ; × 0,5 → rien).
-   → le candidat retouché, ou null : pas un F inversé, pas de creux mesuré, résistance basse,
-   déjà juste (creux à 1 %, résistance à 15 %), ou la zone ne loge ni le pas entier ni sa moitié. */
-const RECH_IFA_F_BRAS=-0.67, RECH_IFA_F_ECART=0.32;
-function rechRetoucherIfa(cand, q, fc, carte, spec){
-  const R=q.diag&&q.diag.z_re, c=cand.cotes, nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
-  if(cand.motif!=="ifa"||q.sans_resonance||!(q.f0>0)||!(R>0)||!c||!(c.La>0)||!(c.d>0))return null;
-  if(R/50<0.85||(Math.abs(q.f0/fc-1)<=0.01&&R/50<=1.15))return null;
-  const borne=(v, a, b)=>Math.min(b, Math.max(a, v));
-  const l=borne(R/50, 1, 1.4), g=borne(Math.pow(fc/q.f0*Math.pow(l, -RECH_IFA_F_BRAS), 1/RECH_IFA_F_ECART), 0.5, 2.2);
-  for(const part of [1, 0.5]){
-    const n=rechClone(cand), kl=Math.pow(l, part), kg=Math.pow(g, part);
-    n.cotes.La=+(c.La*kl).toFixed(3); n.cotes.d=+(c.d*kg).toFixed(3);
-    if(n.cotes.d<(c.wb||0))continue;      // un écart plus étroit que la piste n'est plus un écart
-    try{ if(carte&&spec)rechTracer(carte, n, spec); }catch(_){ continue; }
-    n.retouche="bras × "+nb(kl)+" et écart d'alimentation × "+nb(kg)+" (creux mesuré à "+nb(q.f0/1e6)+" MHz, "+Math.round(R)+" Ω)";
-    return n;
+/* LA RETOUCHE PAR SENSIBILITÉS MESURÉES — pour tout motif, sans loi écrite par motif.
+   Deux cibles : la fréquence du creux (la bande centrée, rechRecentre) et la résistance qu'il
+   présente (RECH_Z0). Deux réglages : la LONGUEUR (la cote du réaccord, cand.accord) et la COTE
+   D'ADAPTATION du motif (RECH_ADAPT). Chaque simulation complète d'un finaliste laisse un POINT
+   {p, m, re} : p = [ln échelle de longueur, ln échelle de la cote d'adaptation] depuis son
+   entrée en phase complète (cand.pas), m = [ln f du creux, ln R au creux], re = 1 sur la carte
+   réelle. Les écarts entre points d'une même carte donnent, par moindres carrés, la matrice
+   2 × 2 des sensibilités ; le pas qui annule les deux écarts s'en déduit, borné
+   (RECH_PAS_MAX), et la simulation qui suit le juge — gardé seulement s'il fait mieux.
+   Ce qui remplace la loi du F inversé droit (f ∝ bras^−0,67 · écart^0,32, R ∝ 1/bras) : mesurée
+   sur UNE géométrie, elle n'a rien apporté ailleurs, et extrapolait à basse résistance.
+   Les sensibilités mesurées sur la carte équivalente servent encore sur la carte réelle : la
+   carte déplace la résonance, pas la façon dont le motif répond à ses cotes.
+
+   LA COTE D'ADAPTATION, par motif. F inversé droit : l'écart d'alimentation (mesuré : × 2 →
+   creux × 1,245, résistance inchangée — c'est le bras qui la règle). F à méandres : la hauteur,
+   son écart ne réglant rien (mesuré : × 2 → +3 %, 90 → 94 Ω). Fente : la place du port. Patch :
+   le décalage de la sonde. Un motif absent d'ici n'a que sa longueur. Rien n'est supposé de
+   l'effet de cette cote : il est mesuré par un essai (× RECH_SONDE) avant de servir.
+   shortcut: une cote d'adaptation par motif, et deux cibles — la largeur de bande n'en est pas
+   une ; en déclarer une seconde si un motif tient fréquence et résistance sans tenir sa bande. */
+const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", patch:"ds"};
+const RECH_ADAPT_NOMS={d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"décalage de la sonde"};
+/* LE PAS EST BORNÉ À × 1,6 SUR CHAQUE COTE : au-delà, les sensibilités ne valent plus. Simulé
+   (F inversé, 2,4 GHz, 36 Ω) : un pas à écart × 0,56 a bien remonté la résistance à 46 Ω, mais
+   déplacé le creux de 3,4 % que le calcul n'annonçait pas. */
+const RECH_Z0=50, RECH_SONDE=1.3, RECH_PAS_MAX=[Math.log(1.6), Math.log(1.6)];
+const RECH_RECENTRE_DB=0.3;       // le gain attendu en dessous duquel recentrer la bande ne vaut pas un calcul
+const RECH_RETOUCHES=4;           // par finaliste, sur la carte équivalente : longueur, essai de sensibilité, deux pas calculés
+/* Ce réglage a-t-il déjà été simulé sur cette carte ? On ne recalcule pas ce qu'on a mesuré. */
+function rechDejaVu(points, pas, reelle){
+  return !!pas&&(points||[]).some(x=>x.re===(reelle?1:0)&&Math.abs(x.p[0]-pas[0])<2e-3&&Math.abs(x.p[1]-pas[1])<2e-3);
+}
+
+/* Le point de mesure d'un candidat simulé ; null sans creux mesuré. */
+function rechPoint(cand, q, reelle){
+  const R=q&&q.diag&&q.diag.z_re;
+  if(!q||q.sans_resonance||!(q.f0>0)||!(R>0))return null;
+  return {p:(cand.pas||[0, 0]).slice(), m:[Math.log(q.f0), Math.log(R)], re:reelle?1:0};
+}
+
+/* Les sensibilités autour du réglage `pas` : {a, b}, chacune [d ln f, d ln R] par unité de ln
+   de la longueur (a) ou de la cote d'adaptation (b) ; null pour ce qui n'a pas été exploré.
+   Moindres carrés sur les écarts à un point de référence, carte par carte (la carte réelle
+   décale tout : ses points ne se comparent qu'entre eux). */
+function rechSensibilite(points, pas){
+  let Saa=0, Sab=0, Sbb=0, Tfa=0, Tfb=0, TRa=0, TRb=0;
+  [0, 1].forEach(function(re){
+    const g=(points||[]).filter(x=>x.re===re);
+    if(g.length<2)return;
+    const d2=x=>Math.pow(x.p[0]-pas[0], 2)+Math.pow(x.p[1]-pas[1], 2);
+    const ref=g.reduce((m, x)=>d2(x)<d2(m)?x:m);
+    g.forEach(function(x){
+      if(x===ref)return;
+      const da=x.p[0]-ref.p[0], db=x.p[1]-ref.p[1], df=x.m[0]-ref.m[0], dR=x.m[1]-ref.m[1];
+      Saa+=da*da; Sab+=da*db; Sbb+=db*db; Tfa+=df*da; Tfb+=df*db; TRa+=dR*da; TRb+=dR*db;
+    });
+  });
+  const det=Saa*Sbb-Sab*Sab, e=1e-6;
+  if(Saa>e&&Sbb>e&&det>0.05*Saa*Sbb)
+    return {a:[(Tfa*Sbb-Tfb*Sab)/det, (TRa*Sbb-TRb*Sab)/det], b:[(Tfb*Saa-Tfa*Sab)/det, (TRb*Saa-TRa*Sab)/det]};
+  if(Saa>e&&Sbb<=e)return {a:[Tfa/Saa, TRa/Saa], b:null};
+  if(Sbb>e&&Saa<=e)return {a:null, b:[Tfb/Sbb, TRb/Sbb]};
+  return {a:null, b:null};
+}
+
+/* Le candidat `cand`, longueur × e^da (par le réaccord du motif, qui vérifie la zone) et cote
+   d'adaptation `c2` × e^db ; null si la zone ne le loge pas. */
+function rechVarier(cand, da, db, c2, carte, spec){
+  let n=cand;
+  if(db){
+    n=rechClone(cand);
+    n.cotes[c2]=+(cand.cotes[c2]*Math.exp(db)).toFixed(3);
+    if(cand.motif==="ifa"&&n.cotes.d<(n.cotes.wb||0))return null;      // un écart plus étroit que la piste n'est plus un écart
+  }
+  try{ return rechAccorder(n, Math.exp(da), 1, carte, spec)||null; }catch(_){ return null; }
+}
+
+/* `points` : ceux du finaliste (rechPoint) ; `reste` : les retouches encore permises APRÈS
+   celle-ci — un essai de sensibilité n'est lancé que s'il en reste une pour s'en servir.
+   → le candidat retouché (`retouche` dit ce qui a changé, `pas` son réglage, `sonde` qu'il
+   est un essai de sensibilité, qui n'a pas à faire mieux), ou null : rien à retoucher. */
+function rechRetoucher(cand, q, carte, spec, points, reste){
+  spec=spec||RECH.spec; carte=carte||RECH.carte;
+  const fc=(spec.f1+spec.f2)/2, nb=v=>String(+(+v).toFixed(2)).replace(".", ","), pas=cand.pas||[0, 0];
+  const fini=function(parts, da, db, c2, dit, sonde){
+    for(const part of parts){
+      const n=rechVarier(cand, da*part, db*part, c2, carte, spec);
+      if(!n)continue;
+      n.id=cand.id+"s"; n.pas=[pas[0]+da*part, pas[1]+db*part];
+      if(sonde)n.sonde=true; else delete n.sonde;
+      n.retouche=[da?"longueur × "+nb(Math.exp(da*part)):"", db?RECH_ADAPT_NOMS[c2]+" × "+nb(Math.exp(db*part)):""].filter(Boolean).join(" et ")+dit;
+      return n;
+    }
+    return null;
+  };
+  /* AUCUN CREUX MESURÉ : le creux estimé du motif (rechHorsBande), la longueur seule. */
+  if(q.sans_resonance||!(q.f0>0)){
+    const fm=rechHorsBande(cand, q);
+    return fm>0&&Math.abs(fm/fc-1)>0.01?fini([1, 0.75, 0.5, 0.25], Math.log(fm/fc), 0, null, " (résonance estimée à "+nb(fm/1e6)+" MHz)"):null;
+  }
+  /* LES DEUX ÉCARTS, en ln. Creux hors de la bande : on l'amène au centre. Dedans : on glisse
+     de ce que le recentrage de la bande demande, s'il gagne quelque chose. */
+  const R=q.diag&&q.diag.z_re, dans=q.f0>=spec.f1&&q.f0<=spec.f2, rc=q.recentre;
+  const ef=Math.log(!dans?fc/q.f0:rc&&rc.gain_db>=RECH_RECENTRE_DB?rc.k:1), eR=R>0?Math.log(RECH_Z0/R):0;
+  const fOff=Math.abs(ef)>(dans?1e-9:0.01), ROff=Math.abs(eR)>0.15;
+  if(!fOff&&!ROff)return null;
+  const c2=cand.cotes&&cand.cotes[RECH_ADAPT[cand.motif]]>0?RECH_ADAPT[cand.motif]:null;
+  const J=rechSensibilite(points, pas);
+  /* une longueur dont la mesure sort de f ∝ L^−0,2…−2 ne dit rien de sûr : le premier pas, f ∝ 1/L */
+  const ja=J.a&&J.a[0]<-0.2&&J.a[0]>-2?J.a:null;
+  /* une cote d'adaptation essayée sans effet est SOURDE, le motif n'a que sa longueur : sous
+     f ou R ∝ cote^0,1 il faudrait la décupler pour 25 % (mesuré, l'écart d'un F à méandres :
+     f ∝ d^0,04, R ∝ d^0,06) */
+  const jb=c2&&J.b&&(Math.abs(J.b[0])>=0.1||Math.abs(J.b[1])>=0.1)?J.b:null;
+  /* LA RÉSISTANCE EST À REPRENDRE ET LA COTE D'ADAPTATION N'EST PAS MESURÉE : on l'essaie, dans un
+     sens puis l'autre, dès que la longueur l'est (ou que la fréquence est juste) — le pas
+     calculé reprendra fréquence et résistance ensemble. Simulé : deux retouches de longueur
+     d'affilée ne laissaient plus de quoi essayer, et le motif restait à 74 Ω. */
+  const mesure=" (creux mesuré à "+nb(q.f0/1e6)+" MHz"+(R>0?", "+Math.round(R)+" Ω":"")+(dans&&fOff?", bande recentrée":"");
+  if(c2&&!J.b&&ROff&&reste>0&&(!fOff||ja)){
+    const n=fini([1, -1], 0, Math.log(RECH_SONDE), c2, mesure+" ; essai de sensibilité)", true);
+    if(n)return n;
+  }
+  if(jb){
+    const A=ja||[-1, 0], det=A[0]*jb[1]-jb[0]*A[1];
+    if(Math.abs(det)>0.05){
+      /* LE PAS QUI ANNULE LES DEUX ÉCARTS, raccourci d'un bloc s'il sort des bornes : la direction reste */
+      let da=(ef*jb[1]-jb[0]*eR)/det, db=(A[0]*eR-A[1]*ef)/det;
+      const t=Math.min(1, RECH_PAS_MAX[0]/Math.abs(da||1e-9), RECH_PAS_MAX[1]/Math.abs(db||1e-9));
+      da*=t; db*=t;
+      const n=fini([1, 0.5], da, db, c2, mesure+" ; pas calculé sur les sensibilités mesurées)");
+      if(n)return n;
+    }else if(!ja&&ROff&&reste>0){
+      /* la cote d'adaptation ne règle pas la résistance et la longueur n'est pas mesurée : on
+         la sonde (plus court si la résistance est basse), la fréquence tenue par l'autre cote */
+      const da=Math.log(eR>0?1/1.15:1.15), db=Math.max(-RECH_PAS_MAX[1], Math.min(RECH_PAS_MAX[1], (ef+da)/jb[0]));
+      const n=fini([1], da, db, c2, mesure+" ; essai de sensibilité de la longueur)", true);
+      if(n)return n;
+    }
+  }
+  /* LA LONGUEUR SEULE, quand la fréquence est à reprendre : à sa sensibilité mesurée, sinon f ∝ 1/L */
+  if(fOff){
+    const da=Math.max(-RECH_PAS_MAX[0], Math.min(RECH_PAS_MAX[0], ef/(ja?ja[0]:-1)));
+    return fini([1, 0.75, 0.5, 0.25], da, 0, null, mesure.replace("creux mesuré", "résonance mesurée")+(ja?" ; f ∝ longueur^"+nb(ja[0])+", mesuré":"")+")");
   }
   return null;
 }
 
-function rechRetoucher(cand, q, carte, spec){
-  spec=spec||RECH.spec; carte=carte||RECH.carte;
-  const fc=(spec.f1+spec.f2)/2, dits=[], nb=v=>String(+(+v).toFixed(2)).replace(".", ",");
-  const ifa=rechRetoucherIfa(cand, q, fc, carte, spec);
-  if(ifa){ ifa.id=cand.id+"s"; return ifa; }
-  const fm=!q.sans_resonance?q.f0:rechHorsBande(cand, q);
-  let n=null;
-  if(fm>0&&Math.abs(fm/fc-1)>0.01){
-    for(const part of [1, 0.75, 0.5, 0.25]){
-      try{ n=rechAccorder(cand, fc+(fm-fc)*part, fc, carte, spec); }catch(_){ n=null; }
-      if(n){ dits.push("longueur × "+nb(1+(fm/fc-1)*part)+" (résonance mesurée à "+nb(fm/1e6)+" MHz)"); break; }
-    }
-  }
-  if(!n||!dits.length)return null;
-  n.id=cand.id+"s"; n.retouche=dits.join(" ; ");
-  return n;
+/* Le temps maxi laisse-t-il encore une simulation complète ? Pour la retouche d'un finaliste
+   DÉJÀ conforme, qui ne vaut pas de dépasser. shortcut: compté depuis le lancement, pauses
+   comprises ; une recherche reprise le lendemain n'a plus de retouche de confort. */
+function rechTempsReste(){
+  const e=RECH.etat, p=e&&e.plan;
+  if(!p||!(p.budget_s>0)||!(p.complet_s>0))return true;
+  return (Date.now()-Date.parse(e.debut))/1000+p.complet_s/Math.max(1, p.finalistes)<=p.budget_s;
 }
 
 /* Une antenne IMPRIMÉE qui ne tient pas seule le S11 est jugée derrière un réseau d'adaptation de
@@ -730,6 +906,38 @@ async function rechControler(){
   return dits.join(". ");
 }
 
+/* LE JOURNAL DES SIMULATIONS : chaque calcul fini de la recherche — essai rapide, simulation
+   complète, retouche gardée ou non, carte réelle — laisse UNE LIGNE dans
+   `journal-simulations.jsonl`, au dossier des projets (route /api/projet/journal) : le motif,
+   ses cotes, ce que le port a mesuré, la courbe réduite à RECH_JOURNAL_PTS points. La carte
+   équivalente y est écrite une fois par recherche, sous son empreinte, que chaque ligne cite.
+   La recherche en jetait la plus grande part ; c'est la matière d'un modèle appris, quand il y
+   en aura assez. Rien n'attend la réponse, et un échec d'écriture ne coûte rien à la recherche. */
+const RECH_JOURNAL_PTS=41;
+function rechEmpreinte(o){
+  const t=JSON.stringify(o);
+  let h=5381;
+  for(let i=0; i<t.length; i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;
+  return h.toString(36);
+}
+function rechJournalEcrire(lignes){
+  if(typeof prjPost!=="function"||typeof PRJ==="undefined"||!PRJ.dispo)return;
+  try{ Promise.resolve(prjPost(PRJ_ROUTE+"/journal", {lignes:lignes})).catch(function(){}); }catch(_){}
+}
+function rechJournalLigne(phase, cand, fiche, r){
+  const s=RECH.spec, q=fiche.resume, d=q.diag||{}, f=(r&&r.f)||[], pas=Math.max(1, Math.ceil(f.length/RECH_JOURNAL_PTS));
+  return {type:"simulation", v:1, date:new Date().toISOString(), carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
+    techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null,
+    f0:q.f0, s11_min_db:q.s11_min_db, s11_pire_db:q.reseau?q.reseau.s11_pire_db_brut:q.s11_pire_db,      // l'antenne NUE
+    z:[d.z_re, d.z_im], sans_resonance:!!q.sans_resonance, bp:[q.bp_f1, q.bp_f2], rendement:q.rendement, gain_realise_dbi:q.gain_realise_dbi,
+    cellules:d.cellules, duree_s:d.duree_s,
+    courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean)};      // [MHz, dB]
+}
+function rechJournal(phase, cand, fiche){
+  if(!cand||!RECH.carte||!fiche.resume)return;
+  try{ rechJournalEcrire([rechJournalLigne(phase, cand, fiche, typeof ANT!=="undefined"?ANT.resultat:null)]); }catch(_){}
+}
+
 /* LE CARNET DE DÉBOGAGE D'UN CALCUL : ce qu'il faut pour dire, après coup, pourquoi un S11 est
    plat (port, maillage, cuivre ignoré, durée) sans rouvrir le journal du solveur. */
 function rechDiag(t, r){
@@ -744,7 +952,7 @@ function rechDiag(t, r){
     avis:(m.avis||[]).filter(x=>x.rang!=="info").map(x=>x.rang+" : "+x.titre)};
 }
 
-async function rechCalcul(poser, phase, adapte){
+async function rechCalcul(poser, phase, adapte, cand){
   const e=RECH.etat, complet=phase!=="rapide";
   const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
   let controle="";
@@ -784,7 +992,8 @@ async function rechCalcul(poser, phase, adapte){
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
       fiche.resume.diag=rechDiag(t, ANT.resultat);
-      if(phase!=="reelle"&&fiche.resume.diag.devis_s>0)rechPart(p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
+      if(fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
+      rechJournal(phase, cand, fiche);
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
@@ -845,25 +1054,33 @@ async function rechReelle(){
       rechReglages("complet");
       // aucun creux vu sur la carte réelle : on regarde plus large pour le MESURER (comme en phase complète)
       if(essai&&avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
-    }, "reelle", nue(essai?essai.cand:fin.cand));
+    }, "reelle", nue(essai?essai.cand:fin.cand), essai?essai.cand:fin.cand);
     if(!fiche)return false;
     e.tache=null;
+    const pt=rechPoint(essai?essai.cand:fin.cand, fiche.resume, true);
+    fin.points=(fin.points||[]).concat(pt||[]);
     if(!essai)e.reelle=Object.assign({resultat:null}, fiche);
     else{
       const dit=(avant.resume.retouche?avant.resume.retouche+" ; puis ":"")+essai.cand.retouche+", sur la carte réelle";
       e.reelle_essai=null;
-      if(fiche.resultat&&fiche.note>avant.note){
+      if(rechMieux(fiche, avant)){
+        rejete=false;
         fiche.resume.retouche=dit+" — mieux, gardé";
         fiche.premiere=avant.premiere||{f0:avant.resume.f0, s11_pire_db:avant.resume.s11_pire_db, conforme:avant.conforme};
         fin.cand=essai.cand;
         if(fin.complet)fin.complet.dessin=essai.dessin;
         e.reelle=fiche;
-      }else{ avant.resume.retouche=dit+" — essayé, pas mieux : motif précédent gardé"; rejete=true; break; }
+      }else{
+        rejete=true;
+        avant.resume.retouche=dit+(essai.cand.sonde&&pt?" — mesuré, motif précédent gardé":" — essayé, pas mieux : motif précédent gardé");
+        if(!pt)break;
+      }
     }
-    if(!e.reelle.resultat||e.reelle.conforme||(essai?essai.passe:0)>=RECH_REELLE_RETOUCHES)break;
-    const n=rechRetoucher(fin.cand, e.reelle.resume);
-    if(!n)break;
-    e.reelle_essai={cand:n, passe:(essai?essai.passe:0)+1};
+    const passe=essai?essai.passe:0;
+    if(!(rechInsuffisant(e.reelle)||rechARecentrer(e.reelle))||passe>=RECH_REELLE_RETOUCHES)break;
+    const n=rechRetoucher(fin.cand, e.reelle.resume, null, null, fin.points, RECH_REELLE_RETOUCHES-1-passe);
+    if(!n||rechDejaVu(fin.points, n.pas, true))break;
+    e.reelle_essai={cand:n, passe:passe+1};
   }
   // la retouche rejetée est à l'écran et dans RECH_REELLE.fentes : on y remet le motif gardé, sans calcul
   if(rejete)try{ await rechReellePoser(fin); rechReglages("complet"); }catch(_){}
@@ -897,18 +1114,23 @@ async function rechDerouler(){
       const fiche=await rechCalcul(function(){
         rechPoserEssai(x.cand, phase);
         e.fiche=complet?{dessin:rechDessinPose()}:null;
-      }, phase, x.cand.adapte);
+      }, phase, x.cand.adapte, x.cand);
       if(!fiche)break;
       if(complet&&fiche.resultat)fiche.dessin=e.fiche?e.fiche.dessin:null;
       x[phase]=fiche;
       if(!complet)rechJugerCreux(x);
-      if(complet&&fiche.resultat&&!fiche.conforme){
-        /* Jusqu'à TROIS retouches mesurées, chacune resimulée, tant que la note monte : la loi
-           longueur → fréquence n'est linéaire pour aucun motif, c'est la mesure qui converge. */
+      if(complet&&fiche.resultat){
+        x.points=[rechPoint(x.cand, fiche.resume)].filter(Boolean);
+        /* Jusqu'à RECH_RETOUCHES retouches mesurées, chacune resimulée et gardée si elle fait
+           mieux : aucune loi cote → fréquence n'est linéaire, c'est la mesure qui converge.
+           Une retouche qui ne fait pas mieux laisse quand même son point de mesure : la suivante
+           repart du motif gardé avec des sensibilités mieux connues. */
         let arret=false;
-        for(let passe=0; passe<3&&!x[phase].conforme; passe++){
-          const avant=x[phase], n=rechRetoucher(x.cand, avant.resume);
-          if(!n)break;
+        for(let passe=0; passe<RECH_RETOUCHES&&rechInsuffisant(x[phase]); passe++){
+          const avant=x[phase];
+          if(avant.conforme&&!rechTempsReste())break;
+          const n=rechRetoucher(x.cand, avant.resume, null, null, x.points, RECH_RETOUCHES-1-passe);
+          if(!n||rechDejaVu(x.points, n.pas))break;
           e.tache=null;   // sinon rechCalcul « reprend le suivi » du calcul fini au lieu de simuler la retouche
           const f2=await rechCalcul(function(){
             rechPoserEssai(n, phase);
@@ -916,13 +1138,18 @@ async function rechDerouler(){
                le creux d'un F inversé est 1,2 à 1,7 fois au-dessus de sa résonance parallèle */
             if(avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
             e.fiche={dessin:rechDessinPose()};
-          }, phase, n.adapte);
+          }, phase, n.adapte, n);
           if(!f2){ arret=true; break; }
+          const pt=rechPoint(n, f2.resume);
+          if(pt)x.points.push(pt);
           const dit=(avant.resume.retouche?avant.resume.retouche+" ; puis ":"")+n.retouche;
-          if(f2.resultat&&f2.note>avant.note){
+          if(rechMieux(f2, avant)){
             f2.dessin=e.fiche?e.fiche.dessin:null; f2.resume.retouche=dit+" — mieux, gardé";
             x.cand=n; x[phase]=f2;
-          }else{ avant.resume.retouche=dit+" — essayé, pas mieux : motif précédent gardé"; break; }
+          }else{
+            avant.resume.retouche=dit+(n.sonde&&pt?" — mesuré, motif précédent gardé":" — essayé, pas mieux : motif précédent gardé");
+            if(!pt)break;       // mesuré, le point sert à la retouche suivante ; sans mesure, rien à en tirer
+          }
         }
         if(arret)break;
         rechAdapterImprime(x);

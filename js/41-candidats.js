@@ -63,6 +63,9 @@ const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F 
                  fente:"Fente quart d'onde dans la masse", patch:"Patch céramique"};
 /* La cote que le réaccord multiplie par f0/f_cible : celle qui fixe la résonance. */
 const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", cms:"Lm", fente:"Ls", patch:"a"};
+/* Le pas, le long du bord, d'un motif glissé jusqu'à la masse de la carte (mm), et ce qu'il lui
+   faut de masse de part et d'autre de son port et de ses vias. */
+const RECH_GLISSE=0.25, RECH_GLISSE_GARDE=0.4;
 /* Les technologies venues d'ailleurs (44-antennes-boitier.js). Chaque entrée :
    {techno, candidats(carte, spec) → [candidats sans id] (la liste peut porter
    une `raison`), poser(carte, cand, spec) — l'antenne SEULE, rechPoserBase est
@@ -581,6 +584,24 @@ function rechTracer(carte, cand, spec){
   let du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
   const exc=(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom, !!(cand.place&&cand.place.deporte)):null;
   if(exc)du=exc.du;
+  /* GLISSÉ LE LONG DU BORD JUSQU'À LA VRAIE MASSE. Une masse en retrait de 2 mm du bord laissait
+     en l'air le court-circuit d'un F inversé posé au début de la zone (simulé à 5,5 GHz :
+     33 + 46j Ω au port, S11 plat à −6 dB) ; refusés, ces candidats manquaient : 6 sur 9 sur
+     cette carte. Le motif est donc déplacé, au plus près de sa place, jusqu'à trouver la masse
+     sous son port et sous ses vias de retour, avec RECH_GLISSE_GARDE de chaque côté.
+     Pas avec une zone imposée à la ligne : c'est elle qui fixe la place.
+     shortcut: glissé le long du bord seulement ; une masse en retrait en PROFONDEUR reste un refus. */
+  let glisse=0;
+  if(carte.masse&&!exc){
+    const pieds=[[t.port.x, t.port.y+dy]].concat(loc.filter(el=>el.type==="via").map(el=>[el.x, el.y]));
+    const sur=d=>pieds.every(function(p){ const m=R.pt(p[0]+d, p[1]); return rechSurMasse(carte, m[0], m[1]); });
+    const pose=d=>sur(d)&&sur(d-RECH_GLISSE_GARDE)&&sur(d+RECH_GLISSE_GARDE);
+    const d1=RECH_JEU-B.u1, d2=R.a-RECH_JEU-B.u2, du0=du;
+    if(!sur(du))
+      for(let s=RECH_GLISSE; s<=d2-d1+RECH_GLISSE&&du===du0; s+=RECH_GLISSE)
+        for(const d of [du0+s, du0-s])if(d>=d1-1e-9&&d<=d2+1e-9&&pose(d)){ du=d; break; }
+    glisse=du-du0;
+  }
   const elements=loc.map(function(el){
     conDeplacer(el, du, 0);
     if(el.type==="rect")Object.assign(el, R.rect(el.x1, el.y1, el.x2, el.y2));
@@ -610,11 +631,8 @@ function rechTracer(carte, cand, spec){
   }));
   const choc=(carte.pieces&&carte.pieces.length)?rechCollision(carte, rechPoints(fils, prims)):null;
   if(choc)throw new Error(nom+" : il couperait la pièce « "+choc.piece+" » (corps « "+choc.corps+" »)");
-  /* LE MOTIF DOIT TROUVER LA VRAIE MASSE sous son port et sous ses vias de retour. Une masse en
-     retrait de 2 mm du bord laissait en l'air le court-circuit d'un F inversé posé au début de
-     la zone — simulé à 5,5 GHz : 33 + 46j Ω au port, S11 plat à −6 dB.
-     shortcut: le candidat est refusé, pas glissé le long du bord jusqu'à la masse ; à faire si
-     une carte à masse en retrait manque de candidats. */
+  /* LE MOTIF DOIT TROUVER LA VRAIE MASSE sous son port et sous ses vias de retour : ce que le
+     glissement ci-dessus n'a pas pu loger est refusé. */
   const hors=[[pp[0], pp[1], "port"]].concat(elements.filter(el=>el.type==="via").map(el=>[el.x, el.y, "court-circuit"]))
     .find(p=>!rechSurMasse(carte, p[0], p[1]));
   if(hors)throw new Error(nom+" : pas de masse de la carte sous son "+hors[2]+" (x "+rechNb(hors[0])+", y "+rechNb(hors[1])+" mm)");
@@ -622,7 +640,7 @@ function rechTracer(carte, cand, spec){
     /* Avec un couloir, le port est au bout de la ligne : rien n'est ramené, le S11 est celui vu de là. */
     elements:elements, fils:fils, ligne:exc?null:t.ligne||null, prims:prims,
     port:exc?{x:pp[0], y:pp[1], w:exc.w, l:exc.w}:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
-    excitation:exc?{w:exc.w, long:+exc.long.toFixed(2)}:null, miroir:miroir,
+    excitation:exc?{w:exc.w, long:+exc.long.toFixed(2)}:null, miroir:miroir, glisse:+glisse.toFixed(3),
     /* L'emprise de ce qui est DANS la zone, et de combien le pied d'alimentation en sort côté masse. */
     emprise:Object.assign(R.rect(B.u1+du, Math.max(B.v1, 0), B.u2+du, B.v2), {z:+B.z2.toFixed(4)}),
     pied:+Math.max(-B.v1, 0).toFixed(4),
@@ -822,7 +840,8 @@ function rechCandidats(carte, spec){
       if(!l.length)refus.push("« "+techno+" » : "+(l.raison||"aucun candidat"));
       return l.map(x=>Object.assign(x, {techno:techno}));
     }
-    const parMotif=RECH_MOTIFS[techno].map(function(motif){
+    /* `spec.motifs` : la fabrique de données (50-apprentissage.js) ne demande qu'un motif par carte */
+    const parMotif=RECH_MOTIFS[techno].filter(m=>!spec.motifs||spec.motifs.indexOf(m)>=0).map(function(motif){
       let jeux=[];
       try{ jeux=rechAvec(carte, spec, c=>rechJeux(motif, carte, spec, c)); }
       catch(e){ refus.push(RECH_NOMS[motif]+" : "+e.message); return []; }
@@ -841,6 +860,7 @@ function rechCandidats(carte, spec){
           if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
           try{
             const tr=rechTracer(carte, cand, spec);
+            if(tr.glisse)cand.note+=" — glissé de "+rechNb(Math.abs(tr.glisse))+" mm le long du bord, jusqu'à la masse de la carte";
             if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+(deporte?", pied déporté":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
             bons.push(cand);
             break;

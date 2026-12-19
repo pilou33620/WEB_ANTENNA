@@ -183,6 +183,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 41-candidats.js     la carte équivalente du produit, et les motifs qui tiennent dans la zone
 │   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
+│   ├── 50-apprentissage.js  le modèle appris du journal des simulations, la fabrique de données
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
 │   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
@@ -210,7 +211,7 @@ données ») : une mise à jour n'y touche pas.
 ├── test/
 │   ├── patch-2450.xml      la carte d'essai IPC-2581 (fabriquée par tests/carte_antenne.rs)
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
-│   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js,
+│   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js, banc-apprentissage.js,
 │   │   banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique, fichier par fichier
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
@@ -1830,7 +1831,15 @@ Quand la zone le loge, un F inversé est aussi proposé **plus haut** (1,6 fois 
 bras inchangé) : c'est le remède d'une résistance trop basse. Simulé à 5,5 GHz sur FR-4 0,8 mm : le
 pire S₁₁ sur 5,15–5,85 GHz passe de −5,3 à −10,5 dB, rendement 94 %.
 
-Un finaliste non conforme après sa simulation complète est retouché jusqu'à trois fois d'après ce qu'elle a mesuré — longueur recalée sur le creux mesuré du S11 — et resimulé à chaque fois ; la retouche s'arrête dès que la note ne monte plus, et la meilleure fiche reste. Quand aucun creux n'est vu, la retouche resimule sur 0,6 à 1,6 fois la bande pour le mesurer. Un F inversé (IFA, MIFA) s'adapte à 50 Ω au creux du S11, qui se trouve 1,2 à 1,7 fois au-dessus de sa résonance parallèle (≈ 1 kΩ, S11 plat) : c'est ce creux qui est amené sur la cible. Le F inversé droit dont le creux est mesuré se retouche sur deux cotes à la fois : raccourcir le bras seul amène le creux sur la cible mais le désadapte (mesuré à 2,45 GHz sur FR-4 1,6 mm : bras × 0,76 → creux × 1,20, et 53 Ω devenus 70 − 20j Ω), alors que l'écart alimentation / court-circuit déplace le creux sans toucher à sa résistance (× 2 → creux × 1,245, 53 Ω). Le bras met donc la résistance à 50 Ω et l'écart rattrape la fréquence, par pas bornés ; la simulation qui suit juge, comme pour toute retouche. Cette loi n'est mesurée que d'un côté : pour une résistance au creux sous 42 Ω, c'est la retouche de longueur seule qui s'applique. Le F à méandres garde la retouche de longueur seule : son écart ne règle rien (mesuré). Une antenne imprimée qui ne tient toujours pas le S11 est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
+Un finaliste non conforme après sa simulation complète est retouché jusqu'à quatre fois d'après ce qu'elle a mesuré, et resimulé à chaque fois ; la meilleure fiche reste, et une retouche qui ne fait pas mieux laisse quand même son point de mesure à la suivante. Quand aucun creux n'est vu, la retouche resimule sur 0,6 à 1,6 fois la bande pour le mesurer. Un F inversé (IFA, MIFA) s'adapte à 50 Ω au creux du S11, qui se trouve 1,2 à 1,7 fois au-dessus de sa résonance parallèle (≈ 1 kΩ, S11 plat) : c'est ce creux qui est amené sur la cible.
+
+**La retouche ne suit aucune loi écrite par motif : elle mesure.** Elle a deux cibles — la fréquence du creux et la résistance qu'il présente (50 Ω) — et deux réglages : la longueur (la cote du réaccord) et la *cote d'adaptation* du motif (l'écart d'alimentation d'un F inversé droit, la hauteur d'un F à méandres, la place du port d'une fente, le décalage de la sonde d'un patch ; un motif sans cote d'adaptation n'a que sa longueur). Chaque simulation complète d'un finaliste laisse un point de mesure ; les écarts entre ces points donnent les sensibilités de la fréquence et de la résistance à chacune des deux cotes, et le pas qui annule les deux écarts s'en déduit, borné à × 1,6 sur chaque cote (au-delà, les sensibilités ne valent plus). Le déroulé courant : la longueur d'abord si le creux est hors de la bande ; puis, si la résistance reste à plus de 15 % de 50 Ω, un *essai de sensibilité* de la cote d'adaptation (× 1,3) ; puis un ou deux pas calculés. Un essai de sensibilité n'a pas à faire mieux — il mesure — et n'est lancé que s'il reste une retouche pour s'en servir ; une cote d'adaptation essayée sans effet est écartée. Les sensibilités mesurées sur la carte équivalente servent encore sur la carte réelle. Limites : deux cibles seulement (la largeur de bande n'en est pas une), une cote d'adaptation par motif.
+
+**C'est la bande qu'on centre, pas le creux.** Une retouche de longueur déplace toute la réponse sans guère la déformer : le pire S11 dans la bande d'une réponse glissée se lit donc sur la courbe déjà simulée. Quand le creux est dans la bande, la retouche vise le glissement (± 10 %) qui donne le meilleur pire S11, s'il gagne au moins 0,3 dB.
+
+**La tenue aux tolérances de fabrication** se lit de la même façon : le pire S11 dans la bande si la réponse glisse de ± 2 %. Un finaliste conforme qui ne tient plus le S11 demandé sur cette courbe glissée est dit fragile : il passe derrière ceux qui tiennent, et il est retouché comme un non conforme tant que le temps maxi laisse une simulation. Le rapport donne ce pire S11. C'est un glissement de fréquence seul, lu sur la courbe : rien n'est resimulé avec un substrat ou des cotes décalés. Le chiffre a été calé une fois par simulation, sur un F inversé à 2,4 GHz (FR-4 de 0,8 mm) : une permittivité à + 5 % et à − 5 % déplace le creux de 3,5 % en tout (f ∝ εr^−0,35), donc ± 2 % couvrent une permittivité à ± 6 % près ; et la courbe resimulée à 1,7 % du centre tenait −16,1 dB, pour −16,0 dB lus sur la courbe glissée. Les tolérances de gravure n'y sont pas, et ce calage ne vaut que pour ce substrat.
+
+Une antenne imprimée qui ne tient toujours pas le S11 est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
 
 Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Les gabarits imprimés sans masse dessous tiennent compte de ce qu'un substrat mince devant l'onde charge moins (mesuré sur openEMS, FR-4 1,6 mm, de 868 MHz à 5,5 GHz) : à 868 MHz un monopôle ou un dipôle est 12 % plus long qu'avec la seule formule (εr + 1) / 2, un IFA 24 %. Le MIFA se dimensionne sur sa longueur électrique mesurée : la partie droite compte en entier, les dents serrées du méandre pour un quart. Hors de cette plage ou sur un autre substrat, la loi n'est pas vérifiée : la recherche du mode client mesure et retouche, un gabarit posé à la main se recale d'après sa simulation. Le script `scripts/verif_gabarits.py` simule les gabarits d'usine à 868 MHz et 2,45 GHz et dit ceux qui s'écartent.
 
@@ -1848,7 +1857,10 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
 
 3. **Le temps maxi.** « Chiffrer » estime la durée sur le poste. Si elle dépasse le temps donné,
    l'outil réduit de lui-même les essais, puis les finalistes (jamais moins de 3 et 1), et l'écrit.
-   Zéro : sans limite.
+   Zéro : sans limite. Le devis du serveur est un plafond : chaque calcul fini note la part qu'il
+   en a réellement consommée (18 à 39 % mesurés), par phase — essais rapides, simulations
+   complètes, carte réelle —, et le chiffrage suivant s'en sert. Les retouches n'y sont pas
+   comptées : on ne sait pas d'avance quels finalistes en auront besoin.
 4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
    à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
    (boîtier, pile) est écarté avant d'être essayé. Les meilleurs sont réaccordés une fois (cote de
@@ -1858,8 +1870,9 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
 5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le
    motif retenu y est injecté — la zone vidée de son cuivre sur toutes les couches, l'antenne
    posée sous le net `ANTENNE_RECH` — et resimulé. S'il n'y tient pas le cahier des charges, il
-   est retouché d'après la résonance que la carte réelle a mesurée, reposé et resimulé — deux
-   retouches au plus, chacune gardée seulement si la note monte ; ces simulations ne sont pas
+   est retouché d'après ce que la carte réelle a mesuré, reposé et resimulé — deux
+   retouches au plus, chacune gardée seulement si elle fait mieux. Même conforme, il est
+   retouché quand recentrer sa bande promet 3 dB ou plus : c'est la carte qui sera fabriquée ; ces simulations ne sont pas
    comptées dans le temps maxi. **Le cuivre d'abord** : parmi les finalistes, une antenne conforme
    sans composant passe devant une antenne conforme derrière un réseau d'adaptation ; sur la carte
    réelle, une antenne imprimée est jugée nue puis retouchée, et le réseau n'est recalculé qu'à la
@@ -1882,8 +1895,58 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   masse sur le second cuivre, avec leurs fentes d'au moins 2 mm (les dégagements de via et le
   routage ne sont pas repris ; le substrat reste le rectangle). Une masse non désignée, ou trop
   détaillée (plus de 3000 sommets), est remplacée par un rectangle plein. Un candidat dont le
-  port ou le court-circuit tombe là où cette masse n'existe pas est refusé avant toute
-  simulation (il n'est pas glissé le long du bord). Seul le retenu voit la carte réelle.
+  port ou le court-circuit tombe là où cette masse n'existe pas est glissé le long du bord, au
+  plus près de sa place, jusqu'à la trouver (0,4 mm de masse de part et d'autre) ; il n'est
+  refusé que s'il n'y a nulle part où glisser, ou si la masse est en retrait en profondeur.
+  Seul le retenu voit la carte réelle.
+* **Le journal des simulations.** Chaque calcul fini d'une recherche — essai rapide, simulation
+  complète, retouche gardée ou non, carte réelle — ajoute une ligne à `journal-simulations.jsonl`,
+  à la racine du dossier des projets : le motif, ses cotes, ce que le port a mesuré, la courbe
+  du S11 réduite à 41 points ; la carte équivalente y est écrite une fois par recherche, sous une
+  empreinte que chaque ligne cite.
+* **Le modèle appris** (`js/50-apprentissage.js`). À chaque recherche, l'outil relit ce journal et
+  en tire, par motif, une loi qui prédit la fréquence du creux et sa résistance **en simulation
+  complète** d'après les cotes du candidat et la carte (substrat, zone, carte, part de masse,
+  place). Elle donne à chaque finaliste sa longueur de départ, à la place du réaccord d'après
+  l'essai rapide — celui-ci s'est trompé de 28 % sur une masse fendue (6089 MHz annoncés, 4748
+  mesurés). Trois garde-fous :
+  * **il ne sert que s'il a fait ses preuves** : par motif, au moins 60 simulations complètes de
+    8 cartes, et une erreur sur la fréquence — mesurée en prédisant chaque carte *sans l'avoir
+    vue* — plus petite que celle du réaccord d'après l'essai rapide sur les mêmes simulations.
+    Sinon il reste inactif, et le panneau de recherche dit pourquoi ;
+  * **il n'écarte aucun candidat et ne juge rien** : les essais rapides choisissent toujours les
+    finalistes, la simulation complète reste le juge, et la retouche mesurée rattrape une longueur
+    de départ fausse. Une mauvaise prédiction coûte un calcul, pas un mauvais résultat ;
+  * **tout reste sur le poste** : quelques dizaines de coefficients par motif, calculés dans la
+    page ; aucun service extérieur.
+
+  C'est une loi de puissance, sans interaction entre ses traits, et la fréquence visée n'en fait
+  pas partie (les finalistes du journal étant déjà réaccordés, il apprendrait « le creux est là
+  où on le veut »). Il prédit la fréquence et la résistance, pas la bande passante ni le
+  rendement, et il ne choisit pas la famille d'antenne.
+* **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche). Elle
+  tire des cartes au hasard — deux couches FR-4, 868 MHz à 5,8 GHz, masse pleine, en retrait ou
+  fendue, zone sur le bord du haut —, **chacune taillée pour un type d'antenne** : zone profonde
+  pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
+  céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
+  type, sans limite de temps (6 essais rapides, 3 finalistes : il faut des cartes différentes
+  plus que des finalistes). Les types sont servis l'un après l'autre — F inversé, F inversé à
+  méandres, monopôle, fente, brin, hélice, patch —, chacun jusqu'à ce qu'il ait de quoi
+  s'activer, ou 12 cartes essayées ; une fabrique interrompue laisse donc des types complets.
+  La puce CMS (son rayonnant est générique) et les antennes de boîtier (il leur faut le boîtier
+  du produit) n'y sont pas ; l'hélice ne sort pas au-dessus de 3 GHz, le patch reste au GNSS et à
+  2,4 GHz, son usage. Elle remplace la carte affichée et ferme le projet ouvert, et le demande
+  d'abord ; « Arrêter » l'interrompt. Mesuré : 1 à 6 minutes par carte, une seule simulation à
+  la fois. Le brin et l'hélice ne résonnent presque jamais seuls en essai rapide (8 à 10 Ω au
+  port : c'est le réseau d'adaptation qui les accorde) ; ils nourrissent donc leur modèle plus
+  lentement que les antennes imprimées.
+* **La carte du cuivre autour de la zone.** Avec une carte importée, la ligne « carte » du
+  journal porte aussi une grille de 24 × 24 cases couvrant la zone élargie de sa profondeur :
+  dans chaque case, le nombre de couches où un versement de masse passe dessous. C'est la matière
+  d'une seconde étape — apprendre l'écart entre carte équivalente et carte réelle — et **aucun
+  modèle ne s'en sert encore**. Elle ne décrit que la masse, parce que la carte réelle ne simule
+  que l'antenne et la masse : une piste d'un autre net ou un connecteur près de l'antenne ne
+  sont pas simulés, donc rien d'appris de ces simulations ne pourrait en dire l'effet.
 * **« Carte réelle » veut dire masse réelle** : l'antenne et le net de masse partent au solveur ;
   les alimentations, les autres nets et les composants restent affichés mais ne sont pas simulés.
   Une piste perd ses segments entiers dès qu'ils touchent la zone, et le cuivre existant cède

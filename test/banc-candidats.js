@@ -579,14 +579,21 @@ V.modele.plans[0].g[0]={o:[10,20, 70,20, 70,60, 10,60], t:[]};
 verifie("masse pleine sur toute l'emprise : rien à reprendre, le rectangle comme avant", rechCarteCapturer().masse===null);
 /* masse en retrait de 4 mm du bord gauche : le court-circuit d'un F inversé « au début » n'a plus rien dessous */
 V.modele.plans[0].g[0]={o:[14,20, 70,20, 70,60, 14,60], t:[]};
-const cRet=rechCarteCapturer();
+const cRet=rechCarteCapturer(), cPlein=Object.assign({}, cRet, {masse:null});
+const tPlein=rechTracer(cPlein, xL, SPEC), tRet=rechTracer(cRet, xL, SPEC), viaDe=t=>t.elements.find(e=>e.type==="via");
+const lRet=rechCandidats(cRet, SPEC), lPlein=rechCandidats(cPlein, SPEC);
+verifie("masse en retrait : le motif dont le court-circuit tombait dans le vide est GLISSÉ le long du bord jusqu'à la masse, sans se déformer",
+        viaDe(tPlein).x<4&&tRet.glisse>0&&viaDe(tRet).x>=4+RECH_GLISSE_GARDE&&viaDe(tRet).x<4+RECH_GLISSE_GARDE+2*RECH_GLISSE&&
+        Math.abs(tRet.port.x-tPlein.port.x-tRet.glisse)<1e-3&&viaDe(tRet).y===viaDe(tPlein).y&&tPlein.glisse===0&&
+        rechSurMasse(cRet, 4.5, 10)&&!rechSurMasse(cRet, 3.5, 10), JSON.stringify([viaDe(tPlein).x, viaDe(tRet).x, tRet.glisse]));
+verifie("masse en retrait : aucun candidat n'est perdu, tous sont posés sur la masse, et le glissement est dit",
+        lRet.length===lPlein.length&&lRet.some(y=>/glissé de .* mm le long du bord, jusqu'à la masse de la carte/.test(y.note))&&
+        lRet.every(function(y){ const t=rechTracer(cRet, y, SPEC); return t.port.x>=4&&t.elements.every(e=>e.type!=="via"||e.x>=4); }), lRet.length+" / "+lPlein.length+" candidat(s)");
+/* la masse ne passe nulle part sous la zone d'antenne ni à son pied : rien à quoi glisser */
+V.modele.plans[0].g[0]={o:[62,20, 70,20, 70,60, 62,60], t:[]};
 let refusMasse="";
-try{ rechTracer(cRet, xL, SPEC); }catch(e){ refusMasse=e.message; }
-const lRet=rechCandidats(cRet, SPEC);
-verifie("masse en retrait : le candidat dont le court-circuit ou le port tombe hors de la masse est refusé, avec la raison",
-        cRet.masse&&/pas de masse de la carte sous son (court-circuit|port)/.test(refusMasse)&&rechSurMasse(cRet, 4.5, 10)&&!rechSurMasse(cRet, 3.5, 10), refusMasse);
-verifie("masse en retrait : il reste des candidats, tous posés sur la masse",
-        lRet.length>0&&lRet.every(function(y){ const t=rechTracer(cRet, y, SPEC); return t.port.x>=4&&t.elements.every(e=>e.type!=="via"||e.x>=4); }), lRet.length+" candidat(s)");
+try{ rechTracer(rechCarteCapturer(), xL, SPEC); }catch(e){ refusMasse=e.message; }
+verifie("aucune masse où glisser : le candidat reste refusé, avec la raison", /pas de masse de la carte sous son (court-circuit|port)/.test(refusMasse), refusMasse);
 ANT.netMasse=-1; V.modele.plans[0].g[0].o=enL;
 verifie("masse non désignée : rectangle, comme avant", rechCarteCapturer().masse===null);
 

@@ -92,11 +92,13 @@ function charge(R,X,R0,sansS){
   return r;
 }
 let ZCHARGE=null;                    // [R,X] : le serveur rend cette charge au lieu d'une résonance
+let ZPORT=0;                         // Ω : la résistance que le port voit au creux (0 : le résultat n'en dit rien)
 function resultat(cand,complet){
   const f=[], s=[];
   for(let k=0;k<=180;k++){ const x=2.0e9+k*5e6; f.push(x); s.push(-cand.profondeur/(1+Math.pow((x-cand.f0)/60e6,2))); }
   let i0=0; s.forEach((v,k)=>{ if(v<s[i0])i0=k; });
   const r=ZCHARGE?charge(ZCHARGE[0],ZCHARGE[1],50):{f, s11_db:s, f0:f[i0], s11_min_db:s[i0]};
+  if(ZPORT&&!ZCHARGE){ r.z0_re=ZPORT; r.z0_im=0; }
   if(complet){
     const rend=RENDEMENT[cand.id]||0.5;
     r.nf2ff={rendement:rend, dmax_dbi:2.1, gain_dbi:2.1+10*Math.log10(rend), gain_realise_dbi:2.0+10*Math.log10(rend), e_norm:[[1,0.5]]};
@@ -230,7 +232,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("chaque finaliste garde son essai rapide, son résultat et son dessin", e.finalistes.every(x=>x.rapide&&x.complet&&
           x.complet.resultat&&x.complet.resultat.nf2ff&&x.complet.dessin&&x.complet.dessin.el[0].id===x.cand.id&&x.complet.dessin.ports));
   verifie("le résumé porte les neuf grandeurs du contrat", Object.keys(e.finalistes[0].complet.resume).join()===
-          "f0,s11_min_db,s11_pire_db,bp_f1,bp_f2,rendement,dmax_dbi,gain_dbi,gain_realise_dbi,diag");
+          "f0,s11_min_db,s11_pire_db,bp_f1,bp_f2,rendement,dmax_dbi,gain_dbi,gain_realise_dbi,recentre,tolerance,diag");
   verifie("… et le carnet de débogage du calcul", Array.isArray(e.finalistes[0].complet.resume.diag.lignes)&&e.finalistes[0].complet.resume.diag.cuivre_ignore===0);
   const c10=e.finalistes.find(x=>x.cand.id==="c10r");
   verifie("c10r (rendement 0,4) est non conforme", c10.complet.conforme===false&&c10.complet.note<0);
@@ -518,30 +520,85 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("retouche : rien à changer → null ; un monopôle sans creux mesuré n'est pas retouché",
             rechRetoucher({id:"x", motif:"mifa", cotes:{d:1}}, {f0:fc, s11_min_db:-20}, {}, SPEC)===null&&
             rechRetoucher({id:"y", motif:"monopole", cotes:{Lm:30, d:4}}, q, {}, SPEC)===null);
-    /* Le F inversé droit, creux mesuré : deux cotes pour deux cibles (fréquence et résistance). */
+    /* LA RETOUCHE PAR SENSIBILITÉS MESURÉES, sur un motif qui obéit à la loi mesurée du F inversé
+       droit (f ∝ bras^−0,67 · écart^0,32, R ∝ 1/bras) — que la retouche NE CONNAÎT PAS : elle doit
+       la retrouver par ses propres mesures, et finir sur la cible. */
+    global.rechAccorder=(c, f0, f)=>{ rechTracer(); return Object.assign({}, c, {id:c.id+"r", cotes:Object.assign({}, c.cotes, {[c.accord||"kd"]:c.cotes[c.accord||"kd"]*f0/f})}); };
     const ifa={id:"i1", motif:"ifa", techno:"pcb", accord:"La", cotes:{La:16.6, d:5.5, ha:6.14, wb:1.2, wf:1.2}};
-    const mes=(f0, R)=>({f0:f0, s11_min_db:-12, diag:{z_re:R, z_im:-20}});
-    let ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
-    const gi=Math.pow(fc/2397e6*Math.pow(1.4, 0.67), 1/0.32);
-    verifie("F inversé désadapté au creux (70 Ω) : bras allongé de R/50, écart d'alimentation élargi pour rattraper la fréquence",
-            ri&&ri.id==="i1s"&&proche(ri.cotes.La, 16.6*1.4, 1e-3)&&gi>1.5&&gi<2.2&&proche(ri.cotes.d, 5.5*gi, 1e-3)&&ri.cotes.ha===6.14&&
-            /^bras × 1,4 et écart d'alimentation × .* 70 Ω/.test(ri.retouche), ri&&ri.retouche);
-    ri=rechRetoucher(ifa, mes(1500e6, 200), {}, SPEC);
-    verifie("loin de la cible : les deux pas sont bornés (bras × 1,4, écart × 2,2)", ri&&proche(ri.cotes.La, 16.6*1.4, 1e-3)&&proche(ri.cotes.d, 5.5*2.2, 1e-3));
-    verifie("creux sur la cible et résistance à 15 % près : rien à retoucher", rechRetoucher(ifa, mes(fc, 55), {}, SPEC)===null);
-    ri=rechRetoucher(ifa, mes(2700e6, 18), {}, SPEC);
-    verifie("résistance basse (18 Ω) : hors de ce qui a été mesuré, la retouche de longueur seule", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche), ri&&ri.retouche);
-    ri=rechRetoucher(ifa, mes(2700e6, 50), {}, SPEC);
-    verifie("résistance juste, creux trop haut : le bras ne bouge pas, l'écart d'alimentation se resserre", ri&&ri.cotes.La===16.6&&ri.cotes.d<5.5&&ri.cotes.d>=1.2, ri&&ri.retouche);
+    const mes=(f0, R, rc)=>Object.assign({f0:f0, s11_min_db:-12, diag:{z_re:R, z_im:-20}}, rc?{recentre:rc}:{});
+    const loi=c=>mes(2397e6*Math.pow(c.cotes.La/16.6, -0.67)*Math.pow(c.cotes.d/5.5, 0.32), 70*16.6/c.cotes.La);
+    let cand=ifa, q0=loi(cand), pts=[rechPoint(cand, q0)], dits=[];
+    for(let passe=0; passe<RECH_RETOUCHES; passe++){
+      const n2=rechRetoucher(cand, q0, {}, SPEC, pts, RECH_RETOUCHES-1-passe);
+      if(!n2)break;
+      dits.push(n2.retouche);
+      const q2=loi(n2);
+      pts.push(rechPoint(n2, q2));
+      if(!n2.sonde){ cand=n2; q0=q2; }
+    }
+    verifie("70 Ω à 2397 MHz : la longueur d'abord (f ∝ 1/L supposé), puis un essai de l'écart d'alimentation, puis le pas calculé, borné à × 1,6 — et c'est fini",
+            dits.length===3&&/^longueur × 0,98 \(résonance mesurée à 2397 MHz, 70 Ω\)$/.test(dits[0])&&
+            /^écart d'alimentation × 1,3 .*essai de sensibilité\)$/.test(dits[1])&&/^longueur × 1,25 et écart d'alimentation × 1,6 .*pas calculé sur les sensibilités mesurées\)$/.test(dits[2]), dits.join(" | "));
+    const J=rechSensibilite(pts.slice(0, 3), [0, 0]);
+    verifie("… les sensibilités retrouvées sont celles de la loi : f ∝ L^−0,67 · d^0,32, R ∝ 1/L, l'écart sans effet sur R",
+            proche(J.a[0], -0.67, 1e-6)&&proche(J.a[1], -1, 1e-6)&&proche(J.b[0], 0.32, 1e-6)&&proche(J.b[1], 0, 1e-6), JSON.stringify(J));
+    verifie("… le creux est resté au centre de la bande et la résistance est passée de 70 à 57 Ω, à moins de 15 % de 50 : plus rien à retoucher",
+            proche(q0.f0/fc, 1, 0.01)&&proche(q0.diag.z_re, 57, 0.5)&&proche(cand.cotes.La/16.6, 0.982*1.25, 0.01)&&proche(cand.cotes.d, 5.5*1.6, 1e-6)&&
+            proche(cand.pas[0], Math.log(cand.cotes.La/16.6), 1e-9)&&cand.cotes.ha===6.14&&!cand.sonde, JSON.stringify([q0.f0, q0.diag.z_re, cand.cotes]));
+    verifie("creux dans la bande et résistance à 15 % près : rien à retoucher", rechRetoucher(ifa, mes(fc, 55), {}, SPEC, [], 2)===null);
+    verifie("un essai de sensibilité n'est pas lancé à la dernière retouche : personne ne s'en servirait", rechRetoucher(ifa, mes(fc, 70), {}, SPEC, [], 0)===null&&
+            rechRetoucher(ifa, mes(fc, 70), {}, SPEC, [], 1).sonde===true);
+    let ri=rechRetoucher(ifa, mes(2700e6, 18), {}, SPEC, [], 2);
+    verifie("creux hors bande, rien de mesuré encore : la longueur seule, quelle que soit la résistance", ri&&ri.cotes.d===5.5&&proche(ri.cotes.La, 16.6*2700e6/fc, 1e-6)&&/^longueur × 1,11 /.test(ri.retouche), ri&&ri.retouche);
+    /* LA BANDE SE CENTRE : creux dans la bande, mais la courbe gagnerait à glisser de −1,5 % */
+    ri=rechRetoucher(ifa, mes(2460e6, 50, {k:0.985, gain_db:1.2}), {}, SPEC, [], 2);
+    verifie("bande à recentrer (−1,5 %, 1,2 dB à gagner) : la longueur × 1/0,985, et c'est dit", ri&&proche(ri.cotes.La, 16.6/0.985, 1e-6)&&/bande recentrée/.test(ri.retouche), ri&&ri.retouche);
+    verifie("… un gain attendu sous 0,3 dB ne vaut pas un calcul", rechRetoucher(ifa, mes(2460e6, 50, {k:0.985, gain_db:0.2}), {}, SPEC, [], 2)===null);
+    /* une cote d'adaptation SOURDE (le F à méandres et son écart, mesuré) : essayée, sans effet → plus rien à tenter */
+    const sourds=[{p:[0, 0], m:[Math.log(fc), Math.log(70)], re:0}, {p:[0, Math.log(1.3)], m:[Math.log(fc*1.004), Math.log(71)], re:0}];
+    verifie("cote d'adaptation essayée sans effet : elle est écartée, le motif n'a que sa longueur", rechRetoucher(ifa, mes(fc, 70), {}, SPEC, sourds, 2)===null);
+    /* la résistance est à reprendre : l'essai passe AVANT une seconde retouche de longueur, dès que la longueur est mesurée */
+    const unPas=[{p:[0, 0], m:[Math.log(2342e6), Math.log(85)], re:0}, {p:[-0.042, 0], m:[Math.log(2417e6), Math.log(77)], re:0}];
+    ri=rechRetoucher(Object.assign({}, ifa, {pas:[-0.042, 0]}), mes(2417e6, 77, {k:1.01, gain_db:0.4}), {}, SPEC, unPas, 2);
+    verifie("77 Ω, bande encore à recentrer, longueur déjà mesurée : l'essai de sensibilité d'abord, pas une seconde retouche de longueur",
+            ri&&ri.sonde===true&&proche(ri.cotes.d, 5.5*1.3, 1e-6)&&proche(ri.pas[1], Math.log(1.3), 1e-9)&&ri.pas[0]===-0.042, ri&&ri.retouche);
+    verifie("un réglage déjà simulé sur cette carte n'est pas recalculé ; le même réglage sur l'autre carte, si",
+            rechDejaVu(unPas, [-0.0425, 0])&&!rechDejaVu(unPas, [-0.042, 0], true)&&!rechDejaVu(unPas, [-0.06, 0])&&!rechDejaVu(unPas, undefined));
+    verifie("un motif sans cote d'adaptation déclarée n'est jamais sondé", rechRetoucher({id:"b", motif:"brin", accord:"L", cotes:{L:30}}, mes(fc, 70), {}, SPEC, [], 2)===null);
+    /* la carte réelle décale tout : ses points ne se comparent qu'entre eux, mais les sensibilités de l'équivalente servent */
+    const Jre=rechSensibilite(pts.slice(0, 3).concat([{p:[0, 0], m:[Math.log(2.2e9), Math.log(30)], re:1}]), [0, 0]);
+    verifie("un point de la carte réelle ne fausse pas les sensibilités mesurées sur l'équivalente", proche(Jre.a[0], -0.67, 1e-6)&&proche(Jre.b[0], 0.32, 1e-6));
+    ri=rechRetoucher(ifa, mes(fc*0.93, 62), {}, SPEC, pts.slice(0, 3), 1);
+    verifie("sur la carte réelle (creux 7 % trop bas, 62 Ω), sensibilités déjà mesurées : le pas à deux cotes d'emblée", ri&&!ri.sonde&&ri.cotes.La>16.6&&ri.cotes.d>5.5&&/pas calculé/.test(ri.retouche), ri&&ri.retouche);
     let refus=1;
     global.rechTracer=()=>{ if(refus-->0)throw new Error("déborde"); return {}; };
-    ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
-    verifie("la zone refuse le pas entier : la moitié du pas (racine des deux facteurs)", ri&&proche(ri.cotes.La, 16.6*Math.sqrt(1.4), 1e-3)&&proche(ri.cotes.d, 5.5*Math.sqrt(gi), 1e-3));
+    const plein=ri; ri=rechRetoucher(ifa, mes(fc*0.93, 62), {}, SPEC, pts.slice(0, 3), 1);
+    verifie("la zone refuse le pas entier : la moitié du pas, sur les deux cotes", ri&&proche(ri.pas[0], plein.pas[0]/2, 1e-9)&&proche(ri.pas[1], plein.pas[1]/2, 1e-9)&&
+            proche(ri.cotes.La, 16.6*Math.exp(plein.pas[0]/2), 1e-6));
     global.rechTracer=()=>{ throw new Error("déborde"); };
-    ri=rechRetoucher(ifa, mes(2397e6, 70), {}, SPEC);
-    verifie("la zone refuse les deux : la retouche de longueur seule, comme avant", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche), ri&&ri.retouche);
-    ri=rechRetoucher(Object.assign({}, ifa, {motif:"mifa"}), mes(2397e6, 70), {}, SPEC);
-    verifie("un F à méandres garde la retouche de longueur seule (son écart ne règle rien, mesuré)", ri&&ri.cotes.d===5.5&&/^longueur × /.test(ri.retouche));
+    verifie("la zone refuse tout : rien à retoucher", rechRetoucher(ifa, mes(fc*0.93, 62), {}, SPEC, pts.slice(0, 3), 1)===null);
+    global.rechTracer=()=>({});
+    ri=rechRetoucher(Object.assign({}, ifa, {cotes:Object.assign({}, ifa.cotes, {d:1.3})}), mes(fc, 30), {}, SPEC,
+                     [{p:[0, 0], m:[Math.log(fc), Math.log(30)], re:0}, {p:[0, 0.3], m:[Math.log(fc), Math.log(20)], re:0}], 2);
+    verifie("un écart d'alimentation qui passerait sous la largeur de piste est refusé (demi-pas, sinon rien)", ri===null||ri.cotes.d>=1.2, ri&&JSON.stringify(ri.cotes));
+    /* LE RECENTRAGE ET LA TENUE AUX TOLÉRANCES, lus sur la courbe : un V de 0,1 dB/MHz, creux à −30 dB, 0,6 % au-dessus du centre */
+    const fv=[], sv=[], f0v=fc*1.006;
+    for(let x=2.0e9; x<=2.9e9; x+=1e6){ fv.push(x); sv.push(-30+Math.abs(x-f0v)/1e7); }
+    const rv={f:fv, s11_db:sv, f0:f0v, s11_min_db:-30}, rcv=rechRecentre(rv, SPEC), tv=rechTolerance(rv, SPEC);
+    const pireV=k=>-30+Math.max(Math.abs(SPEC.f1/k-f0v), Math.abs(SPEC.f2/k-f0v))/1e7;
+    verifie("recentrage : le glissement qui égalise les deux bords de la bande (−0,5 % au pas de 0,25 %), et ce qu'il gagne",
+            proche(rcv.k, 0.995, 1e-9)&&proche(rcv.gain_db, pireV(1)-pireV(0.995), 0.02)&&rcv.gain_db>1, JSON.stringify(rcv));
+    verifie("tolérance : le pire S11 de la courbe glissée de ± 2 %, le pire des deux sens", tv.pct===2&&proche(tv.s11_pire_db, Math.max(pireV(0.98), pireV(1.02)), 0.01), JSON.stringify(tv));
+    verifie("… null quand la bande simulée ne couvre pas le glissement", rechTolerance({f:[2.39e9, 2.5e9], s11_db:[-20, -20]}, SPEC)===null);
+    const fic=(conforme, tol, reseau)=>({resultat:{}, conforme:conforme, note:1, resume:Object.assign({tolerance:tol==null?undefined:{pct:2, s11_pire_db:tol}}, reseau?{reseau:{}}:{})});
+    verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, devant le réseau",
+            rechFragile(fic(true, -9), SPEC)&&!rechFragile(fic(true, -11), SPEC)&&!rechFragile(fic(false, -5), SPEC)&&!rechFragile(fic(true, null), SPEC)&&
+            [fic(true, -11), fic(true, -9), fic(true, -11, true), fic(false, -5)].map(rechRangFiche).join()==="3,2,1,0");
+    verifie("sur la carte réelle, un recentrage qui promet 3 dB ou plus vaut un calcul, même conforme et solide",
+            rechARecentrer(Object.assign(fic(true, -11), {resume:{recentre:{k:0.97, gain_db:7.2}}}))&&!rechARecentrer(Object.assign(fic(true, -11), {resume:{recentre:{k:0.99, gain_db:1.5}}}))&&!rechARecentrer(fic(true, -11)));
+    verifie("à retoucher encore : non conforme, ou conforme mais fragile ; « mieux » = le rang d'abord, puis la note",
+            rechInsuffisant(fic(false, -5))&&rechInsuffisant(fic(true, -9))&&!rechInsuffisant(fic(true, -11))&&
+            rechMieux(fic(true, -11), Object.assign(fic(true, -9), {note:5}))&&!rechMieux(fic(true, -9), fic(true, -9))&&rechMieux(Object.assign(fic(true, -9), {note:2}), fic(true, -9)));
     delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
@@ -577,6 +634,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   delete STOCK["antenne.recherche.part"];
   verifie("part du devis consommée : 1 tant que rien n'est mesuré, puis la première mesure", rechPart("complet")===1&&rechPart("complet",0.3)===0.3&&rechPart("complet")===0.3&&rechPart("rapide")===1);
   verifie("… elle monte d'un coup (0,6), redescend lentement (0,7·0,6 + 0,3·0,2 = 0,48) et ne dépasse pas 1", rechPart("complet",0.6)===0.6&&rechPart("complet",0.2)===0.48&&rechPart("complet",3)===1);
+  delete STOCK["antenne.recherche.part"];
+  verifie("la carte réelle a sa part : celle des simulations complètes tant qu'aucune vérification n'a tourné, puis la sienne",
+          rechPart("reelle")===1&&rechPart("complet",0.3)===0.3&&rechPart("reelle")===0.3&&rechPart("reelle",0.2)===0.2&&rechPart("reelle")===0.2&&rechPart("complet")===0.3);
   delete STOCK["antenne.recherche.part"];
   p=rechPlan(B(900),20,30,60,false);
   verifie("900 s tout juste : rien n'est réduit, et c'est dit", p.essais===20&&p.finalistes===5&&p.reduit===false&&/suffit/.test(p.texte));
@@ -743,7 +803,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     raz(); await rechLancer(true);
     let e=RECH.etat, fin=e.finalistes[e.meilleur];
     verifie("non conforme sur la carte réelle : le retenu est retouché d'après SA mesure, reposé et resimulé une fois", POSES_R.join()==="c08r,c08rs"&&
-            LANCES.length===26&&LANCES[25].cand.id==="c08rs"&&LANCES[25].complet&&proche(ACCORDS[ACCORDS.length-1][1]/FC,0.95,0.01), POSES_R.join()+" "+LANCES.length);
+            LANCES.length===26&&LANCES[25].cand.id==="c08rs"&&LANCES[25].complet&&proche(ACCORDS[ACCORDS.length-1][1]/ACCORDS[ACCORDS.length-1][2],0.95,0.01)&&fin.points.filter(x=>x.re===1).length===0, POSES_R.join()+" "+LANCES.length);
     verifie("la retouche fait mieux : elle est gardée, conforme, et le retenu EST le motif retouché (candidat et dessin)", e.phase==="fini"&&e.reelle.conforme===true&&
             fin.cand.id==="c08rs"&&dessinDe(fin)==="c08rs"&&e.reelle_essai===null&&/sur la carte réelle — mieux, gardé$/.test(e.reelle.resume.retouche),
             JSON.stringify([e.reelle.conforme,fin.cand.id,e.reelle.resume.retouche]));
@@ -810,6 +870,51 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
             JSON.stringify([e.reelle.conforme, POSES_R, LANCES.length, e.reelle.resume.reseau&&e.reelle.resume.reseau.s11_pire_db_brut]));
     global.rechCandidats=cands0;
     global.rechReellePoser=poserReelle;
+  }
+
+  /* ----------------------------------------------------------------------- */
+  console.log("13. L'essai de sensibilité dans la boucle, le temps maxi, le journal des simulations");
+  {
+    /* chaque finaliste : un essai de sensibilité (il ne fait pas mieux, mais il mesure), puis le pas qui s'en sert */
+    const vraie=rechRetoucher, vus=[], JOURNAL=[];
+    global.rechRetoucher=(cand, q, c, sp, points, reste)=>{
+      vus.push([cand.id, (points||[]).length, reste]);
+      if(/s$/.test(cand.id))return null;
+      return points.length<2?Object.assign({}, cand, {id:cand.id+"s", sonde:true, pas:[0, 0.26], f0:cand.f0*1.05, retouche:"écart × 1,3 (essai de sensibilité)"})
+                            :Object.assign({}, cand, {id:cand.id+"s", pas:[0.1, 0.3], profondeur:cand.profondeur+8, retouche:"pas calculé"});
+    };
+    global.PRJ={dispo:true}; global.PRJ_ROUTE="/api/projet";
+    global.prjPost=(route, doc)=>{ JOURNAL.push([route, JSON.parse(JSON.stringify(doc))]); return Promise.resolve({}); };
+    reellePossible=false; ZPORT=60;
+    raz(); await rechLancer(true);
+    global.rechRetoucher=vraie; ZPORT=0;
+    const e=RECH.etat, x=e.finalistes[0], id0=x.cand.id.replace(/s$/, "");
+    verifie("un essai de sensibilité qui ne fait pas mieux n'arrête pas la retouche : il laisse son point, et le pas suivant s'en sert",
+            vus.slice(0, 3).map(v=>v.join(":")).join()===[id0+":1:3", id0+":2:2", id0+"s:3:1"].join()&&x.cand.id===id0+"s"&&!x.cand.sonde&&
+            x.points.length===3&&x.points[1].p[1]===0.26&&x.points[2].p[0]===0.1&&
+            /essai de sensibilité\) — mesuré, motif précédent gardé ; puis pas calculé — mieux, gardé$/.test(x.complet.resume.retouche), JSON.stringify(vus.slice(0, 3))+" "+x.complet.resume.retouche);
+    const jl=JOURNAL.filter(j=>j[0]==="/api/projet/journal").map(j=>j[1].lignes[0]), sims=jl.filter(l=>l.type==="simulation");
+    const lc=sims.find(l=>l.phase==="complet"&&l.pas);
+    verifie("journal : la carte une fois, sous son empreinte, puis une ligne par calcul fini — essais rapides, simulations complètes, essais de sensibilité compris",
+            jl[0].type==="carte"&&jl[0].id===rechEmpreinte(RECH.carte)&&jl[0].carte.L===20&&jl.filter(l=>l.type==="carte").length===1&&
+            sims.length===LANCES.filter(l=>l.cand.id!=="c07").length&&sims.every(l=>l.carte===jl[0].id)&&sims.some(l=>l.phase==="rapide")&&
+            sims.filter(l=>l.phase==="complet").length===LANCES.filter(l=>l.complet).length, jl.length+" ligne(s) pour "+LANCES.length+" calcul(s)");
+    verifie("… chaque ligne dit le motif, ses cotes, son réglage, ce que le port a mesuré et la courbe réduite (MHz, dB)",
+            lc&&lc.motif&&lc.techno&&lc.cotes&&lc.pas.length===2&&lc.f0>2e9&&lc.z[0]===60&&lc.f1===SPEC.f1&&lc.s11_pire_db<0&&lc.rendement>0&&
+            lc.courbe.length>20&&lc.courbe.length<=RECH_JOURNAL_PTS&&lc.courbe[0][0]===2000&&lc.courbe[0][1]<0, lc&&JSON.stringify(lc).slice(0, 300));
+    PRJ.dispo=false; JOURNAL.length=0;
+    rechJournal("complet", x.cand, x.complet);
+    verifie("sans dossier de projets joignable : rien n'est envoyé, et rien ne casse", JOURNAL.length===0);
+    delete global.PRJ; delete global.PRJ_ROUTE; delete global.prjPost;
+    /* le temps maxi ne borne que la retouche d'un finaliste déjà conforme */
+    const garde=RECH.etat, il_y_a=sec=>new Date(Date.now()-sec*1000).toISOString();
+    RECH.etat={debut:il_y_a(600), plan:{budget_s:900, complet_s:400, finalistes:2}};
+    const reste600=rechTempsReste();
+    RECH.etat.debut=il_y_a(800);
+    const reste800=rechTempsReste();
+    RECH.etat.plan.budget_s=0;
+    verifie("temps maxi : une simulation complète de plus doit y tenir (600 + 200 ≤ 900, pas 800 + 200) ; sans limite, toujours", reste600===true&&reste800===false&&rechTempsReste()===true);
+    RECH.etat=garde;
   }
 
   console.log("\n"+ok+" vérification(s) réussie(s), "+ko.length+" ratée(s)");

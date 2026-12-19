@@ -558,13 +558,17 @@ function rrBande(q){
 /* `reseau` = un réseau d'adaptation est en jeu (ici ou sur l'autre carte) : la
    ligne « brut » paraît, et f₀, le creux et la bande sont dits de l'antenne
    NUE — c'est ce que rechResume (42) garde, le réaccord en a besoin. */
-function rrGrandeurs(q,reseau){
-  const rs=q.reseau, nue=reseau?", antenne seule":"";
+function rrGrandeurs(q,reseau,spec){
+  const rs=q.reseau, nue=reseau?", antenne seule":"", t=q.tolerance;
+  /* la tenue aux tolérances (rechTolerance, 42) : le pire S11 de la courbe glissée, et ce qu'il en reste du S11 demandé */
+  const tol=!t?"non évaluée (la bande simulée ne couvre pas ce glissement)":
+    rrDb(t.s11_pire_db)+(spec&&spec.s11_db!=null?(t.s11_pire_db<=+spec.s11_db?" — tient le S11 demandé":" — ne tient plus le S11 demandé"):"");
   return [["Fréquence de résonance f₀"+nue,rrHz(q.f0)],
           ["S11 à la résonance"+nue,rrDb(q.s11_min_db)],
           ["S11 au pire dans la bande"+(reseau?", avec le réseau d'adaptation":""),rs||!reseau?rrDb(q.s11_pire_db):"sans réseau"]]
     .concat(reseau?[["S11 au pire dans la bande, antenne seule (brut)",rs?rrDb(rs.s11_pire_db_brut):rrDb(q.s11_pire_db)]]:[],
-         [["Bande sous −10 dB"+nue,rrBande(q)],
+         [["S11 au pire dans la bande si la réponse glisse de ± "+rrNbc(t?t.pct:2,0)+" % (tolérances de fabrication)",tol],
+          ["Bande sous −10 dB"+nue,rrBande(q)],
           ["Rendement de rayonnement",rrRend(q.rendement)],
           ["Directivité maximale",q.dmax_dbi==null?"non mesurée":rrDb(q.dmax_dbi,"dBi")],
           ["Gain (IEEE, désadaptation exclue)",q.gain_dbi==null?"non mesuré":rrDb(q.gain_dbi,"dBi")],
@@ -735,7 +739,7 @@ function rechRapportHtml(etat,spec,carte){
         rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],[rrValeur(e.obtenu)],
                  e.voulu==null?"sans objet":e.ok==null?"non mesuré":rrOuiNon(e.ok)])))
       :'<p class="sous">La notation n\'a rendu aucun détail par critère.</p>';
-    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],rrGrandeurs(q,!!q.reseau).map(g=>rrLigne([g[0],[g[1]]])));
+    h+=rrTable(["Grandeur mesurée (simulation complète)","#Valeur"],rrGrandeurs(q,!!q.reseau,spec).map(g=>rrLigne([g[0],[g[1]]])));
     if(q.rendement==null)
       h+='<p class="sous">Rendement, directivité et gain absents : ce résultat ne porte pas de champ lointain exploitable. '+
          'Les critères qui en dépendent ne sont pas tenus pour acquis.</p>';
@@ -758,7 +762,7 @@ function rechRapportHtml(etat,spec,carte){
           return rrLigne([esc(e.critere),[e.voulu==null?"sans limite":rrValeur(e.voulu)],
                           [o?rrValeur(o.obtenu):"—"],tenu(o),[r?rrValeur(r.obtenu):"—"],tenu(r)]);
         }));
-      const rz=!!(q.reseau||qr.reseau), ge=rrGrandeurs(q,rz), gr=rrGrandeurs(qr,rz);
+      const rz=!!(q.reseau||qr.reseau), ge=rrGrandeurs(q,rz,spec), gr=rrGrandeurs(qr,rz,spec);
       h+=rrTable(["Grandeur mesurée","#Carte équivalente","#Carte réelle"],ge.map((g,i)=>rrLigne([g[0],[g[1]],[gr[i][1]]])));
       const fr=pr?pr.f0:qr.f0, sr=pr?pr.s11_pire_db:qr.s11_pire_db;      // le même motif sur les deux cartes
       if(isFinite(q.f0)&&isFinite(fr)&&q.f0>0)
@@ -885,6 +889,8 @@ function rechRapportHtml(etat,spec,carte){
            'les autres finalistes ne l\'ont pas été, et l\'un d\'eux pourrait s\'y comporter mieux. Le motif retenu reste à mesurer sur un prototype.'
       :'<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
        '<b>La vérification sur la carte réelle n\'a pas eu lieu</b> ('+esc(reelRaison)+') : le motif retenu est à resimuler sur la carte réelle, puis à mesurer.')+'</li>'+
+     '<li><b>Tolérances de fabrication.</b> La tenue annoncée est lue sur la courbe simulée, glissée de ± 2 % en fréquence (l\'ordre de grandeur d\'un écart de permittivité ou de gravure) : '+
+       'elle n\'a pas été resimulée avec un substrat ou des cotes décalés, et ne dit rien d\'un défaut qui déformerait la réponse.</li>'+
      (tk==="cms"?'<li><b class="rouge">Antenne CMS : empreinte de la fiche, rayonnant générique.</b> L\'empreinte et le dégagement de masse sont ceux saisis d\'après la fiche du fabricant'+
        (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+
        ', mais l\'élément rayonnant est un modèle générique (bloc céramique sur un brin court) : ce n\'est le modèle d\'aucune référence du commerce. '+

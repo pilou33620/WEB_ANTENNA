@@ -182,6 +182,27 @@ fn banc() {
         (poster("/api/projet/recherche", r#"{"nom": "Autre", "rapport": "x"}"#).code, poster("/api/projet/recherche", r#"{"nom": "Essai é", "rapport": {}}"#).code, projets.join("Autre").exists()),
         (422, 422, false),
     );
+    let journal = projets.join("journal-simulations.jsonl");
+    let r1 = poster("/api/projet/journal", r#"{"lignes": [{"type": "carte", "id": "a1"}, {"type": "simulation", "note": "été\nfini"}]}"#);
+    let r2 = poster("/api/projet/journal", r#"{"lignes": [{"type": "simulation", "f0": 2450000000}]}"#);
+    let lu = fs::read_to_string(&journal).unwrap_or_default();
+    b.verifier(
+        "journal des simulations : chaque objet est AJOUTÉ sur sa ligne, à la racine des projets, d'un appel à l'autre",
+        (r1.code, r2.code, lu.lines().count(), lu.ends_with('\n'), lu.lines().all(|l| l.starts_with('{') && l.ends_with('}')), lu.lines().nth(2).is_some_and(|l| l.contains("2450000000"))),
+        (200, 200, 3, true, true, true),
+    );
+    b.verifier(
+        "journal des simulations : ce qui n'est pas une liste d'objets est refusé, et rien n'est ajouté",
+        (poster("/api/projet/journal", r#"{"lignes": [{"a": 1}, 2]}"#).code, poster("/api/projet/journal", r#"{"lignes": "x"}"#).code, fs::read_to_string(&journal).unwrap_or_default().lines().count()),
+        (422, 422, 3),
+    );
+    fs::write(&journal, format!("{}{{\"coupee\": \n", fs::read_to_string(&journal).unwrap_or_default())).unwrap();
+    let relu = lire("/api/projet/journal");
+    b.verifier(
+        "journal des simulations : relu ligne par ligne pour le modele appris, une ligne coupee sautee",
+        (relu.code, match &relu.json()["lignes"] { antenne_modele::Json::Liste(l) => Some(l.len()), _ => None }, relu.json()["lignes"][2]["f0"].as_i64()),
+        (200, Some(3), Some(2450000000)),
+    );
     b.verifier("projet : un nom qui sort du dossier est refusé", poster("/api/projet/enregistrer", r#"{"nom": "../dehors"}"#).code, 422);
     b.verifier("projet : --projets et les fils rangés n'écrivent que les fils dans le réglage du poste",
                fs::read_to_string(maison.join(".antenne-openems.json")).unwrap_or_default(), r#"{"fils":3}"#.to_string());

@@ -532,6 +532,7 @@ function rechBatir(box){
       rechChamp("finalistes", "Finalistes", "", "Nombre de motifs resimulés en complet", ' min="1" step="1"')+
       rechChamp("budget_min", "Temps maxi", "min (0 : sans limite)", "Durée maximale de toute la recherche : l'outil réduit seul les essais et les finalistes pour la tenir, et le dit", ' min="0"')+
     '</div><p class="rechPlan" data-rech-plan></p></fieldset>'+
+    '<p class="rechNote" data-rech-appr></p>'+
     '<ul class="rechErreurs" data-rech-erreurs></ul><ul class="rechAvis" data-rech-avis></ul><p class="rechMsg" data-rech-msg></p>'+
     '<pre class="rechDevis" data-rech-devis hidden></pre><div id="rechSuivi"></div>'+
     '<div class="rechBoutons">'+
@@ -539,6 +540,7 @@ function rechBatir(box){
       '<button class="tb on" data-rech-lancer>Lancer la recherche</button>'+
       '<button class="tb" data-rech-arreter>Arrêter</button>'+
       '<button class="tb" data-rech-rapport>Rapport</button>'+
+      '<button class="tb" data-rech-fabriquer title="Des cartes tirées au hasard, chacune taillée pour un type d\'antenne, une recherche entière sur chacune : chaque simulation rejoint le journal dont le modèle appris se nourrit. À lancer la nuit.">Fabriquer des données…</button>'+
       '<button class="tb" data-rech-fermer>Fermer</button></div>';
 
   box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechGarder(); rechRendre(); });
@@ -569,6 +571,12 @@ function rechBatir(box){
   box.querySelector("[data-rech-lancer]").onclick=()=>{ rechGarder(); appel("rechLancer"); };
   box.querySelector("[data-rech-arreter]").onclick=()=>appel("rechArreter");
   box.querySelector("[data-rech-rapport]").onclick=()=>appel("rechRapportOuvrir");
+  box.querySelector("[data-rech-fabriquer]").onclick=function(){
+    const n=parseInt(window.prompt("Combien de cartes au hasard ? (1 à 6 minutes chacune ; il en faut au moins 8 par type d'antenne)", "80"), 10);
+    if(n>0&&typeof apprFabriquer==="function")apprFabriquer(n).catch(err=>{ RECH_UI.msg=String(err&&err.message||err).split("\n")[0]; rechRendre(); });
+  };
+  /* ce que le journal contient et ce que le modèle vaut : relu à l'ouverture du panneau */
+  if(typeof apprCharger==="function"&&!APPR.lignes)apprCharger().then(()=>rechRendre(), ()=>{});
   box.querySelector("[data-rech-fermer]").onclick=()=>{ rechZoneTraceFin(); box.hidden=true; rechZonePlacer(); rechZone3d(); };
 }
 
@@ -625,6 +633,7 @@ function rechRendre(){
   box.querySelector("[data-rech-patch]").hidden=!s.technos.includes("patch");
   // ce que le budget a laissé (42-recherche.js l'écrit dans RECH.etat.plan)
   box.querySelector("[data-rech-plan]").textContent=RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
+  box.querySelector("[data-rech-appr]").textContent=typeof apprEtat==="function"?apprEtat():"";
   box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
   box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";
   const tr=box.querySelector("[data-rech-tracer]");

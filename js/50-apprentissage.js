@@ -1,0 +1,346 @@
+"use strict";
+/* ============================================================================
+   L'APPRENTISSAGE — un petit modèle appris du journal des simulations
+   ============================================================================
+   CE QU'IL FAIT. Il prédit, pour un candidat sur une carte, la fréquence du creux
+   et la résistance qu'il présente EN SIMULATION COMPLÈTE, à partir de ses cotes et
+   de la carte. La recherche s'en sert pour donner à un finaliste sa longueur de
+   départ, à la place du réaccord d'après l'essai rapide — mesuré : un essai rapide
+   annonçait 6089 MHz là où la simulation complète a vu 4748 MHz, 28 % d'écart.
+
+   CE QU'IL NE FAIT PAS. Il n'écarte aucun candidat et ne juge rien : la simulation
+   reste le juge, et la retouche mesurée rattrape une longueur de départ fausse. Une
+   mauvaise prédiction coûte un calcul, pas un mauvais résultat.
+
+   QUAND IL SERT. Jamais tant qu'il n'a pas fait ses preuves. Un modèle par motif,
+   VALIDÉ EN LAISSANT UNE CARTE DE CÔTÉ à tour de rôle (il ne connaît pas la carte
+   qu'il prédit) : il n'est actif que si son erreur sur la fréquence est plus
+   petite que celle du réaccord d'après l'essai rapide, mesurée sur les mêmes
+   simulations, avec au moins APPR_MIN_LIGNES simulations de APPR_MIN_CARTES cartes.
+
+   LE MODÈLE. Une loi de puissance par motif, ajustée par moindres carrés amortis :
+   ln f et ln R linéaires en ln du substrat, de la zone, de la carte, et de chaque
+   cote du motif. LA FRÉQUENCE VISÉE N'EST PAS UN TRAIT : les finalistes du journal
+   sont déjà réaccordés, leur creux est près du centre de la bande, et un modèle qui
+   la verrait apprendrait « le creux est là où on le veut » au lieu du cuivre. C'est la forme des lois mesurées à la main
+   (f ∝ bras^−0,67 · écart^0,32) ; quelques dizaines de coefficients, calculés dans
+   la page en une milliseconde, sans aucun service extérieur.
+   shortcut: une loi de puissance, sans interaction entre traits ; passer à des
+   arbres quand le journal aura quelques milliers de lignes et que l'erreur stagne.
+
+   LES DONNÉES. `journal-simulations.jsonl` (42-recherche.js l'écrit). La fabrique
+   (apprFabriquer) le remplit sans personne : des cartes tirées au hasard, une
+   recherche entière sur chacune.
+   ============================================================================ */
+const APPR={lignes:null, cartes:{}, modeles:{}, fabrique:null};
+const APPR_MIN_LIGNES=60, APPR_MIN_CARTES=8;      // par motif : simulations complètes, cartes distinctes
+const APPR_AMORTI=1;                               // l'amortissement des moindres carrés, traits réduits
+
+/* Les traits communs à tous les motifs : le substrat, la zone, la carte, la place. */
+function apprTraitsCarte(carte, place){
+  const R=rechRepere(carte), die=(carte.pile||[]).filter(c=>c.k==="die"&&c.ep>0);
+  const h=die.reduce((s, c)=>s+c.ep, 0)||1, er=die.reduce((s, c)=>s+c.ep*(+c.er||1), 0)/h||1;
+  /* la part de l'emprise que la masse couvre vraiment (1 : rectangle plein) */
+  const aire=p=>Math.abs(p.reduce((s, a, i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1], 0))/2;
+  const masse=carte.masse?carte.masse.reduce((s, v)=>s+aire(v.o)-v.t.reduce((u, t)=>u+aire(t), 0), 0)/(carte.L*carte.W):1;
+  const pos=place&&place.pos;
+  return {"ln h":Math.log(h), "ln er":Math.log(er), "ln zone long":Math.log(R.a), "ln zone prof":Math.log(R.p),
+          "ln carte L":Math.log(carte.L), "ln carte W":Math.log(carte.W), "ln masse prof":Math.log(Math.max(R.masse, 0.1)), "masse":masse,
+          "place":pos==="debut"?-1:pos==="fin"?1:0};
+}
+/* … plus les cotes du motif : ln d'une cote positive, 0 sinon (un drapeau éteint). */
+function apprTraits(carte, cand){
+  const t=apprTraitsCarte(carte, cand.place);
+  Object.keys(cand.cotes||{}).forEach(function(k){
+    const v=cand.cotes[k];
+    if(typeof v==="number"&&isFinite(v))t["cote "+k]=v>0?Math.log(v):0;
+  });
+  return t;
+}
+
+/* MOINDRES CARRÉS AMORTIS sur des traits centrés-réduits. `X` : des objets {trait: valeur} ; `y` :
+   la cible. → {noms, moy, ecart, w, b} ; prédire = b + Σ w·(x − moy)/ecart. Un trait constant
+   (écart nul) ne pèse rien. */
+function apprAjuster(X, y){
+  const noms=[...new Set(X.flatMap(x=>Object.keys(x)))].sort(), n=X.length, d=noms.length;
+  const col=j=>X.map(x=>+x[noms[j]]||0);
+  const moy=noms.map((_, j)=>col(j).reduce((s, v)=>s+v, 0)/n);
+  const ecart=noms.map((_, j)=>Math.sqrt(col(j).reduce((s, v)=>s+(v-moy[j])*(v-moy[j]), 0)/n));
+  const b=y.reduce((s, v)=>s+v, 0)/n;
+  const Z=X.map(x=>noms.map((k, j)=>ecart[j]>1e-9?((+x[k]||0)-moy[j])/ecart[j]:0));
+  /* (ZᵀZ + αI) w = Zᵀ(y − b), par élimination de Gauss */
+  const A=noms.map((_, i)=>noms.map((_, j)=>Z.reduce((s, z)=>s+z[i]*z[j], 0)+(i===j?APPR_AMORTI:0))
+                           .concat(Z.reduce((s, z, k)=>s+z[i]*(y[k]-b), 0)));
+  for(let i=0; i<d; i++){
+    let p=i;
+    for(let r=i+1; r<d; r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;
+    [A[i], A[p]]=[A[p], A[i]];
+    for(let r=0; r<d; r++){
+      if(r===i)continue;
+      const k=A[r][i]/A[i][i];
+      for(let c=i; c<=d; c++)A[r][c]-=k*A[i][c];
+    }
+  }
+  return {noms:noms, moy:moy, ecart:ecart, w:noms.map((_, i)=>A[i][d]/A[i][i]), b:b};
+}
+function apprEvaluer(m, x){
+  return m.noms.reduce((s, k, j)=>s+(m.ecart[j]>1e-9?m.w[j]*((+x[k]||0)-m.moy[j])/m.ecart[j]:0), m.b);
+}
+
+/* Les exemples d'un motif, tirés du journal : une simulation COMPLÈTE sur la carte équivalente,
+   creux mesuré. `premier` : le finaliste tel que le réaccord D'APRÈS L'ESSAI RAPIDE l'a livré
+   (aucune retouche encore, et pas une longueur donnée par le modèle : `depart`) — c'est là que
+   se mesure l'erreur de la voie sans modèle, qui visait le centre de la bande. */
+function apprExemples(lignes, cartes, motif){
+  return lignes.filter(l=>l.type==="simulation"&&l.phase==="complet"&&l.motif===motif&&!l.sans_resonance&&l.f0>0&&cartes[l.carte]&&l.cotes)
+    .map(function(l){
+      const fc=(l.f1+l.f2)/2;
+      try{
+        return {x:apprTraits(cartes[l.carte], l), f:Math.log(l.f0), r:l.z&&l.z[0]>0?Math.log(l.z[0]):null,
+                carte:l.carte, premier:!l.pas&&l.depart!=="modele", base:Math.log(l.f0/fc)};
+      }catch(_){ return null; }       // une carte du journal illisible ne casse pas l'apprentissage
+    }).filter(Boolean);
+}
+
+/* Le modèle d'un motif et sa validation. → {n, cartes, f, r, erreur, base, actif, raison} :
+   `erreur` et `base` sont les écarts-types (en %) de la fréquence prédite et de celle que le
+   réaccord d'après l'essai rapide a obtenue, sur les premiers calculs des finalistes — le modèle
+   prédisant chaque carte SANS l'avoir vue.
+   shortcut: une fois actif, ses propres départs ne sont plus comparés à rien (la retouche les
+   rattrape) ; les noter aussi, et le désactiver s'il dérive, quand il aura servi sur de vraies cartes. */
+function apprEntrainer(ex){
+  const ids=[...new Set(ex.map(e=>e.carte))], m={n:ex.length, cartes:ids.length, actif:false, erreur:null, base:null};
+  if(ex.length<APPR_MIN_LIGNES||ids.length<APPR_MIN_CARTES){
+    m.manque=true;
+    m.raison="il faut "+APPR_MIN_LIGNES+" simulations complètes de "+APPR_MIN_CARTES+" cartes, il y en a "+ex.length+" de "+ids.length;
+    return m;
+  }
+  let se=0, sb=0, k=0;
+  ids.forEach(function(id){
+    const dedans=ex.filter(e=>e.carte!==id), dehors=ex.filter(e=>e.carte===id&&e.premier);
+    if(!dehors.length)return;
+    const mf=apprAjuster(dedans.map(e=>e.x), dedans.map(e=>e.f));
+    dehors.forEach(function(e){ const d=apprEvaluer(mf, e.x)-e.f; se+=d*d; sb+=e.base*e.base; k++; });
+  });
+  if(!k){ m.raison="aucun premier calcul de finaliste à comparer"; return m; }
+  m.erreur=100*Math.sqrt(se/k); m.base=100*Math.sqrt(sb/k);
+  m.f=apprAjuster(ex.map(e=>e.x), ex.map(e=>e.f));
+  const avecR=ex.filter(e=>e.r!=null);
+  m.r=avecR.length>=APPR_MIN_LIGNES?apprAjuster(avecR.map(e=>e.x), avecR.map(e=>e.r)):null;
+  m.actif=m.erreur<m.base;
+  m.raison=m.actif?"":"son erreur ("+m.erreur.toFixed(1)+" %) n'est pas sous celle du réaccord d'après l'essai rapide ("+m.base.toFixed(1)+" %)";
+  return m;
+}
+
+/* Relit le journal et réentraîne tout. Sans serveur de projets, ou journal vide : aucun modèle. */
+async function apprCharger(){
+  APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};
+  try{
+    const r=await prjAppel(PRJ_ROUTE+"/journal");
+    APPR.lignes=(r&&r.lignes)||[];
+  }catch(_){ return APPR; }
+  APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
+  /* tous les types que la fabrique sait nourrir, puis ceux que le journal connaît en plus */
+  [...new Set(APPR_FABRIQUE.concat(APPR.lignes.filter(l=>l.type==="simulation"&&l.motif).map(l=>l.motif)))].forEach(function(motif){
+    APPR.modeles[motif]=apprEntrainer(apprExemples(APPR.lignes, APPR.cartes, motif));
+  });
+  return APPR;
+}
+
+/* Ce que le modèle prédit pour ce candidat : {f0, R} (R null s'il n'est pas appris), ou null. */
+function apprPredire(carte, cand){
+  const m=APPR.modeles[cand.motif];
+  if(!m||!m.actif)return null;
+  const x=apprTraits(carte, cand);
+  return {f0:Math.exp(apprEvaluer(m.f, x)), R:m.r?Math.exp(apprEvaluer(m.r, x)):null};
+}
+
+/* LA LONGUEUR DE DÉPART D'UN FINALISTE, par le modèle : la cote du réaccord qui met le creux
+   prédit au centre de la bande. null — et la recherche garde le réaccord d'après l'essai rapide —
+   si le modèle n'est pas actif pour ce motif, s'il a appris pour cette cote une sensibilité hors
+   de f ∝ cote^−0,2…−2 (il ne sait rien de sûr), ou si la zone ne loge pas le résultat. Le pas est
+   borné à × 1,6, comme une retouche. */
+function apprAccorder(cand, carte, spec){
+  const m=APPR.modeles[cand.motif], p=m&&m.actif&&cand.accord?apprPredire(carte, cand):null;
+  if(!p)return null;
+  const j=m.f.noms.indexOf("cote "+cand.accord), s=j>=0&&m.f.ecart[j]>1e-9?m.f.w[j]/m.f.ecart[j]:0;
+  if(!(s<-0.2&&s>-2))return null;
+  const fc=(spec.f1+spec.f2)/2, k=Math.min(1.6, Math.max(1/1.6, Math.exp(Math.log(fc/p.f0)/s)));
+  let n=null;
+  try{ n=rechAccorder(cand, k, 1, carte, spec); }catch(_){}
+  if(n)n.depart="modele";
+  if(n)n.note=cand.note+" — longueur de départ × "+rechNb(k)+" par le modèle appris ("+m.n+" simulations, creux prédit à "+Math.round(p.f0/1e6)+" MHz)";
+  return n;
+}
+
+/* L'état, pour le panneau : ce que le journal contient et ce que chaque modèle vaut, type par type. */
+function apprEtat(){
+  if(APPR.fabrique)return "Fabrique de données : carte "+Math.min(APPR.fabrique.fait+1, APPR.fabrique.total)+" / "+APPR.fabrique.total+
+    (APPR.fabrique.motif?" ("+apprNom(APPR.fabrique.motif)+")":"")+" — « Arrêter » l'interrompt.";
+  if(!APPR.lignes)return "";
+  const sims=APPR.lignes.filter(l=>l.type==="simulation").length;
+  return "Modèle appris : "+sims+" simulation(s) au journal. Un type d'antenne s'active à "+APPR_MIN_LIGNES+" simulations complètes de "+APPR_MIN_CARTES+
+    " cartes, s'il prédit mieux que l'essai rapide. "+Object.keys(APPR.modeles).map(function(k){
+    const m=APPR.modeles[k];
+    return apprNom(k)+" : "+(m.actif?"ACTIF (fréquence prédite à "+m.erreur.toFixed(1)+" % près sur une carte inconnue, contre "+m.base.toFixed(1)+" % par l'essai rapide)":
+      m.manque?m.n+" de "+m.cartes+" carte(s)":"inactif — "+m.raison);
+  }).join(" ; ")+".";
+}
+function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
+
+/* ============================================================================
+   La fabrique de données
+   ============================================================================ */
+/* LES TYPES D'ANTENNE QUE LA FABRIQUE NOURRIT, dans l'ordre où elle les sert, et la zone qu'il
+   faut à chacun : profondeur `p` et longueur `a` en longueurs d'onde, hauteur `h` en mm (un fil,
+   un pavé), fréquence la plus basse tirée `fmin` (en dessous, la carte dépasserait 110 mm), la plus haute
+   `fmax` (à 5 GHz une hélice n'a plus une spire et demie ; un patch céramique de 8 mm n'y
+   résonnait pas — mesuré, −0,7 dB : il reste au GNSS et à 2,4 GHz, son usage).
+   N'Y SONT PAS : la puce CMS (son rayonnant est un modèle générique, pas celui de la fiche) et
+   les antennes de boîtier, film collé et métallisation (il leur faut le boîtier du produit). */
+const APPR_FABRIQUE=["ifa", "mifa", "monopole", "fente", "brin", "helice", "patch"];
+const APPR_ZONES={ifa:{p:[0.06, 0.14], a:[0.2, 0.45]}, mifa:{p:[0.06, 0.14], a:[0.2, 0.45]},
+                  monopole:{p:[0.2, 0.3], a:[0.15, 0.4], fmin:2e9}, fente:{p:[0.08, 0.25], a:[0.2, 0.45]},
+                  brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20], fmin:1.5e9}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmin:1.5e9, fmax:3e9},
+                  patch:{fmin:1.5e9, fmax:2.5e9}};
+const APPR_PAR_TYPE=12;       // cartes essayées par type et par lancement de la fabrique, au plus
+
+/* Une carte au hasard, en IPC-2581, TAILLÉE POUR UN TYPE D'ANTENNE (`motif`, F inversé à défaut) :
+   deux couches FR-4, masse au dos — pleine, en retrait des bords, ou fendue près de l'antenne —,
+   une zone d'antenne sur le bord du haut. Pour un patch, le pavé céramique est tiré avec elle
+   (`patch`, à mettre au cahier des charges). `h` : un tirage dans [0, 1[ (Math.random, ou une
+   suite fixe pour un banc).
+   shortcut: des cartes rectangulaires, la zone sur un seul bord, FR-4 seulement ; élargir
+   (cartes en L, autres bords, autres substrats) quand le modèle plafonne sur ces cas. */
+const APPR_BANDES=[[2.4e9, 2.4835e9, 9], [5.15e9, 5.85e9, 6], [1.559e9, 1.61e9, 3], [863e6, 870e6, 2]];   // f1, f2, poids
+function apprCarteHasard(h, motif){
+  const entre=(a, b)=>a+(b-a)*h(), borne=(v, a, b)=>Math.min(b, Math.max(a, v)), mm=v=>+v.toFixed(1);
+  const Z=APPR_ZONES[motif]||APPR_ZONES.ifa, bandes=APPR_BANDES.filter(b=>b[0]>=(Z.fmin||0)&&b[0]<=(Z.fmax||Infinity));
+  let t=h()*bandes.reduce((s, b)=>s+b[2], 0);
+  const bande=bandes.find(b=>(t-=b[2])<0)||bandes[0], lam=299792458/((bande[0]+bande[1])/2)*1000;
+  let prof, long, haut=0, pave=null;
+  if(motif==="patch"){
+    /* le pavé : un carré un peu plus grand que la demi-onde dans la céramique */
+    const erp=[20, 30, 40][Math.floor(h()*3)], cote=Math.ceil(lam/(2*Math.sqrt(erp))*entre(1.15, 1.4));
+    pave={L:cote, W:cote, H:[2, 3, 4][Math.floor(h()*3)], er:erp};
+    prof=mm(cote+entre(3, 6)); long=mm(cote+entre(2, 10)); haut=mm(pave.H+entre(1, 4));
+  }else{
+    prof=mm(borne(entre(Z.p[0], Z.p[1])*lam, 5, 60)); long=mm(borne(entre(Z.a[0], Z.a[1])*lam, 8, 110));
+    if(Z.h)haut=mm(entre(Z.h[0], Z.h[1]));
+  }
+  const L=mm(borne(Math.max(entre(0.25, 0.7)*lam, long), 20, 110)), W=mm(borne(Math.max(entre(0.3, 0.8)*lam, prof*(Z.p&&Z.p[1]>0.14||pave?1.8:3)), 24, 110));
+  prof=Math.min(prof, mm(W*0.6)); long=Math.min(long, L);
+  const x1=[0, mm((L-long)/2), mm(L-long)][Math.floor(h()*3)];
+  const ep=[0.8, 1.0, 1.6][Math.floor(h()*3)], er=+entre(4.1, 4.6).toFixed(2);
+  const rect=(a, b, c, d)=>[[a, b], [c, b], [c, d], [a, d]];
+  const genre=h(), retrait=genre>=0.6?mm(entre(0.5, 3)):0;
+  const masse=rect(retrait, 0, L-retrait, W);
+  const trous=genre>=0.8?[rect(retrait, mm(W-prof-entre(3, 10)), mm(L*entre(0.4, 0.7)), 0)]:[];
+  trous.forEach(function(f){ f[2][1]=f[3][1]=mm(f[0][1]+1); });           // une fente de 1 mm
+  const poly=(pts, b)=>"<"+b+'><PolyBegin x="'+pts[0][0]+'" y="'+pts[0][1]+'"/>'+
+    pts.slice(1).concat([pts[0]]).map(p=>'<PolyStepSegment x="'+p[0]+'" y="'+p[1]+'"/>').join("")+"</"+b+">";
+  const nom="HASARD-"+Math.floor(h()*1e9).toString(36).toUpperCase(), tot=(ep+0.07).toFixed(3);
+  return {nom:nom, motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
+    zone:{x1:x1, y1:mm(W-prof), x2:mm(x1+long), y2:W, h:haut},
+    xml:'<?xml version="1.0" encoding="UTF-8"?><IPC-2581 revision="B" xmlns="http://webstds.ipc.org/2581"><Content roleRef="owner"><FunctionMode mode="USERDEF" level="1"/><StepRef name="'+nom+'"/></Content>'+
+      '<Ecad name="'+nom+'"><CadHeader units="MILLIMETER"><Spec name="CORE_Dielectric"><Dielectric type="DIELECTRIC_CONSTANT"><Property value="'+er.toFixed(2)+'"/></Dielectric></Spec>'+
+      '<Spec name="CORE_Perte"><Dielectric type="LOSS_TANGENT"><Property value="0.020"/></Dielectric></Spec></CadHeader><CadData>'+
+      '<Layer name="TOP" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/><Layer name="CORE" layerFunction="DIELPREG" side="INTERNAL"/><Layer name="BOTTOM" layerFunction="PLANE" side="BOTTOM" polarity="POSITIVE"/>'+
+      '<Stackup overallThickness="'+tot+'"><StackupGroup name="AllStackupLayers" thickness="'+tot+'"><StackupLayer layerOrGroupRef="TOP" thickness="0.035" sequence="1"/>'+
+      '<StackupLayer layerOrGroupRef="CORE" thickness="'+ep.toFixed(3)+'" sequence="2"><SpecRef id="CORE_Dielectric"/><SpecRef id="CORE_Perte"/></StackupLayer>'+
+      '<StackupLayer layerOrGroupRef="BOTTOM" thickness="0.035" sequence="3"/></StackupGroup></Stackup><Step name="'+nom+'"><Datum x="0" y="0"/><Profile>'+poly(rect(0, 0, L, W), "Polygon")+
+      '</Profile><LogicalNet name="GND" netClass="GROUND"/><LayerFeature layerRef="BOTTOM"><Set net="GND"><Features><Contour>'+poly(masse, "Polygon")+trous.map(f=>poly(f, "Cutout")).join("")+
+      "</Contour></Features></Set></LayerFeature></Step></CadData></Ecad></IPC-2581>"};
+}
+
+/* LE TYPE D'ANTENNE DE LA PROCHAINE CARTE : le premier, dans l'ordre de APPR_FABRIQUE, à qui il
+   manque encore des simulations ou des cartes pour s'activer — un type après l'autre, pour qu'une
+   fabrique interrompue en laisse d'actifs. `faits` : les cartes déjà essayées par type dans ce
+   lancement ; à APPR_PAR_TYPE, le type cède la place (ses cartes ne résonnent pas, ou ne logent
+   rien). Quand plus rien ne manque : le type le moins servi. */
+function apprTypeSuivant(faits){
+  const m=k=>APPR.modeles[k]||{n:0, cartes:0}, vu=k=>faits[k]||0;
+  return APPR_FABRIQUE.find(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)<APPR_PAR_TYPE)||
+         APPR_FABRIQUE.slice().sort((a, b)=>vu(a)-vu(b))[0];
+}
+
+/* LA FABRIQUE : `n` cartes au hasard, chacune taillée pour un type d'antenne (apprTypeSuivant),
+   une recherche entière sur chacune, sans limite de temps, de ce seul type : 6 essais rapides,
+   3 finalistes — il faut des cartes différentes plus que des finalistes. Chaque calcul rejoint
+   le journal. Elle REMPLACE la carte affichée et ferme le projet ouvert (une recherche écrirait
+   dedans) : elle le dit et demande d'abord. « Arrêter » arrête la recherche en cours et la
+   fabrique avec elle. Le cahier des charges est rendu à la fin. Une carte où le type ne loge
+   pas est retirée, sans compter. */
+async function apprFabriquer(n){
+  n=Math.floor(+n);
+  if(!(n>0)||APPR.fabrique||RECH_C.enCours)return;
+  if(!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (1 à 6 minutes par carte, un seul type d'antenne).\n\n"+
+                     "La carte affichée sera remplacée et le projet ouvert fermé : enregistrez d'abord votre travail.\n\nContinuer ?"))return;
+  const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone}), demander=window.confirm, faits={};
+  APPR.fabrique={fait:0, total:n, motif:""};
+  try{
+    try{ await prjFermer(); }catch(_){}
+    await apprCharger();
+    window.confirm=()=>true;                         // la recherche demande confirmation à chaque lancement
+    for(let i=0, tours=0; i<n&&tours<3*n+10; tours++){
+      const motif=apprTypeSuivant(faits), c=apprCarteHasard(Math.random, motif);
+      faits[motif]=(faits[motif]||0)+1;
+      Object.assign(APPR.fabrique, {fait:i, motif:motif});
+      await charger(new File([c.xml], c.nom+".xml", {type:"text/xml"}));
+      RECH.zone=c.zone; RECH.etat=null; RECH.carte=null;
+      Object.assign(RECH.spec, {f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
+                                technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
+      rechRendre();
+      try{ await rechLancer(true); }catch(_){ continue; }        // le type ne loge pas sur cette carte : une autre
+      if(RECH_C.stop||(RECH.etat&&RECH.etat.phase==="arrete"))break;
+      i++;                                                         // rechLancer a relu le journal : apprTypeSuivant voit ce qui manque encore
+    }
+  }finally{
+    window.confirm=demander;
+    const g=JSON.parse(garde);
+    RECH.spec=g.spec; RECH.zone=g.zone;
+    APPR.fabrique=null;
+    if(typeof rechGarder==="function")rechGarder();
+    await apprCharger();
+    rechRendre();
+  }
+}
+
+/* ============================================================================
+   La carte du cuivre autour de la zone — pour la seconde étape
+   ============================================================================
+   Quinze nombres ne disent pas ce qu'il y a AUTOUR de l'antenne. Cette grille le dit : sur
+   APPR_GRILLE × APPR_GRILLE cases couvrant la zone élargie de sa profondeur, le nombre de
+   couches où un versement du net de masse passe sous la case. Elle part au journal avec la
+   carte, une fois par recherche ; AUCUN MODÈLE NE S'EN SERT ENCORE — il faudra bien plus de
+   simulations sur de vraies cartes pour apprendre l'écart entre carte équivalente et carte
+   réelle.
+   LA MASSE SEULEMENT, et ce n'est pas un choix : sur la carte réelle l'outil ne simule que
+   l'antenne et le net de masse. Une piste d'un autre net ou un connecteur près de l'antenne ne
+   sont pas simulés, donc aucun modèle appris de ces simulations ne pourrait en dire l'effet.
+   shortcut: les versements, pas les pistes de masse ; les ajouter quand un modèle s'en servira. */
+const APPR_GRILLE=24;
+function apprCuivre(carte){
+  const m=typeof V!=="undefined"&&V?V.modele:null, n=typeof ANT!=="undefined"?ANT.netMasse:-1;
+  if(!m||!(n>=0)||typeof CON!=="undefined"&&CON.actif)return null;
+  const k=antKmm(), z=carte.zone, R=rechRepere(carte), marge=R.p;
+  const x0=z.x1-marge, y0=z.y1-marge, pas=Math.max(z.x2-z.x1, z.y2-z.y1)+2*marge;
+  /* parité des traversées, sur un contour à plat [x, y, x, y…] du document */
+  const dans=function(c, x, y){
+    let d=false;
+    for(let i=0, j=c.length-2; i<c.length; j=i, i+=2)
+      if((c[i+1]>y)!==(c[j+1]>y)&&x<(c[j]-c[i])*(y-c[i+1])/(c[j+1]-c[i+1])+c[i])d=!d;
+    return d;
+  };
+  const plans=(m.plans||[]).filter(g=>g.n===n);
+  const lignes=[];
+  for(let j=0; j<APPR_GRILLE; j++){
+    let l="";
+    for(let i=0; i<APPR_GRILLE; i++){
+      const x=(x0+(i+0.5)*pas/APPR_GRILLE+carte.origine[0])/k, y=(y0+(j+0.5)*pas/APPR_GRILLE+carte.origine[1])/k;
+      l+=Math.min(9, new Set(plans.filter(g=>(g.g||[]).some(ct=>ct.o&&dans(ct.o, x, y)&&!(ct.t||[]).some(t=>dans(t, x, y)))).map(g=>g.c)).size);
+    }
+    lignes.push(l);
+  }
+  return {x0:+x0.toFixed(3), y0:+y0.toFixed(3), pas:+(pas/APPR_GRILLE).toFixed(4), lignes:lignes};
+}
