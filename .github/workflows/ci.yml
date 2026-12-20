@@ -29,11 +29,14 @@ jobs:
       - name: Tests Rust — modèle, solveur, projets, serveur (exécutable en boîte noire)
         run: cargo test
 
-      - name: Découpage des polygones
-        run: node test/banc-polygones.js
-
-      - name: Logique de la page — ports, balayage, unités
-        run: node test/banc-interface.js
-
-      - name: Envoi vers les autres outils — cuivre de l'antenne, esquisse DXF
-        run: node test/banc-transfert.js
+      # Tous les bancs de la page, sans navigateur ni openEMS : polygones, interface, transfert,
+      # recherche et candidats, rapport, mode client, fabrique et modèle appris, salves, antennes
+      # de référence Cypress… Chacun dit sa dernière ligne ; un seul raté fait échouer l'étape.
+      - name: Bancs de la page (test/banc-*.js)
+        run: |
+          rc=0
+          for b in test/banc-*.js; do
+            if out=$(node "$b" 2>&1); then echo "ok    $b : $(echo "$out" | tail -1)"
+            else echo "RATÉ  $b"; echo "$out" | grep -i "rate\|erreur\|error" | head -20; rc=1; fi
+          done
+          exit $rc
