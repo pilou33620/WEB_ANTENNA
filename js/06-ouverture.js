@@ -131,6 +131,8 @@ async function charger(fichier){
       dit+=" Empilage incomplet ("+(man.total||"aucun plan de référence")
         +(man.total?" valeur(s) absente(s)":"")
         +") : complétez-le à l'étape « L'empilage ».";
+    /* et ce que la recherche d'antenne prendra d'ici là : le nombre de couches dit l'empilage d'usine */
+    try{ const sup=rechPileDeCarte().hyp; if(sup)dit+=" "+sup; }catch(_){}
     hint(dit);
   }catch(e){
     erreur(e.message||String(e));

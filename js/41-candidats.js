@@ -87,26 +87,45 @@ function rechZHaut(pile){
    et entre deux voisins UN diélectrique à l'épaisseur et la permittivité que
    ltPreparer a retenues (fichier ou saisie). Rien n'est supposé : une valeur
    de repli ferait une antenne accordée sur un substrat qui n'existe pas. */
+/* L'EMPILAGE DE LA CARTE ÉQUIVALENTE, lu dans LT : le cuivre du dessus (l'antenne), puis la PREMIÈRE
+   couche de masse sous lui, le plan contre lequel l'antenne travaille — le port y descend, la masse
+   y est posée (rechPoserBase), la ligne d'alimentation s'y calcule (conSubstrat : le second cuivre).
+   Les couches de signal ENTRE les deux sont dégagées sous l'antenne : leur cuivre ne compte pas,
+   leurs diélectriques sont fusionnés. Ce qui est DERRIÈRE le plan, le simulateur ne le voit pas
+   (structure.rs, _masse_cachee) ; ces couches restent, pour l'épaisseur.
+   CE QUE LE FICHIER NE DIT PAS EST SUPPOSÉ, ET DIT : épaisseurs absentes → l'empilage FR-4 de
+   1,6 mm du catalogue pour ce nombre de couches ; permittivité absente → FR-4 (LT_ER) ; aucune
+   couche déclarée masse → la couche 2, comme sur presque toutes les cartes.
+   → {pile, ref : nom de la couche de masse, hyp : la phrase à montrer, "" si rien n'est supposé} */
 function rechPileDeCarte(){
   if(!LT.cu||LT.cu.length<2)
     throw new Error("Empilage incomplet : il faut au moins deux couches de cuivre, une pour l'antenne et une pour la masse.");
-  const pile=[];
-  let uid=1;
-  LT.cu.forEach(function(c, i){
-    pile.push({k:"cu", uid:uid++, nom:c.nom, ep:c.ep, role:i===1?"gnd":"signal", mat:"cuivre"});
-    const g=LT.gap[i];
-    if(i+1>=LT.cu.length)return;
-    if(!g||!(g.t>0)||!g.erSrc)
-      throw new Error("Empilage incomplet entre « "+c.nom+" » et « "+LT.cu[i+1].nom+" » : "+
-                      (g&&g.t>0?"permittivité":"épaisseur")+" non renseignée — saisissez-la dans le panneau d'empilage.");
-    pile.push({k:"die", uid:uid++, nom:"diélectrique "+(i+1), sorte:"core", ep:+g.t.toFixed(4),
-               mat:"fr4", er:+g.er.toFixed(4), df:+g.df.toFixed(5)});
+  const n=LT.cu.length, hyp=[];
+  const m=typeof CON_MODELES!=="undefined"?CON_MODELES.find(x=>x.n===n&&/^fr4-/.test(x.id)&&x.cible===1.6):null;
+  const gaps=LT.cu.slice(1).map(function(_, i){
+    const g=LT.gap[i]||{};
+    return {t:g.t>0?g.t:(m?m.die[i].ep:+(1.53/(n-1)).toFixed(3)), sansT:!(g.t>0),
+            er:g.erSrc&&g.er>0?g.er:LT_ER, sansEr:!g.erSrc, df:g.df>0?g.df:LT_DF};
   });
-  return pile;
+  if(gaps.some(g=>g.sansT))hyp.push("épaisseurs de diélectrique absentes du fichier, celles d'un « "+(m?m.nom:n+" couches · FR-4 1,6 mm")+" »");
+  if(gaps.some(g=>g.sansEr))hyp.push("permittivité absente, FR-4 (εr "+String(LT_ER).replace(".", ",")+")");
+  let r=LT.cu.findIndex((c, i)=>i>=1&&c.plan);
+  if(r<0){ r=1; hyp.push("aucune couche déclarée masse, « "+LT.cu[1].nom+" » (couche 2)"); }
+  const die=function(a, b, nom){                // les intervalles a … b−1 fusionnés
+    const g=gaps.slice(a, b), t=g.reduce((s, x)=>s+x.t, 0);
+    return {k:"die", uid:0, nom:nom, sorte:"core", ep:+t.toFixed(4), mat:"fr4",
+            er:+(g.reduce((s, x)=>s+x.t*x.er, 0)/t).toFixed(4), df:+(g.reduce((s, x)=>s+x.t*x.df, 0)/t).toFixed(5)};
+  };
+  const cu=(c, role)=>({k:"cu", uid:0, nom:c.nom, ep:c.ep, role:role, mat:"cuivre"});
+  const pile=[cu(LT.cu[0], "signal"), die(0, r, "diélectrique 1"), cu(LT.cu[r], "gnd")];
+  for(let i=r+1; i<n; i++)pile.push(die(i-1, i, "diélectrique "+i), cu(LT.cu[i], LT.cu[i].plan?"gnd":"signal"));
+  pile.forEach((e, i)=>{ e.uid=i+1; });
+  return {pile:pile, ref:LT.cu[r].nom,
+          hyp:hyp.length?"La recherche d'antenne suppose : "+hyp.join(" ; ")+". Complétez l'étape « L'empilage » si la carte diffère.":""};
 }
 
 /* LA VRAIE MASSE D'UNE CARTE IMPORTÉE : les versements du net de masse sur la couche que la
-   carte équivalente prend pour sa masse (le second cuivre), en mm dans son repère, avec leurs
+   carte équivalente prend pour sa masse (`nom`, la première sous l'antenne), en mm dans son repère, avec leurs
    trous d'au moins RECH_MASSE_TROU mm de long (une fente ; le dégagement d'un via ne change
    rien au rayonnement). MESURÉ sur openEMS, carte en L à 2,45 GHz : le même F inversé résonne
    à 2354 MHz sur le rectangle plein et à 2660 MHz sur la carte réelle — la recherche triait ses
@@ -121,8 +140,8 @@ function rechPileDeCarte(){
    où une carte le dépasse. */
 const RECH_MASSE_TROU=2;
 const RECH_MASSE_PTS=3000;
-function rechMasseDeCarte(k, ox, oy, L, W){
-  const m=V.modele||{}, n=typeof ANT!=="undefined"?ANT.netMasse:-1, c=(m.couches||[]).indexOf(LT.cu[1].nom);
+function rechMasseDeCarte(k, ox, oy, L, W, nom){
+  const m=V.modele||{}, n=typeof ANT!=="undefined"?ANT.netMasse:-1, c=(m.couches||[]).indexOf(nom||LT.cu[1].nom);
   if(!(n>=0)||c<0)return null;
   const pts=function(plat){
     const o=[];
@@ -164,7 +183,7 @@ function rechSurMasse(carte, x, y){
 function rechCarteCapturer(){
   const zs=(typeof RECH!=="undefined")?RECH.zone:null;
   if(!zs)throw new Error("Aucune zone d'antenne : dessinez-la sur la carte.");
-  let L, W, pile, ox=0, oy=0, k=1, masse=null;
+  let L, W, pile, ox=0, oy=0, k=1, masse=null, hyp="";
   if(CON.actif){
     L=CON.carte.L; W=CON.carte.W;
     if(conCuivres().length<2)throw new Error("Empilage incomplet : il faut au moins deux couches de cuivre.");
@@ -174,8 +193,9 @@ function rechCarteCapturer(){
     k=antKmm();
     ox=V.bbox.x1*k; oy=V.bbox.y1*k;
     L=+((V.bbox.x2-V.bbox.x1)*k).toFixed(4); W=+((V.bbox.y2-V.bbox.y1)*k).toFixed(4);
-    pile=rechPileDeCarte();
-    masse=rechMasseDeCarte(k, ox, oy, L, W);
+    const lu=rechPileDeCarte();
+    pile=lu.pile; hyp=lu.hyp;
+    masse=rechMasseDeCarte(k, ox, oy, L, W, lu.ref);
   }
   const borne=(v, max)=>+Math.min(Math.max(v, 0), max).toFixed(4);
   const z={x1:borne(zs.x1-ox, L), y1:borne(zs.y1-oy, W), x2:borne(zs.x2-ox, L), y2:borne(zs.y2-oy, W),
@@ -202,7 +222,7 @@ function rechCarteCapturer(){
     q.rotation=r.rotation.slice();
     return q;
   });
-  return {L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)], masse:masse};
+  return {L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)], masse:masse, hyp:hyp};
 }
 
 /* ==========================================================================
@@ -636,6 +656,14 @@ function rechTracer(carte, cand, spec){
   const hors=[[pp[0], pp[1], "port"]].concat(elements.filter(el=>el.type==="via").map(el=>[el.x, el.y, "court-circuit"]))
     .find(p=>!rechSurMasse(carte, p[0], p[1]));
   if(hors)throw new Error(nom+" : pas de masse de la carte sous son "+hors[2]+" (x "+rechNb(hors[0])+", y "+rechNb(hors[1])+" mm)");
+  /* LES RÈGLES DU FABRICANT, quand le client les a données : le perçage minimal, et l'écart minimal
+     entre deux cuivres de l'antenne qui ne se touchent pas — un motif plus serré est refusé. */
+  const rg=typeof rechClient==="function"?rechClient(spec, "regles"):null;
+  if(rg&&rg.via>0)elements.forEach(el=>{ if(el.type==="via"&&!(el.d>=rg.via))el.d=rg.via; });
+  if(rg&&rg.ecart>0){
+    const e=rechEcartMin(elements);
+    if(e!=null&&e<rg.ecart-1e-6)throw new Error(nom+" : deux cuivres à "+rechNb(e)+" mm l'un de l'autre, sous l'écart mini du fabricant ("+rechNb(rg.ecart)+" mm)");
+  }
   return {
     /* Avec un couloir, le port est au bout de la ligne : rien n'est ramené, le S11 est celui vu de là. */
     elements:elements, fils:fils, ligne:exc?null:t.ligne||null, prims:prims,
@@ -941,6 +969,71 @@ function rechPoserPort(port){
   ANT.ports.forEach(p=>{ p.msl=false; });
 }
 
+/* L'ÉCART LE PLUS PETIT ENTRE DEUX CUIVRES D'UNE MÊME COUCHE QUI NE SE TOUCHENT PAS (mm), ou null.
+   Chaque forme est un jeu de segments gonflé d'un rayon : le bord d'un rectangle ou d'un polygone
+   (rayon 0), l'axe d'une piste (sa demi-largeur), le centre d'un via (son rayon, toutes couches). */
+function rechEcartMin(elements){
+  const formes=elements.filter(el=>!el.trou).map(function(el){
+    if(el.type==="via")return {cu:null, s:[[el.x, el.y, el.x, el.y]], r:el.d/2, p:null};
+    if(el.type==="piste")return {cu:el.cu, s:el.pts.slice(1).map((q, i)=>[el.pts[i][0], el.pts[i][1], q[0], q[1]]), r:(el.w||0)/2, p:null};
+    const c=conContour(el);
+    if(!c)return null;
+    const p=[];
+    for(let i=0; i<c.length; i+=2)p.push([c[i], c[i+1]]);
+    return {cu:el.cu, s:p.map((q, i)=>[q[0], q[1], p[(i+1)%p.length][0], p[(i+1)%p.length][1]]), r:0, p:p};
+  }).filter(Boolean);
+  const dPS=function(px, py, s){           // point → segment
+    const dx=s[2]-s[0], dy=s[3]-s[1], l=dx*dx+dy*dy, t=l>0?Math.max(0, Math.min(1, ((px-s[0])*dx+(py-s[1])*dy)/l)):0;
+    return Math.hypot(px-s[0]-t*dx, py-s[1]-t*dy);
+  };
+  const croise=function(a, b){
+    const o=(p, q, r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));
+    const A=[a[0], a[1]], B=[a[2], a[3]], C=[b[0], b[1]], D=[b[2], b[3]];
+    return o(A, B, C)*o(A, B, D)<0&&o(C, D, A)*o(C, D, B)<0;
+  };
+  const dSS=(a, b)=>croise(a, b)?0:Math.min(dPS(a[0], a[1], b), dPS(a[2], a[3], b), dPS(b[0], b[1], a), dPS(b[2], b[3], a));
+  const dedans=(p, x, y)=>p.reduce((v, q, i)=>{ const r=p[(i+1)%p.length];
+    return ((q[1]>y)!==(r[1]>y))&&x<(r[0]-q[0])*(y-q[1])/(r[1]-q[1])+q[0]?!v:v; }, false);
+  let min=null;
+  for(let i=0; i<formes.length; i++)for(let j=i+1; j<formes.length; j++){
+    const a=formes[i], b=formes[j];
+    if(a.cu!=null&&b.cu!=null&&a.cu!==b.cu)continue;
+    if((a.p&&dedans(a.p, b.s[0][0], b.s[0][1]))||(b.p&&dedans(b.p, a.s[0][0], a.s[0][1])))continue;   // l'un dans l'autre : ils se touchent
+    let d=Infinity;
+    a.s.forEach(u=>b.s.forEach(v=>{ d=Math.min(d, dSS(u, v)); }));
+    d-=a.r+b.r;
+    if(d>1e-6&&(min==null||d<min))min=d;
+  }
+  return min==null?null:+min.toFixed(4);
+}
+
+/* CE QUE LE CLIENT A DIT DE L'USAGE (40-cahier.js), POSÉ SOUS LA CARTE, à `dist` mm de sa face du
+   dessous (z = 0) : une plaque de métal débordant de 10 mm ; le corps, une dalle de tissu de 20 mm
+   débordant de 10 mm ; la main, un bloc de tissu de 15 mm sous la partie de la carte hors de la zone
+   d'antenne (on tient le produit par là). Le tissu : εr 40, σ 1,5 S/m — peau et muscle vers 2,4 GHz.
+   shortcut: un seul tissu pour toutes les bandes, et maillé au pas de la carte (λ/20 dans le FR-4,
+   pas dans le tissu) : l'effet de désaccord est approché ; reprendre si la main doit faire foi.
+   Marqués `motif` : ils suivent le candidat sur la carte réelle (rechMotifSeul) ; `client` : rien
+   d'autre n'est à eux, le rapport et le DXF ne les prennent pas pour l'antenne. */
+const RECH_TISSU={er:40, sigma:1.5};
+function rechClientPrims(carte, spec){
+  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null;
+  if(!u||u.ou==="table")return [];
+  const z=-Math.max(+u.dist||0, 0), L=carte.L, W=carte.W, n4=v=>+v.toFixed(4);
+  const boite=(nom, mat, r, ep, er, df)=>({nom:nom, type:"boite", materiau:mat, er:er, df:df, priorite:mat==="metal"?20:5, motif:true, client:true,
+                                           a:[n4(r[0]), n4(r[1]), n4(z-ep)], b:[n4(r[2]), n4(r[3]), n4(z)]});
+  if(u.ou==="metal")return [boite("plaque de métal (usage du client)", "metal", [-10, -10, L+10, W+10], 1, 1, 0)];
+  const f=(spec.f1+spec.f2)/2, df=+Math.min(RECH_TISSU.sigma/(2*Math.PI*f*8.854e-12*RECH_TISSU.er), 2).toFixed(3);
+  if(u.ou==="corps")return [boite("corps (usage du client)", "dielectrique", [-10, -10, L+10, W+10], 20, RECH_TISSU.er, df)];
+  const zn=carte.zone, r={haut:[0, 0, L, zn.y1], bas:[0, zn.y2, L, W], gauche:[zn.x2, 0, L, W], droite:[0, 0, zn.x1, W]}[carte.bord];
+  return r&&r[2]>r[0]&&r[3]>r[1]?[boite("main (usage du client)", "dielectrique", r, 15, RECH_TISSU.er, df)]:[];
+}
+/* La résistance du port : la sortie RF de la puce quand le client l'a donnée, 50 Ω sinon. */
+function rechRPort(spec){
+  const b=typeof rechClient==="function"?rechClient(spec, "reseau"):null;
+  return b&&b.z>0?+b.z:50;
+}
+
 function rechPoser(carte, cand, spec){
   const plus=rechPlus(cand.techno);
   const t=plus?null:rechTracer(carte, cand, spec);       // lève avant d'avoir rien effacé du dessin
@@ -956,7 +1049,9 @@ function rechPoser(carte, cand, spec){
       ANT.primitives.push(o);
     });
   }
-  ANT.ports.forEach(p=>{ p.msl=false; });
+  const R=rechRPort(spec);
+  ANT.ports.forEach(p=>{ p.msl=false; p.R=R; });
+  ANT.primitives=ANT.primitives.concat(rechClientPrims(carte, spec));
   conAppliquer(true);
 }
 

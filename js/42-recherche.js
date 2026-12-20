@@ -214,10 +214,22 @@ function rechRecentre(r, spec){
    shortcut: un glissement de fréquence seul, lu sur la courbe ; resimuler avec la permittivité
    et les cotes décalées si un client demande une tenue garantie. */
 const RECH_TOLERANCE=0.02;
+/* En main, sur le corps ou sur du métal (la réponse du client), l'antenne se désaccorde de quelques
+   pour cent : la courbe est glissée de ± 5 %. La bande simulée (0,85·f1 – 1,15·f2) le couvre. */
+function rechTol(spec){
+  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null;
+  return u&&u.ou!=="table"?0.05:RECH_TOLERANCE;
+}
 function rechTolerance(r, spec){
-  const bas=rechPireS11(r, spec.f1/(1-RECH_TOLERANCE), spec.f2/(1-RECH_TOLERANCE));
-  const haut=rechPireS11(r, spec.f1/(1+RECH_TOLERANCE), spec.f2/(1+RECH_TOLERANCE));
-  return bas==null||haut==null?null:{pct:100*RECH_TOLERANCE, s11_pire_db:+Math.max(bas, haut).toFixed(3)};
+  const t=rechTol(spec);
+  const bas=rechPireS11(r, spec.f1/(1-t), spec.f2/(1-t));
+  const haut=rechPireS11(r, spec.f1/(1+t), spec.f2/(1+t));
+  return bas==null||haut==null?null:{pct:100*t, s11_pire_db:+Math.max(bas, haut).toFixed(3)};
+}
+/* Le client n'a pas de place pour un réseau d'adaptation : l'antenne est jugée nue. */
+function rechSansReseau(spec){
+  const b=typeof rechClient==="function"?rechClient(spec, "reseau"):null;
+  return !!b&&b.place==="non";
 }
 /* Conforme, mais plus au premier écart de fabrication : le S11 ne tient pas la courbe glissée. */
 function rechFragile(f, spec){
@@ -250,7 +262,7 @@ function rechResume(r, spec, adapte){
            bp_f1:n(r&&r.bp_f1), bp_f2:n(r&&r.bp_f2),
            rendement:n(nf.rendement), dmax_dbi:n(nf.dmax_dbi),
            gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
-  const a=adapte&&r?rechAdapter(r, spec.f1, spec.f2):null;
+  const a=adapte&&r&&!rechSansReseau(spec)?rechAdapter(r, spec.f1, spec.f2):null;
   if(a){ q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau; }
   if(r){
     const rc=rechRecentre(r, spec), tol=rechTolerance(a?{f:r.f, s11_db:a.s11_db}:r, spec);
@@ -453,7 +465,7 @@ function rechPoserEssai(cand, phase){
 }
 /* Le dessin de l'essai à l'écran, avec ses primitives de motif : ce que le rapport et le DXF relisent. */
 function rechDessinPose(){
-  return Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif)))});
+  return Object.assign(JSON.parse(conEtatDessin()), {prims:JSON.parse(JSON.stringify((ANT.primitives||[]).filter(o=>o.motif&&!o.client)))});
 }
 
 /* ==========================================================================
@@ -839,7 +851,7 @@ function rechAdapterImprime(x){ return rechAdapterFiche(x.cand, x.complet); }
 /* `f` : la fiche à rejuger — la simulation complète, ou la vérification sur la carte réelle. */
 function rechAdapterFiche(cand, f){
   const s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
-  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||cand.techno!=="pcb"||!s11||s11.ok!==false)return false;
+  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||cand.techno!=="pcb"||!s11||s11.ok!==false||rechSansReseau(RECH.spec))return false;
   const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
   if(!r.reseau||!(autre.note>f.note))return false;
   ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });

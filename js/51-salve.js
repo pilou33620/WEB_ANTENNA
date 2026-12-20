@@ -55,6 +55,8 @@ function salveParametres(search){
             graine:salveGraine(u.get("graine"), SALVE_DEFAUT_GRAINE_TEST),
             types:u.has("types")?apprTypesValides(u.get("types")):APPR_FABRIQUE.slice()};
   }
+  /* ?salve=reference[&cas=mifa-1,6|ifa-1,6] : les antennes publiées (52-reference.js) */
+  if(nom==="reference")return {nom:"reference", cas:String(u.get("cas")||"").split("|").map(x=>x.trim()).filter(Boolean)};
   return null;
 }
 
@@ -594,7 +596,7 @@ async function salveTest(opts){
 }
 
 /* ============================================================================
-   5. Déclenchement automatique par l'adresse (?salve=fabrique | ?salve=test)
+   5. Déclenchement automatique par l'adresse (?salve=fabrique | ?salve=test | ?salve=reference)
    ============================================================================ */
 async function salveDemarrerUrl(search){
   const p=salveParametres(search!=null?search:(typeof location!=="undefined"?location.search:""));
@@ -607,6 +609,7 @@ async function salveDemarrerUrl(search){
   if(typeof rechOuvrir==="function")rechOuvrir();
   if(p.nom==="fabrique")return apprFabriquer(p.cartes, {graine:p.graine, types:p.types, confirmer:false});
   if(p.nom==="test")return salveTest({par_type:p.par_type, graine:p.graine, types:p.types});
+  if(p.nom==="reference"&&typeof refSalve==="function")return refSalve(p.cas);
   return null;
 }
 

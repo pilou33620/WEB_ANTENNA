@@ -207,6 +207,19 @@ verifie("une zone relue sans h est plane, son ancien hb est ignoré", RECH.zone.
 verifie("rechReposer : le même chemin pour un cahier venu du projet",
         rechReposer({spec:{budget_s:0}, zone:null})===true&&RECH.spec.budget_s===0&&RECH.spec.patch.H===4&&RECH.zone===null&&
         rechReposer(null)===false);
+{ /* la portée voulue (question du client) : le gain réalisé mini, par Friis */
+  Object.assign(RECH.spec, {f1:2.4e9, f2:2.48e9, gain_min_dbi:null, gain_portee:null});
+  verifie("portée ignorée : pas de gain mini calculé", rechGainPortee(RECH.spec)===null);
+  RECH.spec.client.liaison.ignore=false; rechClientAppliquer();
+  /* affaiblissement sur 10 m à 2,44 GHz : 60,2 dB → −90 + 10 − 0 − 0 + 60,2 */
+  verifie("10 m à 2,44 GHz, 0 dBm émis, −90 dBm de sensibilité, 10 dB de marge : gain réalisé ≥ −19,8 dBi, reporté au cahier",
+          RECH.spec.gain_min_dbi===-19.8&&RECH.spec.gain_portee===-19.8, RECH.spec.gain_min_dbi);
+  RECH.spec.client.liaison.ignore=true; rechClientAppliquer();
+  verifie("portée de nouveau ignorée : le gain mini redevient vide", RECH.spec.gain_min_dbi===null&&RECH.spec.gain_portee===null);
+  verifie("un cahier gardé avant les questions : elles reviennent ignorées ; une réponse gardée est reprise, le reste complété",
+          rechReposer({spec:{budget_s:0}})&&RECH.spec.client.usage.ignore===true&&
+          rechReposer({spec:{client:{usage:{ignore:false, ou:"corps"}}}})&&RECH.spec.client.usage.ou==="corps"&&RECH.spec.client.regles.via===0.3);
+}
 STOCK["antenne.recherche.spec"]="{pas du json";
 raz();
 verifie("un stockage abîmé ne plante pas et ne change rien", rechLire()===false&&RECH.spec.s11_db===-10);

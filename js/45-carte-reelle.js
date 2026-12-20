@@ -347,6 +347,7 @@ function rechReellePoser(fin){
   p.x=+r.port.x.toFixed(5); p.y=+r.port.y.toFixed(5);
   p.w=+Math.max(r.port.w, 0.05*r.s).toFixed(5); p.l=+Math.max(r.port.l, 0.05*r.s).toFixed(5);
   p.de=r.dessus; p.a=r.reference;
+  if(typeof rechRPort==="function")p.R=rechRPort(RECH.spec);          // la sortie RF de la puce, comme sur la carte équivalente
   if(r.ligne&&r.ligne.d>0&&r.ligne.w>0){ p.ligne_d=+(r.ligne.d*r.s).toFixed(5); p.ligne_w=+(r.ligne.w*r.s).toFixed(5); }
   ANT.ports=[p]; ANT.portActif=0;
   const f=(RECH.spec.f1+RECH.spec.f2)/2;

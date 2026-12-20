@@ -24,6 +24,7 @@ global.document={getElementById(){ return null; }, querySelector(){ return null;
 global.localStorage={getItem(){ return null; }, setItem(){}};
 global.V={unite:"mm", couches:[], parNet:[], sel:[], modele:null, fichier:"", vue:{scale:1, ox:0, oy:0, flip:false}};
 global.LT={pile:[], cu:[], gap:[]};
+global.LT_ER=4.3; global.LT_DF=0.02;          // les replis de 02-modele.js
 global.mdlEsc=s=>String(s);
 global.mdlDansPoly=()=>false;
 global.hint=function(){};
@@ -99,10 +100,26 @@ verifie("carte importée : zone ramenée à l'origine de la carte",
         imp.origine[0]===10&&imp.origine[1]===20&&imp.zone.x1===5&&imp.zone.y2===40&&imp.bord==="haut");
 verifie("carte importée : empilage repris (εr, épaisseur)",
         imp.pile.length===3&&imp.pile[1].er===4.4&&imp.pile[1].ep===1.5&&imp.pile[2].role==="gnd");
+verifie("carte deux couches sans rôle déclaré : masse en couche 2, et c'est dit", imp.hyp.includes("« BOTTOM » (couche 2)"), imp.hyp);
 LT.gap=[{t:1.5, er:4.3, df:0.02, erSrc:""}];
-let refusPile="";
-try{ rechCarteCapturer(); }catch(e){ refusPile=e.message; }
-verifie("empilage muet refusé, avec la raison", /Empilage incomplet/.test(refusPile), refusPile);
+LT.cu.forEach(c=>{ c.plan=c.nom==="BOTTOM"; });
+const muet=rechCarteCapturer();
+verifie("permittivité absente : FR-4 supposé, et dit (plus de refus)",
+        muet.pile[1].er===4.3&&/suppose : permittivité absente, FR-4/.test(muet.hyp)&&!/couche 2/.test(muet.hyp), muet.hyp);
+/* Quatre couches, la masse en couche 3 : la couche 2 (signal) est fusionnée dans le diélectrique,
+   la masse de référence est la couche 3, la couche 4 reste derrière. */
+LT.cu=[{nom:"L1", ep:0.035}, {nom:"L2", ep:0.018}, {nom:"L3", ep:0.018, plan:true}, {nom:"L4", ep:0.035, plan:true}];
+LT.gap=[{t:0.2, er:4.0, df:0.02, erSrc:"fichier"}, {t:0.6, er:4.5, df:0.02, erSrc:"fichier"}, {t:0.7, er:4.4, df:0.02, erSrc:"fichier"}];
+const q=rechCarteCapturer(), cus=q.pile.filter(e=>e.k==="cu");
+verifie("4 couches, masse en couche 3 : antenne contre L3, à 0,8 mm (εr moyen 4,375), L4 derrière",
+        cus.map(e=>e.nom+":"+e.role).join(" ")==="L1:signal L3:gnd L4:gnd"&&q.pile[1].ep===0.8&&q.pile[1].er===4.375&&!q.hyp,
+        JSON.stringify(q.pile.map(e=>[e.nom, e.ep, e.er, e.role]))+" "+q.hyp);
+LT.gap=[];
+const vide=rechCarteCapturer();
+verifie("4 couches sans épaisseurs : l'empilage FR-4 1,6 mm du catalogue, et c'est dit",
+        Math.abs(vide.pile.filter(e=>e.k==="die").reduce((s, e)=>s+e.ep, 0)-1.495)<1e-9&&/4 couches · FR-4 1,6 mm/.test(vide.hyp), vide.hyp);
+LT.cu=[{nom:"TOP", ep:0.035}, {nom:"BOTTOM", ep:0.035}];        // la carte deux couches des essais qui suivent
+LT.gap=[{t:1.5, er:4.4, df:0.018, erSrc:"fichier"}];
 
 console.log("2. Les candidats, zone sur chaque bord (h = 20 mm)");
 for(const b of Object.keys(ZONES)){
@@ -125,6 +142,38 @@ for(const b of Object.keys(ZONES)){
   verifie(b+" : tous les candidats dans la zone", !hors.length, hors.map(x=>x.id+" "+x.motif).join(", "));
   verifie(b+" : le pied d'alimentation des fils et du bloc CMS ne sort pas de la zone",
           l.filter(x=>x.techno==="fil").every(x=>rechTracer(c, x, SPEC).pied===0));
+}
+{ /* le perçage minimal du fabricant (question du client) : les vias de l'antenne ne descendent pas dessous */
+  const s40=fs.readFileSync(path.join(JS, "40-cahier.js"), "utf8"), i=s40.indexOf("function rechClient(");
+  (0, eval)(s40.slice(i, s40.indexOf("\n", i)));
+  const c=carteAvec(Object.assign({h:0}, ZONES.haut)), l=rechCandidats(c, SPEC).filter(x=>x.motif==="ifa");
+  const vias=sp=>l.flatMap(x=>rechTracer(c, x, sp).elements.filter(e=>e.type==="via").map(e=>e.d));
+  const avant=vias(SPEC), apres=vias(spec({client:{regles:{ignore:false, ecart:0.15, via:0.9}}})), ignore=vias(spec({client:{regles:{ignore:true, via:0.9}}}));
+  verifie("règles du fabricant : vias d'au moins 0,9 mm ; ignorées, rien ne change",
+          avant.length>0&&apres.every(d=>d>=0.9)&&avant.some(d=>d<0.9)&&JSON.stringify(ignore)===JSON.stringify(avant), JSON.stringify([avant, apres]));
+}
+{ /* l'écart mini entre deux cuivres qui ne se touchent pas */
+  const R=(x1, y1, x2, y2)=>({type:"rect", cu:1, x1, y1, x2, y2});
+  verifie("écart : deux rectangles à 0,2 mm → 0,2 ; qui se touchent ou l'un dans l'autre → rien ; autre couche → rien",
+          rechEcartMin([R(0, 0, 1, 1), R(1.2, 0, 2, 1)])===0.2&&rechEcartMin([R(0, 0, 1, 1), R(1, 0, 2, 1)])===null&&
+          rechEcartMin([R(0, 0, 3, 3), R(1, 1, 2, 2)])===null&&rechEcartMin([R(0, 0, 1, 1), Object.assign(R(1.2, 0, 2, 1), {cu:2})])===null);
+  verifie("écart : une piste de 0,4 mm d'axe à 0,5 mm d'un rectangle → 0,3 ; un via de 0,4 mm à 1 mm d'un bord → 0,8",
+          rechEcartMin([R(0, 0, 1, 1), {type:"piste", cu:1, w:0.4, pts:[[1.5, -1], [1.5, 2]]}])===0.3&&
+          rechEcartMin([R(0, 0, 1, 1), {type:"via", x:2, y:0.5, d:0.4}])===0.8);
+  const c=carteAvec(Object.assign({h:0}, ZONES.haut));
+  const l=rechCandidats(c, SPEC).filter(x=>x.techno==="pcb"), gros=spec({client:{regles:{ignore:false, ecart:1.5, via:0}}});
+  const refuses=l.filter(x=>{ try{ rechTracer(c, x, gros); return false; }catch(e){ return /écart mini du fabricant/.test(e.message); } });
+  verifie("écart mini de 1,5 mm : les motifs imprimés plus serrés sont refusés, avec la raison", refuses.length>0, refuses.length+"/"+l.length);
+  verifie("la sortie RF de la puce fait la résistance du port ; 50 Ω sans réponse",
+          rechRPort(spec({client:{reseau:{ignore:false, place:"oui", z:100}}}))===100&&rechRPort(SPEC)===50);
+  const u=(ou, bord)=>rechClientPrims({L:60, W:40, bord:bord, zone:{x1:0, y1:30, x2:20, y2:40}}, spec({client:{usage:{ignore:false, ou:ou, dist:3}}}));
+  const m=u("metal", "haut")[0], co=u("corps", "haut")[0], ma=u("main", "haut")[0];
+  verifie("usage : métal, plaque débordante sous la carte à 3 mm ; corps, dalle de tissu de 20 mm ; main, sous la carte hors de la zone ; table ou ignoré, rien",
+          m.materiau==="metal"&&m.b[2]===-3&&m.a[2]===-4&&m.a[0]===-10&&m.b[0]===70&&
+          co.materiau==="dielectrique"&&co.er===40&&co.df>0.25&&co.df<0.3&&co.a[2]===-23&&
+          ma.a[1]===0&&ma.b[1]===30&&ma.b[0]===60&&ma.client&&ma.motif&&
+          u("table", "haut").length===0&&rechClientPrims({L:60, W:40, bord:"haut", zone:{x1:0, y1:30, x2:20, y2:40}}, SPEC).length===0,
+          JSON.stringify([m, co, ma]));
 }
 
 console.log("3. Le cahier des charges borne la liste");

@@ -65,7 +65,9 @@ const RECH={
     cms:{L:3.2, W:1.6, H:1.1, er:20,   // mm, le corps de la puce
          degL:5, degW:3,               // dégagement de masse de la fiche (mm, le long du bord × profondeur)
          pastille:0.5},                // largeur de la pastille d'alimentation (mm)
-    patch:{L:25, W:25, H:4, er:20}     // mm, pavé céramique du patch
+    patch:{L:25, W:25, H:4, er:20},    // mm, pavé céramique du patch
+    client:rechClientVide(),           // les cinq questions sur le produit, chacune ignorable
+    gain_portee:null                   // le gain mini que la portée a calculé (rechClientAppliquer), null : aucun
   },
   zone:null,             // {x1,y1,x2,y2,h} en mm, x1<x2, y1<y2, repère de la carte affichée ;
                          // h ≥ 0 au-dessus de la face du dessus (0 : zone plane) ;
@@ -75,6 +77,42 @@ const RECH={
 };
 
 const RECH_CLE="antenne.recherche.spec";
+
+/* LES CINQ QUESTIONS SUR LE PRODUIT (note Cypress AN91445 et ce que la recherche ne demandait pas),
+   chacune IGNORÉE tant que le client n'y répond pas. Ce qui s'en sert :
+   - regles  : les vias de l'antenne sont posés à `via` mm au moins, un motif aux cuivres plus proches
+               que `ecart` est refusé (rechTracer, rechEcartMin) ;
+   - reseau  : `place` "non" → aucun réseau d'adaptation, l'antenne est jugée nue (42-recherche.js) ;
+               `z`, la résistance de sortie de la puce, est celle du port simulé (rechRPort) ;
+               shortcut: une sortie complexe n'est pas prise, reprendre si une puce la demande ;
+   - usage   : la main, le corps ou le métal sont posés sous la carte, à `dist` mm (rechClientPrims),
+               et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 % (rechTol) ;
+   - liaison : la portée donne le gain réalisé mini (rechGainPortee) ;
+   - voisines: dites au rapport, non simulées (un seul port). */
+function rechClientVide(){
+  return {regles:{ignore:true, ecart:0.15, via:0.3},
+          reseau:{ignore:true, place:"oui", z:50},
+          usage:{ignore:true, ou:"main", dist:3},
+          liaison:{ignore:true, portee_m:10, pe_dbm:0, sens_dbm:-90, gain_face_dbi:0, marge_db:10},
+          voisines:{ignore:true, quoi:"", isol_db:20}};
+}
+/* La réponse du client à la question `k`, ou null s'il l'a ignorée. */
+function rechClient(s, k){ const b=s&&s.client&&s.client[k]; return b&&!b.ignore?b:null; }
+const RECH_USAGES={table:"posé sur une table, loin du corps", main:"tenu en main", corps:"porté sur le corps", metal:"posé ou fixé sur du métal"};
+/* Le gain réalisé mini que la portée demande, au centre de la bande (Friis, espace libre) :
+   sensibilité + marge − puissance émise − gain de l'antenne d'en face + affaiblissement de parcours. */
+function rechGainPortee(s){
+  const l=rechClient(s, "liaison");
+  if(!l||!(l.portee_m>0)||!(s.f1>0)||!(s.f2>0))return null;
+  const fspl=20*Math.log10(4*Math.PI*l.portee_m*(s.f1+s.f2)/2/299792458);
+  return +(l.sens_dbm+l.marge_db-l.pe_dbm-l.gain_face_dbi+fspl).toFixed(1);
+}
+/* La portée remplit le gain mini ; ignorée, elle rend le champ tel qu'avant (vide) s'il n'a pas été retouché. */
+function rechClientAppliquer(){
+  const s=RECH.spec, g=rechGainPortee(s);
+  if(g!=null){ s.gain_min_dbi=g; s.gain_portee=g; }
+  else if(s.gain_portee!=null){ if(s.gain_min_dbi===s.gain_portee)s.gain_min_dbi=null; s.gain_portee=null; }
+}
 /* Ce qui ne concerne que le panneau : le tracé en cours, le devis, le dernier message. */
 const RECH_UI={trace:null, devis:"", msg:""};
 
@@ -92,7 +130,9 @@ function rechReposer(d){
   if(!d||typeof d!=="object")return false;
   if(d.spec&&typeof d.spec==="object"){
     const cms=Object.assign({}, RECH.spec.cms, d.spec.cms), patch=Object.assign({}, RECH.spec.patch, d.spec.patch);
-    Object.assign(RECH.spec, d.spec, {cms, patch});
+    const vide=rechClientVide(), dc=d.spec.client||{};
+    const client=Object.fromEntries(Object.keys(vide).map(k=>[k, Object.assign(vide[k], dc[k])]));
+    Object.assign(RECH.spec, d.spec, {cms, patch, client});
     if(!Array.isArray(RECH.spec.technos))RECH.spec.technos=[];
   }
   const z=d.zone;
@@ -471,6 +511,11 @@ function rechZoneTraceFin(){
 function rechEsc(t){ return String(t).replace(/[&<>"]/g, c=>({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c])); }
 
 /* Un champ numérique : `cle` dit où il s'écrit (voir rechChampLire). */
+/* Une question sur le produit, avec sa case « ignorer ». */
+function rechQuestion(k, titre, champs){
+  return '<div class="rechBloc" data-rech-question="'+k+'"><label class="rechTechno"><input type="checkbox" data-rech-ignore="'+k+'"> Ignorer</label> <b>'+
+         titre+'</b><div class="rechLigne">'+champs+"</div></div>";
+}
 function rechChamp(cle, libelle, unite, titre, extra){
   return '<label class="rechChamp" title="'+rechEsc(titre||"")+'"><span>'+libelle+"</span>"+
          '<input type="number" step="any" data-rech="'+cle+'"'+(extra||"")+"> <i>"+(unite||"")+"</i></label>";
@@ -527,6 +572,29 @@ function rechBatir(box){
         rechChamp("patch.L", "L", "mm", "Longueur du pavé céramique", ' min="0"')+rechChamp("patch.W", "W", "mm", "Largeur du pavé", ' min="0"')+
         rechChamp("patch.H", "H", "mm", "Hauteur du pavé : il doit tenir sous la hauteur de la zone", ' min="0"')+rechChamp("patch.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+
     "</div></div></fieldset>"+
+    '<fieldset data-rech-bloc="client"><legend>Le produit (facultatif)</legend>'+
+      '<p class="rechNote">Cinq questions de plus sur le produit. Chacune peut être ignorée : la recherche fait alors comme avant.</p>'+
+      rechQuestion("regles", "Les règles du fabricant de circuits",
+        rechChamp("client.regles.ecart", "Écart mini", "mm", "Écart minimal entre deux cuivres que le fabricant grave", ' min="0" step="0.05"')+
+        rechChamp("client.regles.via", "Via mini", "mm de diamètre", "Diamètre de perçage minimal des vias", ' min="0" step="0.05"'))+
+      rechQuestion("reseau", "Le réseau d'adaptation (3 composants entre la puce et l'antenne)",
+        '<label class="rechChamp"><span>Place prévue</span><select data-rech="client.reseau.place"><option value="oui">oui</option><option value="non">non</option></select></label>'+
+        rechChamp("client.reseau.z", "Sortie RF de la puce", "Ω", "Résistance de sortie RF de la puce (50 Ω avec son balun) : le port de la simulation prend cette valeur", ' min="1"'))+
+      rechQuestion("usage", "L'usage du produit",
+        '<label class="rechChamp large"><span>Le produit est</span><select data-rech="client.usage.ou">'+
+          Object.keys(RECH_USAGES).map(k=>'<option value="'+k+'">'+rechEsc(RECH_USAGES[k])+"</option>").join("")+"</select></label>"+
+        rechChamp("client.usage.dist", "À", "mm sous la carte", "Distance entre le dessous de la carte et la main, le corps ou le métal (le boîtier entre les deux)", ' min="0"'))+
+      rechQuestion("liaison", "La portée voulue",
+        rechChamp("client.liaison.portee_m", "Portée", "m", "Distance à tenir avec l'autre appareil", ' min="0"')+
+        rechChamp("client.liaison.pe_dbm", "Puissance émise", "dBm", "Puissance de sortie de la puce")+
+        rechChamp("client.liaison.sens_dbm", "Sensibilité", "dBm", "Sensibilité du récepteur d'en face")+
+        rechChamp("client.liaison.gain_face_dbi", "Antenne d'en face", "dBi", "Gain de l'antenne de l'autre appareil (0 si inconnu)")+
+        rechChamp("client.liaison.marge_db", "Marge", "dB", "Murs, corps, évanouissements : 10 à 20 dB en intérieur", ' min="0"')+
+        '<p class="rechNote" data-rech-portee></p>')+
+      rechQuestion("voisines", "Les autres antennes de la carte",
+        '<label class="rechChamp large"><span>Lesquelles</span><input type="text" data-rech="client.voisines.quoi" placeholder="Wi-Fi 2,4 GHz, GPS…"></label>'+
+        rechChamp("client.voisines.isol_db", "Isolation voulue", "dB", "Isolation voulue entre les antennes", ' min="0"'))+
+    "</fieldset>"+
     '<fieldset data-rech-bloc="effort"><legend>L\'effort</legend><div class="rechLigne">'+
       rechChamp("essais", "Essais rapides", "", "Nombre de motifs essayés en simulation rapide", ' min="1" step="1"')+
       rechChamp("finalistes", "Finalistes", "", "Nombre de motifs resimulés en complet", ' min="1" step="1"')+
@@ -543,7 +611,10 @@ function rechBatir(box){
       '<button class="tb" data-rech-fabriquer title="Des cartes tirées au hasard, chacune taillée pour un type d\'antenne, une recherche entière sur chacune : chaque simulation rejoint le journal dont le modèle appris se nourrit. À lancer la nuit.">Fabriquer des données…</button>'+
       '<button class="tb" data-rech-fermer>Fermer</button></div>';
 
-  box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechGarder(); rechRendre(); });
+  box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechClientAppliquer(); rechGarder(); rechRendre(); });
+  box.querySelectorAll("[data-rech-ignore]").forEach(c=>c.onchange=()=>{
+    RECH.spec.client[c.dataset.rechIgnore].ignore=c.checked; rechClientAppliquer(); rechGarder(); rechRendre();
+  });
   box.querySelector("[data-rech-case]").onchange=e=>{ RECH.spec.stricte=e.target.checked; rechGarder(); rechRendre(); };
   box.querySelectorAll("[data-rech-techno]").forEach(c=>c.onchange=()=>{
     RECH.spec.technos=[...box.querySelectorAll("[data-rech-techno]")].filter(q=>q.checked).map(q=>q.dataset.rechTechno);
@@ -586,6 +657,7 @@ function rechChampLire(cle, texte){
   if(cle==="protocole"){ rechProtocoleChoisir(texte); return; }
   if(cle==="ligne.bout"){ if(RECH.zone&&RECH.zone.ligne)RECH.zone.ligne.bout=texte; return; }
   if(cle==="dir_max_dbi"||cle==="gain_min_dbi"){ if(vide)s[cle]=null; else if(Number.isFinite(v))s[cle]=v; return; }
+  if(/^client\.(reseau\.place|usage\.ou|voisines\.quoi)$/.test(cle)){ const c=cle.split("."); s.client[c[1]][c[2]]=String(texte); return; }
   if(!Number.isFinite(v))return;
   if(cle==="f1"||cle==="f2"){
     s[cle]=v*1e6;
@@ -596,6 +668,7 @@ function rechChampLire(cle, texte){
   else if(cle==="essais"||cle==="finalistes")s[cle]=Math.round(v);
   else if(cle==="budget_min")s.budget_s=Math.round(v*60);
   else if(/^(cms|patch)\./.test(cle)){ const c=cle.split("."); s[c[0]][c[1]]=v; }
+  else if(cle.startsWith("client.")){ const c=cle.split("."); s.client[c[1]][c[2]]=v; }
   else if(cle.startsWith("ligne.")){
     if(RECH.zone)RECH.zone.ligne=Object.assign({x1:0, y1:0, x2:0, y2:0, bout:"auto"}, RECH.zone.ligne, {[cle.slice(6)]:v});
   }
@@ -610,6 +683,7 @@ function rechChampValeur(cle){
   const s=RECH.spec;
   const v=cle==="f1"||cle==="f2"?+(s[cle]/1e6).toFixed(4):cle==="budget_min"?+(s.budget_s/60).toFixed(2):
           /^(cms|patch)\./.test(cle)?s[cle.split(".")[0]][cle.split(".")[1]]:
+          cle.startsWith("client.")?s.client[cle.split(".")[1]][cle.split(".")[2]]:
           cle==="ligne.bout"?(RECH.zone&&RECH.zone.ligne&&RECH.zone.ligne.bout||"auto"):
           cle.startsWith("ligne.")?(RECH.zone&&RECH.zone.ligne?RECH.zone.ligne[cle.slice(6)]:null):
           cle.startsWith("zone.")?(RECH.zone?RECH.zone[cle.slice(5)]:null):s[cle];
@@ -627,6 +701,13 @@ function rechRendre(){
     c.disabled=court;
   });
   box.querySelectorAll("[data-rech-techno]").forEach(c=>{ c.checked=s.technos.includes(c.dataset.rechTechno); c.disabled=court; });
+  box.querySelectorAll("[data-rech-question]").forEach(function(q){
+    const ig=!rechClient(s, q.dataset.rechQuestion), c=q.querySelector("[data-rech-ignore]");
+    c.checked=ig; c.disabled=court;
+    q.querySelectorAll("[data-rech]").forEach(i=>{ i.disabled=court||ig; });
+  });
+  const gp=rechGainPortee(s);
+  box.querySelector("[data-rech-portee]").textContent=gp==null?"":"Gain réalisé mini qu'il faut : "+String(gp).replace(".", ",")+" dBi (Friis, espace libre, au centre de la bande) — reporté dans « Ce que l'antenne doit tenir ».";
   const st=box.querySelector("[data-rech-case]");
   st.checked=!!s.stricte; st.disabled=court;
   box.querySelector("[data-rech-cms]").hidden=!s.technos.includes("cms");

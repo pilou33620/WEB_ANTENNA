@@ -82,7 +82,7 @@ body.client #recherche>h3,body.client #recherche>.rechNote,body.client #recherch
 body.client #recherche [data-rech-rapport]{display:none}
 body.client:not([data-cli="4"]) #recherche [data-rech-bloc="zone"],
 body.client:not([data-cli="5"]) #recherche [data-rech-bloc="bande"],
-body.client:not([data-cli="6"]) #recherche :is([data-rech-bloc="tenir"],[data-rech-bloc="technos"]),
+body.client:not([data-cli="6"]) #recherche :is([data-rech-bloc="tenir"],[data-rech-bloc="technos"],[data-rech-bloc="client"]),
 body.client:not([data-cli="7"]) #recherche :is([data-rech-bloc="effort"],.rechBoutons,.rechDevis),
 body.client:not([data-cli="4"]):not([data-cli="7"]) #recherche .rechMsg,
 body.client:not([data-cli="7"]):not([data-cli="8"]) #rechSuivi,

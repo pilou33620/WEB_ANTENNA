@@ -460,6 +460,15 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
           proche(n.note,SPEC.s11_db-a.s11_pire_db,1e-9), n.note);
   verifie("adapte : resume.reseau dit la topologie, les éléments et le pire S11 brut ; f0 reste celle de l'antenne nue", q.s11_pire_db===a.s11_pire_db&&
           q.reseau.elements.length===2&&proche(q.reseau.s11_pire_db_brut,brut,1e-9)&&q.reseau.topologie===a.reseau.topologie&&q.f0===FC);
+  { /* les réponses du client (40-cahier.js) : pas de place pour un réseau, produit tenu en main */
+    const s40=fs.readFileSync(path.join(JS, "40-cahier.js"), "utf8"), i=s40.indexOf("function rechClient(");
+    (0, eval)(s40.slice(i, s40.indexOf("\n", i)));
+    const S=Object.assign({}, SPEC, {client:{reseau:{ignore:false, place:"non", z:50}, usage:{ignore:false, ou:"main"}}});
+    verifie("pas de place pour un réseau (réponse du client) : l'antenne est jugée nue, même « adapte »",
+            rechResume(rc,S,true).reseau===undefined&&rechResume(rc,SPEC,true).reseau!==undefined);
+    verifie("tenu en main : tenue jugée à ± 5 % ; ± 2 % sans réponse ou sur une table",
+            rechTol(S)===0.05&&rechTol(SPEC)===0.02&&rechTol(Object.assign({}, S, {client:{usage:{ignore:false, ou:"table"}}}))===0.02);
+  }
   n=rechNote(r1,SPEC,"rapide",true);
   { /* Le port en court-circuit se dit, pour tout projet : relevé du calcul qui l'a fait écrire. */
     const src=fs.readFileSync(path.join(JS, "16-resultats.js"), "utf8");

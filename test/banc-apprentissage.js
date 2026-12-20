@@ -165,6 +165,24 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
             bon, detail);
     graine=7; const a=apprCarteHasard(h); graine=7;
     verifie("même tirage, même carte", apprCarteHasard(h).xml===a.xml);
+    /* les empilages du catalogue du mode conception, comme dans la page */
+    const a20=fs.readFileSync(path.join(__dirname, "..", "js", "20-conception.js"), "utf8");
+    const bloc=(debut, fin)=>{ const i=a20.indexOf(debut); return a20.slice(i, a20.indexOf(fin, i)+fin.length); };
+    (0, eval)([bloc("const CON_DIELECTRIQUES=[", "\n];"), bloc("const CON_MODELES=[", "\n];"), bloc("function conModeleEmpilage(", "\n}"),
+               bloc("function conDielectrique(", "\n}")].join("\n").replace(/^const /gm, "var "));
+    graine=11; const vus={}; bon=true; detail="";
+    for(let i=0; i<300; i++){
+      const c=apprCarteHasard(h), n=(c.xml.match(/side="(TOP|INTERNAL|BOTTOM)" polarity/g)||[]).length;
+      const somme=[...c.xml.matchAll(/layerOrGroupRef="DIE\d+" thickness="([\d.]+)"/g)].reduce((s, m)=>s+(+m[1]), 0);
+      vus[c.empilage]=(vus[c.empilage]||0)+1;
+      if(!(n===c.couches&&Math.abs(somme-c.ep)<0.002&&new RegExp('LayerFeature layerRef="'+(c.couches===2?"BOTTOM":"L2")+'"').test(c.xml))){ bon=false; detail=c.empilage+" "+n+" "+somme+" "+c.ep; }
+    }
+    verifie("300 tirages : moitié deux couches, les 4, 6 et 8 couches du catalogue sortent ; autant de cuivres que de couches, l'épaisseur des diélectriques, la masse en couche 2",
+            bon&&vus["2c"]>120&&vus["2c"]<180&&APPR_EMPILAGES.every(e=>vus[e[0]]>5), detail+" "+JSON.stringify(vus));
+    const pile4=[{k:"cu"}, {k:"die", ep:0.21, er:4.3}, {k:"cu"}, {k:"die", ep:1.075, er:4.3}, {k:"cu"}, {k:"die", ep:0.21, er:4.3}, {k:"cu"}];
+    const t4=apprTraitsCarte({L:40, W:40, pile:pile4, zone:{x1:0, y1:30, x2:20, y2:40}}, null);
+    verifie("le modèle voit la distance antenne–masse : 0,21 mm sur une 4 couches de 1,5 mm",
+            Math.abs(t4["ln h masse"]-Math.log(0.21))<1e-9&&Math.abs(t4["ln h"]-Math.log(1.495))<1e-9, JSON.stringify(t4));
   }
 
   console.log("6. La carte du cuivre autour de la zone");

@@ -95,11 +95,15 @@ function apprAttendre(ms){
 function apprTraitsCarte(carte, place){
   const R=rechRepere(carte), die=(carte.pile||[]).filter(c=>c.k==="die"&&c.ep>0);
   const h=die.reduce((s, c)=>s+c.ep, 0)||1, er=die.reduce((s, c)=>s+c.ep*(+c.er||1), 0)/h||1;
+  /* l'antenne contre sa masse : le diélectrique entre les deux premiers cuivres (toute l'épaisseur en
+     deux couches, 0,15 à 0,5 mm en multicouche) */
+  const cus=(carte.pile||[]).map((c, i)=>c.k==="cu"?i:-1).filter(i=>i>=0);
+  const h1=cus.length>1?carte.pile.slice(cus[0], cus[1]).filter(c=>c.k==="die").reduce((s, c)=>s+(c.ep||0), 0):h;
   /* la part de l'emprise que la masse couvre vraiment (1 : rectangle plein) */
   const aire=p=>Math.abs(p.reduce((s, a, i)=>s+a[0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*a[1], 0))/2;
   const masse=carte.masse?carte.masse.reduce((s, v)=>s+aire(v.o)-v.t.reduce((u, t)=>u+aire(t), 0), 0)/(carte.L*carte.W):1;
   const pos=place&&place.pos;
-  return {"ln h":Math.log(h), "ln er":Math.log(er), "ln zone long":Math.log(R.a), "ln zone prof":Math.log(R.p),
+  return {"ln h":Math.log(h), "ln h masse":Math.log(h1||h), "ln er":Math.log(er), "ln zone long":Math.log(R.a), "ln zone prof":Math.log(R.p),
           "ln carte L":Math.log(carte.L), "ln carte W":Math.log(carte.W), "ln masse prof":Math.log(Math.max(R.masse, 0.1)), "masse":masse,
           "place":pos==="debut"?-1:pos==="fin"?1:0};
 }
@@ -383,26 +387,59 @@ function apprCarteHasard(h, motif){
   const L=mm(borne(Math.max(entre(0.25, 0.7)*lam, long), 20, 110)), W=mm(borne(Math.max(entre(0.3, 0.8)*lam, prof*(Z.p&&Z.p[1]>0.14||pave?1.8:3)), 24, 110));
   prof=Math.min(prof, mm(W*0.6)); long=Math.min(long, L);
   const x1=[0, mm((L-long)/2), mm(L-long)][Math.floor(h()*3)];
-  const ep=[0.8, 1.0, 1.6][Math.floor(h()*3)], er=+entre(4.1, 4.6).toFixed(2);
+  /* L'EMPILAGE : une carte sur deux en deux couches, de 0,4 à 1,6 mm (le tableau 3 de la note Cypress
+     AN91445) ; l'autre en 4, 6 ou 8 couches du catalogue (APPR_EMPILAGES). `er` : celui du FR-4. */
+  const ep2=[0.4, 0.8, 1.0, 1.2, 1.6][Math.floor(h()*5)], er=+entre(4.1, 4.6).toFixed(2);
+  let te=h()-0.5;
+  const mod=te>=0&&typeof conModeleEmpilage==="function"?conModeleEmpilage((APPR_EMPILAGES.find(e=>(te-=e[1])<0)||APPR_EMPILAGES[0])[0]):null;
+  const pile=mod?{id:mod.id, cu:mod.cu, die:mod.die.map(function(d){
+    const m=conDielectrique(d.mat);
+    return d.mat==="fr4"?{ep:d.ep, er:er, df:0.02}:{ep:d.ep, er:m.er, df:m.df};
+  })}:{id:"2c", cu:[0.035, 0.035], die:[{ep:ep2, er:er, df:0.02}]};
+  const ep=+pile.die.reduce((s, d)=>s+d.ep, 0).toFixed(3);
   const rect=(a, b, c, d)=>[[a, b], [c, b], [c, d], [a, d]];
   const genre=h(), retrait=genre>=0.6?mm(entre(0.5, 3)):0;
   const masse=rect(retrait, 0, L-retrait, W);
   const trous=genre>=0.8?[rect(retrait, mm(W-prof-entre(3, 10)), mm(L*entre(0.4, 0.7)), 0)]:[];
   trous.forEach(function(f){ f[2][1]=f[3][1]=mm(f[0][1]+1); });           // une fente de 1 mm
+  const nom="HASARD-"+Math.floor(h()*1e9).toString(36).toUpperCase();
+  return {nom:nom, motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
+    couches:pile.cu.length, empilage:pile.id,
+    zone:{x1:x1, y1:mm(W-prof), x2:mm(x1+long), y2:W, h:haut},
+    xml:apprCarteXml(nom, L, W, pile, er, masse, trous)};
+}
+/* Les multicouches de la fabrique, pris au catalogue du mode conception (20-conception.js), et la
+   part des cartes de chacun : l'antenne y travaille contre la couche 2, à 0,15–0,5 mm au lieu de
+   toute l'épaisseur — la ligne d'alimentation et le court-circuit le sentent. */
+const APPR_EMPILAGES=[["fr4-4c-16", 0.12], ["fr4-4c-10", 0.1], ["hyb-4c-16", 0.05], ["fr4-6c-16", 0.13], ["fr4-8c-16", 0.1]];
+
+/* Le fichier IPC-2581 d'une carte : `ep` une épaisseur de FR-4 (deux couches, permittivité `er`,
+   pertes 0,02) ou un empilage {cu:[épaisseurs], die:[{ep, er, df}]} ; la masse (`masse` : un contour
+   [[x, y]…], `trous` : ses découpes) en couche 2, au net GND — la couche que la recherche prend pour
+   masse (rechPileDeCarte). Aussi les cartes des antennes de référence (52-reference.js). */
+function apprCarteXml(nom, L, W, ep, er, masse, trous){
+  const P=typeof ep==="object"?ep:{cu:[0.035, 0.035], die:[{ep:ep, er:er, df:0.02}]}, n=P.cu.length;
+  const rect=(a, b, c, d)=>[[a, b], [c, b], [c, d], [a, d]];
   const poly=(pts, b)=>"<"+b+'><PolyBegin x="'+pts[0][0]+'" y="'+pts[0][1]+'"/>'+
     pts.slice(1).concat([pts[0]]).map(p=>'<PolyStepSegment x="'+p[0]+'" y="'+p[1]+'"/>').join("")+"</"+b+">";
-  const nom="HASARD-"+Math.floor(h()*1e9).toString(36).toUpperCase(), tot=(ep+0.07).toFixed(3);
-  return {nom:nom, motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
-    zone:{x1:x1, y1:mm(W-prof), x2:mm(x1+long), y2:W, h:haut},
-    xml:'<?xml version="1.0" encoding="UTF-8"?><IPC-2581 revision="B" xmlns="http://webstds.ipc.org/2581"><Content roleRef="owner"><FunctionMode mode="USERDEF" level="1"/><StepRef name="'+nom+'"/></Content>'+
-      '<Ecad name="'+nom+'"><CadHeader units="MILLIMETER"><Spec name="CORE_Dielectric"><Dielectric type="DIELECTRIC_CONSTANT"><Property value="'+er.toFixed(2)+'"/></Dielectric></Spec>'+
-      '<Spec name="CORE_Perte"><Dielectric type="LOSS_TANGENT"><Property value="0.020"/></Dielectric></Spec></CadHeader><CadData>'+
-      '<Layer name="TOP" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/><Layer name="CORE" layerFunction="DIELPREG" side="INTERNAL"/><Layer name="BOTTOM" layerFunction="PLANE" side="BOTTOM" polarity="POSITIVE"/>'+
-      '<Stackup overallThickness="'+tot+'"><StackupGroup name="AllStackupLayers" thickness="'+tot+'"><StackupLayer layerOrGroupRef="TOP" thickness="0.035" sequence="1"/>'+
-      '<StackupLayer layerOrGroupRef="CORE" thickness="'+ep.toFixed(3)+'" sequence="2"><SpecRef id="CORE_Dielectric"/><SpecRef id="CORE_Perte"/></StackupLayer>'+
-      '<StackupLayer layerOrGroupRef="BOTTOM" thickness="0.035" sequence="3"/></StackupGroup></Stackup><Step name="'+nom+'"><Datum x="0" y="0"/><Profile>'+poly(rect(0, 0, L, W), "Polygon")+
-      '</Profile><LogicalNet name="GND" netClass="GROUND"/><LayerFeature layerRef="BOTTOM"><Set net="GND"><Features><Contour>'+poly(masse, "Polygon")+trous.map(f=>poly(f, "Cutout")).join("")+
-      "</Contour></Features></Set></LayerFeature></Step></CadData></Ecad></IPC-2581>"};
+  const nomCu=i=>i===0?"TOP":i===n-1?"BOTTOM":"L"+(i+1);
+  const tot=(P.die.reduce((s, d)=>s+d.ep, 0)+P.cu.reduce((s, c)=>s+c, 0)).toFixed(3);
+  let couches="", pile="", seq=1;
+  P.cu.forEach(function(c, i){
+    couches+='<Layer name="'+nomCu(i)+'" layerFunction="'+(i===1?"PLANE":"SIGNAL")+'" side="'+(i===0?"TOP":i===n-1?"BOTTOM":"INTERNAL")+'" polarity="POSITIVE"/>';
+    pile+='<StackupLayer layerOrGroupRef="'+nomCu(i)+'" thickness="'+c+'" sequence="'+(seq++)+'"/>';
+    const d=P.die[i];
+    if(!d||i===n-1)return;
+    couches+='<Layer name="DIE'+(i+1)+'" layerFunction="DIELPREG" side="INTERNAL"/>';
+    pile+='<StackupLayer layerOrGroupRef="DIE'+(i+1)+'" thickness="'+d.ep.toFixed(3)+'" sequence="'+(seq++)+'"><SpecRef id="DIE'+(i+1)+'_Dk"/><SpecRef id="DIE'+(i+1)+'_Df"/></StackupLayer>';
+  });
+  const specs=P.die.map((d, i)=>'<Spec name="DIE'+(i+1)+'_Dk"><Dielectric type="DIELECTRIC_CONSTANT"><Property value="'+d.er.toFixed(2)+'"/></Dielectric></Spec>'+
+    '<Spec name="DIE'+(i+1)+'_Df"><Dielectric type="LOSS_TANGENT"><Property value="'+d.df.toFixed(3)+'"/></Dielectric></Spec>').join("");
+  return '<?xml version="1.0" encoding="UTF-8"?><IPC-2581 revision="B" xmlns="http://webstds.ipc.org/2581"><Content roleRef="owner"><FunctionMode mode="USERDEF" level="1"/><StepRef name="'+nom+'"/></Content>'+
+      '<Ecad name="'+nom+'"><CadHeader units="MILLIMETER">'+specs+'</CadHeader><CadData>'+couches+
+      '<Stackup overallThickness="'+tot+'"><StackupGroup name="AllStackupLayers" thickness="'+tot+'">'+pile+'</StackupGroup></Stackup><Step name="'+nom+'"><Datum x="0" y="0"/><Profile>'+poly(rect(0, 0, L, W), "Polygon")+
+      '</Profile><LogicalNet name="GND" netClass="GROUND"/><LayerFeature layerRef="'+nomCu(1)+'"><Set net="GND"><Features><Contour>'+poly(masse, "Polygon")+(trous||[]).map(f=>poly(f, "Cutout")).join("")+
+      "</Contour></Features></Set></LayerFeature></Step></CadData></Ecad></IPC-2581>";
 }
 
 /* LE TYPE D'ANTENNE DE LA PROCHAINE CARTE : À TOUR DE RÔLE, pour que chaque type ait des données
@@ -427,6 +464,7 @@ async function apprPreparerCarte(c, motif){
   RECH.zone=Object.assign({}, c.zone); RECH.etat=null; RECH.carte=null;
   Object.assign(RECH.spec, {s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, stricte:false, piste_min:0, piste_max:0,
                             f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
+                            client:typeof rechClientVide==="function"?rechClientVide():undefined, gain_portee:null,
                             technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
   if(typeof rechRendre==="function")rechRendre();
 }

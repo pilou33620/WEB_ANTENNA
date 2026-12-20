@@ -548,6 +548,26 @@ function rrLigne(cases,cls){
   return '<tr'+(cls?' class="'+cls+'"':'')+'>'+cases.map(c=>
     Array.isArray(c)?'<td class="n">'+c[0]+'</td>':'<td>'+c+'</td>').join("")+'</tr>';
 }
+/* Les cinq questions sur le produit (40-cahier.js) : la réponse, et ce que la recherche en a fait. */
+function rrClientLignes(spec, esc){
+  const c=spec&&spec.client, n=v=>rrNbc(+v, 2);
+  if(!c)return [];
+  const t={regles:"Règles du fabricant de circuits", reseau:"Réseau d'adaptation", usage:"Usage du produit",
+           liaison:"Portée voulue", voisines:"Autres antennes de la carte"};
+  return Object.keys(t).map(function(k){
+    const b=c[k];
+    if(!b||b.ignore)return rrLigne([t[k], "question ignorée"]);
+    const v=k==="regles"?"écart ≥ "+n(b.ecart)+" mm, via ≥ "+n(b.via)+" mm — les vias de l'antenne sont percés à ce diamètre au moins, les motifs aux cuivres plus serrés sont refusés"
+      :k==="reseau"?(b.place==="non"?"pas de place : <b>l'antenne est jugée nue</b>, sans réseau d'adaptation":"place prévue : un réseau peut être proposé")+
+                     " ; sortie RF de la puce "+n(b.z)+" Ω : le port de la simulation est à cette valeur"
+      :k==="usage"?esc((typeof RECH_USAGES!=="undefined"&&RECH_USAGES[b.ou])||b.ou)+(b.ou==="table"?"":", à "+n(b.dist)+" mm sous la carte — simulé ("+
+                     (b.ou==="metal"?"plaque de métal":"bloc de tissu εr 40, σ 1,5 S/m, <b>approché</b> : maillé au pas de la carte")+") ; la tenue est jugée sur la courbe glissée de ± 5 %")
+      :k==="liaison"?n(b.portee_m)+" m, "+n(b.pe_dbm)+" dBm émis, sensibilité "+n(b.sens_dbm)+" dBm, antenne d'en face "+n(b.gain_face_dbi)+" dBi, marge "+n(b.marge_db)+
+                     " dB → gain réalisé ≥ "+(spec.gain_portee!=null?n(spec.gain_portee):"—")+" dBi (Friis, espace libre)"
+      :esc(b.quoi||"non précisées")+", isolation voulue "+n(b.isol_db)+" dB — <b>non simulé</b> (un seul port)";
+    return rrLigne([t[k], v]);
+  });
+}
 function rrOuiNon(v){ return v?'<span class="oui">oui</span>':'<span class="non">non</span>'; }
 function rrBande(q){
   return q.bp_f1!=null&&q.bp_f2!=null?rrHz(q.bp_f1)+" – "+rrHz(q.bp_f2):"aucune";
@@ -720,6 +740,7 @@ function rechRapportHtml(etat,spec,carte){
    .concat(+spec.piste_min>0||+spec.piste_max>0?[rrLigne(["Largeur des pistes imprimées",
              (+spec.piste_min>0?"≥ "+rrNbc(+spec.piste_min,2)+" mm":"")+(+spec.piste_min>0&&+spec.piste_max>0?", ":"")+
              (+spec.piste_max>0?"≤ "+rrNbc(+spec.piste_max,2)+" mm":"")])]:[])
+   .concat(rrClientLignes(spec, esc))
    .concat(spec.budget_s==null?[]:[rrLigne(["Temps maxi de la recherche", spec.budget_s>0?rrDuree(0,spec.budget_s*1000):"sans limite"])],
     [rrLigne([plan?"Plan d'essais exécuté":"Plan d'essais", nb(nEss)+" motifs en simulation rapide, "+nb(nFin)+" finalistes en simulation complète"+
              (plan?(plan.reduit?' — <b class="rouge">réduit</b> pour tenir le temps maxi':' — le plan demandé, sans réduction')+
@@ -884,12 +905,12 @@ function rechRapportHtml(etat,spec,carte){
   /* ---- 11. les limites : TOUJOURS ---- */
   const tk=cand&&cand.techno, aReseau=!!(q.reseau||qr.reseau);
   h+=h2('Limites de ce résultat')+'<ul class="limites">'+
-     '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et '+(carte&&carte.masse?'le vrai contour de sa masse (versements et fentes du plan de masse, sans le routage ni les dégagements de via)':'une masse pleine partout')+' hors de la zone d\'antenne. '+
+     '<li><b>Carte équivalente.</b> La recherche a simulé un rectangle de l\'emprise de la carte, avec son empilage et '+(carte&&carte.masse?'le vrai contour de sa masse (versements et fentes du plan de masse, sans le routage ni les dégagements de via)':'une masse pleine partout')+' hors de la zone d\'antenne. '+(carte&&carte.hyp?'<b>'+esc(carte.hyp)+'</b> ':'')+
      (reel?'Les essais rapides et le classement des finalistes en viennent : <b>le routage réel n\'y est pas repris</b>. Seul le motif retenu a ensuite été injecté dans la carte réelle et resimulé'+(reel.premiere?', puis retouché d\'après cette mesure et resimulé':' une fois')+' ; '+
            'les autres finalistes ne l\'ont pas été, et l\'un d\'eux pourrait s\'y comporter mieux. Le motif retenu reste à mesurer sur un prototype.'
       :'<b>Le routage réel de la carte client n\'est pas repris</b> : pistes, composants et découpes proches de l\'antenne peuvent déplacer la résonance et le rendement. '+
        '<b>La vérification sur la carte réelle n\'a pas eu lieu</b> ('+esc(reelRaison)+') : le motif retenu est à resimuler sur la carte réelle, puis à mesurer.')+'</li>'+
-     '<li><b>Tolérances de fabrication.</b> La tenue annoncée est lue sur la courbe simulée, glissée de ± 2 % en fréquence (l\'ordre de grandeur d\'un écart de permittivité ou de gravure) : '+
+     '<li><b>Tolérances de fabrication.</b> La tenue annoncée est lue sur la courbe simulée, glissée de ± '+(typeof rechTol==="function"?100*rechTol(spec):2)+' % en fréquence (l\'ordre de grandeur d\'un écart de permittivité ou de gravure'+(typeof rechTol==="function"&&rechTol(spec)>0.02?', et du désaccord par la main, le corps ou le métal que le client a annoncé':'')+') : '+
        'elle n\'a pas été resimulée avec un substrat ou des cotes décalés, et ne dit rien d\'un défaut qui déformerait la réponse.</li>'+
      (tk==="cms"?'<li><b class="rouge">Antenne CMS : empreinte de la fiche, rayonnant générique.</b> L\'empreinte et le dégagement de masse sont ceux saisis d\'après la fiche du fabricant'+
        (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+

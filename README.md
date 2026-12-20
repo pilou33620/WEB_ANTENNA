@@ -2001,6 +2001,53 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   S₁₁ au pire nu), l'état des modèles au départ, les cartes refusées, les simulations
   `sans_resonance: true` et une conclusion en une phrase par type — aucune différence n'étant
   annoncée sur moins de 5 cartes.
+* **Les antennes de référence** (`?salve=reference`, `js/52-reference.js`, `test/banc-reference.js`).
+  Le seul contrôle EXTÉRIEUR du calcul : deux antennes publiées et mesurées par Cypress
+  (Infineon), note d'application AN91445, simulées à leurs cotes exactes — le MIFA sur quatre
+  épaisseurs de carte (son tableau 3), l'IFA sur 1,6 mm. Rien n'est écrit au journal
+  d'apprentissage ; le bilan reste à l'écran et dans `REF.resultats`. Simulé le 20/12/2026 :
+
+  | Cas | Résonance | Écart à 2,44 GHz | Bande −10 dB (note) | Gain (note) |
+  |---|---|---|---|---|
+  | MIFA 0,4 mm | 2,269 GHz | −7,0 % | 121 MHz (230) | 1,6 dBi (1,6) |
+  | MIFA 0,8 mm, toutes cotes écrites | 2,466 GHz | +1,1 % | 188 MHz (230) | 1,8 dBi (1,6) |
+  | MIFA 1,2 mm | 2,347 GHz | −3,8 % | 155 MHz (230) | 1,5 dBi (1,6) |
+  | MIFA 1,6 mm | 2,454 GHz | +0,6 % | 179 MHz (230) | 1,6 dBi (1,6) |
+  | IFA 1,6 mm, toutes cotes écrites | 2,420 GHz | −0,8 % | 123 MHz (220) | 1,1 dBi (1,1) |
+
+  Fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
+  note dit approché. La bande sort 18 à 47 % plus étroite : la note ne donne ni sa carte ni son
+  banc de mesure, et aucun réglage n'a été retouché pour la rattraper. Ces essais ont trouvé
+  deux défauts : une **découpe** du mode conception ôte le cuivre de toutes les surfaces de sa
+  couche, quel que soit leur net (les gabarits n'y tombent pas : leurs alimentations sont des
+  pistes) ; et **la recherche ne loge pas d'antenne dans une zone aussi compacte** que celles de
+  Cypress (7,2 × 11,1 mm, 4 × 20,5 mm) — piste d'un vingtième de quart d'onde et deux largeurs
+  entre brins, quand Cypress en met 0,5 mm et 1,25 largeur. La fabrique tire donc ses zones au-
+  dessus (profondeur ≥ 0,06 λ), et ses cartes de 0,4 à 1,6 mm d'épaisseur, comme le tableau 3 —
+  une sur deux en 4, 6 ou 8 couches (`APPR_EMPILAGES`, pris au catalogue du mode conception).
+* **Les cinq questions sur le produit** (bloc « Le produit (facultatif) » du cahier des charges, étape
+  « Les exigences » du mode client ; chacune a sa case **Ignorer**, cochée tant qu'on n'y répond
+  pas, et la recherche fait alors comme avant). Ce que la simulation en fait :
+  - **règles du fabricant** : les vias de l'antenne sont percés au diamètre minimal ; un motif dont
+    deux cuivres sont plus proches que l'écart minimal est refusé (`rechEcartMin`) ;
+  - **réseau d'adaptation** : la résistance de sortie de la puce est celle du port simulé (carte
+    équivalente et carte réelle) ; sans place prévue, l'antenne est jugée nue ;
+  - **usage** : la main (bloc de tissu sous la partie tenue), le corps (dalle de tissu) ou le métal
+    (plaque) sont posés sous la carte à la distance donnée, sur la carte équivalente comme sur la
+    carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 %. Le tissu
+    (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché ;
+  - **portée** : puissance, sensibilité, gain d'en face et marge donnent le gain réalisé minimal par
+    Friis en espace libre, comparé au gain simulé ;
+  - **antennes voisines** : dites au rapport, non simulées — il faudrait la géométrie de l'autre
+    antenne et un second port.
+  La fabrique de données ignore toutes ces réponses.
+* **L'empilage d'une carte importée** (`rechPileDeCarte`). L'antenne est sur le cuivre du dessus ;
+  sa masse est la première couche déclarée masse (ou dont le cuivre est du net de masse) sous
+  elle : le port y descend, la masse de la carte équivalente y est posée. Les couches de signal
+  entre les deux sont dégagées sous l'antenne, leurs diélectriques fusionnés. **Ce que le fichier
+  ne dit pas est supposé et dit**, à l'ouverture, à l'étape « L'empilage » du mode client et au
+  rapport : épaisseurs absentes → l'empilage FR-4 de 1,6 mm du catalogue pour ce nombre de
+  couches ; permittivité absente → FR-4 (εr 4,3) ; aucune couche de masse → la couche 2.
 * **La carte du cuivre autour de la zone.** Avec une carte importée, la ligne « carte » du
   journal porte aussi une grille de 24 × 24 cases couvrant la zone élargie de sa profondeur :
   dans chaque case, le nombre de couches où un versement de masse passe dessous. C'est la matière

@@ -85,5 +85,31 @@ ne vont pas plus vite ensemble. Un second PC, lui, double le rythme.
 
 **Changements de la journée** : la fabrique ne fait plus de retouches (22 minutes par carte
 avant, 6 à 7 après) et, depuis le dernier envoi, ne calcule plus le rayonnement (moins d'écriture
-sur le disque ; le S11 n'en dépend pas, d'après le code — pas encore comparé sur une vraie
-simulation).
+sur le disque). Vérifié le 20 décembre sur le MIFA Cypress de 0,8 mm : avec ou sans calcul du
+rayonnement, le même S11 au dixième près (2,466 GHz, bande 188 MHz, −23,4 dB), en 6,7 minutes au
+lieu d'une dizaine.
+
+## Antennes de référence (20 décembre 2026)
+
+Deux antennes publiées **et mesurées** par Cypress (Infineon, note AN91445), simulées par l'outil à
+leurs cotes exactes : le seul contrôle extérieur du calcul (`?salve=reference`, détail dans le
+README). Fréquence et gain tiennent — les trois cas dont la note écrit toutes les cotes tombent à
+±1,1 % de 2,44 GHz, les gains à 0,2 dB (MIFA 1,6–1,8 dBi pour 1,6 ; IFA 1,1 pour 1,1). **Aucun
+réglage du simulateur n'est donc corrigé** : la vérité dont la fabrique se sert est la bonne. La
+bande sort plus étroite que celle de la note (18 à 47 %), sans cause établie (la note ne donne
+ni sa carte ni son banc de mesure).
+
+**Ajusté pour la fabrique** : une carte sur deux est une deux couches de 0,4 / 0,8 / 1,0 / 1,2 /
+1,6 mm (la plage de la note) ; l'autre une 4, 6 ou 8 couches du catalogue (FR-4 1,6 et 1,0 mm,
+hybride RO4350B), où l'antenne travaille contre la couche 2, à 0,15–0,5 mm. **L'effet est grand** :
+le même F inversé à 5,5 GHz résonne à 4,52 GHz sur une deux couches de 1,46 mm et à 6,39 GHz sur
+une six couches de même épaisseur (masse à 0,25 mm) — le court-circuit et le port descendent
+jusqu'à la masse, 1,46 mm d'un côté, 0,25 de l'autre. Le modèle appris voit donc maintenant cette
+distance (trait `ln h masse`), en plus de l'épaisseur totale.
+
+**Pas encore fait** : la recherche ne sait pas loger une antenne dans une zone aussi compacte que
+celles de Cypress (7,2 × 11,1 mm pour le MIFA, 4 × 20,5 mm pour l'IFA) — elle demande 14,7 mm de
+profondeur pour son MIFA. Ses pistes (un vingtième de quart d'onde) et son écart minimal entre
+brins (deux largeurs) sont plus prudents que ce que Cypress fabrique (0,5 mm, 1,25 largeur) et
+que la simulation vient de valider. Tant que ce n'est pas repris, la fabrique ne tire pas de
+zones plus petites : ses cartes ne trouveraient aucun candidat.
