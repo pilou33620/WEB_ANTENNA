@@ -51,6 +51,7 @@ pub fn etat() -> Json {
         poser(&mut out, "lancer_conseil", solveur["conseil"].as_str().unwrap_or(""));
     }
     poser(&mut out, "solveur", solveur);
+    poser(&mut out, "calculs", lancement::calculs_en_cours());
     // Lu à chaque appel (jamais mis en cache) : les salves s'en servent avant chaque carte.
     poser(&mut out, "disque_libre_octets", lancement::disque_libre_octets().map(|o| Json::Entier(o.min(i64::MAX as u64) as i64)).unwrap_or(Json::Nul));
     out
@@ -190,6 +191,7 @@ pub fn debit_noter(mcps: f64, fils_mesure: i64) -> Option<f64> {
 /// une propriete de la machine, pas de l'antenne.
 pub fn fils() -> Json {
     let coeurs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+    let (ensemble, meilleur_ensemble) = lancement::ensemble();
     obj! {
         "regle" => modele::fils_regle(),
         // Ce que les calculs recoivent : le reglage, ou le meilleur du banc
@@ -197,6 +199,9 @@ pub fn fils() -> Json {
         "effectif" => modele::fils_effectif(), "coeurs" => coeurs, "max" => modele::FILS_MAX,
         "banc" => Json::Objet(modele::banc().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect()),
         "meilleur" => modele::banc_meilleur(),
+        // Combien de simulations ensemble : mesure au banc de la fabrique seulement (0 : pas mesure).
+        "ensemble" => Json::Objet(ensemble.into_iter().map(|(k, v)| (k.to_string(), v.into())).collect()),
+        "ensemble_meilleur" => meilleur_ensemble,
         "essais" => Json::Liste(lancement::fils_a_essayer(Some(coeurs)).into_iter().map(Json::from).collect()),
         // Le banc qui tourne, s'il y en a un -- celui du demarrage que la
         // page n'a pas lance, et qu'elle doit pourtant pouvoir suivre.

@@ -246,6 +246,7 @@ function journalActifIfa(){
       JOURNAL=[{type:"carte", id:"k0", carte:c0}, ligne("c01r", "ifa", 1.8e9), ligne("c02r", "ifa", 2e9), ligne("c03r", "ifa", 2.856e9), ligne("c04r", "patch", 1.8e9), ligne("c05r", "helice", 1.8e9)];
       modeSimu="ok"; cartesVues.length=0;
       const r=await apprFabriquer(5, {graine:9, types:["ifa", "patch"], confirmer:false, pause_ms:0});
+      vues.sort((x, y)=>x.id<y.id?-1:1);                          // tirées au hasard parmi celles au bord
       verifie("résonance au bord : resimulée plus bas, et plus haut aussi si elle est partie par là, sur sa carte et avec la demande de son client ; ni le creux vu, ni un autre type, ni un patch sans pavé",
               r.fait===5&&vues.map(q=>q.id).join()==="c01r,c03r"&&vues[0].bande.join()===[1.2e9, 2856].join()&&vues[1].bande[0]===1.2e9&&proche(vues[1].bande[1], 1.7*2.4835e9)&&
               vues.every(q=>q.carte===50&&q.main===4&&q.debut==="2026-12-21T10:00:00.000Z"), JSON.stringify([r, vues]));

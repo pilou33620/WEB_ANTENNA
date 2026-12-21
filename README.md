@@ -2020,9 +2020,13 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   En fabrique, les simulations complètes ne calculent pas le rayonnement (le modèle n'en a pas
   besoin, et la boîte de champ lointain écrivait des centaines de Mo par calcul) : rendement et
   gain manquent à ces lignes du journal. **Suivi** : `http://localhost:<port>/suivi.html` relit le
-  journal toutes les minutes — cartes utiles et finalistes par type, état des modèles, dernières
-  cartes, place libre. **Sous Windows**, `fabrique.cmd` fait tout d'un double-clic : l'outil, le
-  suivi, la fabrique, pas de mise en veille ; le journal s'écrit dans `donnees/` du dépôt, qui se
+  journal toutes les minutes — part des données récoltées (en tout, par type et par modèle), journal
+  des événements, calculs en cours, dernières cartes, place libre. **Sous Windows**, `fabrique.cmd`
+  fait tout d'un double-clic : l'outil, le suivi, la fabrique, pas de mise en veille. Il demande
+  combien de simulations mener à la fois (1 à 4) ; en automatique, le banc de vitesse du démarrage
+  mesure aussi le débit total de 2, 3 ou 4 calculs ensemble (`fils.ensemble` de `/api/openems`) et
+  l'on prend le plus petit nombre à 10 % du meilleur. Une page de fabrique par simulation, chacune sa
+  graine ; le journal s'écrit dans `donnees/` du dépôt, qui se
   pousse comme le reste (`donnees/LISEZMOI.md`, avec l'état de la fabrique au 19 décembre).
   Tous les paramètres de l'adresse sont optionnels : `cartes` (300 par défaut), `graine` (entier
   pour un tirage reproductible `mulberry32` — même graine, mêmes cartes —, sinon `Math.random`),

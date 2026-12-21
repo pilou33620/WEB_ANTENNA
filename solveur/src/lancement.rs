@@ -1197,6 +1197,62 @@ impl Tache {
     }
 
     // -- le banc de vitesse --------------------------------------------------
+    /// COMBIEN DE SIMULATIONS ENSEMBLE : le debit TOTAL de 2, 3... calculs du banc lances en meme
+    /// temps, chacun avec le meilleur nombre de fils. La barriere est souvent la memoire du poste,
+    /// que tous se partagent : cela se mesure, cela ne se deduit pas du nombre de coeurs.
+    /// shortcut: au meme nombre de fils chacun et sans depasser les coeurs ; essayer moins de fils
+    /// par calcul si un poste a beaucoup de coeurs plafonne a deux.
+    fn mesurer_ensemble(&self, programme: &Path, dossier: &Path) {
+        let mesures = match &self.i().genre {
+            Genre::Banc(b) => b.mesures.clone(),
+            _ => return,
+        };
+        let top = mesures.iter().map(|(_, v)| *v).fold(0.0, f64::max);
+        let Some((fils, seul)) = mesures.iter().copied().filter(|(_, v)| *v >= 0.97 * top).min_by_key(|(n, _)| *n) else { return };
+        let coeurs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let mut table = vec![(1, seul)];
+        for k in (2..=MAX_SIMULTANES).take_while(|k| k * fils as usize <= coeurs) {
+            let Some(total) = self.rafale(programme, dossier, k, fils) else { break };
+            self.ajouter(&format!("Banc : {k} calculs ensemble, {fils} fil(s) chacun -> {total:.1} MCells/s au total"));
+            table.push((k as i64, total));
+        }
+        if self.etat() != "arrete" {
+            *verrou(&ENSEMBLE) = table;
+        }
+    }
+
+    /// `k` calculs du banc en meme temps : la somme de leurs vitesses, ou None (echec, arret).
+    fn rafale(&self, programme: &Path, dossier: &Path, k: usize, fils: i64) -> Option<f64> {
+        let mut enfants = Vec::new();
+        for n in 0..k {
+            let d = dossier.join(format!("ensemble_{k}_{n}"));
+            let enfant = std::fs::create_dir_all(&d).and_then(|_| std::fs::File::create(d.join("sortie.txt"))).and_then(|f| {
+                commande(programme, &d).args(["../banc.xml", &format!("--numThreads={fils}"), "-v"]).stdout(f).stderr(Stdio::null()).spawn()
+            });
+            enfants.push((d, enfant));
+        }
+        let mut total = Some(0.0);
+        for (d, enfant) in &mut enfants {
+            let fini = enfant.as_mut().ok().and_then(|e| loop {
+                if self.etat() == "arrete" {
+                    let _ = e.kill();
+                }
+                match e.try_wait() {
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    r => break r.ok().flatten(),
+                }
+            });
+            let texte = std::fs::read(d.join("sortie.txt")).map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_default();
+            let v = motifs().fin.captures_iter(&texte).last().and_then(|m| m[1].parse::<f64>().ok());
+            total = match (total, fini.filter(|s| s.success()).and(v)) {
+                (Some(t), Some(v)) => Some(t + v),
+                _ => None,
+            };
+            let _ = std::fs::remove_dir_all(d);
+        }
+        total
+    }
+
     fn courir_banc(&self) {
         let (dossier, essais) = {
             let i = self.i();
@@ -1238,6 +1294,10 @@ impl Tache {
                     }
                 }
             }
+        }
+        // LA FABRIQUE SEULEMENT (fabrique.cmd pose la variable) : un client n'attend pas ces mesures-la.
+        if let (true, Some(p)) = (std::env::var_os("WEB_ANTENNA_FABRIQUE").is_some(), &programme) {
+            self.mesurer_ensemble(p, &dossier);
         }
         let mut i = self.i();
         i.fin = maintenant();
@@ -1500,7 +1560,28 @@ fn _exiger_solveur() -> Res<()> {
 }
 
 /// Combien de taches calculent ensemble, au plus (un balayage compte pour une).
-const MAX_SIMULTANES: usize = 2;
+const MAX_SIMULTANES: usize = 4;
+
+/// {calculs ensemble : debit total}, mesure par le banc de la fabrique ; vide sinon.
+static ENSEMBLE: Mutex<Vec<(i64, f64)>> = Mutex::new(Vec::new());
+
+/// La table du banc, et le nombre a lancer : le plus petit a 10 % du meilleur debit total (un calcul
+/// de plus doit rapporter, il allonge tous les autres). 0 : pas mesure.
+pub fn ensemble() -> (Vec<(i64, f64)>, i64) {
+    let t = verrou(&ENSEMBLE).clone();
+    let top = t.iter().map(|(_, v)| *v).fold(0.0, f64::max);
+    let k = t.iter().filter(|(_, v)| *v >= 0.9 * top).map(|(k, _)| *k).min().unwrap_or(0);
+    (t, k)
+}
+
+/// Les calculs en cours : ou ils en sont, pour la page de suivi.
+pub fn calculs_en_cours() -> Json {
+    Json::Liste(verrou(&TACHES).iter().filter_map(|t| {
+        let i = t.i();
+        (matches!(i.etat, "prepare" | "calcule") && !matches!(i.genre, Genre::Banc(_)))
+            .then(|| obj! {"debut" => i.debut, "pourcent" => i.avancement.pourcent, "restant_s" => i.avancement.restant_s.map(Json::from).unwrap_or(Json::Nul)})
+    }).collect())
+}
 
 /// La tache qui calcule en ce moment, ou None.
 fn _en_cours() -> Option<Arc<Tache>> {
@@ -1512,9 +1593,9 @@ fn _en_cours() -> Option<Arc<Tache>> {
 /// UN BANC MESURE LE POSTE, ET UN POSTE OCCUPE SE MESURE MAL. Lance pendant
 /// une simulation, il partagerait la memoire avec elle et trouverait un
 /// optimum qui n'est pas le bon ; une simulation lancee pendant le banc
-/// fausserait tous les essais qui restent. Deux simulations ensemble, en
-/// revanche, restent permises comme avant : c'est un choix de l'utilisateur.
-/// Pas davantage : chaque solveur prend sa memoire et ses fils, et un client
+/// fausserait tous les essais qui restent. Plusieurs simulations ensemble, en
+/// revanche, sont permises : c'est un choix de l'utilisateur, ou de la fabrique.
+/// Pas plus de MAX_SIMULTANES : chaque solveur prend sa memoire et ses fils, et un client
 /// qui en lancerait sans compter mettrait le poste a genoux.
 fn _exiger_libre(pour_banc: bool) -> Res<()> {
     let Some(t) = _en_cours() else { return Ok(()) };

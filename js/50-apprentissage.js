@@ -735,13 +735,14 @@ function apprVarier(cands, carte, spec, h){
    nouvelle ligne (`bande_large`) porte la recherche et le numéro du finaliste d'origine. Une seule
    reprise par antenne ; `vus` : celles déjà essayées dans ce lancement. Un patch dont le
    journal ne donne pas le pavé entier (les lignes d'avant ce champ, apprPaves) ne se repose pas. → la ligne reprise, ou null.
-   shortcut: deux fabriques peuvent reprendre la même antenne, un exemple en double ; se partager la liste si cela pèse. */
+   shortcut: deux fabriques peuvent encore tomber sur la même antenne, un exemple en double ; se partager la liste si cela pèse. */
 const APPR_BANDE_LARGE=[0.5, 1.7];
 async function apprReprendreBord(types, vus){
   const forme=l=>JSON.stringify([l.carte, l.cotes, l.place]), sims=(APPR.lignes||[]).filter(l=>l.type==="simulation"&&l.phase==="complet"&&!l.pas&&l.cotes);
   sims.forEach(l=>{ if(l.bande_large)vus.add(forme(l)); });
-  const l=sims.find(l=>apprBord(l)&&!l.salve&&APPR.cartes[l.carte]&&!vus.has(forme(l))&&
+  const bords=sims.filter(l=>apprBord(l)&&!l.salve&&APPR.cartes[l.carte]&&!vus.has(forme(l))&&
                        (!types||!types.length||types.indexOf(l.motif)>=0)&&(l.motif!=="patch"||l.patch&&l.patch.L>0));
+  const l=bords[Math.floor(Math.random()*bords.length)];         // au hasard : deux fabriques ensemble prendraient sinon la même
   if(!l)return null;
   vus.add(forme(l));
   const cote=apprBord(l), cand={id:l.id, nom:apprNom(l.motif), techno:l.techno, motif:l.motif, cotes:l.cotes, place:l.place, depart:l.depart, vise:l.vise, bande_large:true};

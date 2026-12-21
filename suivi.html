@@ -7,9 +7,9 @@
 <!-- Le suivi de la fabrique : relit le journal des simulations toutes les minutes. Les modèles
      sont jugés par le même code que l'outil (41, 42, 50, 53 et 54). -->
 <style>
-  :root{ --fond:#fff; --texte:#1d1d1f; --doux:#6e6e73; --trait:#e3e3e8; --barre:#eef0f4; --ok:#1d9e75; --en:#378add; --non:#b0b0b8; }
-  @media (prefers-color-scheme: dark){ :root{ --fond:#1c1c1e; --texte:#f2f2f7; --doux:#a1a1a8; --trait:#38383c; --barre:#2c2c30; --non:#5e5e64; } }
-  body{ font:15px/1.5 system-ui, -apple-system, sans-serif; background:var(--fond); color:var(--texte); margin:0; padding:20px; max-width:900px; }
+  :root{ --fond:#fff; --texte:#1d1d1f; --doux:#6e6e73; --trait:#e3e3e8; --barre:#dce8f5; --fondlog:#f7f7f9; --ok:#0b7a57; --en:#2a78d6; --alerte:#8f5a00; --non:#b0b0b8; }
+  @media (prefers-color-scheme: dark){ :root{ --fond:#1c1c1e; --texte:#f2f2f7; --doux:#a1a1a8; --trait:#38383c; --barre:#22384f; --fondlog:#151517; --ok:#3fc397; --en:#3987e5; --alerte:#e0a93b; --non:#5e5e64; } }
+  body{ font:15px/1.5 system-ui, -apple-system, sans-serif; background:var(--fond); color:var(--texte); margin:0; padding:20px; max-width:1000px; }
   h1{ font-size:20px; font-weight:500; margin:0 0 4px; }
   .doux{ color:var(--doux); font-size:13px; }
   .tuiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:16px 0; }
@@ -18,8 +18,23 @@
   table{ width:100%; border-collapse:collapse; margin:8px 0 20px; }
   th, td{ text-align:left; padding:7px 6px; border-bottom:1px solid var(--trait); vertical-align:middle; }
   th{ font-weight:500; font-size:13px; color:var(--doux); }
-  .barre{ background:var(--barre); border-radius:4px; height:8px; width:120px; display:inline-block; vertical-align:middle; margin-right:6px; }
+  .barre{ background:var(--barre); border-radius:4px; height:8px; display:block; margin:4px 0; }
   .barre i{ display:block; height:100%; border-radius:4px; background:var(--en); }
+  .barre.plein i{ background:var(--ok); }
+  .grand{ border:1px solid var(--trait); border-radius:10px; padding:14px 16px; margin:16px 0 10px; }
+  .grand b{ font-size:44px; font-weight:600; line-height:1.1; margin-right:10px; }
+  .grand .barre{ height:14px; border-radius:7px; margin:10px 0 8px; }
+  .grand .barre i{ border-radius:7px; }
+  .large{ overflow-x:auto; }
+  .large table{ min-width:760px; }
+  .large td{ vertical-align:top; width:20%; }
+  .pc{ font-weight:600; }
+  .log{ background:var(--fondlog); border:1px solid var(--trait); border-radius:10px; padding:8px 12px; margin:8px 0 20px; height:360px; overflow-y:auto; font:13px/1.7 ui-monospace, Menlo, Consolas, monospace; }
+  .log div{ padding-left:7.5em; text-indent:-7.5em; }
+  .log .jour{ color:var(--doux); padding:6px 0 2px; text-indent:0; }
+  .log .carte{ font-weight:600; border-top:1px solid var(--trait); margin-top:4px; padding-top:4px; }
+  .log time{ color:var(--doux); font-weight:400; }
+  .log .ok{ color:var(--ok); } .log .alerte{ color:var(--alerte); } .log .rien{ color:var(--doux); }
   .actif{ color:var(--ok); font-weight:500; }
   .pastille{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
   h2{ font-size:16px; font-weight:500; margin:20px 0 4px; }
@@ -28,10 +43,16 @@
 <body>
 <h1>Suivi de la fabrique de données</h1>
 <div class="doux" id="etat">Lecture du journal…</div>
+<div class="grand" id="total"></div>
 <div class="tuiles" id="tuiles"></div>
+<div class="doux" id="vitesse"></div>
+<h2>Journal</h2>
+<div class="doux">Les 100 derniers événements, le plus récent en haut. ✓ résonance trouvée · ↔ résonance hors de la bande simulée · – pas de résonance nette</div>
+<div class="log" id="log" tabindex="0" aria-label="Journal de la fabrique"></div>
 <h2>Par type d'antenne</h2>
-<div class="doux">Trois modèles par type, chacun jugé sur des cartes qu'il n'a pas vues et actif s'il fait au moins 20 % mieux que sans lui, à partir de 20 cartes et 60 exemples. <b>Fréquence</b> : de combien l'essai rapide se trompe (loi de puissance ou processus gaussien, le meilleur des deux). <b>Courbe</b> : le S11 complet prédit d'après l'essai rapide (processus gaussien sur les coefficients de l'ajustement en pôles ; il lui faut les lignes écrites depuis le 21/12/2026, avec la phase). <b>Choix des essais</b> : quelle forme essayer ensuite (optimisation bayésienne).</div>
-<table><thead><tr><th>Type</th><th>Cartes utiles</th><th>Finalistes</th><th>Cartes essayées</th><th>Fréquence</th><th>Courbe</th><th>Choix des essais</th></tr></thead><tbody id="types"></tbody></table>
+<div class="doux">Le pourcentage dit combien des données nécessaires sont récoltées. À 100 %, l'IA passe son examen ; elle ne devient active que si elle fait au moins 20 % mieux que sans elle.</div>
+<div class="large"><table><thead><tr><th>Type</th><th>Ensemble</th><th>Fréquence</th><th>Courbe</th><th>Choix des essais</th></tr></thead><tbody id="types"></tbody></table></div>
+<details class="doux"><summary>Ce que fait chaque IA</summary><b>Fréquence</b> : de combien l'essai rapide se trompe (loi de puissance ou processus gaussien, le meilleur des deux). <b>Courbe</b> : le S11 complet prédit d'après l'essai rapide (processus gaussien sur les coefficients de l'ajustement en pôles ; il lui faut les lignes écrites depuis le 21/12/2026, avec la phase). <b>Choix des essais</b> : quelle forme essayer ensuite (optimisation bayésienne). Chacune est jugée sur des cartes qu'elle n'a pas vues, à partir de 20 cartes et 60 exemples ; son pourcentage est celui des deux qui est le plus en retard.</details>
 <h2>Dernières cartes</h2>
 <table><thead><tr><th>Heure</th><th>Type</th><th>Simulations</th><th>Résonance trouvée</th></tr></thead><tbody id="cartes"></tbody></table>
 
@@ -52,37 +73,82 @@
 const $=id=>document.getElementById(id);
 const heure=d=>new Date(d).toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
 const esc=s=>String(s).replace(/[&<>"]/g, c=>({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
-const barre=(v, max)=>'<span class="barre"><i style="width:'+Math.min(100, 100*v/max).toFixed(0)+'%"></i></span>'+v+" / "+max;
+const barre=(p, vert)=>'<span class="barre'+(vert?" plein":"")+'"><i style="width:'+(100*p).toFixed(1)+'%"></i></span>';
+const pc=p=>Math.floor(100*p+1e-9)+" %";               // vers le bas : 100 % veut dire fini
+
+/* La part des données qu'il faut à une IA pour passer son examen : le plus en retard des deux seuils. */
+function part(m){ return m?Math.min(1, m.cartes/APPR_MIN_CARTES, m.n/APPR_MIN_LIGNES):0; }
+
+/* Une ligne du journal en clair → {genre, texte}. `motif` : le type d'antenne essayé sur une carte neuve. */
+function evenement(l, motif){
+  const nb=(v, d)=>v.toFixed(d).replace(".", ",").replace("-", "−");
+  if(l.type==="carte"){
+    const c=l.carte||{}, n=(c.pile||[]).filter(p=>p.k==="cu").length;
+    return {genre:"carte", texte:"Nouvelle carte : "+(motif?apprNom(motif):"premier essai en cours")+
+      (c.L&&c.W?", "+nb(+c.L, 0)+" × "+nb(+c.W, 0)+" mm":"")+(n?", "+n+" couches":"")};
+  }
+  const phase=l.bande_large?"reprise, bande élargie":{rapide:"essai rapide", complet:"simulation complète", reelle:"carte réelle"}[l.phase]||l.phase;
+  const s=Math.round(l.duree_s||0), duree=s?" · "+(s>=60?Math.floor(s/60)+" min "+String(s%60).padStart(2, "0"):s+" s"):"";
+  const creux=apprCreux(l), bord=!creux&&apprBord(l);
+  return {genre:creux?"ok":bord?"alerte":"rien",
+    texte:(creux?"✓ ":bord?"↔ ":"– ")+apprNom(l.motif)+" · "+phase+" · "+
+      (creux?"résonance à "+Math.round(l.f0/1e6)+" MHz, "+nb(l.s11_min_db||0, 1)+" dB":bord?"résonance hors de la bande simulée":"pas de résonance nette")+duree};
+}
 
 async function rafraichir(){
   try{ await apprCharger(); }catch(e){ $("etat").textContent="Journal illisible : "+e.message; return; }
   const L=APPR.lignes||[], sims=L.filter(l=>l.type==="simulation"), cartes=L.filter(l=>l.type==="carte");
   const maintenant=Date.now(), derniere=L.reduce((m, l)=>l.date&&l.date>m?l.date:m, "");
   const calme=derniere?(maintenant-new Date(derniere))/60000:Infinity;
-  const heureEnCours=cartes.filter(l=>maintenant-new Date(l.date)<3600000).length;
-  let disque=null;
-  try{ const o=await (await fetch("/api/openems")).json(); disque=o.disque_libre_octets; }catch(_){}
-  const enCours=calme<15;
+  const recentes=sims.filter(l=>maintenant-new Date(l.date)<3600000).length;
+  let disque=null, calculs=[], fils={};
+  try{ const o=await (await fetch("/api/openems")).json(); disque=o.disque_libre_octets; calculs=o.calculs||[]; fils=o.fils||{}; }catch(_){}
+  const enCours=calculs.length>0||calme<30;                 // une simulation complète passe parfois 20 minutes
   $("etat").innerHTML='<span class="pastille" style="background:var(--'+(enCours?"ok":"non")+')"></span>'+
     (enCours?"La fabrique tourne":"Rien de nouveau depuis "+(isFinite(calme)?Math.round(calme)+" min":"toujours"))+
     (derniere?" — dernière simulation à "+heure(derniere):"")+" · relu à "+heure(maintenant)+", toutes les minutes";
   const tuile=(v, t)=>'<div class="tuile"><b>'+v+'</b><span class="doux">'+t+'</span></div>';
-  const actifs=Object.values(APPR.modeles).filter(m=>m.actif).length;
-  $("tuiles").innerHTML=tuile(cartes.length, "cartes simulées")+tuile(sims.length, "simulations au journal")+
-    tuile(heureEnCours, "cartes dans la dernière heure")+tuile(actifs+" / "+APPR_FABRIQUE.length, "types actifs")+
-    (disque!=null?tuile((disque/1073741824).toFixed(0)+" Go", "libres sur le disque"):"");
+  const modeles=Object.keys(APPR.modeles).map(k=>({k:k, ias:[APPR.modeles[k], APPR.modeles[k].courbe, APPR.modeles[k].choix]}));
+  const moyenne=v=>v.length?v.reduce((s, x)=>s+x, 0)/v.length:0;
+  const toutes=modeles.flatMap(m=>m.ias), total=moyenne(toutes.map(part)), actives=toutes.filter(m=>m&&m.actif).length;
+  $("total").innerHTML="<b>"+pc(total)+"</b>des données nécessaires aux IA sont récoltées"+barre(total)+
+    '<span class="doux">'+actives+" IA active"+(actives>1?"s":"")+" sur "+toutes.length+" (3 par type d'antenne) · "+
+    "assez de données pour l'examen : "+toutes.filter(m=>part(m)>=1).length+"</span>";
 
-  const essayees=k=>new Set(sims.filter(l=>l.motif===k).map(l=>l.carte)).size;
-  const autre=q=>!q?"—":q.actif?'<span class="actif">actif</span> ('+q.base.toFixed(1)+" → "+q.erreur.toFixed(1)+" dB)":
-    q.manque?q.cartes+" / "+APPR_MIN_CARTES+" cartes, "+q.n+" / "+APPR_MIN_LIGNES:"inactif — "+esc(q.raison);
-  $("types").innerHTML=Object.keys(APPR.modeles).map(function(k){
-    const m=APPR.modeles[k];
-    /* les deux modèles passent le même examen ; le meilleur sert (50-apprentissage.js) */
-    const deux=m.erreur_loi!=null?' <span class="doux">(loi '+m.erreur_loi.toFixed(1)+" %, processus gaussien "+(m.erreur_gp!=null?m.erreur_gp.toFixed(1)+" %":"—")+")</span>":"";
-    const etat=m.actif?'<span class="actif">actif</span>, '+apprGenre(m)+" — corrige "+m.base.toFixed(1)+" % en "+m.erreur.toFixed(1)+" %"+deux:
-      m.manque?"en attente de données":"inactif — "+esc(m.raison)+deux;
-    return "<tr><td>"+esc(apprNom(k))+"</td><td>"+barre(m.cartes, APPR_MIN_CARTES)+"</td><td>"+barre(m.n, APPR_MIN_LIGNES)+
-           "</td><td>"+essayees(k)+"</td><td>"+etat+"</td><td>"+autre(m.courbe)+"</td><td>"+autre(m.choix)+"</td></tr>";
+  /* une carte : 6 essais rapides et 3 finalistes d'ordinaire, donc environ 9 simulations. Autant de
+     cartes en cours que de calculs, les plus récentes sans leurs 3 finalistes ; à défaut, la dernière. */
+  const avances=cartes.slice(-12).reverse().map(function(c){
+    const s=sims.filter(l=>l.recherche===c.date&&!l.bande_large), finie=s.filter(l=>l.phase==="complet").length>=3;
+    return {s:s, finie:finie, p:finie?1:Math.min(0.99, s.length/9)};
+  });
+  const ouvertes=avances.filter(a=>!a.finie).slice(0, calculs.length||1), vues=ouvertes.length&&enCours?ouvertes:avances.slice(0, 1);
+  $("tuiles").innerHTML=vues.map(a=>tuile(pc(a.p)+barre(a.p), (enCours&&!a.finie?"carte en cours":"dernière carte")+" : "+(a.s[0]?esc(apprNom(a.s[0].motif)):"premier essai")+", "+a.s.length+" simulation"+(a.s.length>1?"s":"")+" sur 9 environ")).join("")+
+    tuile(calculs.length, "simulation"+(calculs.length>1?"s":"")+" en ce moment"+calculs.map(c=>"<br>"+pc(Math.min(1, (c.pourcent||0)/100))+(c.restant_s>0?", reste "+(c.restant_s<60?"moins d'une minute":Math.round(c.restant_s/60)+" min"):"")).join(""))+
+    tuile(cartes.length, "cartes simulées")+tuile(sims.length, "simulations au journal")+tuile(recentes, "simulations dans la dernière heure")+
+    (disque!=null?tuile((disque/1073741824).toFixed(0)+" Go", "libres sur le disque"):"");
+  const essais=Object.entries(fils.ensemble||{});
+  $("vitesse").textContent=essais.length?"Vitesse mesurée sur ce PC, en millions de cellules par seconde : "+essais.map(e=>e[0]+" à la fois → "+Math.round(e[1])).join(", ")+". Le meilleur réglage : "+fils.ensemble_meilleur+" à la fois.":"";
+
+  const ia=function(m, unite){
+    if(!m)return "<td>—</td>";
+    const p=part(m);
+    return '<td><span class="pc">'+(m.actif?'<span class="actif">✓ active</span>':pc(p))+"</span>"+barre(p, m.actif)+'<span class="doux">'+
+      (m.actif?"erreur ramenée de "+m.base.toFixed(1)+" à "+m.erreur.toFixed(1)+unite:
+       m.manque?m.cartes+" / "+APPR_MIN_CARTES+" cartes<br>"+m.n+" / "+APPR_MIN_LIGNES+" exemples":"examen pas encore réussi : "+esc(m.raison))+"</span></td>";
+  };
+  $("types").innerHTML=modeles.map(function(m){
+    const p=moyenne(m.ias.map(part));
+    return "<tr><td>"+esc(apprNom(m.k))+'</td><td><span class="pc">'+pc(p)+"</span>"+barre(p)+"</td>"+ia(m.ias[0], " %")+ia(m.ias[1], " dB")+ia(m.ias[2], " dB")+"</tr>";
+  }).join("");
+
+  const essaye={};
+  sims.forEach(l=>{ if(!l.bande_large)essaye[l.recherche]=essaye[l.recherche]||l.motif; });
+  let jour="";
+  $("log").innerHTML=L.filter(l=>l.date&&(l.type==="carte"||l.type==="simulation")).slice(-100).reverse().map(function(l){
+    const e=evenement(l, essaye[l.date]), j=new Date(l.date).toLocaleDateString("fr-FR", {weekday:"long", day:"numeric", month:"long"});
+    const tete=j!==jour?'<div class="jour">'+j+"</div>":"";
+    jour=j;
+    return tete+'<div class="'+e.genre+'"><time>'+heure(l.date)+"</time>  "+esc(e.texte)+"</div>";
   }).join("");
 
   $("cartes").innerHTML=cartes.slice(-10).reverse().map(function(c){

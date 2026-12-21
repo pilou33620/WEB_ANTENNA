@@ -180,22 +180,24 @@ fn echec_et_arret() {
     assert!(antenne::arreter("inconnue").unwrap_err().message.contains("n'existe plus"));
 }
 
-/// Deux calculs ensemble, pas trois ; la place se libere a l'arret de l'un d'eux.
+/// Quatre calculs ensemble, pas cinq ; la place se libere a l'arret de l'un d'eux.
 #[test]
-fn pas_plus_de_deux_calculs() {
+fn pas_plus_de_quatre_calculs() {
     let (_v, _racine) = poste("lent");
     let d = doc("essais/ref/localise/document.json");
     let ident = |v: Json| v["id"].as_str().unwrap().to_string();
-    let (a, b) = (ident(antenne::lancer(&d).unwrap()), ident(antenne::lancer(&d).unwrap()));
-    assert!(antenne::lancer(&d).unwrap_err().message.starts_with("2 calculs tournent deja"));
-    assert!(antenne::lancer_balayage(&doc("../modele/essais/cas/banc-0066.json")).unwrap_err().message.starts_with("2 calculs tournent deja"));
+    let mut partis: Vec<String> = (0..4).map(|_| ident(antenne::lancer(&d).unwrap())).collect();
+    assert_eq!(antenne::etat()["calculs"].as_liste().unwrap().len(), 4, "le suivi voit chaque calcul");
+    assert!(antenne::lancer(&d).unwrap_err().message.starts_with("4 calculs tournent deja"));
+    assert!(antenne::lancer_balayage(&doc("../modele/essais/cas/banc-0066.json")).unwrap_err().message.starts_with("4 calculs tournent deja"));
     // on n'arrete qu'un solveur parti : plus tot, son lancement deborderait sur l'essai suivant
     std::thread::sleep(std::time::Duration::from_millis(400));
+    let a = partis.remove(0);
     antenne::arreter(&a).unwrap();
     attendre(&a);
-    let c = ident(antenne::lancer(&d).unwrap());
+    partis.push(ident(antenne::lancer(&d).unwrap()));
     std::thread::sleep(std::time::Duration::from_millis(400));
-    for i in [b, c] {
+    for i in partis {
         antenne::arreter(&i).unwrap();
         attendre(&i);
     }
@@ -300,6 +302,18 @@ fn banc_de_vitesse() {
     let attendu = *essais.iter().filter(|n| 100.0 + **n as f64 >= 0.97 * top).min().unwrap();
     assert_eq!(antenne::fils()["meilleur"].as_i64(), Some(attendu));
     assert!(!v["dossier"].as_str().unwrap().contains("calculs"), "le banc n'ecrit pas dans le projet");
+
+    // hors de la fabrique, pas de mesure de calculs ensemble ; dans la fabrique, une par nombre qui tient
+    // dans les coeurs. Le faux solveur ne ralentit jamais : le plus grand nombre gagne donc.
+    assert_eq!(antenne::fils()["ensemble_meilleur"].as_i64(), Some(0));
+    std::env::set_var("WEB_ANTENNA_FABRIQUE", "1");
+    let v = attendre(antenne::lancer_banc(false).unwrap()["id"].as_str().unwrap());
+    std::env::remove_var("WEB_ANTENNA_FABRIQUE");
+    assert_eq!(v["etat"].as_str(), Some("fini"), "{:?}", lignes(&v));
+    let coeurs = std::thread::available_parallelism().unwrap().get() as i64;
+    let tient = (coeurs / attendu).clamp(1, 4);
+    assert_eq!(antenne::fils()["ensemble_meilleur"].as_i64(), Some(tient));
+    assert_eq!(antenne::fils()["ensemble"][tient.to_string().as_str()].as_f64(), Some(tient as f64 * (100.0 + attendu as f64)));
 
     // un banc et un calcul ne se superposent pas...
     std::fs::write(racine.join("openEMS/scenario"), "lent\n").unwrap();

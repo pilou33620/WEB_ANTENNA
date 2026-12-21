@@ -21,5 +21,14 @@ if not defined SOLVEUR (
 if not exist donnees mkdir donnees
 rem une graine differente a chaque lancement : jamais deux fois les memes cartes
 set GRAINE=%RANDOM%%RANDOM%
-start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fabrique.ps1 -Port 8733 -Graine %GRAINE%
+rem combien de simulations a la fois : A = le PC mesure et choisit (sans reponse, au bout de 15 s)
+echo.
+echo   Combien de simulations a la fois ?  A = automatique (le PC mesure), ou 1, 2, 3, 4
+choice /C A1234 /T 15 /D A /M "  Votre choix"
+set /a ENSEMBLE=%errorlevel%-1
+if %ENSEMBLE% LSS 0 set ENSEMBLE=0
+if %ENSEMBLE% GTR 4 set ENSEMBLE=0
+rem le banc de vitesse du demarrage mesure alors aussi plusieurs calculs ensemble
+set WEB_ANTENNA_FABRIQUE=1
+start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fabrique.ps1 -Port 8733 -Graine %GRAINE% -Ensemble %ENSEMBLE%
 call demarrer_WEB_ANTENNA.cmd --port 8733 --sans-navigateur --projets "%~dp0donnees"

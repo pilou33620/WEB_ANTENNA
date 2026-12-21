@@ -110,6 +110,18 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
             apprBord(l("complet", 2e9, v(8, 0)))===-1&&apprBord(l("complet", 2.8e9, v(8, 8)))===1&&apprBord(l("complet", 2.4e9, v(8, 4)))===0&&
             ex([l("complet", 2e9, v(8, 0), {sans_resonance:false}), l("complet", 2.4e9, v(8, 4), {sans_resonance:false, bande_large:true})]).length===1);
   }
+  console.log("3 ter bis. La page de suivi");
+  {
+    const page=fs.readFileSync(path.join(__dirname, "..", "suivi.html"), "utf8");
+    const prendre=nom=>{ const i=page.indexOf("function "+nom+"("), une=page.slice(i, page.indexOf("\n", i)); return (0, eval)("("+(une.endsWith("}")?une:page.slice(i, page.indexOf("\n}\n", i)+2))+")"); };
+    const part=prendre("part"), evenement=prendre("evenement");
+    verifie("le pourcentage suit le seuil le plus en retard et s'arrête à 100 %", part({cartes:10, n:60})===0.5&&part({cartes:20, n:15})===0.25&&part({cartes:99, n:999})===1&&part(null)===0);
+    const c=[[2000, -0.5], [2200, -1], [2400, -9], [2600, -1], [2800, -0.5]], l={type:"simulation", phase:"complet", motif:"ifa", s11_min_db:-9, duree_s:125, courbe:c};
+    verifie("le journal dit une résonance, un bord de bande, une absence et une reprise",
+            /^✓ .*simulation complète · résonance à 2400 MHz, −9,0 dB · 2 min 05$/.test(evenement(Object.assign({f0:2.4e9}, l)).texte)&&
+            evenement(Object.assign({f0:2e9}, l)).genre==="alerte"&&evenement(Object.assign({f0:0}, l)).genre==="rien"&&
+            /reprise, bande élargie/.test(evenement(Object.assign({f0:2.4e9, bande_large:true}, l)).texte), evenement(Object.assign({f0:2.4e9}, l)).texte);
+  }
   console.log("3 quater. Le pavé céramique d'un patch");
   {
     const a41=fs.readFileSync(path.join(__dirname, "..", "js", "41-candidats.js"), "utf8"), i=a41.indexOf("function rechPatchCote(");

@@ -12,14 +12,17 @@ dont le modèle appris a besoin ; il se relit à chaque recherche.
    ([openEMS-project Releases](https://github.com/thliebig/openEMS-project/releases)) et l'extraire
    dans un dossier `openEMS\` à la racine du dépôt, à côté de `index.html`, de sorte que
    `openEMS\openEMS.exe` existe (README, « Installation d'openEMS »). `C:\openEMS` convient aussi.
-3. **Double-cliquer sur `fabrique.cmd`.** Il démarre l'outil sur le port 8733, puis ouvre :
+3. **Double-cliquer sur `fabrique.cmd`.** Il demande combien de simulations mener à la fois : sans
+   réponse au bout de 15 s, le PC mesure lui-même ce qui va le plus vite. Il démarre l'outil sur le
+   port 8733, puis ouvre :
    * `http://localhost:8733/suivi.html` — le suivi, relu toutes les minutes ;
-   * la fabrique elle-même (300 cartes, une graine nouvelle à chaque lancement).
+   * une fois la mesure finie, une page de fabrique par simulation (300 cartes, une graine nouvelle
+     à chaque lancement).
 
    Le premier lancement télécharge l'outil et mesure la vitesse du poste : quelques minutes avant
    que les pages s'ouvrent. Tant que l'outil tourne, le PC ne se met pas en veille (sans toucher aux
    réglages d'alimentation). Le journal est écrit **ici même**, dans `donnees\`.
-4. **Pour arrêter** : le bouton « Arrêter » de la page, puis fermer la fenêtre noire.
+4. **Pour arrêter** : le bouton « Arrêter » de chaque page de fabrique, puis fermer la fenêtre noire.
 
 ## Rapporter les résultats
 
