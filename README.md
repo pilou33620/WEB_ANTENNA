@@ -1795,7 +1795,11 @@ avec son boîtier et ses piles posés à l'étape « Autour ») et cherche l'ant
 des charges.
 
 1. **La zone d'antenne.** « Dessiner la zone » tire un rectangle sur la vue 2D ; il doit toucher un
-   bord de la carte. En vue 3D, glisser la face du dessus du volume l'étire en hauteur : c'est ce
+   bord de la carte. « Point par point » dessine un contour quelconque, un clic par coin (double-clic,
+   Entrée ou clic sur le premier point pour fermer, retour arrière pour ôter le dernier) : la masse
+   est découpée selon ce contour, et l'antenne va dans le plus grand rectangle qui y tient contre un
+   bord de la carte, montré en pointillé fin ; au-delà de ce rectangle vers l'intérieur, la masse
+   reste. En vue 3D, glisser la face du dessus du volume l'étire en hauteur : c'est ce
    volume qui borne tout ce qui n'est pas imprimé. À hauteur nulle, seules les antennes imprimées
    et la fente sont essayées. **Zone stricte** : cochée, tout le cuivre de l'antenne et son port
    tiennent dans la zone (la masse avance alors sous le pied, dans la zone) ; décochée, le pied

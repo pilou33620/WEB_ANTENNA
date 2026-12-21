@@ -481,7 +481,9 @@ function rrSvgDessin(formes,carte,zone,ports,vue,cotes,titre,prims){
     s+='<polygon points="'+pts.join(" ")+'" fill="'+(f.via?"#374151":f.trou?"#e7efe4":f.dessus?"#c8772a":"#5b8fd6")+
        '" fill-opacity="'+(f.via||f.trou?1:f.dessus?0.85:0.4)+'"/>';
   }
-  if(zone)
+  if(zone&&zone.pts)
+    s+='<polygon points="'+zone.pts.map(p=>X(p[0])+","+Y(p[1])).join(" ")+'" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
+  else if(zone)
     s+='<rect x="'+X(zone.x1)+'" y="'+Y(zone.y2)+'" width="'+((zone.x2-zone.x1)*k).toFixed(2)+'" height="'+
        ((zone.y2-zone.y1)*k).toFixed(2)+'" fill="none" stroke="#b42318" stroke-dasharray="5 3"/>';
   if(zone&&zone.ligne){
@@ -730,7 +732,7 @@ function rechRapportHtml(etat,spec,carte){
     rrLigne(["Directivité maximale", spec.dir_max_dbi==null?"sans limite":"≤ "+rrDb(spec.dir_max_dbi,"dBi")]),
     rrLigne(["Gain réalisé minimal", spec.gain_min_dbi==null?"sans limite":"≥ "+rrDb(spec.gain_min_dbi,"dBi")]),
     rrLigne(["Technologies permises", esc(technos)]),
-    rrLigne(["Zone d'antenne", C&&C.zone?rrNbc(C.zone.x2-C.zone.x1,2)+" × "+rrNbc(C.zone.y2-C.zone.y1,2)+" mm"+zh+", au bord "+esc(C.bord||"—")+
+    rrLigne(["Zone d'antenne", C&&C.zone?rrNbc(C.zone.x2-C.zone.x1,2)+" × "+rrNbc(C.zone.y2-C.zone.y1,2)+" mm"+(C.zone.pts?", le plus grand rectangle du contour dessiné point par point":"")+zh+", au bord "+esc(C.bord||"—")+
              " d'une carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":C?"carte de "+rrNbc(C.L,2)+" × "+rrNbc(C.W,2)+" mm":"—"]),
     rrLigne(["Zone stricte", spec.stricte?"oui : tout le cuivre de l'antenne, pied d'alimentation compris, tient dans la zone"
              :"non : le pied d'alimentation peut sortir de la zone"])]

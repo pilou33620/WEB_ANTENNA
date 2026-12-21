@@ -139,6 +139,13 @@ function rechReelleDisjoint(a, b){ return a.x2<=b.x1||a.x1>=b.x2||a.y2<=b.y1||a.
    — le geste de conDecoupesPour —, un versement entièrement dedans disparaît. */
 function rechReelleOter(doc, forme, couches){
   const B=rechReelleBoite(forme), touches=new Set();
+  const droite=Math.abs(polyAire(forme))>=(B.x2-B.x1)*(B.y2-B.y1)*(1-1e-6);       // un rectangle : sa boîte suffit
+  const loin=function(b){
+    if(rechReelleDisjoint(b, B))return true;
+    if(droite)return false;
+    const k=polyIntersection([b.x1, b.y1, b.x2, b.y1, b.x2, b.y2, b.x1, b.y2], forme);
+    return !!k&&!k.length;
+  };
   doc.plans=doc.plans.filter(function(g){
     if(!couches.has(g.c))return true;
     g.g=(g.g||[]).filter(function(ct){
@@ -151,8 +158,13 @@ function rechReelleOter(doc, forme, couches){
       const aire=p=>Math.abs(polyAire(p));
       if(m.reduce((s, p)=>s+aire(p), 0)>=aire(ct.o)*(1-1e-6))return false;      // tout le versement est dans la zone
       /* Un ancien trou tout entier dans la forme ne sert plus : le nouveau le couvre. */
-      const dedans=t=>{ const b=rechReelleBoite(t); return b.x1>=B.x1&&b.x2<=B.x2&&b.y1>=B.y1&&b.y2<=B.y2&&
-                                                           mdlDansPoly(forme, (b.x1+b.x2)/2, (b.y1+b.y2)/2); };
+      const dedans=function(t){
+        const b=rechReelleBoite(t);
+        if(!(b.x1>=B.x1&&b.x2<=B.x2&&b.y1>=B.y1&&b.y2<=B.y2))return false;
+        if(droite)return true;
+        const k=polyIntersection(t, forme);            // un contour en équerre n'emplit pas sa boîte
+        return !!k&&k.reduce((s, p)=>s+aire(p), 0)>=aire(t)*(1-1e-6);
+      };
       ct.t=(ct.t||[]).filter(t=>!dedans(t)).concat(m);
       return true;
     });
@@ -168,7 +180,7 @@ function rechReelleOter(doc, forme, couches){
     for(let i=0; i+3<p.p.length; i+=2){
       const s={x1:Math.min(p.p[i], p.p[i+2])-d, y1:Math.min(p.p[i+1], p.p[i+3])-d,
                x2:Math.max(p.p[i], p.p[i+2])+d, y2:Math.max(p.p[i+1], p.p[i+3])+d};
-      if(rechReelleDisjoint(s, B)){
+      if(loin(s)){
         if(!suite.length)suite.push(p.p[i], p.p[i+1]);
         suite.push(p.p[i+2], p.p[i+3]);
       }else{ fin(); touches.add(p.n); }
@@ -179,7 +191,7 @@ function rechReelleOter(doc, forme, couches){
   doc.arcs=(doc.arcs||[]).filter(function(a){
     if(!couches.has(a.c)||typeof antArcEnPolyligne!=="function")return true;
     const b=rechReelleBoite(antArcEnPolyligne(a)), d=(a.w||0)/2;
-    const garde=rechReelleDisjoint({x1:b.x1-d, y1:b.y1-d, x2:b.x2+d, y2:b.y2+d}, B);
+    const garde=loin({x1:b.x1-d, y1:b.y1-d, x2:b.x2+d, y2:b.y2+d});
     if(!garde)touches.add(a.n);
     return garde;
   });
@@ -251,7 +263,8 @@ function rechReelleDocument(motif, carte){
   const dessus=cu[0];
 
   const z=carte.zone, o=carte.origine||[0, 0];
-  const zone=conContour({type:"rect", x1:(z.x1+o[0])*s, y1:(z.y1+o[1])*s, x2:(z.x2+o[0])*s, y2:(z.y2+o[1])*s});
+  const rect=conContour({type:"rect", x1:(z.x1+o[0])*s, y1:(z.y1+o[1])*s, x2:(z.x2+o[0])*s, y2:(z.y2+o[1])*s});
+  const zone=z.pts?[].concat(...z.pts.map(p=>[(p[0]+o[0])*s, (p[1]+o[1])*s])):rect;
   const els=motif.elements.map(el=>rechReelleEchelle(el, s));
   const trous=els.filter(el=>el.trou&&el.type!=="via"&&el.type!=="piste").map(conContour).filter(Boolean);
   rechReelleOter(doc, zone, new Set([dessus]));
@@ -269,7 +282,7 @@ function rechReelleDocument(motif, carte){
   /* HORS DE LA ZONE, le pied d'alimentation tombe sur la carte telle qu'elle est : le cuivre
      existant de sa couche lui cède la place, à RECH_REELLE_JEU près — sans quoi une masse
      coulée sur le dessus le court-circuiterait. Ce qui est ôté là est DIT (`avis`). */
-  const Z=rechReelleBoite(zone), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
+  const Z=rechReelleBoite(rect), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
   const garder=function(b, couche){
     const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
     gardes.push(garde);

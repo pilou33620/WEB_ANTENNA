@@ -181,6 +181,77 @@ function rechSurMasse(carte, x, y){
   return carte.masse.some(v=>dans(v.o)&&!v.t.some(dans));
 }
 
+/* D'UNE ZONE DESSINÉE POINT PAR POINT, LE PLUS GRAND RECTANGLE OÙ POSER L'ANTENNE : posé contre un
+   bord de la carte, avec de la masse en face. `pts` en mm depuis le coin de la carte L × W. Un
+   quadrillage passe par tous les sommets (exact pour un contour à angles droits) et tous les 1/48
+   (approché, par l'intérieur, sur une oblique) ; un rectangle est une suite de cases vides de tout bord.
+   → {x1, y1, x2, y2, pts : le contour collé aux bords de la carte} ou null.
+   shortcut: les motifs restent taillés pour UN rectangle, le plus grand en surface ; essayer les
+   suivants, ou plier l'antenne dans l'équerre, le jour où une zone en L refuse tous les motifs. */
+function rechZoneUtile(pts, L, W){
+  const colle=(v, max)=>v<=RECH_BORD_PRES?0:max-v<=RECH_BORD_PRES?max:v;
+  const P=pts.map(q=>[colle(q[0], L), colle(q[1], W)]), n=P.length;
+  const axe=function(k){
+    const v=P.map(q=>q[k]), a=Math.min(...v), b=Math.max(...v);
+    for(let i=1; i<48; i++)v.push(a+(b-a)*i/48);
+    return Array.from(new Set(v)).sort((x, y)=>x-y);
+  };
+  const X=axe(0), Y=axe(1);
+  const vide=function(x1, y1, x2, y2){
+    const cx=(x1+x2)/2, cy=(y1+y2)/2, e=1e-7;
+    let dans=false;
+    for(let i=0; i<n; i++){
+      const p=P[i], q=P[(i+1)%n];
+      if((p[1]>cy)!==(q[1]>cy)&&cx<p[0]+(q[0]-p[0])*(cy-p[1])/(q[1]-p[1]))dans=!dans;
+      let t0=0, t1=1;                          // le morceau de l'arête qui est dans la case ouverte
+      for(const [o, d, lo, hi] of [[p[0], q[0]-p[0], x1+e, x2-e], [p[1], q[1]-p[1], y1+e, y2-e]]){
+        if(!d){ if(o<=lo||o>=hi)t1=-1; continue; }
+        t0=Math.max(t0, Math.min((lo-o)/d, (hi-o)/d)); t1=Math.min(t1, Math.max((lo-o)/d, (hi-o)/d));
+      }
+      if(t0<t1)return false;
+    }
+    return dans;
+  };
+  const libre=X.slice(1).map((x, i)=>Y.slice(1).map((y, j)=>vide(X[i], Y[j], x, y)));
+  let best=null;
+  for(const enX of [true, false])for(const fin of [true, false]){      // haut, bas, droite, gauche
+    const U=enX?X:Y, V=enX?Y:X, max=enX?W:L, m=V.length-1;
+    if(fin?V[m]!==max:V[0]!==0)continue;
+    const prof=U.slice(1).map(function(_, i){
+      let k=0;
+      while(k<m&&(enX?libre[i][fin?m-1-k:k]:libre[fin?m-1-k:k][i]))k++;
+      return k;
+    });
+    for(let i=0; i<prof.length; i++)for(let j=i, k=m; j<prof.length&&(k=Math.min(k, prof[j]))>0; j++){
+      const v1=fin?V[m-k]:0, v2=fin?max:V[k], aire=(U[j+1]-U[i])*(v2-v1);
+      if((fin?v1:max-v2)<=RECH_BORD_PRES||(best&&aire<=best.aire+1e-6))continue;
+      best=enX?{aire:aire, x1:U[i], y1:v1, x2:U[j+1], y2:v2}:{aire:aire, x1:v1, y1:U[i], x2:v2, y2:U[j+1]};
+    }
+  }
+  return best&&{x1:best.x1, y1:best.y1, x2:best.x2, y2:best.y2, pts:P};
+}
+
+/* Le contour de la zone, du bord de la carte jusqu'à `v0` mm au-dessus du bord intérieur du
+   rectangle de l'antenne : au-delà la masse reste, pour que son bord soit droit sous le motif. Seul
+   le morceau de l'antenne est rendu. → [[x, y]…] */
+function rechContourCoupe(carte, v0){
+  const z=carte.zone, b=carte.bord, enX=b==="haut"||b==="bas", k=enX?1:0;
+  const ligne={haut:z.y1, bas:z.y2, gauche:z.x2, droite:z.x1}[b]+(b==="haut"||b==="droite"?v0:-v0);
+  /* coupé 0,14 µm à côté de la ligne, puis ramené dessus : deux bords confondus, polyIntersection ne sait pas */
+  const g=ligne+(b==="haut"||b==="droite"?1.37e-4:-1.37e-4), r=[-1, -1, carte.L+1, carte.W+1];
+  r[{haut:1, bas:3, gauche:2, droite:0}[b]]=g;
+  const cx=enX?(z.x1+z.x2)/2:(ligne+(b==="gauche"?0:carte.L))/2, cy=enX?(ligne+(b==="haut"?carte.W:0))/2:(z.y1+z.y2)/2;
+  const m=(polyIntersection([].concat(...z.pts), [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]])||[]).find(p=>mdlDansPoly(p, cx, cy));
+  if(!m)throw new Error("Le contour de la zone d'antenne ne se laisse pas découper : redessinez-le.");
+  const out=[];
+  for(let i=0; i<m.length; i+=2){
+    const p=[+m[i].toFixed(4), +m[i+1].toFixed(4)];
+    if(Math.abs(p[k]-ligne)<1e-3)p[k]=+ligne.toFixed(4);
+    out.push(p);
+  }
+  return out;
+}
+
 function rechCarteCapturer(){
   const zs=(typeof RECH!=="undefined")?RECH.zone:null;
   if(!zs)throw new Error("Aucune zone d'antenne : dessinez-la sur la carte.");
@@ -201,6 +272,12 @@ function rechCarteCapturer(){
   const borne=(v, max)=>+Math.min(Math.max(v, 0), max).toFixed(4);
   const z={x1:borne(zs.x1-ox, L), y1:borne(zs.y1-oy, W), x2:borne(zs.x2-ox, L), y2:borne(zs.y2-oy, W),
            h:Math.max(+zs.h||0, 0)};
+  if(zs.pts){
+    const u=rechZoneUtile(zs.pts.map(p=>[p[0]-ox, p[1]-oy]), L, W);
+    if(!u)throw new Error("La zone d'antenne dessinée point par point ne loge aucun rectangle contre un bord de la carte, avec de la masse en face.");
+    ["x1", "y1", "x2", "y2"].forEach(c=>{ z[c]=+u[c].toFixed(4); });
+    z.pts=u.pts;
+  }
   if(!(z.x2-z.x1>RECH_BORD_TOL)||!(z.y2-z.y1>RECH_BORD_TOL))
     throw new Error("La zone d'antenne est vide ou hors de la carte ("+rechNb(L)+" × "+rechNb(W)+" mm).");
   if(zs.ligne){
@@ -220,6 +297,7 @@ function rechCarteCapturer(){
   if(!bord&&touches.length)throw new Error("La zone d'antenne va d'un bord à l'autre de la carte : il ne reste pas de masse en face. Laissez du cuivre de masse d'un côté.");
   if(!bord)throw new Error("La zone d'antenne ne touche aucun bord de la carte : une antenne au milieu du cuivre ne rayonne pas. Étendez-la jusqu'à un bord.");
   if(bord==="haut")z.y2=W; else if(bord==="bas")z.y1=0; else if(bord==="gauche")z.x1=0; else z.x2=L;      // une fente doit déboucher
+  if(z.pts)z.pts=rechContourCoupe({L:L, W:W, zone:z, bord:bord}, 0);
   /* Les pièces, vues de la carte et ramenées à son coin : en conception l'unité est le millimètre. */
   const pieces=(typeof antPieceRelative==="function"?ANT.pieces||[]:[]).map(function(p){
     const r=antPieceRelative(p), q=rechClone(p);
@@ -678,7 +756,7 @@ function rechTracer(carte, cand, spec){
     emprise:Object.assign(R.rect(B.u1+du, Math.max(B.v1, 0), B.u2+du, B.v2), {z:+B.z2.toFixed(4)}),
     pied:+Math.max(-B.v1, 0).toFixed(4),
     /* Ce qu'il faut ôter de la masse : la zone (moins ce que la masse avance sous le motif), ou les découpes du motif. */
-    trous:propre?t.trous.map(tr=>R.rect(tr.u1+du, tr.v1, tr.u2+du, tr.v2)):[R.rect(0, v0, R.a, R.p)]
+    trous:propre?t.trous.map(tr=>R.rect(tr.u1+du, tr.v1, tr.u2+du, tr.v2)):[z.pts?{pts:v0>0?rechContourCoupe(carte, v0):z.pts}:R.rect(0, v0, R.a, R.p)]
   };
 }
 
@@ -1003,7 +1081,9 @@ function rechPoserBase(carte, spec, trous){
     v.t.forEach(t=>CON.elements.push(conArrondir({type:"poly", cu:bas, net:"", trou:true, masse:true, pts:rechClone(t)})));
   });
   else CON.elements.push(conArrondir(Object.assign(gRect(bas, "GND", 0, 0, carte.L, carte.W), {masse:true})));
-  (trous||[carte.zone]).forEach(function(r){ CON.elements.push(conArrondir(gRect(bas, "", r.x1, r.y1, r.x2, r.y2, true))); });
+  (trous||[carte.zone]).forEach(function(r){
+    CON.elements.push(conArrondir(r.pts?{type:"poly", cu:bas, net:"", trou:true, pts:rechClone(r.pts)}:gRect(bas, "", r.x1, r.y1, r.x2, r.y2, true)));
+  });
   ANT.primitives=ANT.primitives.filter(o=>!o.motif);
   if(typeof antPiecesRelire==="function"){
     ANT.pieces=antPiecesRelire(rechClone(carte.pieces||[]));

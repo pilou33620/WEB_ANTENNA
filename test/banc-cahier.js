@@ -110,6 +110,25 @@ verifie("carte en pouces : la zone reste jugée en mm", rechSpecErreurs().length
 V.unite="mm"; V.bbox={x1:0,y1:0,x2:40,y2:25};
 
 console.log("3. La zone");
+verifie("contour : trois points au moins, sans se croiser, pas minuscule",
+        rechContourErreur([[0, 0], [5, 0]])!==""&&/croise/.test(rechContourErreur([[0, 0], [10, 10], [10, 0], [0, 10]]))&&
+        /petite/.test(rechContourErreur([[0, 0], [0.1, 0], [0, 0.1]]))&&rechContourErreur([[0, 0], [10, 0], [10, 5], [4, 5], [4, 12], [0, 12]])==="");
+{ const p=[[30, 0], [40, 0], [40, 25], [35, 25], [35, 8], [30, 8]];
+  rechReposer({zone:Object.assign(rechContourZone(p, 2), {ligne:null})});
+  verifie("un contour gardé est relu avec ses points", JSON.stringify(RECH.zone.pts)===JSON.stringify(p)&&RECH.zone.x1===30&&RECH.zone.y2===25&&RECH.zone.h===2);
+  rechReposer({zone:{x1:30, y1:0, x2:40, y2:25, pts:[[1, 2], "x"]}});
+  verifie("un contour illisible : la boîte reste, en rectangle", RECH.zone.x1===30&&!("pts" in RECH.zone)); }
+{ /* le tracé point par point, sans navigateur : 10 pixels par mm */
+  global.RECH_BORD_PRES=1.5; window.removeEventListener=()=>{};
+  const cv={}, t={h:0}, E=rechPointsEcoute(t, cv, e=>({x:e.x, y:e.y}), ()=>{});
+  const clic=(x, y)=>{ E.pointerdown({target:cv, button:0, x:x, y:y}); E.pointerup({button:0, x:x, y:y}); };
+  RECH.zone=null;
+  clic(20, 24); clic(39, 24.2); clic(39, 10); clic(5, 5); E.keydown({key:"Backspace", target:{}}); clic(30.5, 10.3); clic(30, 18);
+  verifie("tracé point par point : collé aux bords, aligné sur le point d'avant, retour arrière ôte le dernier",
+          JSON.stringify(t.pts)==="[[20,25],[40,25],[40,10],[30.5,10],[30.5,18]]"&&RECH.zone===null, JSON.stringify(t.pts));
+  clic(20.3, 24);
+  verifie("… et le premier point, collé au bord à 1 mm du curseur, ferme le contour", !!RECH.zone&&RECH.zone.pts.length===5&&RECH.zone.x1===20&&RECH.zone.y2===25, JSON.stringify(RECH.zone));
+  delete ECOUTE.dblclick; }
 const B=rechCarteBoite();
 let z=rechZoneAjuster({x1:39.7,y1:20,x2:31.234,y2:-3}, B, 0.5);
 verifie("remise dans l'ordre, rognée à la carte, collée au bord proche",

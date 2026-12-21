@@ -50,7 +50,7 @@ function cliFaire(){
      ["Valeurs vérifiées sur la fiche du fabricant de circuits", carte&&CLI.empOk]],
     [["Au moins une pièce, ou « pas de boîtier » coché", carte&&(pieces.length>0||CLI.sansBoitier)],
      ["Chaque pièce a une matière simulée (pas « ignorée »)", pieces.every(p=>p.corps.some(c=>c.matiere!=="ignore"))]],
-    [["Rectangle dessiné sur la carte", carte&&!!z],
+    [["Zone dessinée sur la carte", carte&&!!z],
      ["Il tient dans la carte et touche un bord, sans la couvrir", !!z&&sans(CLI_RE.zone)],
      ["Hauteur donnée, pour une antenne en volume", !!z&&z.h>0, true],
      ["Zone de la ligne d'excitation dessinée, si le routage l'impose", !!z&&!!z.ligne, true]],
@@ -168,6 +168,7 @@ function cliCorps(et, faire){
     "désaccorde l'antenne, une pile métallique lui coupe une part de son rayonnement.</p>"+cliPieces(carte)+
     '<div class="cliActions"><button class="tb" data-cli-act="v3d">🧊 Voir en 3D</button></div>'+l;
   if(n===4)return "<p>Dessinez sur la carte, à la souris, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
+    "Si la place n'est pas un rectangle, prenez <b>Point par point</b> et cliquez chaque coin. "+
     "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
     cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+
       "5 mm pour un fil.")+

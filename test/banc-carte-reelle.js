@@ -58,7 +58,7 @@ window.poser=function(doc, nom){ CON.actif=false; mdlCharger(doc, nom); antRaz()
    sans la masse, plus la découpe en élément `trou`, dans le repère de la carte d'origine. */
 if(typeof rechMotifSeul!=="function")global.rechMotifSeul=function(carte, cand, spec){
   const t=rechTracer(carte, cand, spec), o=carte.origine;
-  const els=t.elements.concat((t.trous||[t.trou]).map(tr=>Object.assign({type:"rect", trou:true, cu:"bas", net:""}, tr)));
+  const els=t.elements.concat((t.trous||[t.trou]).map(tr=>Object.assign({type:tr.pts?"poly":"rect", trou:true, cu:"bas", net:""}, tr)));
   els.forEach(el=>conDeplacer(el, o[0], o[1]));
   const z=carte.pile.slice(carte.pile.findIndex(e=>e.k==="cu")+1).reduce((s, e)=>s+(e.k==="cu"?0:e.ep), 0);
   const prim=(t.fils||[]).map(function(g){
@@ -288,6 +288,22 @@ verifie("la carte du client revient à la place de l'antenne posée : sans son n
         rechReelleRevenir()===true&&!CON.actif&&V.modele.nets.indexOf("ANTENNE_RECH")<0&&V.sur.gap_er["x"]===3.3&&
         ANT.pieces.length===1&&ANT.primitives.length===1&&V.parNet[ANT.netMasse].nom==="GND");
 verifie("déjà à l'écran : rien à remettre, une saisie n'est pas défaite", rechReelleRevenir()===false);
+
+console.log("Une zone dessinée point par point : en équerre, une piste passe dans son creux");
+{ carteReelle(); rechReelleCapturer();
+  const pts=[[5, 40], [55, 40], [55, 36], [35, 36], [35, 20], [5, 20]].map(p=>[p[0]+OX, p[1]+OY]);
+  V.modele.pistes.push({c:0, n:V.modele.nets.indexOf("SIG"), w:0.3, p:[OX+45, OY+22, OX+45, OY+33]});      // dans la boîte, hors du contour
+  rechReelleCapturer();
+  RECH.zone={x1:OX+5, y1:OY+20, x2:OX+55, y2:OY+40, h:0, pts:pts};
+  RECH.carte=rechCarteCapturer();
+  const c=rechCandidats(RECH.carte, RECH.spec).find(x=>x.motif==="mifa");
+  const rr=rechReelleDocument(rechMotifSeul(RECH.carte, c, RECH.spec), RECH.carte);
+  mdlCharger(rr.doc, "essai");
+  const vide=(x, y)=>noms.every(n=>cuivreEn(rr.doc, n, OX+x, OY+y).indexOf("GND")<0);
+  verifie("cuivre ôté dans le contour, gardé dans son creux", vide(30, 39.9)&&vide(50, 38)&&cuivreEn(rr.doc, noms[0], OX+50, OY+28).indexOf("GND")>=0&&
+          cuivreEn(rr.doc, noms[1], OX+50, OY+28).indexOf("GND")>=0);
+  verifie("la piste du creux est intacte", rr.doc.pistes.some(p=>p.p.join()===[OX+45, OY+22, OX+45, OY+33].join()));
+}
 
 console.log("\n"+ok+" vérification(s) passée(s), "+ko.length+" ratée(s).");
 if(ko.length){ console.log("RATÉES : "+ko.join(" ; ")); process.exit(1); }

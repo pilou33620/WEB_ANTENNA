@@ -95,6 +95,46 @@ verifie("zone relue avec hb : ignoré", (z=>z.h===3&&!("hb" in z))(carteAvec(Obj
   verifie("zone sur presque toute la carte : refusée, faute de masse", /pas de masse/.test(refus), refus);
   CON.actif=false;
 }
+{ /* Des zones dessinées point par point, sur la carte de 60 × 40. */
+  const stub=global.mdlDansPoly;
+  global.mdlDansPoly=(p, x, y)=>{ let d=false; for(let i=0, j=p.length-2; i<p.length; j=i, i+=2)
+    if((p[i+1]>y)!==(p[j+1]>y)&&x<(p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i])d=!d; return d; };
+  const zone=(pts, h)=>({x1:Math.min(...pts.map(p=>p[0])), y1:Math.min(...pts.map(p=>p[1])), x2:Math.max(...pts.map(p=>p[0])), y2:Math.max(...pts.map(p=>p[1])), h:h||0, pts:pts});
+  const dedans=(p, x, y)=>mdlDansPoly([].concat(...p), x, y), aire=p=>Math.abs(polyAire([].concat(...p)));
+  /* une équerre : bandeau de 50 × 10 en haut, et un pan de 12 mm qui descend jusqu'à 14 mm du bas */
+  const L=[[5, 40], [55, 40], [55, 30], [17, 30], [17, 14], [5, 14]];
+  const c=carteAvec(zone(L)), z=c.zone;
+  verifie("équerre : l'antenne prend le bandeau, le pan qui descend garde sa masse",
+          c.bord==="haut"&&[z.x1, z.y1, z.x2, z.y2].join()==="5,30,55,40"&&Math.abs(aire(z.pts)-500)<0.01, JSON.stringify(z));
+  const L2=[[5, 40], [55, 40], [55, 36], [35, 36], [35, 20], [5, 20]], c2=carteAvec(zone(L2)), l2=rechCandidats(c2, SPEC);
+  verifie("équerre au pan plus grand : l'antenne prend le pan, le bandeau à côté est dégagé aussi",
+          [c2.zone.x1, c2.zone.y1, c2.zone.x2, c2.zone.y2].join()==="5,20,35,40"&&Math.abs(aire(c2.zone.pts)-680)<0.01, JSON.stringify(c2.zone));
+  const horsZone=l2.filter(x=>x.techno==="pcb").filter(function(x){
+    const t=rechTracer(c2, x, SPEC);
+    return !(t.trous.length===1&&t.trous[0].pts&&dans(t.emprise, c2.zone, 1e-6)&&dedans(c2.zone.pts, t.emprise.x1+0.01, t.emprise.y1+0.01));
+  });
+  verifie("  des motifs imprimés y logent, tous dans le contour", l2.some(x=>x.motif==="mifa")&&!horsZone.length, l2.map(x=>x.motif)+" / "+horsZone.length);
+  const strict=rechTracer(c2, l2.find(x=>x.motif==="mifa"), spec({stricte:true}));
+  verifie("  zone stricte : la masse avance dans le contour", strict.pied===0&&aire(strict.trous[0].pts)<680-1&&aire(strict.trous[0].pts)>300, aire(strict.trous[0].pts));
+  rechPoser(c2, l2.find(x=>x.motif==="mifa"), SPEC);
+  const tr=CON.elements.filter(e=>e.trou&&e.type==="poly");
+  verifie("  posé : la masse est découpée selon le contour, pas selon sa boîte", tr.length===1&&Math.abs(aire(tr[0].pts)-680)<0.01, tr.length);
+  CON.actif=false;
+  /* un pan coupé : le rectangle reste dans le contour, à 5 % du meilleur (30 × 20 au milieu d'un triangle de 60 × 40) */
+  const T=[[0, 0], [60, 0], [0, 40]], ut=rechZoneUtile(T, 60, 40);
+  verifie("contour oblique : le rectangle tient dedans, près du plus grand possible",
+          (ut.x2-ut.x1)*(ut.y2-ut.y1)>570&&ut.x2/60+ut.y2/40<=1+1e-6, JSON.stringify(ut));
+  verifie("zone qui frôle le bord : collée", rechZoneUtile([[5, 39.2], [30, 39], [30, 25], [5, 25]], 60, 40).y2===40);
+  verifie("les quatre bords rendent le même rectangle", ["haut", "bas", "gauche", "droite"].every(function(b){
+    const p=L2.map(q=>({haut:q, bas:[60-q[0], 40-q[1]], gauche:[60-q[1]*1.5, q[0]/1.5], droite:[q[1]*1.5, 40-q[0]/1.5]})[b]);
+    const x=carteAvec(zone(p));
+    return x.bord===b&&Math.abs((x.zone.x2-x.zone.x1)*(x.zone.y2-x.zone.y1)-600)<0.1&&Math.abs(aire(x.zone.pts)-680)<0.1;
+  }));
+  let r="";
+  try{ carteAvec(zone([[20, 15], [40, 15], [30, 25]])); }catch(e){ r=e.message; }
+  verifie("contour au milieu de la carte : refusé", /aucun rectangle contre un bord/.test(r), r);
+  global.mdlDansPoly=stub;
+}
 let refusMilieu="";
 try{ carteAvec({x1:20, y1:15, x2:40, y2:25}); }catch(e){ refusMilieu=e.message; }
 verifie("zone au milieu de la carte refusée, avec la raison", /aucun bord/.test(refusMilieu), refusMilieu);

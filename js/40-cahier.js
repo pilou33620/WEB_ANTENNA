@@ -71,7 +71,9 @@ const RECH={
   },
   zone:null,             // {x1,y1,x2,y2,h} en mm, x1<x2, y1<y2, repère de la carte affichée ;
                          // h ≥ 0 au-dessus de la face du dessus (0 : zone plane) ;
-                         // ligne : {x1,y1,x2,y2} | null, la zone imposée à la ligne d'excitation
+                         // ligne : {x1,y1,x2,y2} | null, la zone imposée à la ligne d'excitation ;
+                         // pts : [[x,y]…], absent pour un rectangle — le contour dessiné point par
+                         // point, x1…y2 est alors sa boîte (rechUtile dit le rectangle où l'antenne va)
   carte:null,            // rendu par rechCarteCapturer() (41), figé au lancement
   etat:null              // l'avancement de la recherche (42)
 };
@@ -114,7 +116,7 @@ function rechClientAppliquer(){
   else if(s.gain_portee!=null){ if(s.gain_min_dbi===s.gain_portee)s.gain_min_dbi=null; s.gain_portee=null; }
 }
 /* Ce qui ne concerne que le panneau : le tracé en cours, le devis, le dernier message. */
-const RECH_UI={trace:null, devis:"", msg:""};
+const RECH_UI={trace:null, devis:"", msg:"", utile:{cle:"", z:null}};
 
 function rechGarder(){
   try{ localStorage.setItem(RECH_CLE, JSON.stringify({spec:RECH.spec, zone:RECH.zone})); }catch(_){}
@@ -138,7 +140,8 @@ function rechReposer(d){
   const z=d.zone;
   // une zone gardée avant le volume n'a pas de h : elle est plane ; un ancien hb est laissé là
   RECH.zone=z&&[z.x1, z.y1, z.x2, z.y2].every(Number.isFinite)?
-    {x1:z.x1, y1:z.y1, x2:z.x2, y2:z.y2, h:rechHaut(z.h), ligne:rechLigneLue(z.ligne)}:null;
+    Object.assign({x1:z.x1, y1:z.y1, x2:z.x2, y2:z.y2, h:rechHaut(z.h), ligne:rechLigneLue(z.ligne)},
+      Array.isArray(z.pts)&&!rechContourErreur(z.pts)?{pts:z.pts.map(p=>[p[0], p[1]])}:{}):null;
   return true;
 }
 
@@ -188,14 +191,47 @@ function rechZoneBords(z, b){
   return out;
 }
 
+/* Ramené dans [lo, hi], et collé à celui des deux qui est à moins de `tol`. */
+function rechColle(v, lo, hi, tol){
+  v=Math.min(hi, Math.max(lo, v));
+  return v-lo<=tol?lo:hi-v<=tol?hi:v;
+}
+
+/* Pourquoi ce contour ne fait pas une zone ; "" s'il en fait une. */
+function rechContourErreur(pts){
+  if(!(pts.length>=3)||!pts.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return "Il faut au moins trois points.";
+  const n=pts.length, cote=(p, q, r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));
+  for(let i=0; i<n; i++)for(let j=i+2; j<n; j++){
+    if(i===0&&j===n-1)continue;               // voisins par la fermeture
+    const a=pts[i], b=pts[i+1], c=pts[j], d=pts[(j+1)%n];
+    if(cote(a, b, c)*cote(a, b, d)<0&&cote(c, d, a)*cote(c, d, b)<0)return "Le contour se croise lui-même.";
+  }
+  const aire=Math.abs(pts.reduce((s, p, i)=>{ const q=pts[(i+1)%n]; return s+p[0]*q[1]-q[0]*p[1]; }, 0))/2;
+  return aire<0.25?"Zone trop petite.":"";
+}
+/* La zone rendue par un contour : sa boîte, et le contour. */
+function rechContourZone(pts, h){
+  const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+  return {x1:Math.min(...xs), y1:Math.min(...ys), x2:Math.max(...xs), y2:Math.max(...ys), h:rechHaut(h), pts:pts};
+}
+/* La zone telle que la recherche s'en sert : d'un contour, le plus grand rectangle qui y tient
+   contre un bord de la carte (rechZoneUtile, 41) ; null s'il n'y en a pas. Un rectangle passe tel quel. */
+function rechUtile(z){
+  const b=rechCarteBoite();
+  if(!z||!z.pts||!b)return z;
+  const cle=JSON.stringify([z, b]);           // appelée à chaque image par le suivi
+  if(RECH_UI.utile.cle!==cle){
+    const u=rechZoneUtile(z.pts.map(p=>[p[0]-b.x1, p[1]-b.y1]), b.x2-b.x1, b.y2-b.y1);
+    RECH_UI.utile={cle:cle, z:u&&Object.assign({}, z, {x1:rechArr(u.x1+b.x1), y1:rechArr(u.y1+b.y1), x2:rechArr(u.x2+b.x1), y2:rechArr(u.y2+b.y1)})};
+  }
+  return RECH_UI.utile.z;
+}
+
 /* Le rectangle tiré à la souris : remis dans l'ordre, rogné à la carte, et
    collé au bord s'il en passe à moins de `tol` mm — on ne vise pas un bord
    au centième à la main. La hauteur h passe telle quelle. */
 function rechZoneAjuster(z, b, tol){
-  const colle=(v, lo, hi)=>{
-    v=Math.min(hi, Math.max(lo, v));
-    return v-lo<=tol?lo:hi-v<=tol?hi:v;
-  };
+  const colle=(v, lo, hi)=>rechColle(v, lo, hi, tol);
   return {x1:rechArr(colle(Math.min(z.x1, z.x2), b.x1, b.x2)), y1:rechArr(colle(Math.min(z.y1, z.y2), b.y1, b.y2)),
           x2:rechArr(colle(Math.max(z.x1, z.x2), b.x1, b.x2)), y2:rechArr(colle(Math.max(z.y1, z.y2), b.y1, b.y2)),
           h:rechHaut(z.h)};
@@ -203,8 +239,9 @@ function rechZoneAjuster(z, b, tol){
 
 /* Pourquoi la recherche ne peut pas partir. Vide = cahier des charges lançable. */
 function rechSpecErreurs(){
-  const s=RECH.spec, z=RECH.zone, out=[], fini=Number.isFinite, t=0.02;
+  const s=RECH.spec, out=[], fini=Number.isFinite, t=0.02;
   const b=rechCarteBoite();
+  let z=RECH.zone;
   if(!b)out.push("Aucune carte affichée : ouvrez la carte du produit, ou entrez en conception.");
   if(!z)out.push("La zone d'antenne n'est pas dessinée.");
   else if(![z.x1, z.y1, z.x2, z.y2].every(fini)||!(z.x2-z.x1>=0.5)||!(z.y2-z.y1>=0.5))
@@ -213,7 +250,12 @@ function rechSpecErreurs(){
     if(z.x1<b.x1-t||z.y1<b.y1-t||z.x2>b.x2+t||z.y2>b.y2+t)
       out.push("La zone d'antenne sort de la carte ("+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+
                rechArr(b.y1)+" … "+rechArr(b.y2)+" mm).");
-    else{
+    else if(z.pts){
+      const u=rechUtile(z);
+      if(u&&u.x2-u.x1>=0.5&&u.y2-u.y1>=0.5)z=u;
+      else out.push("La zone d'antenne dessinée point par point ne loge aucun rectangle contre un bord de la carte, avec de la "+
+                    "masse en face : un de ses côtés doit suivre un bord.");
+    }else{
       const bords=rechZoneBords(z, b);
       if(!bords.length)out.push("La zone d'antenne ne touche aucun bord de la carte : une antenne "+
                                 "entourée de masse ne rayonne pas.");
@@ -259,7 +301,7 @@ function rechSpecErreurs(){
 
 /* Ce qui n'empêche pas de lancer, mais qu'il vaut mieux savoir avant. */
 function rechSpecAvis(){
-  const z=RECH.zone, tech=RECH.spec.technos||[], out=[];
+  const z=rechUtile(RECH.zone), tech=RECH.spec.technos||[], out=[];
   if(z&&tech.includes("fil")&&!(z.h>0))
     out.push("La zone est plane (hauteur 0 au-dessus) : les antennes en fil n'auront pas "+
              "la place de monter. Étirez la zone en hauteur, ou décochez « fil ».");
@@ -310,12 +352,21 @@ function rechCadrePlacer(id, z, nom){
     el.id=id;
     cv.parentElement.appendChild(el);
   }
-  const k=1/antKmm(), a=w2s(z.x1*k, z.y1*k), b=w2s(z.x2*k, z.y2*k);
+  const k=1/antKmm(), c=z.pts?rechContourZone(z.pts):z, a=w2s(c.x1*k, c.y1*k), b=w2s(c.x2*k, c.y2*k);
   const css="left:"+(cv.offsetLeft+Math.min(a.x, b.x)).toFixed(1)+"px;top:"+(cv.offsetTop+Math.min(a.y, b.y)).toFixed(1)+
             "px;width:"+Math.abs(b.x-a.x).toFixed(1)+"px;height:"+Math.abs(b.y-a.y).toFixed(1)+"px";
   if(el.dataset.css!==css){ el.dataset.css=css; el.style.cssText=css; }
-  const txt=nom+rechArr(z.x2-z.x1)+" × "+rechArr(z.y2-z.y1)+" mm";
-  if(el.dataset.txt!==txt){ el.dataset.txt=txt; el.textContent=txt; }
+  let txt=nom+rechArr(c.x2-c.x1)+" × "+rechArr(c.y2-c.y1)+" mm";
+  el.classList.toggle("contour", !!z.pts);
+  if(z.pts){
+    /* Le contour, et en pointillé fin le rectangle où l'antenne ira (pas pendant le tracé : il n'est pas fermé). */
+    const ici=p=>{ const q=w2s(p[0]*k, p[1]*k); return (q.x-Math.min(a.x, b.x)).toFixed(1)+","+(q.y-Math.min(a.y, b.y)).toFixed(1); };
+    const u=RECH_UI.trace?null:rechUtile(z);
+    txt='<svg><polygon points="'+z.pts.map(ici).join(" ")+'"/>'+
+        (u?'<polygon class="utile" points="'+[[u.x1, u.y1], [u.x2, u.y1], [u.x2, u.y2], [u.x1, u.y2]].map(ici).join(" ")+'"/>':"")+"</svg><span>"+
+        (u?nom+rechArr(u.x2-u.x1)+" × "+rechArr(u.y2-u.y1)+" mm utiles":txt)+"</span>";
+  }
+  if(el.dataset.txt!==txt){ el.dataset.txt=txt; if(z.pts)el.innerHTML=txt; else el.textContent=txt; }
   el.hidden=false;
 }
 function rechZoneSuivre(){
@@ -363,7 +414,9 @@ function rechZone3d(){
   const cz=montre?rechCarteZ():null;
   if(cz){
     const c=ANT3D.centre, z1=cz.bas, z2=cz.haut+(z.h||0);
-    const geo=new THREE.BoxGeometry(z.x2-z.x1, z.y2-z.y1, Math.max(1e-3, z2-z1));
+    const ep=Math.max(1e-3, z2-z1), mx=(z.x1+z.x2)/2, my=(z.y1+z.y2)/2;
+    const geo=z.pts?new THREE.ExtrudeGeometry(new THREE.Shape(z.pts.map(p=>new THREE.Vector2(p[0]-mx, p[1]-my))), {depth:ep, bevelEnabled:false}).translate(0, 0, -ep/2)
+      :new THREE.BoxGeometry(z.x2-z.x1, z.y2-z.y1, ep);
     const boite=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:0xf2c744, transparent:true, opacity:0.16,
                                                                 depthWrite:false, side:THREE.DoubleSide}));
     // la boîte ne répond à aucun rayon de la visionneuse : ni pivot, ni choix de pièce (seul rechZone3dVise la vise)
@@ -442,9 +495,11 @@ function rechZone3dSouris(){
    conception (04-interaction.js, 21-dessin.js), qui ne voient donc pas le
    geste. La molette et le clic droit restent à la visionneuse : on peut
    zoomer avant de tirer.
+   `quoi` : rien, le rectangle de la zone ; true, celui de la ligne d'excitation ; "points", le
+   contour de la zone, un clic par sommet.
    -------------------------------------------------------------------------- */
-function rechZoneTracer(ligne){
-  ligne=ligne===true;
+function rechZoneTracer(quoi){
+  const ligne=quoi===true, points=quoi==="points";
   if(RECH_UI.trace){ rechZoneTraceFin(); return; }
   if(typeof rechReelleRevenir==="function")rechReelleRevenir();     // l'essai affiché n'a pas le repère de la carte du client
   const cv=document.getElementById("carte");
@@ -458,7 +513,8 @@ function rechZoneTracer(ligne){
   };
   const pris=e=>{ e.stopPropagation(); e.preventDefault(); };
   // redessiner l'emprise ne défait pas la hauteur déjà donnée
-  const t=RECH_UI.trace={a:null, zone:null, ligne:ligne, h:RECH.zone?RECH.zone.h:0, ecoute:{
+  const t=RECH_UI.trace={a:null, zone:null, ligne:ligne, points:points, h:RECH.zone?RECH.zone.h:0};
+  t.ecoute=points?rechPointsEcoute(t, cv, mm, pris):{
     pointerdown(e){
       if(e.target!==cv||e.button!==0)return;
       pris(e);
@@ -485,13 +541,62 @@ function rechZoneTracer(ligne){
     },
     pointercancel(){ rechZoneTraceFin(); rechRendre(); },
     keydown(e){ if(e.key==="Escape"){ pris(e); rechZoneTraceFin(); rechRendre(); } }
-  }};
+  };
   for(const k of Object.keys(t.ecoute))window.addEventListener(k, t.ecoute[k], true);
   cv.classList.add("rechTrace");
-  RECH_UI.msg=ligne?"Tirez le rectangle où la ligne d'excitation doit passer, de la zone d'antenne jusqu'à la puce radio (Échap pour renoncer)."
+  RECH_UI.msg=points?RECH_AIDE_POINTS:ligne?"Tirez le rectangle où la ligne d'excitation doit passer, de la zone d'antenne jusqu'à la puce radio (Échap pour renoncer)."
     :"Tirez un rectangle sur la carte, en partant d'un bord (Échap pour renoncer).";
   rechZoneSuivre();
   rechRendre();
+}
+const RECH_AIDE_POINTS="Cliquez les coins de la zone l'un après l'autre ; double-clic, Entrée ou clic sur le premier point pour fermer. "+
+  "Retour arrière ôte le dernier point, Échap renonce. Un point proche d'un bord s'y colle, et s'aligne sur le précédent ou le premier.";
+/* Le tracé point par point. Le sommet est posé au RELÂCHER ; molette, clic droit et clic du milieu
+   restent à la visionneuse. `t.pts` : les sommets posés ; `t.zone` : eux et le curseur, à l'écran. */
+function rechPointsEcoute(t, cv, mm, pris){
+  t.pts=[];
+  const lire=function(e){
+    const b=rechCarteBoite(), px=8/V.vue.scale*antKmm(), tol=Math.max(RECH_BORD_PRES, px), p=mm(e), q=[p.x, p.y];
+    const ref=t.pts.length?[t.pts[t.pts.length-1], t.pts[0]]:[];
+    [0, 1].forEach(function(i){ const r=ref.find(s=>Math.abs(s[i]-q[i])<=px); if(r)q[i]=r[i]; });
+    const c=[rechArr(rechColle(q[0], b.x1, b.x2, tol)), rechArr(rechColle(q[1], b.y1, b.y2, tol))];
+    /* sur un sommet : sous le curseur, ou une fois collé — le second clic d'un double-clic près d'un bord */
+    return {q:c, sur:s=>[[p.x, p.y], c].some(a=>Math.hypot(s[0]-a[0], s[1]-a[1])<=px)};
+  };
+  const voir=q=>{ const l=q?t.pts.concat([q]):t.pts; t.zone=l.length?rechContourZone(l, t.h):null; };
+  const fermer=function(){
+    const err=rechContourErreur(t.pts);
+    if(err){ RECH_UI.msg="Cliquez encore, ou retour arrière pour corriger. "+err; rechRendre(); return; }
+    RECH.zone=Object.assign(rechContourZone(t.pts, t.h), {ligne:RECH.zone&&RECH.zone.ligne||null});
+    /* le `dblclick` arrive après la fermeture : la visionneuse ne doit pas le prendre pour elle */
+    window.addEventListener("dblclick", pris, {capture:true, once:true});
+    setTimeout(()=>window.removeEventListener("dblclick", pris, true), 500);
+    rechZoneTraceFin(); rechGarder(); rechRendre();
+  };
+  return {
+    pointerdown(e){ if(e.target===cv&&e.button===0){ pris(e); t.a=true; } },
+    pointermove(e){
+      if(e.target!==cv||(e.buttons&~1))return;
+      pris(e);
+      voir(lire(e).q);
+    },
+    pointerup(e){
+      if(!t.a||e.button!==0)return;
+      pris(e);
+      t.a=null;
+      const l=lire(e), n=t.pts.length;
+      if(n&&(l.sur(t.pts[n-1])||(n>2&&l.sur(t.pts[0])))){ if(n>2)fermer(); return; }
+      t.pts.push(l.q);
+      voir();
+    },
+    dblclick(e){ if(e.target===cv)pris(e); },
+    keydown(e){
+      if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName||""))return;
+      if(e.key==="Escape"){ pris(e); rechZoneTraceFin(); rechRendre(); }
+      else if(e.key==="Enter"){ pris(e); fermer(); }
+      else if(e.key==="Backspace"){ pris(e); t.pts.pop(); voir(); }
+    }
+  };
 }
 function rechZoneTraceFin(){
   const t=RECH_UI.trace, cv=document.getElementById("carte");
@@ -499,7 +604,7 @@ function rechZoneTraceFin(){
   for(const k of Object.keys(t.ecoute))window.removeEventListener(k, t.ecoute[k], true);
   if(cv)cv.classList.remove("rechTrace");
   RECH_UI.trace=null;
-  if(RECH_UI.msg.startsWith("Tirez"))RECH_UI.msg="";
+  if(/^(Tirez|Cliquez)/.test(RECH_UI.msg))RECH_UI.msg="";
 }
 
 /* ==========================================================================
@@ -529,9 +634,10 @@ function rechBatir(box){
     "hors zone) ; le dessin en cours est remplacé.</p>"+
     '<fieldset data-rech-bloc="zone"><legend>La zone d\'antenne (mm)</legend>'+
       '<div class="rechLigne"><button class="tb" data-rech-tracer>Dessiner la zone</button>'+
+      '<button class="tb" data-rech-tracer-points title="Pour une zone qui n\'est pas un rectangle : un clic par coin">Point par point</button>'+
       '<span class="rechCarte" data-rech-carte></span></div><div class="rechLigne">'+
       ["x1", "y1", "x2", "y2"].map(c=>rechChamp("zone."+c, c, "", "Coin de la zone, en mm, dans le repère de la carte affichée")).join("")+
-    '</div><div class="rechLigne">'+
+    '</div><p class="rechNote" data-rech-contour></p><div class="rechLigne">'+
       rechChamp("zone.h", "Hauteur au-dessus", "", "Hauteur de la zone au-dessus de la face du dessus de la carte, en mm (0 : zone plane). Se tire aussi à la souris dans la vue 3D, par la face du dessus du volume.", ' min="0"')+
     '</div><label class="rechTechno" title="Cochée : tout le cuivre de l\'antenne, pied d\'alimentation compris, tient dans la zone. Décochée : le pied peut entrer de quelques millimètres dans la masse."><input type="checkbox" data-rech-case="stricte"> Zone stricte (pied d\'alimentation compris)</label>'+
       '<div class="rechBloc"><b>Zone de la ligne d\'excitation (facultatif)</b>'+
@@ -622,6 +728,7 @@ function rechBatir(box){
     rechGarder(); rechRendre();
   });
   box.querySelector("[data-rech-tracer]").onclick=()=>rechZoneTracer();
+  box.querySelector("[data-rech-tracer-points]").onclick=()=>rechZoneTracer("points");
   box.querySelector("[data-rech-tracer-ligne]").onclick=()=>rechZoneTracer(true);
   box.querySelector("[data-rech-oter-ligne]").onclick=()=>{ if(RECH.zone)RECH.zone.ligne=null; rechGarder(); rechRendre(); };
   /* Les fonctions des autres fichiers : appelées si elles sont là, et leur refus affiché. */
@@ -699,7 +806,7 @@ function rechRendre(){
   box.querySelectorAll("[data-rech]").forEach(c=>{
     // le champ en cours de saisie n'est pas réécrit sous les doigts
     if(c!==document.activeElement||court)c.value=rechChampValeur(c.dataset.rech);
-    c.disabled=court;
+    c.disabled=court||(!!(RECH.zone&&RECH.zone.pts)&&/^zone\.[xy]/.test(c.dataset.rech));     // la boîte d'un contour ne se saisit pas
   });
   box.querySelectorAll("[data-rech-techno]").forEach(c=>{ c.checked=s.technos.includes(c.dataset.rechTechno); c.disabled=court; });
   box.querySelectorAll("[data-rech-question]").forEach(function(q){
@@ -719,10 +826,16 @@ function rechRendre(){
   box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
   box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";
   const tr=box.querySelector("[data-rech-tracer]");
-  const tl=RECH_UI.trace&&RECH_UI.trace.ligne, zl=RECH.zone&&RECH.zone.ligne;
-  tr.textContent=RECH_UI.trace&&!tl?"Renoncer au tracé":RECH.zone?"Redessiner la zone":"Dessiner la zone";
-  tr.classList.toggle("on", !!RECH_UI.trace&&!tl);
+  const tl=RECH_UI.trace&&RECH_UI.trace.ligne, tp=RECH_UI.trace&&RECH_UI.trace.points, zl=RECH.zone&&RECH.zone.ligne;
+  tr.textContent=RECH_UI.trace&&!tl&&!tp?"Renoncer au tracé":RECH.zone?"Redessiner la zone":"Dessiner la zone";
+  tr.classList.toggle("on", !!RECH_UI.trace&&!tl&&!tp);
   tr.disabled=court;
+  const trp=box.querySelector("[data-rech-tracer-points]"), zu=RECH.zone&&RECH.zone.pts?rechUtile(RECH.zone):null;
+  trp.textContent=tp?"Renoncer au tracé":"Point par point";
+  trp.classList.toggle("on", !!tp);
+  trp.disabled=court;
+  box.querySelector("[data-rech-contour]").textContent=tp?RECH_UI.msg:zu?"Contour de "+RECH.zone.pts.length+" points. L'antenne ira dans le plus grand rectangle qui y tient "+
+    "contre un bord de la carte, en pointillé fin : "+rechArr(zu.x2-zu.x1)+" × "+rechArr(zu.y2-zu.y1)+" mm.":"";
   const trl=box.querySelector("[data-rech-tracer-ligne]");
   trl.textContent=tl?"Renoncer au tracé":zl?"Redessiner la zone de la ligne":"Dessiner la zone de la ligne";
   trl.classList.toggle("on", !!tl);
@@ -730,7 +843,7 @@ function rechRendre(){
   box.querySelector("[data-rech-oter-ligne]").disabled=court||!zl;
   box.querySelector("[data-rech-erreurs]").innerHTML=court?"":err.map(e=>"<li>"+rechEsc(e)+"</li>").join("");
   box.querySelector("[data-rech-avis]").innerHTML=court?"":rechSpecAvis().map(e=>"<li>"+rechEsc(e)+"</li>").join("");
-  box.querySelector("[data-rech-msg]").textContent=RECH_UI.msg;
+  box.querySelector("[data-rech-msg]").textContent=tp?"":RECH_UI.msg;
   const dv=box.querySelector("[data-rech-devis]");
   dv.hidden=!RECH_UI.devis; dv.textContent=RECH_UI.devis;
   const enSalve=typeof APPR!=="undefined"&&!!(APPR.fabrique||APPR.test);
