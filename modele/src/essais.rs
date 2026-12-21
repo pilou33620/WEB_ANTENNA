@@ -292,6 +292,32 @@ fn banc_pieces() {
     assert!(pieces::MAX_TRIANGLES == 400000 && pieces::MAX_CORPS == 400 && modele::MAX_CORPS == 64 * 1024 * 1024);
 }
 
+/// Le facteur de maille (etude de convergence) : absent ou 1, la grille d'usine ; sinon toute la grille suit.
+#[test]
+fn facteur_de_maille() {
+    let _v = seul();
+    let avec = |k: Option<f64>| {
+        let mut doc = json("essais/cas/banc-0001.json");
+        if let (Json::Objet(d), Some(k)) = (&mut doc, k) {
+            let mut m = d.get("maillage").cloned().unwrap_or(obj! {});
+            if let Json::Objet(m) = &mut m {
+                m.insert("facteur".into(), k.into());
+            }
+            d.insert("maillage".into(), m);
+        }
+        modele::normaliser(&doc).unwrap_or_else(|e| panic!("{}", e.message)).m
+    };
+    let lignes = |m: &Json| ["x", "y", "z"].map(|a| m["maillage"][a].as_liste().unwrap().len());
+    let (usine, un, gros, fin) = (avec(None), avec(Some(1.0)), avec(Some(1.5)), avec(Some(0.75)));
+    assert_eq!(usine["maillage"], un["maillage"], "facteur 1 : la grille d'usine");
+    let (u, g, f) = (lignes(&usine), lignes(&gros), lignes(&fin));
+    assert!((0..2).all(|i| g[i] < u[i] && u[i] < f[i]), "{g:?} {u:?} {f:?}");
+    let pas = |m: &Json, c: &str| m["resolution"][c].as_f64().unwrap();
+    for c in ["air", "die"] {
+        assert!((pas(&gros, c) / pas(&usine, c) - 1.5).abs() < 1e-9, "{c}");
+    }
+}
+
 /// Le fil d'antenne : ses sommets tombent sur des lignes, et son emprise est maillée à son pas.
 #[test]
 fn fil_d_antenne_maille() {

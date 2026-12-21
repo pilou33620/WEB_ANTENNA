@@ -918,6 +918,52 @@ function rechCandidats(carte, spec){
   return out;
 }
 
+/* LES VARIANTES D'UN MOTIF : les jeux de cotes de rechJeux, leurs cotes de FORME (celles qui ne
+   règlent pas la fréquence) décalées au hasard de × 0,7 à × 1,45. Les jeux types ne couvrent que cinq
+   ou six formes, toujours les mêmes : c'est peu à choisir pour l'optimisation bayésienne
+   (54-bayes.js), et rien à apprendre pour ses modèles (la fabrique en tire aussi).
+   `suit` : la longueur compense, pour que la variante résonne près du même endroit — le bras d'un
+   F inversé monté rend ce que la hauteur gagne, un fil garde pied + brin.
+   → au plus `n` candidats tracés sans refus, tirés avec `h` ([0, 1[), sans doublon.
+   shortcut: cotes de forme seulement, une dizaine de tirages refusés tolérés par variante ; y ajouter
+   le nombre de replis d'un MIFA si les modèles montrent qu'il compte. */
+const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h"], helice:["p"], fente:["ws", "kp"], patch:["ds"]};
+function rechVariantes(carte, spec, motif, n, h){
+  const techno=Object.keys(RECH_MOTIFS).find(t=>RECH_MOTIFS[t].indexOf(motif)>=0), cotes=RECH_FORMES[motif];
+  if(!techno||!cotes||!(n>0))return [];
+  const base=rechCandidats(carte, Object.assign({}, spec, {technos:[techno], motifs:[motif], essais:99})), out=[];
+  if(!base.length)return out;
+  const pmin=+spec.piste_min||0, pmax=+spec.piste_max||Infinity, vus=new Set(base.map(c=>JSON.stringify([c.cotes, c.place])));
+  for(let k=0; out.length<n&&k<10*n; k++){
+    const v=rechClone(base[Math.floor(h()*base.length)]), q=v.cotes, dits=[];
+    cotes.forEach(function(c){
+      if(!(q[c]>0))return;
+      const avant=q[c];
+      const large=c==="wb"||c==="wr";
+      /* une piste ne s'affine pas, elle s'élargit : la maille suit la piste la plus étroite, et mesuré,
+         × 0,78 sur une piste de 0,6 mm doublait les cellules d'une simulation complète */
+      let x=avant*Math.exp(large?0.37*h():-0.36+0.73*h());
+      if(large)x=Math.max(pmin, Math.min(pmax, x));
+      if(c==="kp")x=Math.min(0.45, x);
+      q[c]=+x.toFixed(3);
+      if(motif==="ifa"&&c==="ha")q.La=+(q.La+(avant-q[c])*CON_IFA_K_BRAS).toFixed(3);
+      if(motif==="ifa"&&c==="wb")q.wf=q[c];
+      if(motif==="brin"&&c==="h")q.L=+(q.L+avant-q[c]).toFixed(3);
+      dits.push(conSymbole({id:c})+" × "+rechNb(q[c]/avant));
+    });
+    if(!(q[v.accord]>0)||(motif==="ifa"&&q.d<q.wb))continue;
+    const cle=JSON.stringify([q, v.place]);
+    if(vus.has(cle))continue;
+    vus.add(cle);
+    try{ rechTracer(carte, v, spec); }catch(_){ continue; }
+    delete v.id;
+    v.note=v.note.split(" — ")[0]+" — variante ("+dits.join(", ")+")";
+    v.variante=true;
+    out.push(v);
+  }
+  return out;
+}
+
 /* ==========================================================================
    Poser un candidat : les gestes de campPoser, sur la carte du client
    ========================================================================== */

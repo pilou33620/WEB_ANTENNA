@@ -33,8 +33,8 @@ git push
 
 Si l'autre poste a poussé entre-temps, `git pull` d'abord : deux journaux qui ont grandi chacun de
 leur côté se réunissent en gardant les lignes des deux (chaque carte porte sa propre empreinte,
-rien ne se mélange). Sur le Mac, l'outil lit le journal dans `~/Documents/Antennes openEMS/` : y
-copier celui-ci, ou lancer l'outil avec `--projets <ce dossier donnees>`.
+rien ne se mélange). Rien à copier ensuite : l'outil, mode client compris, lit toujours le journal
+de ce dossier en plus de celui du poste.
 
 Sur un poste d'entreprise, deux choses peuvent bloquer : le téléchargement de l'exécutable depuis
 GitHub, et PowerShell (qui ouvre les pages et empêche la veille). Sans PowerShell, la fabrique
@@ -106,6 +106,10 @@ le même F inversé à 5,5 GHz résonne à 4,52 GHz sur une deux couches de 1,46
 une six couches de même épaisseur (masse à 0,25 mm) — le court-circuit et le port descendent
 jusqu'à la masse, 1,46 mm d'un côté, 0,25 de l'autre. Le modèle appris voit donc maintenant cette
 distance (trait `ln h masse`), en plus de l'épaisseur totale.
+
+**Étude de maillage (21 décembre)** : trois mailles sur deux de ces antennes. Notre maille lit la
+fréquence environ 2 % trop haut (IFA : 2,420 GHz pour 2,362 extrapolé) ; l'affiner n'élargit pas la
+bande. Détail dans le README.
 
 **Pas encore fait** : la recherche ne sait pas loger une antenne dans une zone aussi compacte que
 celles de Cypress (7,2 × 11,1 mm pour le MIFA, 4 × 20,5 mm pour l'IFA) — elle demande 14,7 mm de

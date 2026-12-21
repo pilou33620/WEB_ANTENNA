@@ -646,5 +646,41 @@ verifie("aucune masse où glisser : le candidat reste refusé, avec la raison", 
 ANT.netMasse=-1; V.modele.plans[0].g[0].o=enL;
 verifie("masse non désignée : rectangle, comme avant", rechCarteCapturer().masse===null);
 
+/* LES VARIANTES DE FORME (rechVariantes) : la matière de l'optimisation bayésienne et de la fabrique */
+{
+  let g=7; const h=()=>(g=(g*1103515245+12345)%2147483648)/2147483648;
+  const cV=carteAvec({x1:0, y1:28, x2:45, y2:40, h:12}), sV=spec({piste_min:0.3, piste_max:2});
+  Object.keys(RECH_FORMES).filter(m=>m!=="patch").forEach(function(m){
+    const v=rechVariantes(cV, sV, m, 12, h), types=rechCandidats(cV, Object.assign({}, sV, {motifs:[m], technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].includes(m)), essais:99}));
+    if(!types.length){ verifie(m+" : aucun jeu type ne tient, aucune variante", v.length===0); return; }
+    const cle=c=>JSON.stringify([c.cotes, c.place]);
+    verifie(m+" : "+v.length+" variantes, toutes tracées sans refus, toutes différentes entre elles et des jeux types",
+            v.length>=4&&v.every(c=>{ try{ rechTracer(cV, c, sV); return true; }catch(_){ return false; } })&&new Set(v.concat(types).map(cle)).size===v.length+types.length&&v.every(c=>/variante/.test(c.note)&&c.motif===m), v.length);
+  });
+  const vi=rechVariantes(cV, sV, "ifa", 12, h);
+  verifie("F inversé : la largeur de piste imposée est tenue, le pied suit le bras, l'écart ne descend pas sous la piste",
+          vi.every(c=>c.cotes.wb>=0.3&&c.cotes.wb<=2&&c.cotes.wf===c.cotes.wb&&c.cotes.d>=c.cotes.wb), JSON.stringify(vi.map(c=>[c.cotes.wb, c.cotes.d])));
+  /* CHAQUE DEMANDE DU CLIENT borne les formes proposées — lue sur le CUIVRE tracé, pas sur les cotes annoncées */
+  const cli=(k, v)=>({client:{[k]:Object.assign({ignore:false}, v)}}), cW=cV;
+  const larg=(c)=>c.motif==="monopole"?c.cotes.wr:c.cotes.wb;
+  const cP=carteAvec({x1:0, y1:10, x2:45, y2:40, h:0});      // un monopôle veut une zone profonde
+  ["ifa", "mifa", "monopole"].forEach(function(m){
+    const cV=m==="monopole"?cP:cW, pistes=(c, s)=>rechTracer(cV, c, s).elements;
+    const fin=spec({piste_max:0.5}), gros=spec({piste_min:1.4}), f=rechVariantes(cV, fin, m, 12, h), g=rechVariantes(cV, gros, m, 12, h);
+    verifie(m+" : piste maxi 0,5 mm et piste mini 1,4 mm tenues par toutes les variantes ("+f.length+", "+g.length+")",
+            f.every(c=>larg(c)<=0.5)&&g.every(c=>larg(c)>=1.4)&&g.length>0&&(f.length>0||m==="monopole")      // un monopôle n'a que sa largeur à varier : bloquée, pas de variante
+            , JSON.stringify([f.map(larg), g.map(larg)]));
+    const se=spec(cli("regles", {ecart:0.9, via:0.8})), e=rechVariantes(cV, se, m, 12, h);
+    verifie(m+" : écart mini 0,9 mm et via mini 0,8 mm du fabricant tenus par toutes les variantes ("+e.length+")",
+            e.every(c=>{ const el=pistes(c, se), q=rechEcartMin(el); return (q==null||q>=0.9-1e-6)&&el.every(x=>x.type!=="via"||x.d>=0.8); }));
+  });
+  const tous=Object.keys(RECH_FORMES).flatMap(m=>rechVariantes(cV, sV, m, 12, h));
+  verifie("aucune variante ne sort de la zone du client, ni ne dépasse sa hauteur",
+          tous.every(c=>{ const q=rechTracer(cV, c, sV).emprise; return q.x1>=-0.01&&q.x2<=45.01&&q.y2<=40.01&&(q.y1>=28-0.01||c.motif==="fente")&&      // une fente entame la masse, par principe
+                          q.z<=12.01; }),
+          JSON.stringify(tous.map(c=>[c.motif, rechTracer(cV, c, sV).emprise]).find(a=>a[1].x2>45.01||a[1].y1<27.99||a[1].z>12.01)));
+  verifie("un motif inconnu, ou zéro variante demandée : rien", rechVariantes(cV, sV, "cms", 5, h).length===0&&rechVariantes(cV, sV, "ifa", 0, h).length===0);
+}
+
 console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" | "):""));
 process.exit(ko.length?1:0);

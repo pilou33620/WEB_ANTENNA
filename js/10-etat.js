@@ -666,7 +666,7 @@ function antDocument(){
            mz_haut:ANT.boite.mz_haut, mz_bas:ANT.boite.mz_bas,
            pml:ANT.boite.pml},
     maillage:{res_air:ANT.maillage.res_air, res_die:ANT.maillage.res_die,
-              tiers:ANT.maillage.tiers},
+              tiers:ANT.maillage.tiers, facteur:ANT.maillage.facteur||0},      // 0 : la maille d'usine (étude de convergence, 52-reference.js)
     arret:{energie:ANT.arret.energie, nmax:ANT.arret.nmax},
     /* LE LOBE COMPLET : douze plans de coupe au lieu de deux, tous les 5°.
        De quoi tendre une surface en 3D autour du produit (14-apercu3d.js). */

@@ -198,12 +198,19 @@ fn banc() {
         (422, 422, 3),
     );
     fs::write(&journal, format!("{}{{\"coupee\": \n", fs::read_to_string(&journal).unwrap_or_default())).unwrap();
-    let relu = lire("/api/projet/journal");
+    let relu = lire("/api/projet/journal").json();
+    let livre = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/donnees/journal-simulations.jsonl")).unwrap_or_default();
+    let livrees = livre.lines().collect::<std::collections::HashSet<_>>().len();
+    let lignes = match &relu["lignes"] { antenne_modele::Json::Liste(l) => l.clone(), _ => vec![] };
     b.verifier(
-        "journal des simulations : relu ligne par ligne pour le modele appris, une ligne coupee sautee",
-        (relu.code, match &relu.json()["lignes"] { antenne_modele::Json::Liste(l) => Some(l.len()), _ => None }, relu.json()["lignes"][2]["f0"].as_i64()),
-        (200, Some(3), Some(2450000000)),
+        "journal des simulations : relu pour les modeles appris, celui livre avec l'outil d'abord, celui du poste ensuite, une ligne coupee sautee",
+        (lignes.len(), lignes.last().and_then(|l| l["f0"].as_i64()), livrees > 0),
+        (livrees + 3, Some(2450000000), true),
     );
+    // une ligne du poste recopiee du journal livre ne compte qu'une fois
+    fs::write(&journal, format!("{}\n{}", livre.lines().next().unwrap_or(""), fs::read_to_string(&journal).unwrap_or_default())).unwrap();
+    b.verifier("journal des simulations : une ligne presente des deux cotes n'est rendue qu'une fois",
+               match &lire("/api/projet/journal").json()["lignes"] { antenne_modele::Json::Liste(l) => l.len(), _ => 0 }, livrees + 3);
     let rs = poster("/api/projet/rapport-salve", r#"{"date": "2026-12-19_10-00", "html": "<!doctype html><p>salve</p>", "json": {"total": {"cartes": 2}}}"#);
     b.verifier(
         "rapport de salve : HTML et JSON écrits à la racine des projets, date invalide refusée",

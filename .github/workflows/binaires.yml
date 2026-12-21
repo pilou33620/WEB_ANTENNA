@@ -67,6 +67,8 @@ jobs:
           cp -r css js $P/
           # la carte d'essai que le README propose d'ouvrir (pas les bancs de test/)
           cp test/patch-2450.xml $P/test/
+          # ce que la fabrique a appris : sans lui, les modeles restent vides chez le client
+          mkdir -p $P/donnees && cp donnees/journal-simulations.jsonl $P/donnees/
           if [ "${{ runner.os }}" = Windows ]; then
             (cd prod && 7z a ../web_antenna-prod-${{ matrix.nom }}.zip web_antenna)
           else

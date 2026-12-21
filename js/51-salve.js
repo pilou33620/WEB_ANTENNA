@@ -11,7 +11,7 @@
        est actif au départ. Le modèle est chargé une fois puis FIGÉ (APPR.gele)
        pour ne pas apprendre de ses propres cartes. Chaque carte est simulée
        deux fois — passe A sans le modèle (APPR.sansModele = true), puis passe B
-       avec (false) — avec le même cahier des charges et les mêmes essais rapides.
+       avec (false) — avec le même cahier des charges et le même nombre d'essais rapides (choisis en B par l'optimisation bayésienne, si elle est active).
 
    LE RAPPORT. Un HTML autonome (SVG écrits à la main, sans bibliothèque) et un
    JSON des mêmes chiffres, écrits dans le dossier des projets par la route
@@ -56,7 +56,8 @@ function salveParametres(search){
             types:u.has("types")?apprTypesValides(u.get("types")):APPR_FABRIQUE.slice()};
   }
   /* ?salve=reference[&cas=mifa-1,6|ifa-1,6] : les antennes publiées (52-reference.js) */
-  if(nom==="reference")return {nom:"reference", cas:String(u.get("cas")||"").split("|").map(x=>x.trim()).filter(Boolean)};
+  /* ?salve=maillage[&cas=…] : le même cas à trois mailles, et l'extrapolation de Richardson */
+  if(nom==="reference"||nom==="maillage")return {nom:nom, cas:String(u.get("cas")||"").split("|").map(x=>x.trim()).filter(Boolean)};
   return null;
 }
 
@@ -508,7 +509,7 @@ async function salveTest(opts){
     /* Le modèle est figé pour toute la durée du test : rechLancer appelle apprCharger,
        qui ne doit plus rien relire sinon le test apprendrait de ses propres cartes. */
     APPR.gele=true;
-    const actifs=types.filter(m=>APPR.modeles[m]&&APPR.modeles[m].actif);
+    const actifs=types.filter(m=>[APPR.modeles[m], (APPR.modeles[m]||{}).courbe, (APPR.modeles[m]||{}).choix].some(q=>q&&q.actif));      // l'un des trois modèles du type
     APPR.test.total=actifs.length*parType;
     if(typeof rechRendre==="function")rechRendre();
     window.confirm=()=>true;
@@ -610,6 +611,7 @@ async function salveDemarrerUrl(search){
   if(p.nom==="fabrique")return apprFabriquer(p.cartes, {graine:p.graine, types:p.types, confirmer:false});
   if(p.nom==="test")return salveTest({par_type:p.par_type, graine:p.graine, types:p.types});
   if(p.nom==="reference"&&typeof refSalve==="function")return refSalve(p.cas);
+  if(p.nom==="maillage"&&typeof refMaillage==="function")return refMaillage(p.cas);
   return null;
 }
 

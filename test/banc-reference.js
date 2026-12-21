@@ -100,5 +100,22 @@ console.log("3. La bande et le verdict");
           etroite.ok&&!etroite.bande_ok&&/CONFORME.*bande hors tolérance/.test(refTexte(etroite)), refTexte(etroite));
 }
 
+console.log("4. L'étude de maillage (Richardson)");
+{
+  const h=[1.5, 1, 0.75], loi=p=>h.map(x=>2.45e9*(1-0.03*Math.pow(x, p)));
+  verifie("trois mailles qui suivent v0 + C·h^p : l'ordre, la valeur limite et l'erreur de notre maille sont retrouvés (p = 1, 2, 3)",
+          [1, 2, 3].every(p=>{ const r=refRichardson(h, loi(p)); return proche(r.p, p, 1e-3)&&proche(r.v0, 2.45e9, 1e4)&&proche(r.erreur, -0.03, 1e-5)&&r.gci>0; }));
+  const osc=refRichardson(h, [2.40e9, 2.50e9, 2.45e9]);
+  verifie("des valeurs qui oscillent : pas d'extrapolation inventée, l'étendue seule", osc.v0===null&&/oscille/.test(osc.raison)&&proche(osc.etendue, 0.0408, 1e-3), osc);
+  { const vrai=refRichardson(h, [2484.95e6, 2466.45e6, 2440.01e6]);      // le MIFA de 0,8 mm, simulé le 21/12/2026
+    verifie("les vraies valeurs du MIFA, dont l'écart grandit à la maille la plus fine : aucune extrapolation, seulement l'étendue", vrai.v0===null&&proche(vrai.etendue, 0.0184, 2e-4), JSON.stringify(vrai)); }
+  verifie("… ni quand l'écart grandit en raffinant, ni quand une simulation manque", refRichardson(h, [2.44e9, 2.45e9, 2.50e9]).v0===null&&refRichardson(h, [2.44e9, NaN, 2.5e9]).v0===null);
+  const f=[], s=[];
+  for(let x=2.3e9; x<=2.6e9; x+=2e6){ f.push(x); s.push(-20+Math.pow((x-2.4413e9)/1e7, 2)); }
+  verifie("le creux se lit entre deux points de la grille", proche(refCreux(f, s).f, 2.4413e9, 1e4)&&proche(refCreux(f, s).db, -20, 1e-6), refCreux(f, s));
+  verifie("le texte dit l'écart de notre maille, ou pourquoi il n'est pas chiffré",
+          /2,450 GHz à maille infiniment fine \(ordre 2,0\), la nôtre s'en écarte de −3,0 %.*pas d'extrapolation, la valeur oscille/.test(refMaillageTexte({id:"x", f0:refRichardson(h, loi(2)), bp:osc})), refMaillageTexte({id:"x", f0:refRichardson(h, loi(2)), bp:osc}));
+}
+
 console.log("\n"+ok+" ok, "+rate+" RATE");
 process.exit(rate?1:0);

@@ -757,15 +757,25 @@ pub fn journal(charge: &Json) -> Res<Json> {
     Ok(obj! {"fichier" => chemin, "lignes" => lignes.len()})
 }
 
-/// Le journal relu, pour le modele appris de la page : {"lignes": [...]}. Une
-/// ligne illisible (ecriture coupee) est sautee. Pas de journal : aucune ligne.
-/// shortcut: tout le fichier a chaque recherche (1,5 ko par ligne) ; ne rendre que
-/// les simulations completes, sans leur courbe, au-dela de quelques milliers de lignes.
+/// Le journal relu, pour les modeles appris de la page : {"lignes": [...]}. DEUX JOURNAUX, celui
+/// livre avec l'outil (`donnees/`, ce que la fabrique a simule) puis celui du poste (les recherches
+/// du client, qui n'en sortent pas) : sans le premier, rien de ce que la fabrique apprend ne
+/// servait hors d'elle. Une ligne illisible (ecriture coupee) est sautee, une ligne en double
+/// aussi (un journal copie de l'un vers l'autre). Pas de journal : aucune ligne.
+/// shortcut: tout, a chaque recherche (6 ko par simulation) ; ne rendre que les lignes nouvelles
+/// au-dela de quelques milliers.
 pub fn journal_lire() -> Res<Json> {
     let chemin = joindre(&racine(), F_JOURNAL);
     _refuser_lien(&chemin)?;
-    let texte = std::fs::read_to_string(&chemin).unwrap_or_default();
-    let lignes: Vec<Json> = texte.lines().filter_map(|l| json_depuis_texte(l).ok()).collect();
+    let livre = crate::depot().join("donnees").join(F_JOURNAL);
+    let meme = matches!((livre.canonicalize(), Path::new(&chemin).canonicalize()), (Ok(a), Ok(b)) if a == b);
+    let mut texte = if meme { String::new() } else { std::fs::read_to_string(&livre).unwrap_or_default() };
+    if !texte.is_empty() && !texte.ends_with('\n') {
+        texte.push('\n');
+    }
+    texte += &std::fs::read_to_string(&chemin).unwrap_or_default();
+    let mut vues = std::collections::HashSet::new();
+    let lignes: Vec<Json> = texte.lines().filter(|l| vues.insert(*l)).filter_map(|l| json_depuis_texte(l).ok()).collect();
     Ok(obj! {"lignes" => Json::Liste(lignes)})
 }
 

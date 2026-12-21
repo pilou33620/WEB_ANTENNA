@@ -1009,6 +1009,14 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     // vaut N cellules, donc la marge conseillee depend du pas de maillage.
     let er_max = if dielectriques.is_empty() { 1.0 } else { max_de(dielectriques.iter().map(|d| f(&d["er"]))) };
     let (res_air, res_die, mut res_detail) = _resolution(&bande, er_max, &cuivre, &boite_cu);
+    // LE FACTEUR DE MAILLE (1 par defaut) multiplie D'UN BLOC tous les pas calcules -- air, dielectrique,
+    // pistes (_mailler) et cellules sous une piste : c'est l'etude de convergence (js/52-reference.js),
+    // qui n'a de sens que si toute la grille suit. Un pas saisi a la main reste celui qui est saisi.
+    let facteur = ou(_nb_pos(&doc["maillage"]["facteur"], 0.0), 1.0).clamp(0.25, 4.0);
+    let (res_air, res_die) = (res_air * facteur, res_die * facteur);
+    if facteur != 1.0 {
+        poser(&mut res_detail, "facteur", facteur);
+    }
     // LE PAS HORS DU CUIVRE : lambda/20 dans la matiere la plus lente qu'on y
     // trouve -- une paroi de verre (er 6,5), le stratifie de la carte entiere.
     // Jamais plus fin que le pas du dielectrique, jamais plus grossier que

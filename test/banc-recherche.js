@@ -915,10 +915,35 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("… et relie chaque finaliste à son essai rapide : même recherche, même numéro", lr&&lr.recherche===lc.recherche&&lc.recherche===RECH.etat.debut&&sims.every(l=>l.recherche&&l.id), JSON.stringify([lr&&lr.id, lc.id, lc.recherche]));
     const fc=Array.from({length:401}, (_, i)=>2e9+i*1e6), js11=rechJournalS({f:fc, s11_re:fc.map((_, i)=>Math.cos(i/50)), s11_im:fc.map((_, i)=>Math.sin(i/50))});
     verifie("… avec le S11 complexe, un point sur deux des 401 du solveur, bords compris", js11.re.length===201&&js11.im.length===201&&js11.f[0]===2000&&js11.f[1]===2&&js11.re[200]===+Math.cos(8).toFixed(4));
+    {
+      const sauve=RECH.spec.client; RECH.spec.client={usage:{ignore:false, ou:"main", dist:3}, reseau:{ignore:true, z:35}, regles:{ignore:false, ecart:0.2, via:0.3}};
+      const lu=rechJournalLigne("rapide", x.cand, x.complet, null); RECH.spec.client=undefined;
+      const nu=rechJournalLigne("rapide", x.cand, x.complet, null); RECH.spec.client=sauve;
+      verifie("… et ce que le client a répondu qui change la physique : l'usage ; une question ignorée n'y est pas, ni un champ vide", JSON.stringify(lu.client)==='{"usage":{"ignore":false,"ou":"main","dist":3}}'&&!("client" in nu), JSON.stringify([lu.client, nu.client]));
+    }
     PRJ.dispo=false; JOURNAL.length=0;
     rechJournal("complet", x.cand, x.complet);
     verifie("sans dossier de projets joignable : rien n'est envoyé, et rien ne casse", JOURNAL.length===0);
     delete global.PRJ; delete global.PRJ_ROUTE; delete global.prjPost;
+    /* LES MODÈLES DU CHOIX ET DE LA COURBE (54-bayes.js, 53-poles.js), branchés dans la recherche */
+    {
+      raz(); await rechLancer(true);
+      global.rechNb=v=>String(+(+v).toFixed(2)).replace(".", ",");      // 41-candidats.js, absent de ce banc
+      const seuls=RECH.etat.finalistes.map(x=>x.cand.id), nEssais=RECH.etat.essais.length, tours=[];
+      const rangs=rechClasser(RECH.etat.essais.map(x=>x.rapide)), dernier=RECH.etat.essais[rangs[rangs.length-1]].cand.id;
+      global.bayChoisir=e=>{ tours.push([e.phase, e.k, !!e.essais[e.k].rapide]); return false; };
+      global.polPrevoir=(carte, cand)=>cand.id.indexOf(dernier)===0?-22:-5;
+      raz(); await rechLancer(true);
+      verifie("le choix d'essai est demandé avant chaque essai rapide, une fois, jamais en phase complète",
+              tours.length===nEssais&&tours.every((x, i)=>x[0]==="rapide"&&x[1]===i&&!x[2]), JSON.stringify(tours));
+      const f=RECH.etat.finalistes;
+      verifie("le modèle de la courbe actif : le finaliste qu'il promet passe devant, même dernier de l'essai rapide, et la note le dit",
+              f[0].cand.id.indexOf(dernier)===0&&f[0].cand.prevu_db===-22&&/dB prévus au pire de la bande/.test(f[0].cand.note)&&f.length===seuls.length&&seuls[0].indexOf(dernier)!==0, JSON.stringify([seuls, f.map(x=>x.cand.id), dernier]));
+      global.polPrevoir=()=>null;
+      raz(); await rechLancer(true);
+      verifie("le modèle inactif : les mêmes finalistes qu'avant, dans le même ordre", RECH.etat.finalistes.map(x=>x.cand.id).join()===seuls.join(), RECH.etat.finalistes.map(x=>x.cand.id).join()+" / "+seuls.join());
+      delete global.polPrevoir; delete global.bayChoisir;
+    }
     /* le temps maxi ne borne que la retouche d'un finaliste déjà conforme */
     const garde=RECH.etat, il_y_a=sec=>new Date(Date.now()-sec*1000).toISOString();
     RECH.etat={debut:il_y_a(600), plan:{budget_s:900, complet_s:400, finalistes:2}};

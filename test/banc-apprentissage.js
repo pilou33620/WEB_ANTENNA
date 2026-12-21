@@ -163,6 +163,30 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     });
     verifie("une carte taillée par type : zone profonde pour un monopôle, haute pour un fil, à la taille du pavé pour un patch (tiré avec elle), pas de bande trop basse",
             bon, detail);
+    /* la demande du client tirée avec la carte : chaque réponse sort assez pour être apprise, et reste possible */
+    {
+      const n={main:0, corps:0, metal:0, boitier:0, puce:0, mini:0, maxi:0, dessus:0, dessous:0}; bon=true;
+      for(let i=0; i<1000; i++){
+        const c=apprCarteHasard(h, i%2?"ifa":"brin"), d=c.demande, u=d.client.usage, b=d.boitier, q=d.metal;
+        if(u)n[u.ou]++; if(b)n.boitier++; if(d.client.reseau)n.puce++; if(d.piste_min)n.mini++; if(d.piste_max)n.maxi++;
+        if(q){ n[q.cote]++; if(!(q.x-q.a/2>=-0.06&&q.x+q.a/2<=c.L+0.06&&q.y-q.b/2>=-0.06&&q.y+q.b/2<=c.zone.y1-2.9)||(b&&b[q.cote]<q.h+1)||(u&&q.cote==="dessous"))bon=false; }
+        if((b&&(b.dessus<=c.zone.h||u&&u.dist<b.dessous+b.ep-1e-9))||(d.piste_min&&d.piste_max)||(c.motif==="brin"&&(d.piste_min||d.piste_max)))bon=false;
+      }
+      verifie("1000 demandes tirées : main, corps, métal, boîtier, pile ou blindage, puce hors 50 Ω et largeurs de piste sortent toutes ; la pile tient sur la carte à 3 mm au moins de la zone, le boîtier la loge avec l'antenne, la main reste dehors",
+              bon&&Math.min(n.main, n.corps, n.metal)>100&&n.boitier>200&&n.puce>180&&n.mini>60&&n.maxi>30&&n.dessus>120&&n.dessous>40, JSON.stringify(n));
+      const x=apprTraitsDemande({pieces:[{corps:[{matiere:"abs"}, {matiere:"metal"}]}], zone:{ligne:{}}}, {client:{usage:{ignore:false, ou:"metal", dist:0}, reseau:{ignore:false, z:25}}});
+      verifie("les traits de la demande : métal au contact 1, puce ln(25/50), boîtier, pièce métallique, ligne tracée ; rien de demandé, rien que des zéros",
+              x.metal===1&&x.main===0&&proche(x["ln R port"], Math.log(0.5))&&x.boitier===1&&x["piece metal"]===1&&x.ligne===1&&Object.values(apprTraitsDemande({zone:{}}, {})).every(v=>v===0), JSON.stringify(x));
+    }
+    {
+      /* une pile de 20 mm, sommet à 5 mm sous la zone, posée sur une carte de 1 mm ; la même tournée d'un quart de tour */
+      const cz={pile:[{k:"die", ep:1}], zone:{x1:0, y1:30, x2:40, y2:40, h:0}}, pose=(pos, rot, boite)=>apprMetal(Object.assign({}, cz, {pieces:[{position:pos, rotation:rot||[0, 0, 0], corps:[{matiere:"metal", boite:boite||[-10, -10, -1.5, 10, 10, 1.5]}]}]}));
+      global.antRotation=()=>[[0, -1, 0], [1, 0, 0], [0, 0, 1]];
+      const p=pose([20, 15, 2.5]), l=pose([20, 15, 2.5], [0, 0, 90], [-10, -2, -1.5, 10, 2, 1.5]), e=pose([20, 20, 1], null, [-30, -30, -10, 30, 30, 10]);
+      delete global.antRotation;
+      verifie("pièce métallique : sa distance à la zone et sa taille ; tournée, sa boîte tourne ; autour de la zone (boîtier métallique), 1",
+              proche(p[0], 0.5, 1e-6)&&proche(p[1], 0.4, 1e-6)&&proche(l[0], 0.5, 1e-6)&&proche(l[1], 0.4, 1e-6)&&e[0]===1&&apprMetal(cz)[0]===0, JSON.stringify([p, l, e]));
+    }
     graine=7; const a=apprCarteHasard(h); graine=7;
     verifie("même tirage, même carte", apprCarteHasard(h).xml===a.xml);
     /* les empilages du catalogue du mode conception, comme dans la page */

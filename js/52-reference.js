@@ -53,7 +53,7 @@ const REF_CAS=[
   {id:"mifa-1,6", motif:"mifa", ep_mil:62, dent:115},
   {id:"ifa-1,6",  motif:"ifa",  ep_mil:62}
 ];
-const REF={resultats:[], enCours:null};
+const REF={resultats:[], maillage:[], enCours:null};
 
 /* LE DESSIN, en mils, origine au bord gauche du premier brin et au bord de la masse du dessus.
    → {haut:[[x1,y1,x2,y2]…] cuivre de l'antenne, vias:[[x,y,d]], encoche:[x1,y1,x2,y2] dans la
@@ -175,38 +175,139 @@ function refPoser(cr, carte){
   rechReglages("complet");
 }
 
+/* Un cas posé et simulé (phase complète) ; `facteur` : la maille, 1 à défaut. → la fiche de rechCalcul. */
+async function refSimuler(c, facteur){
+  const cr=refCarte(c);
+  await charger(new File([cr.xml], cr.nom+".xml", {type:"text/xml"}));
+  RECH.zone=Object.assign({}, cr.zone); RECH.carte=null;
+  RECH.etat={phase:"reference", essais:[], finalistes:[]};        // ce que le suivi de la recherche sait afficher
+  Object.assign(RECH.spec, {f1:REF_BANDE[0], f2:REF_BANDE[1], s11_db:-10});
+  const carte=rechCarte();
+  const fiche=await rechCalcul(async function(){
+    refPoser(cr, carte);
+    if(facteur&&facteur!==1){ ANT.maillage.facteur=facteur; ANT.nf2ff.actif=false; }
+    else if(facteur)ANT.nf2ff.actif=false;                         // l'étude de maillage ne lit que le S11
+  }, "complet", false, null);
+  delete ANT.maillage.facteur;
+  /* le dossier de calcul (champ lointain compris, des centaines de Mo) n'a plus d'usage */
+  if(ANT.tache&&ANT.tache.id&&typeof oePost==="function")oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(ANT.tache.id), {}).catch(()=>{});
+  return fiche;
+}
+function refDire(texte, message){
+  if(typeof RECH_UI!=="undefined"){ RECH_UI.msg=message; if(typeof rechRendre==="function")rechRendre(); }
+  if(typeof console!=="undefined")console.log("[reference] "+texte);
+}
+/* Le tour de garde des deux salves : rien ne tourne déjà, le projet ouvert est fermé, l'état rendu à la fin. */
+async function refTour(ids, faire){
+  if(REF.enCours||(typeof RECH_C!=="undefined"&&RECH_C.enCours))return false;
+  RECH_C.stop=false;
+  try{ if(typeof prjFermer==="function")await prjFermer(); }catch(_){}
+  try{
+    for(const c of REF_CAS.filter(c=>!ids||!ids.length||ids.indexOf(c.id)>=0)){
+      if(RECH_C.stop)break;
+      REF.enCours=c.id;
+      await faire(c);
+    }
+  }finally{
+    REF.enCours=null;
+    RECH.etat=null;
+    if(typeof rechEtatGarder==="function")rechEtatGarder();
+  }
+  return true;
+}
+
 /* LA SALVE DE RÉFÉRENCE : chaque cas posé, simulé (phase complète), jugé, son dossier de calcul
    effacé. `ids` : une partie des cas (tous sinon). → REF.resultats */
 async function refSalve(ids){
-  if(REF.enCours||(typeof RECH_C!=="undefined"&&RECH_C.enCours))return null;
-  const cas=REF_CAS.filter(c=>!ids||!ids.length||ids.indexOf(c.id)>=0);
-  REF.resultats=[];
-  RECH_C.stop=false;
-  try{ if(typeof prjFermer==="function")await prjFermer(); }catch(_){}
-  for(const c of cas){
-    if(RECH_C.stop)break;
-    REF.enCours=c.id;
-    const cr=refCarte(c);
-    await charger(new File([cr.xml], cr.nom+".xml", {type:"text/xml"}));
-    RECH.zone=Object.assign({}, cr.zone); RECH.carte=null;
-    RECH.etat={phase:"reference", essais:[], finalistes:[]};        // ce que le suivi de la recherche sait afficher
-    Object.assign(RECH.spec, {f1:REF_BANDE[0], f2:REF_BANDE[1], s11_db:-10});
-    const carte=rechCarte();
-    const poser=async function(){ refPoser(cr, carte); };
-    const fiche=await rechCalcul(poser, "complet", false, null);
-
-    /* le dossier de calcul (champ lointain compris, des centaines de Mo) n'a plus d'usage */
-    if(ANT.tache&&ANT.tache.id&&typeof oePost==="function")oePost(OE_ROUTE+"/effacer?id="+encodeURIComponent(ANT.tache.id), {}).catch(()=>{});
-    const o=refJuger(c, fiche&&fiche.resultat||null);
+  if(!REF.enCours)REF.resultats=[];
+  return await refTour(ids, async function(c){
+    const fiche=await refSimuler(c), o=refJuger(c, fiche&&fiche.resultat||null);
     if(fiche&&fiche.erreur)o.erreur=fiche.erreur;
     if(fiche&&fiche.resume&&fiche.resume.alerte)o.alerte=fiche.resume.alerte;      // port ouvert, court-circuit…
     REF.resultats.push(o);
     try{ localStorage.setItem("antenne.reference", JSON.stringify(REF.resultats)); }catch(_){}
-    if(typeof RECH_UI!=="undefined"){ RECH_UI.msg="Référence AN91445 — "+REF.resultats.map(refTexte).join(" ; "); if(typeof rechRendre==="function")rechRendre(); }
-    if(typeof console!=="undefined")console.log("[reference] "+refTexte(o)+(o.erreur?" ("+o.erreur+")":""));
+    refDire(refTexte(o)+(o.erreur?" ("+o.erreur+")":""), "Référence AN91445 — "+REF.resultats.map(refTexte).join(" ; "));
+  })?REF.resultats:null;
+}
+
+/* =============================================================================
+   LA MAILLE EST-ELLE ASSEZ FINE ? — trois maillages et l'extrapolation de Richardson
+   =============================================================================
+   Le même cas, simulé à trois mailles : 1,5 fois la nôtre, la nôtre, 0,75 fois. Toute la grille
+   suit le facteur (`maillage.facteur` du modèle : air, diélectrique, pistes, cellules sous une
+   piste). Si l'erreur décroît comme une puissance p de la maille, v(h) = v0 + C·h^p, les trois
+   valeurs donnent p, C et v0 : ce que rendrait une maille infiniment fine, donc l'erreur que
+   porte la maille d'usine — sans payer cette maille-là. Méthode ASME (Celik, 2008), avec sa
+   marge d'incertitude (GCI, facteur 1,25). Quand les trois valeurs ne se rangent pas (elles
+   oscillent, ou p sort de 0,5 – 4), aucune extrapolation n'est donnée : seulement l'étendue.
+   SIMULÉ LE 21/12/2026, mailles × 1,5 / × 1 / × 0,75 :
+     IFA  1,6 mm  2,494 / 2,420 / 2,394 GHz : ordre 2,0, 2,362 GHz à maille infiniment fine — la nôtre
+                  lit 2,4 % trop haut (incertitude 1,7 %) ; bande 142 / 123 / 125 MHz
+     MIFA 0,8 mm  2,485 / 2,466 / 2,440 GHz : pas encore convergé, pas d'extrapolation, 1,8 % entre
+                  les trois ; bande 188 / 188 / 173 MHz
+   DEUX CONCLUSIONS : la fréquence simulée est trop haute de l'ordre de 2 % ; et affiner n'élargit pas
+   la bande — la maille n'explique pas l'écart à la note Cypress. La maille d'usine n'est pas changée :
+   × 0,75 demande 1,4 fois plus de cellules et plus de pas de temps.
+   Lancement : ?salve=maillage&cas=mifa-0,8 (un cas : un quart d'heure à une demi-heure). */
+const REF_MAILLES=[1.5, 1, 0.75];
+
+/* `h` : trois mailles ; `v` : les valeurs. → {p, v0, erreur (de la maille 1, relative), gci, etendue} */
+function refRichardson(h, v){
+  const o=[0, 1, 2].sort((a, b)=>h[a]-h[b]), [h1, h2, h3]=o.map(i=>h[i]), [v1, v2, v3]=o.map(i=>v[i]);
+  const r={p:null, v0:null, erreur:null, gci:null, etendue:(Math.max(v1, v2, v3)-Math.min(v1, v2, v3))/Math.abs(v1)};
+  const e21=v2-v1, e32=v3-v2, r21=h2/h1, r32=h3/h2;
+  if(![v1, v2, v3].every(isFinite))return Object.assign(r, {etendue:null, raison:"une des trois simulations n'a pas donné cette valeur"});
+  if(Math.abs(e21)<1e-12*Math.abs(v1)||Math.abs(e32)<1e-12*Math.abs(v1))return Object.assign(r, {raison:"deux mailles donnent la même valeur"});
+  if(e32/e21<0)return Object.assign(r, {raison:"la valeur oscille d'une maille à l'autre"});
+  let p=2;
+  for(let i=0; i<200; i++){
+    const n=Math.abs(Math.log(Math.abs(e32/e21))+Math.log((Math.pow(r21, p)-1)/(Math.pow(r32, p)-1)))/Math.log(r21);
+    if(!isFinite(n)||!(n>0)){ p=NaN; break; }
+    if(Math.abs(n-p)<1e-9){ p=n; break; }
+    p=0.5*(p+n);
   }
-  REF.enCours=null;
-  RECH.etat=null;
-  if(typeof rechEtatGarder==="function")rechEtatGarder();
-  return REF.resultats;
+  /* LA LOI TROUVÉE DOIT REPASSER PAR LA TROISIÈME MAILLE. La formule d'usage prend une valeur absolue
+     qui rend un ordre même quand l'écart GRANDIT en affinant : le MIFA de 0,8 mm (2,485, 2,466 puis
+     2,440 GHz) donnait « ordre 3,2 », loi qui annonce 2,58 GHz à la maille grossière. */
+  const k=Math.pow(r21, p)-1, usine=v[h.indexOf(1)], v3loi=v1-e21/k+e21/k*Math.pow(h3/h1, p);
+  if(!(p>=0.5&&p<=4)||!(Math.abs(v3loi-v3)<0.01*Math.abs(e32)))return Object.assign(r, {raison:"l'écart d'une maille à l'autre ne diminue pas comme une puissance de la maille"});
+  r.p=p; r.v0=v1-e21/k;
+  r.gci=1.25*Math.abs(e21/v1)/k;
+  if(usine!=null)r.erreur=usine/r.v0-1;
+  return r;
+}
+/* Le creux du S11 entre deux points de la grille (parabole sur trois points, en dB) : la grille
+   des fréquences, 2 MHz, est plus grossière que ce qu'on cherche à voir. */
+function refCreux(f, s){
+  let i=0;
+  s.forEach((v, k)=>{ if(v<s[i])i=k; });
+  if(i===0||i===s.length-1)return {f:f[i], db:s[i]};
+  const a=s[i-1], b=s[i], c=s[i+1], d=(a-c)/(2*(a-2*b+c));
+  return {f:f[i]+d*(f[i+1]-f[i]), db:b-(a-c)*d/4};
+}
+/* → REF.maillage : [{id, passes:[{facteur, f0, bp, s11_min_db, cellules, duree_s, note}], f0, bp}] */
+async function refMaillage(ids){
+  if(!REF.enCours)REF.maillage=[];
+  return await refTour(ids&&ids.length?ids:["mifa-0,8"], async function(c){
+    const o={id:c.id, passes:[]};
+    REF.maillage.push(o);
+    for(const k of REF_MAILLES){
+      if(RECH_C.stop)return;
+      const fiche=await refSimuler(c, k), r=fiche&&fiche.resultat, b=r&&refBande(r.f, r.s11_db), m=r&&refCreux(r.f, r.s11_db), q=fiche&&fiche.resume||{}, d=q.diag||{};
+      o.passes.push({facteur:k, f0:m?m.f:NaN, bp:b?b[1]-b[0]:NaN, s11_min_db:m?m.db:null, cellules:d.cellules||null, duree_s:d.duree_s||null,
+                     note:[q.controle, q.alerte, q.repris, fiche&&fiche.erreur].filter(Boolean).join(" ; ")});
+      const pc=o.passes[o.passes.length-1];
+      refDire(c.id+" maille × "+k+" : "+(pc.f0/1e9).toFixed(4)+" GHz, bande "+(pc.bp/1e6).toFixed(1)+" MHz, "+pc.cellules+" cellules, "+Math.round(pc.duree_s||0)+" s"+(pc.note?" ["+pc.note+"]":""),
+              "Étude de maillage "+c.id+" — "+o.passes.length+" maille(s) sur "+REF_MAILLES.length);
+    }
+    ["f0", "bp"].forEach(q=>{ o[q]=refRichardson(REF_MAILLES, o.passes.map(x=>x[q])); });
+    try{ localStorage.setItem("antenne.maillage", JSON.stringify(REF.maillage)); }catch(_){}
+    refDire(refMaillageTexte(o), REF.maillage.map(refMaillageTexte).join(" ; "));
+  })?REF.maillage:null;
+}
+function refMaillageTexte(o){
+  const pc=v=>(v>=0?"+":"−")+(100*Math.abs(v)).toFixed(1).replace(".", ",")+" %";
+  const un=(nom, r, u, k)=>nom+(r.v0!=null?" : "+(r.v0/k).toFixed(u==="GHz"?3:0).replace(".", ",")+" "+u+" à maille infiniment fine (ordre "+r.p.toFixed(1).replace(".", ",")+"), la nôtre s'en écarte de "+pc(r.erreur):
+    " : pas d'extrapolation, "+r.raison+(r.etendue!=null?" ; "+pc(r.etendue).slice(1)+" entre les trois mailles":""));
+  return "Étude de maillage "+o.id+" — "+un("résonance", o.f0, "GHz", 1e9)+" ; "+un("bande", o.bp, "MHz", 1e6);
 }

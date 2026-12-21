@@ -184,6 +184,9 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
 │   ├── 43-rapport-recherche.js  le rapport de la recherche, et ses exports (.s1p, .csv, .dxf, .json)
 │   ├── 50-apprentissage.js  le modèle appris du journal des simulations, la fabrique de données
+│   ├── 52-reference.js     les antennes publiées (Cypress AN91445) et l'étude de maillage (Richardson)
+│   ├── 53-poles.js         la courbe S11 en pôles (« vector fitting ») et le modèle qui la prédit
+│   ├── 54-bayes.js         l'optimisation bayésienne : quel essai rapide lancer ensuite
 │   ├── 51-salve.js         lancement des salves par l'adresse, salve de test A/B et rapport autonome (HTML/SVG + JSON)
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
@@ -214,6 +217,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── banc-polygones.js   le découpage des découpes, cas dégénérés compris
 │   ├── banc-cahier.js, banc-candidats.js, banc-recherche.js, banc-rapport-recherche.js, banc-apprentissage.js,
 │   │   banc-salve.js, banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique et ses salves, fichier par fichier
+│   │   banc-modeles.js, banc-reference.js  les modèles de la courbe et du choix, les antennes de référence et Richardson
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
@@ -1908,6 +1912,9 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   empreinte que chaque ligne cite. Depuis le 21/12/2026 (`v: 2`), chaque ligne porte aussi le
   **S11 complexe** (`s` : amplitude et phase, 201 points), et relie un finaliste à son essai
   rapide (`recherche`, `id` : `c03r` vient de `c03`).
+  **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)
+  et celui du poste. C'est ainsi que ce que la fabrique apprend sert en mode client, où qu'elle
+  ait tourné ; les recherches du client, elles, ne s'écrivent que chez lui.
 * **Le modèle appris** (`js/50-apprentissage.js`). À chaque recherche, l'outil relit ce journal et
   en tire, par motif, une loi qui prédit **de combien l'essai rapide se trompe** : un finaliste
   réaccordé d'après son essai rapide (maillage grossier) tombe, en simulation complète, à côté de
@@ -1944,6 +1951,33 @@ Ce qu'elle ne fait pas, et le rapport le redit :
 
   Ils prédisent la fréquence, pas la résistance, la bande passante ni le rendement, et ne
   choisissent pas la famille d'antenne.
+* **Le modèle de la courbe** (`js/53-poles.js`). L'ajustement en pôles (« vector fitting ») résume un
+  S11 complexe par une à trois résonances, au millième près. Mais les pôles libres ne s'apprennent
+  pas : sur des courbes simulées presque identiques, ils sautent d'une place à l'autre. Le modèle
+  apprend donc la courbe sur trois pôles **fixes**, communs à toutes les antennes : quatre valeurs
+  complexes redonnent tout le S11 de 0,9 à 1,1 fois la résonance, à 0,0004 près (médiane de 159
+  simulations). Un processus gaussien à huit sorties prédit la correction de l'essai rapide à la
+  simulation complète ; on en lit le pire S11 dans la bande avant de la payer, et la recherche
+  envoie en finale les candidats qui **promettent** le mieux. Il lui faut les lignes `v: 2`.
+* **L'optimisation bayésienne** (`js/54-bayes.js`). Après deux essais types d'un motif, chaque essai
+  rapide suivant est choisi parmi une quarantaine de variantes de forme (`rechVariantes`) : celle
+  dont le gain espéré sur le meilleur essai est le plus grand, d'après un processus gaussien
+  nourri du journal et des essais déjà faits sur cette carte. Le nombre d'essais ne change pas.
+  Les retouches des finalistes, elles, gardent leurs sensibilités mesurées.
+
+  Ces deux modèles suivent la règle des autres : par type, 60 exemples de 20 cartes, et 20 % de
+  mieux que sans eux sur des cartes non vues — pour le choix des essais, savoir *sur une même
+  carte* quelle forme vaut mieux ; pour la courbe, l'optimisme moyen de l'essai rapide étant ôté.
+  Inactifs, la recherche fait comme avant. `APPR.sansModele` éteint les trois à la fois.
+* **Les modèles et la demande du client.** Aucun ne peut proposer une forme hors de la demande :
+  technologie, largeurs de piste, écart et via du fabricant, zone, hauteur et boîtier sont vérifiés
+  sur le cuivre tracé de chaque variante. Et ce qui change la réponse de l'antenne — main, corps ou métal
+  et leur distance, sortie de la puce, boîtier, pièce métallique la plus proche (distance et taille), ligne d'excitation, en plus de la bande, de la zone et
+  de l'empilage — est un trait des trois modèles (`apprTraitsDemande`), écrit au journal (`client`).
+  **Un modèle se tait** devant une demande que moins de 4 cartes simulées contiennent : la recherche
+  fait alors comme sans lui. Ce qu'ils visent est le S11 ; rendement, gain et directivité demandés
+  restent jugés par la simulation complète. Pas encore appris : boîtier métallique, pièce métallique
+  à moins de 3 mm de la zone, ligne d'excitation, puce CMS et antennes de boîtier (FPC, LDS).
 * **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche, ou
   lancement direct par l'adresse :
   `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice,patch`).
@@ -1951,9 +1985,13 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   fendue, zone sur le bord du haut —, **chacune taillée pour un type d'antenne** : zone profonde
   pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
   céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
-  type, sans limite de temps (6 essais rapides, 3 finalistes, aucune retouche — le modèle n'apprend que du premier calcul
+  type, sans limite de temps (6 essais rapides, dont une moitié de variantes de forme tirées au
+  hasard — des formes toujours les mêmes n'apprendraient rien au choix des essais —, 3 finalistes, aucune retouche — le modèle n'apprend que du premier calcul
   d'un finaliste, et les retouches prenaient la moitié du temps : il faut des cartes différentes
-  plus que des finalistes). Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
+  plus que des finalistes). Chaque carte porte aussi une **demande de client** tirée au hasard
+  (`apprDemandeHasard`) : boîtier plastique une fois sur trois (une sur six à 5 GHz), usage (main, corps, métal) 45 %, puce
+  hors 50 Ω une sur quatre, pile du catalogue ou blindage métallique à 3–18 mm de la zone (dessus ou
+  dessous) trois sur dix, largeur de piste imposée une antenne imprimée sur trois. Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
   servis **à tour de rôle**, ceux qui ont déjà de quoi s'activer sautant leur tour : une fabrique
   interrompue tôt laisse des données pour chacun. Un type qui ne s'active pas (ses cartes ne
   résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
@@ -1961,7 +1999,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   n'a rien de plus que sa carte équivalente.
   En fabrique, les simulations complètes ne calculent pas le rayonnement (le modèle n'en a pas
   besoin, et la boîte de champ lointain écrivait des centaines de Mo par calcul) : rendement et
-  gain manquent à ces lignes du journal. **Suivi** : `http://localhost:<port>/suivi.html` relit le
+  gain manquent à ces lignes du journal. Et elles descendent à 0,75 fois la bande au lieu de 0,85 :
+  un F inversé sur six (2,4 GHz) résonnait en dessous, et le journal notait le bord. **Suivi** : `http://localhost:<port>/suivi.html` relit le
   journal toutes les minutes — cartes utiles et finalistes par type, état des modèles, dernières
   cartes, place libre. **Sous Windows**, `fabrique.cmd` fait tout d'un double-clic : l'outil, le
   suivi, la fabrique, pas de mise en veille ; le journal s'écrit dans `donnees/` du dépôt, qui se
@@ -1991,8 +2030,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   ne jamais apprendre de ses propres cartes de test. Seuls les types dont le modèle est actif au
   départ sont testés ; les autres figurent au rapport avec leur raison. Chaque carte est simulée
   deux fois — **passe A** sans modèle (`APPR.sansModele = true`) puis **passe B** avec
-  (`APPR.sansModele = false`) — sur la même carte, avec le même cahier des charges et les mêmes
-  essais rapides ; chaque ligne ajoutée au journal porte `salve: {nom: "test", passe: "A"|"B",
+  (`APPR.sansModele = false`) — sur la même carte, avec le même cahier des charges et le même
+  nombre d'essais rapides ; chaque ligne ajoutée au journal porte `salve: {nom: "test", passe: "A"|"B",
   carte_test: <n>}`. Les mêmes garde-fous que la fabrique s'appliquent (effacement du dossier
   temporaire après chaque calcul, arrêt automatique sous 5 Go libres, reprise sur coupure courte,
   restitution du cahier des charges). En fin de salve (même arrêtée tôt), le serveur écrit dans le
@@ -2027,6 +2066,13 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   entre brins, quand Cypress en met 0,5 mm et 1,25 largeur. La fabrique tire donc ses zones au-
   dessus (profondeur ≥ 0,06 λ), et ses cartes de 0,4 à 1,6 mm d'épaisseur, comme le tableau 3 —
   une sur deux en 4, 6 ou 8 couches (`APPR_EMPILAGES`, pris au catalogue du mode conception).
+* **L'étude de maillage** (`?salve=maillage&cas=mifa-0,8|ifa-1,6`, même fichier). Le même cas à trois
+  mailles, × 1,5, × 1 et × 0,75, et l'extrapolation de Richardson vers une maille infiniment fine —
+  refusée quand les trois valeurs ne suivent pas de loi. Simulé le 21/12/2026 : l'IFA donne 2,494,
+  2,420 puis 2,394 GHz (ordre 2), soit 2,362 GHz extrapolé, **notre maille lit 2,4 % trop haut** ;
+  le MIFA 2,485, 2,466 puis 2,440 GHz, sans loi nette. La bande ne s'élargit pas en affinant
+  (IFA 142, 123, 125 MHz ; MIFA 188, 188, 173) : la maille n'explique pas l'écart à la note. La
+  maille d'usine n'a pas été changée.
 * **Les cinq questions sur le produit** (bloc « Le produit (facultatif) » du cahier des charges, étape
   « Les exigences » du mode client ; chacune a sa case **Ignorer**, cochée tant qu'on n'y répond
   pas, et la recherche fait alors comme avant). Ce que la simulation en fait :

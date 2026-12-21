@@ -150,6 +150,8 @@ function journalActifIfa(){
     const tDef=salveParametres("?salve=test");
     verifie("test par défaut : par_type=5, graine=900001",
             tDef&&tDef.nom==="test"&&tDef.par_type===5&&tDef.graine===900001&&tDef.types.join()===APPR_FABRIQUE.join());
+    const mArg=salveParametres("?salve=maillage&cas=mifa-0,8|ifa-1,6");
+    verifie("étude de maillage : ses cas", mArg.nom==="maillage"&&mArg.cas.join()==="mifa-0,8,ifa-1,6", JSON.stringify(mArg));
     const tArg=salveParametres("?salve=test&par_type=2&graine=1234&types=ifa");
     verifie("test paramétré : par_type=2, graine=1234, types=[ifa]",
             tArg&&tArg.par_type===2&&tArg.graine===1234&&tArg.types.join()==="ifa");
@@ -454,8 +456,9 @@ function journalActifIfa(){
       await rechLancer(true);
       APPR.fabrique=null;
       const neuves=JOURNAL.slice(avant).filter(l=>l.type==="simulation");
-      APPR.fabrique={fait:0, total:1}; rechReglages("complet"); const sansRay=ANT.nf2ff.actif===false;
-      APPR.fabrique=null; rechReglages("complet");
+      APPR.fabrique={fait:0, total:1}; ANT.bande.f1=RECH.spec.f1*0.85; rechReglages("complet"); const sansRay=ANT.nf2ff.actif===false, bas=ANT.bande.f1/RECH.spec.f1;
+      APPR.fabrique=null; ANT.bande.f1=RECH.spec.f1*0.85; rechReglages("complet");
+      verifie("fabrique : simulation complète jusqu'à 0,75 × la bande, pour voir les résonances trop basses ; une recherche ordinaire reste à 0,85", Math.abs(bas-0.75)<1e-9&&Math.abs(ANT.bande.f1/RECH.spec.f1-0.85)<1e-9, [bas, ANT.bande.f1/RECH.spec.f1]);
       verifie("fabrique : simulation complète sans boîte de rayonnement ; une recherche ordinaire la garde", sansRay&&ANT.nf2ff.actif===true);
       verifie("fabrique : des simulations complètes, aucune retouche",
               neuves.some(l=>l.phase==="complet")&&neuves.every(l=>!l.pas),

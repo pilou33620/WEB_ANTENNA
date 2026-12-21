@@ -30,7 +30,7 @@
    (apprFabriquer) le remplit sans personne : des cartes tirées au hasard, une
    recherche entière sur chacune.
    ============================================================================ */
-const APPR={lignes:null, cartes:{}, modeles:{}, fabrique:null, test:null, salve:null, sansModele:false, gele:false, surJournal:null, stopAttente:null, arretMsg:""};
+const APPR={lignes:null, cartes:{}, modeles:{}, memo:{}, fabrique:null, test:null, salve:null, sansModele:false, gele:false, surJournal:null, stopAttente:null, arretMsg:""};
 const APPR_MIN_LIGNES=60, APPR_MIN_CARTES=20;     // par motif : premiers calculs complets de finalistes, cartes distinctes
 /* Mesuré sur 300 tirages d'un biais que rien n'explique : « mieux que l'essai rapide » s'obtient
    par hasard une fois sur huit, à 12 comme à 30 cartes ; « 20 % de mieux » une fois sur seize à
@@ -107,9 +107,68 @@ function apprTraitsCarte(carte, place){
           "ln carte L":Math.log(carte.L), "ln carte W":Math.log(carte.W), "ln masse prof":Math.log(Math.max(R.masse, 0.1)), "masse":masse,
           "place":pos==="debut"?-1:pos==="fin"?1:0};
 }
+/* CE QUE LA DEMANDE DU CLIENT CHANGE À LA PHYSIQUE — 0 : rien demandé. La main, le corps ou le métal
+   sous la carte (1 contre elle, 0 au loin), la sortie de la puce, le boîtier, une ligne d'excitation
+   tracée. `s` : le cahier des charges, ou une ligne du journal (même champ `client`, 42-recherche.js).
+   Le reste de la demande n'est pas ici : bande, zone, empilage et cotes sont déjà des traits ; la
+   technologie, les largeurs de piste et les règles du fabricant bornent les formes elles-mêmes
+   (rechVariantes, rechTracer).
+   shortcut: un boîtier est là ou non, sans sa distance ni sa matière ; les ajouter si l'examen plafonne. */
+const APPR_DEMANDES=["main", "corps", "metal", "ln R port", "boitier", "piece metal", "metal taille", "ligne"];
+/* LA PIÈCE MÉTALLIQUE LA PLUS PROCHE DE L'ANTENNE (pile, blindage, vis) : [1 contre la zone, 0 au loin ;
+   sa plus grande longueur à plat / 50 mm]. Un boîtier métallique entoure la zone : 1, ce que la
+   fabrique ne simule jamais — les modèles se taisent.
+   shortcut: la boîte englobante, une seule pièce ; en compter plusieurs si l'examen plafonne. */
+function apprMetal(carte){
+  const z=carte.zone||{}, haut=(carte.pile||[]).reduce((s, c)=>s+(c.ep||0), 0), vide=(a, b, c, d)=>Math.max(0, c-b, a-d);
+  let mieux=[0, 0];
+  (carte.pieces||[]).forEach(function(p){
+    const t=p.position||[0, 0, 0], r=p.rotation||[0, 0, 0], tous=(p.corps||[]).map(c=>c.boite).filter(Boolean);
+    const ctr=[0, 1, 2].map(k=>(Math.min(...tous.map(b=>b[k]))+Math.max(...tous.map(b=>b[k+3])))/2);      // le pivot, comme rechCollision
+    const R=r.some(v=>v)&&typeof antRotation==="function"?antRotation(r):[[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    (p.corps||[]).filter(c=>c.matiere==="metal").forEach(function(c){
+      if(!c.boite){ mieux=[1, 1]; return; }
+      const e=[0, 1, 2].map(function(k){
+        const v=[0, 1, 2, 3, 4, 5, 6, 7].map(i=>[0, 1, 2].reduce((s, j)=>s+R[k][j]*(c.boite[j+(i>>j&1?3:0)]-ctr[j]), 0)+ctr[k]+t[k]);
+        return [Math.min(...v), Math.max(...v)];
+      });
+      const d=Math.hypot(vide(e[0][0], e[0][1], z.x1, z.x2), vide(e[1][0], e[1][1], z.y1, z.y2), vide(e[2][0], e[2][1], haut, haut+(z.h||0)));
+      const pres=1/(1+d/5);
+      if(pres>mieux[0])mieux=[pres, Math.max(e[0][1]-e[0][0], e[1][1]-e[1][0])/50];
+    });
+  });
+  return mieux;
+}
+function apprTraitsDemande(carte, s){
+  const dit=k=>{ const b=s&&s.client&&s.client[k]; return b&&!b.ignore?b:null; }, u=dit("usage"), r=dit("reseau");
+  const corps=(carte.pieces||[]).flatMap(p=>p.corps||[]).filter(c=>c.matiere!=="ignore"), t={};
+  APPR_DEMANDES.forEach(k=>{ t[k]=0; });
+  if(u&&t[u.ou]===0)t[u.ou]=1/(1+Math.max(0, +u.dist||0)/5);
+  if(r&&r.z>0)t["ln R port"]=Math.log(r.z/50);
+  if(corps.some(c=>c.matiere!=="metal"))t.boitier=1;
+  [t["piece metal"], t["metal taille"]]=apprMetal(carte);
+  if(carte.zone&&carte.zone.ligne)t.ligne=1;
+  return t;
+}
+/* UN MODÈLE SE TAIT DEVANT UNE DEMANDE QU'IL N'A PAS APPRISE : un trait resté à zéro dans tout
+   l'apprentissage n'y pèse rien, et il répondrait comme si la main ou le métal n'existait pas. Connu :
+   au moins APPR_VU cartes simulées avec, et une valeur dans ce qu'elles couvrent. */
+const APPR_VU=4;
+function apprVus(ex){
+  const v={};
+  APPR_DEMANDES.forEach(function(k){
+    const l=ex.filter(e=>e.x[k]);
+    v[k]={cartes:new Set(l.map(e=>e.carte)).size, min:Math.min(0, ...l.map(e=>e.x[k])), max:Math.max(0, ...l.map(e=>e.x[k]))};
+  });
+  return v;
+}
+function apprInconnues(m, carte, s){
+  const t=apprTraitsDemande(carte, s);
+  return APPR_DEMANDES.filter(k=>t[k]&&!(m.vus&&m.vus[k].cartes>=APPR_VU&&t[k]>=m.vus[k].min-0.1&&t[k]<=m.vus[k].max+0.1));
+}
 /* … plus les cotes du motif : ln d'une cote positive, 0 sinon (un drapeau éteint). */
-function apprTraits(carte, cand){
-  const t=apprTraitsCarte(carte, cand.place);
+function apprTraits(carte, cand, s){
+  const t=Object.assign(apprTraitsCarte(carte, cand.place), apprTraitsDemande(carte, s));
   Object.keys(cand.cotes||{}).forEach(function(k){
     const v=cand.cotes[k];
     if(typeof v==="number"&&isFinite(v))t["cote "+k]=v>0?Math.log(v):0;
@@ -154,7 +213,7 @@ function apprExemples(lignes, cartes, motif){
   return lignes.filter(l=>l.type==="simulation"&&l.phase==="complet"&&l.motif===motif&&!l.pas&&!l.sans_resonance&&l.f0>0&&cartes[l.carte]&&l.cotes)
     .map(function(l){
       try{
-        return {x:apprTraits(cartes[l.carte], l), b:Math.log(l.f0/(l.vise||(l.f1+l.f2)/2)), carte:l.carte};
+        return {x:apprTraits(cartes[l.carte], l, l), b:Math.log(l.f0/(l.vise||(l.f1+l.f2)/2)), carte:l.carte};
       }catch(_){ return null; }       // une carte du journal illisible ne casse pas l'apprentissage
     }).filter(Boolean);
 }
@@ -165,8 +224,8 @@ function apprExemples(lignes, cartes, motif){
    et il sait où il ne sait pas : loin des cartes déjà vues, son incertitude grandit. Noyau gaussien
    sur les traits centrés-réduits, plus une constante (la moyenne du biais) et le bruit ; la portée
    et le bruit sont choisis sur une petite grille par la vraisemblance marginale.
-   shortcut: tout le journal à chaque recherche, en n³ et six recherches de poids (0,1 s à 60
-   finalistes, quelques secondes à 300) ; échantillonner, ou garder le modèle d'une carte à l'autre, au-delà. */
+   Coût : les réglages sur 120 exemples au plus, et seul un type qui a reçu des simulations est
+   réentraîné (apprCharger). */
 function apprReduire(X){
   const noms=[...new Set(X.flatMap(x=>Object.keys(x)))].sort(), n=X.length;
   const moy=noms.map(k=>X.reduce((s, x)=>s+(+x[k]||0), 0)/n);
@@ -194,35 +253,66 @@ const APPR_GP_POIDS=[0, 0.25, 1, 4];                // le poids d'un trait dans 
 /* La portée par trait (« ARD ») : un noyau qui pèse pareil tous les traits ne voit pas qu'une seule
    cote compte, noyée dans vingt autres. Mesuré : un biais en U selon une seule dimension de la
    carte, 7,3 % → 6,3 % sans poids par trait. Les poids se cherchent un trait à la fois, deux passes. */
-function apprGP(X, y){
-  const R=apprReduire(X), Z=X.map(R.z), n=y.length, d=Math.max(1, R.noms.length);
-  const v=Math.max(1e-6, y.reduce((s, b)=>s+b*b, 0)/n);
-  const D2=R.noms.map((_, k)=>Z.map(a=>Z.map(b=>(a[k]-b[k])**2)));          // par trait
-  const essai=function(p, r, w){
-    const l2=p*p*d, K=Z.map((_, i)=>Z.map(function(_, j){
-      let q=0; for(let k=0; k<w.length; k++)if(w[k])q+=w[k]*D2[k][i][j];
-      return v*Math.exp(-q/(2*l2))+v+(i===j?r*v:0);
-    }));
-    const L=apprCholesky(K);
-    if(!L)return null;
-    const a=apprResoudre(L, y);
-    return {vm:-0.5*y.reduce((s, b, i)=>s+b*a[i], 0)-L.reduce((s, row, i)=>s+Math.log(row[i]), 0), l2:l2, p:p, r:r, w:w.slice(), L:L, a:a};
-  };
-  const mieux=(m, c)=>c&&(!m||c.vm>m.vm)?c:m;
-  const grille=function(w){ let m=null; APPR_GP_PORTEES.forEach(p=>APPR_GP_BRUITS.forEach(r=>{ m=mieux(m, essai(p, r, w)); })); return m; };
-  let m=grille(R.noms.map(()=>1));
-  for(let passe=0; m&&passe<2; passe++)for(let k=0; k<d&&k<R.noms.length; k++)APPR_GP_POIDS.forEach(function(wk){
-    if(wk===m.w[k])return;
-    const w=m.w.slice(); w[k]=wk; m=mieux(m, essai(m.p, m.r, w));
+/* Le noyau posé sur des exemples : `Z` leurs traits réduits, `Y` leurs sorties réduites (une colonne
+   par sortie), `o` = {l2, r, w}. PLUSIEURS SORTIES partagent le même noyau : une seule
+   factorisation pour les huit nombres d'une courbe (53-poles.js). `Q` : les distances pesées
+   (triangle du bas), si elles sont déjà faites. */
+function apprGPDistances(Z, w){
+  const actifs=w.map((_, k)=>k).filter(k=>w[k]);
+  return Z.map(function(a, i){
+    const l=new Float64Array(i+1);
+    for(let j=0; j<i; j++){ let q=0; for(const k of actifs)q+=w[k]*(a[k]-Z[j][k])**2; l[j]=q; }
+    return l;
   });
-  m=m&&mieux(m, grille(m.w));
-  return m&&Object.assign(m, {R:R, Z:Z, v:v});
 }
-/* → {b, sd} : le biais prédit et son incertitude (écart-type, en log). */
+function apprGPPoser(Z, Y, o, Q){
+  Q=Q||apprGPDistances(Z, o.w);
+  const c=-1/(2*o.l2), L=apprCholesky(Q.map(function(l, i){ const r=l.map(q=>Math.exp(q*c)+1); r[i]=2+o.r; return r; }));
+  if(!L)return null;
+  const a=Y.map(y=>apprResoudre(L, y)), det=L.reduce((s, row, i)=>s+Math.log(row[i]), 0);
+  return Object.assign({}, o, {Z:Z, L:L, a:a, vm:Y.reduce((t, y, c)=>t-0.5*y.reduce((s, b, i)=>s+b*a[c][i], 0)-det, 0)});
+}
+/* `y` : un nombre par exemple, ou un tableau de nombres (plusieurs sorties). LES RÉGLAGES SE
+   CHERCHENT SUR APPR_GP_REGLAGE EXEMPLES AU PLUS, régulièrement pris : c'est la recherche des poids
+   (près de deux cents noyaux) qui coûte, pas le modèle, posé ensuite sur tous les exemples. */
+const APPR_GP_REGLAGE=120;
+function apprGP(X, y){
+  const plusieurs=Array.isArray(y[0]), cols=plusieurs?y[0].map((_, c)=>y.map(l=>l[c])):[y];
+  const R=apprReduire(X), Z=X.map(R.z), n=y.length, d=Math.max(1, R.noms.length);
+  const ech=cols.map(c=>Math.sqrt(Math.max(1e-6, c.reduce((s, b)=>s+b*b, 0)/n))), Y=cols.map((c, i)=>c.map(b=>b/ech[i]));
+  const pas=Math.max(1, n/APPR_GP_REGLAGE), pris=[];
+  for(let i=0; i<n; i+=pas)pris.push(Math.floor(i));
+  const Zr=pris.map(i=>Z[i]), Yr=Y.map(c=>pris.map(i=>c[i]));
+  const essai=(p, r, w, Q)=>apprGPPoser(Zr, Yr, {l2:p*p*d, p:p, r:r, w:w.slice()}, Q);
+  const mieux=(m, c)=>c&&(!m||c.vm>m.vm)?c:m;
+  const grille=function(w, Q){ let m=null; APPR_GP_PORTEES.forEach(p=>APPR_GP_BRUITS.forEach(r=>{ m=mieux(m, essai(p, r, w, Q)); })); return m; };
+  let Q=apprGPDistances(Zr, R.noms.map(()=>1)), m=grille(R.noms.map(()=>1), Q);
+  for(let passe=0; m&&passe<2; passe++)for(let k=0; k<d&&k<R.noms.length; k++){
+    if(!(R.ecart[k]>1e-9))continue;                    // un trait constant ne change aucune distance
+    const depuis=m.w[k], Q0=Q, glisse=dw=>Q0.map((l, i)=>l.map((q, j)=>q+dw*(Zr[i][k]-Zr[j][k])**2));
+    APPR_GP_POIDS.forEach(function(wk){
+      if(wk===depuis)return;
+      const w=m.w.slice(), Qk=glisse(wk-depuis); w[k]=wk;
+      const c=essai(m.p, m.r, w, Qk);
+      if(mieux(m, c)===c&&c){ m=c; Q=Qk; }
+    });
+  }
+  m=m&&mieux(m, grille(m.w, apprGPDistances(Zr, m.w)));
+  if(m&&pris.length<n)m=apprGPPoser(Z, Y, {l2:m.l2, p:m.p, r:m.r, w:m.w});
+  return m&&Object.assign(m, {R:R, Y:Y, ech:ech, plusieurs:plusieurs});
+}
+/* Le même modèle, réglages gardés, avec quelques exemples de plus (les essais de la carte en cours). */
+function apprGPAvec(m, X, y){
+  if(!X.length)return m;
+  const n=apprGPPoser(m.Z.concat(X.map(m.R.z)), m.Y.map((c, i)=>c.concat(y.map(v=>(m.plusieurs?v[i]:v)/m.ech[i]))), {l2:m.l2, p:m.p, r:m.r, w:m.w});
+  return n?Object.assign({}, m, n, {Y:m.Y}):m;
+}
+/* → {b, sd} : la valeur prédite et son incertitude (écart-type) ; des tableaux à plusieurs sorties. */
 function apprGPPredire(m, x){
-  const z=m.R.z(x), k=m.Z.map(zi=>m.v*Math.exp(-zi.reduce((s, a, j)=>s+m.w[j]*(a-z[j])**2, 0)/(2*m.l2))+m.v);
-  const w=apprResoudre(m.L, k), varr=2*m.v-k.reduce((s, ki, i)=>s+ki*w[i], 0);
-  return {b:k.reduce((s, ki, i)=>s+ki*m.a[i], 0), sd:Math.sqrt(Math.max(0, varr))};
+  const z=m.R.z(x), k=m.Z.map(zi=>Math.exp(-zi.reduce((s, a, j)=>s+m.w[j]*(a-z[j])**2, 0)/(2*m.l2))+1);
+  const w=apprResoudre(m.L, k), sd=Math.sqrt(Math.max(0, 2-k.reduce((s, ki, i)=>s+ki*w[i], 0)));
+  const b=m.a.map((a, c)=>m.ech[c]*k.reduce((s, ki, i)=>s+ki*a[i], 0));
+  return m.plusieurs?{b:b, sd:m.ech.map(e=>e*sd)}:{b:b[0], sd:m.ech[0]*sd};
 }
 /* L'examen du processus gaussien, en cinq groupes de cartes : chaque groupe est prédit par un
    processus gaussien qui ne l'a pas vu, POIDS COMPRIS. Mesuré : poids choisis avec toutes les
@@ -230,17 +320,21 @@ function apprGPPredire(m, x){
    groupes plutôt qu'une carte à la fois : la recherche des poids coûte, refaite cinq fois.
    → Σ des écarts au carré. */
 const APPR_GP_GROUPES=5;
-function apprGPExamen(ex){
+/* `juger(caches, m)` : les exemples d'un groupe et le modèle qui ne les a pas vus ; false si un groupe ne s'ajuste pas. */
+function apprGPGroupes(ex, juger){
   const ids=[...new Set(ex.map(e=>e.carte))].sort();
-  let se=0;
   for(let g=0; g<APPR_GP_GROUPES; g++){
     const caches=new Set(ids.filter((_, i)=>i%APPR_GP_GROUPES===g));
-    const vus=ex.filter(e=>!caches.has(e.carte)), m=caches.size&&apprGP(vus.map(e=>e.x), vus.map(e=>e.b));
     if(!caches.size)continue;
-    if(!m)return Infinity;
-    ex.filter(e=>caches.has(e.carte)).forEach(e=>{ const d=e.b-apprGPPredire(m, e.x).b; se+=d*d; });
+    const vus=ex.filter(e=>!caches.has(e.carte)), m=vus.length&&apprGP(vus.map(e=>e.x), vus.map(e=>e.b));
+    if(!m)return false;
+    juger(ex.filter(e=>caches.has(e.carte)), m);
   }
-  return se;
+  return true;
+}
+function apprGPExamen(ex){
+  let se=0;
+  return apprGPGroupes(ex, (l, m)=>l.forEach(e=>{ const d=e.b-apprGPPredire(m, e.x).b; se+=d*d; }))?se:Infinity;
 }
 
 /* Le modèle d'un motif et sa validation. → {n, cartes, f, erreur, base, actif, raison} :
@@ -251,7 +345,7 @@ function apprGPExamen(ex){
    shortcut: une fois actif, ses propres visées entrent dans l'apprentissage comme les autres
    (b reste mesuré contre la visée) ; le désactiver s'il dérive, quand il aura servi sur de vraies cartes. */
 function apprEntrainer(ex){
-  const ids=[...new Set(ex.map(e=>e.carte))], m={n:ex.length, cartes:ids.length, actif:false, erreur:null, base:null};
+  const ids=[...new Set(ex.map(e=>e.carte))], m={n:ex.length, cartes:ids.length, vus:apprVus(ex), actif:false, erreur:null, base:null};
   if(ex.length<APPR_MIN_LIGNES||ids.length<APPR_MIN_CARTES){
     m.manque=true;
     m.raison="il faut "+APPR_MIN_LIGNES+" finalistes simulés de "+APPR_MIN_CARTES+" cartes, il y en a "+ex.length+" de "+ids.length;
@@ -275,6 +369,22 @@ function apprEntrainer(ex){
   return m;
 }
 
+/* Le début et la fin d'un examen, communs aux modèles de la courbe (53-poles.js) et du choix des
+   essais (54-bayes.js) : mêmes minimums de données, même marge de 20 %. */
+function apprManque(ex){
+  const m={n:ex.length, cartes:new Set(ex.map(e=>e.carte)).size, vus:apprVus(ex), actif:false, erreur:null, base:null, raison:""};
+  if(ex.length<APPR_MIN_LIGNES||m.cartes<APPR_MIN_CARTES){
+    m.manque=true;
+    m.raison="il faut "+APPR_MIN_LIGNES+" exemples de "+APPR_MIN_CARTES+" cartes, il y en a "+m.n+" de "+m.cartes;
+  }
+  return m;
+}
+function apprJuger(m, unite){
+  m.actif=m.erreur<APPR_MARGE*m.base;
+  m.raison=m.actif?"":"il reste "+(isFinite(m.erreur)?m.erreur.toFixed(1):"—")+" "+unite+" d'écart, pas 20 % de moins que sans lui ("+m.base.toFixed(1)+" "+unite+")";
+  return m;
+}
+
 /* Relit le journal et réentraîne tout. Figé (`APPR.gele`) pendant la salve de test,
    pour ne pas apprendre de ses propres cartes. Sans serveur de projets, ou journal vide : aucun modèle. */
 async function apprCharger(){
@@ -285,26 +395,41 @@ async function apprCharger(){
     APPR.lignes=(r&&r.lignes)||[];
   }catch(_){ return APPR; }
   APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
-  /* tous les types que la fabrique sait nourrir, puis ceux que le journal connaît en plus */
-  [...new Set(APPR_FABRIQUE.concat(APPR.lignes.filter(l=>l.type==="simulation"&&l.motif).map(l=>l.motif)))].forEach(function(motif){
-    APPR.modeles[motif]=apprEntrainer(apprExemples(APPR.lignes, APPR.cartes, motif));
-  });
+  /* tous les types que la fabrique sait nourrir, puis ceux que le journal connaît en plus.
+     UN TYPE N'EST RÉENTRAÎNÉ QUE SI SES LIGNES ONT CHANGÉ : la fabrique relit le journal à chaque
+     carte, qui n'en nourrit qu'un. Et la page respire entre deux types. */
+  const par={}, lignes=APPR.lignes, modeles={};
+  lignes.forEach(l=>{ if(l.type==="simulation"&&l.motif)(par[l.motif]=par[l.motif]||[]).push(l); });
+  for(const motif of new Set(APPR_FABRIQUE.concat(Object.keys(par)))){
+    const l=par[motif]||[], cle=[l.length, l.reduce((s, x)=>s+(x.f0||0), 0), l.reduce((s, x)=>s+(x.s11_pire_db||0), 0), l.filter(x=>APPR.cartes[x.carte]).length, l.filter(x=>x.s).length].join("|");
+    let g=APPR.memo[motif];
+    if(!g||g.cle!==cle){
+      const m=apprEntrainer(apprExemples(l, APPR.cartes, motif));
+      if(typeof polEntrainer==="function")m.courbe=polEntrainer(polExemples(l, APPR.cartes, motif));
+      if(typeof bayEntrainer==="function")m.choix=bayEntrainer(bayExemples(l, APPR.cartes, motif));
+      g=APPR.memo[motif]={cle:cle, m:m};
+      await new Promise(r=>setTimeout(r, 0));
+    }
+    modeles[motif]=g.m;
+  }
+  APPR.modeles=modeles;
   return APPR;
 }
 
 /* Le biais prédit de l'essai rapide pour ce candidat (ln f0 / visée), borné à × 1,6 comme une
    retouche, par celui des deux modèles que l'examen a retenu ; null si le modèle du motif n'est
-   pas actif, ou si le processus gaussien est moins sûr de lui que l'essai rapide n'est dispersé. */
-function apprBiais(carte, cand){
+   pas actif, si la demande `s` sort de ce qu'il a appris, ou si le processus gaussien est moins sûr de
+   lui que l'essai rapide n'est dispersé. */
+function apprBiais(carte, cand, s){
   const m=APPR.modeles[cand.motif];
-  if(!m||!m.actif)return null;
+  if(!m||!m.actif||apprInconnues(m, carte, s).length)return null;
   let b;
   if(m.genre==="gp"){
     /* loin des cartes déjà vues, il n'en sait pas plus que l'essai rapide : on garde sa visée */
-    const p=apprGPPredire(m.gp, apprTraits(carte, cand));
+    const p=apprGPPredire(m.gp, apprTraits(carte, cand, s));
     if(p.sd>m.base/100)return null;
     b=p.b;
-  }else b=apprEvaluer(m.f, apprTraits(carte, cand));
+  }else b=apprEvaluer(m.f, apprTraits(carte, cand, s));
   return Math.max(-Math.log(1.6), Math.min(Math.log(1.6), b));
 }
 
@@ -315,7 +440,7 @@ function apprBiais(carte, cand){
    si le réaccord est refusé, ou si l'interrupteur `APPR.sansModele` est mis. */
 function apprAccorder(cand, carte, spec, accorder){
   if(APPR.sansModele||typeof accorder!=="function")return null;
-  const fc=(spec.f1+spec.f2)/2, c0=accorder(fc), b=c0?apprBiais(carte, c0):null;
+  const fc=(spec.f1+spec.f2)/2, c0=accorder(fc), b=c0?apprBiais(carte, c0, spec):null;
   if(b==null)return null;
   const vise=fc*Math.exp(-b), n=accorder(vise), m=APPR.modeles[cand.motif];
   if(!n)return null;
@@ -338,7 +463,9 @@ function apprEtat(){
     " cartes, s'il corrige l'essai rapide. "+Object.keys(APPR.modeles).map(function(k){
     const m=APPR.modeles[k];
     return apprNom(k)+" : "+(m.actif?"ACTIF, "+apprGenre(m)+" (sur une carte inconnue, l'essai rapide manque de "+m.base.toFixed(1)+" %, corrigé de "+m.erreur.toFixed(1)+" %)":
-      m.manque?m.n+" de "+m.cartes+" carte(s)":"inactif — "+m.raison);
+      m.manque?m.n+" de "+m.cartes+" carte(s)":"inactif — "+m.raison)+
+      [["courbe prédite", m.courbe], ["choix des essais", m.choix]].filter(q=>q[1]&&q[1].actif)
+        .map(q=>", "+q[0]+" ACTIF ("+q[1].base.toFixed(1)+" → "+q[1].erreur.toFixed(1)+" dB)").join("");
   }).join(" ; ")+"."+(APPR.arretMsg?" "+APPR.arretMsg:"");
 }
 function apprGenre(m){ return m.genre==="gp"?"processus gaussien":"loi de puissance"; }
@@ -403,10 +530,45 @@ function apprCarteHasard(h, motif){
   const trous=genre>=0.8?[rect(retrait, mm(W-prof-entre(3, 10)), mm(L*entre(0.4, 0.7)), 0)]:[];
   trous.forEach(function(f){ f[2][1]=f[3][1]=mm(f[0][1]+1); });           // une fente de 1 mm
   const nom="HASARD-"+Math.floor(h()*1e9).toString(36).toUpperCase();
-  return {nom:nom, motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
+  return {nom:nom, demande:apprDemandeHasard(h, motif||"ifa", haut, L, mm(W-prof), bande[0]), motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
     couches:pile.cu.length, empilage:pile.id,
     zone:{x1:x1, y1:mm(W-prof), x2:mm(x1+long), y2:W, h:haut},
     xml:apprCarteXml(nom, L, W, pile, er, masse, trous)};
+}
+/* LA DEMANDE DU CLIENT, tirée avec la carte : sans elle les modèles n'apprendraient que des cartes nues,
+   et se tairaient dès qu'un client parle d'une main ou d'un boîtier (apprInconnues). Une carte sur trois
+   a un boîtier plastique, 45 % un usage (main, corps, métal), une sur quatre une puce qui n'est pas à
+   50 Ω, une antenne imprimée sur trois une largeur de piste imposée, et trois sur dix une pile ou un
+   blindage métallique. `haut` : la hauteur de la zone ; `L`, `y1` : la carte sous la zone, en mm.
+   Deux fois moins de boîtiers au-dessus de 4 GHz (`f1`) : mesuré, il y triple les cellules (6 millions). */
+function apprDemandeHasard(h, motif, haut, L, y1, f1){
+  const entre=(a, b)=>+(a+(b-a)*h()).toFixed(1), d={client:{}, piste_min:0, piste_max:0, boitier:null, metal:null};
+  const b=h()<(f1>4e9?0.16:0.33)?{jeu:entre(0.5, 3), dessus:entre(haut+1, haut+7), dessous:entre(2, 6), ep:entre(1, 2.5), matiere:["abs", "pc", "pa66"][Math.floor(h()*3)]}:null;
+  d.boitier=b;
+  const u=h();
+  /* la main est au plus près contre la paroi du boîtier */
+  if(u<0.45)d.client.usage={ignore:false, ou:["main", "corps", "metal"][Math.floor(u/0.15)], dist:+((b?b.dessous+b.ep:1)+8*h()).toFixed(1)};
+  if(h()<0.25)d.client.reseau={ignore:false, place:"oui", z:[25, 35, 75, 100][Math.floor(h()*4)]};
+  if(h()<0.3)d.metal=apprMetalHasard(h, motif, L, y1, !!d.client.usage);
+  if(b&&d.metal)b[d.metal.cote]=Math.max(b[d.metal.cote], d.metal.h+1.5);
+  const p=h();
+  if(["ifa", "mifa", "monopole"].indexOf(motif)>=0){
+    if(p<0.2)d.piste_min=entre(0.8, 2);
+    else if(p<0.33)d.piste_max=entre(0.4, 0.8);
+  }
+  return d;
+}
+/* Une pile du catalogue (33-pieces.js) ou un blindage, à plat sur la carte, à 3–18 mm de la zone (7 au
+   moins d'un monopôle, dont la ligne d'alimentation descend sur la carte) ; dessous une fois sur deux,
+   sauf si la main ou le métal du client y sont déjà. null : rien ne loge. */
+function apprMetalHasard(h, motif, L, y1, dessousPris){
+  const entre=(a, b)=>+(a+(b-a)*h()).toFixed(1), min=motif==="monopole"?7:3, place=y1-Math.min(entre(min, 18), Math.max(min, y1-8));
+  const piles=(typeof ANT_PILES!=="undefined"?Object.keys(ANT_PILES):[]).map(function(k){ const q=ANT_PILES[k], b=q.boite;
+    return {pile:k, a:b?b[0]:q.axe==="z"?q.d:q.h, b:b?b[1]:q.d, h:b?b[2]:q.axe==="z"?q.h:q.d}; }).filter(q=>q.a<=L&&q.b<=place);
+  const veut=h()<0.6, i=Math.floor(h()*piles.length), cote=h()<0.5&&!dessousPris?"dessous":"dessus";
+  if(place<5||L<8)return null;
+  const q=veut&&piles.length?piles[i]:{pile:null, a:Math.min(entre(8, 25), L), b:Math.min(entre(5, 20), place), h:entre(1.5, 4)};
+  return Object.assign({}, q, {cote:cote, x:+(q.a/2+(L-q.a)*h()).toFixed(1), y:+(place-q.b/2).toFixed(2)});
 }
 /* Les multicouches de la fabrique, pris au catalogue du mode conception (20-conception.js), et la
    part des cartes de chacun : l'antenne y travaille contre la couche 2, à 0,15–0,5 mm au lieu de
@@ -450,23 +612,52 @@ function apprCarteXml(nom, L, W, ep, er, masse, trous){
    ne manque : le moins servi de tous, et la fabrique continue d'enrichir le journal. */
 function apprTypeSuivant(faits, types){
   const liste=Array.isArray(types)&&types.length?types:APPR_FABRIQUE;
-  const m=k=>APPR.modeles[k]||{n:0, cartes:0}, vu=k=>faits[k]||0;
+  /* le modèle le moins servi du type commande : celui de la courbe part de zéro (lignes sans phase) */
+  const m=k=>[APPR.modeles[k], (APPR.modeles[k]||{}).courbe, (APPR.modeles[k]||{}).choix].filter(Boolean)
+    .reduce((s, q)=>({n:Math.min(s.n, q.n), cartes:Math.min(s.cartes, q.cartes)}), APPR.modeles[k]||{n:0, cartes:0}), vu=k=>faits[k]||0;
   const moins=l=>l.slice().sort((a, b)=>vu(a)-vu(b)||liste.indexOf(a)-liste.indexOf(b))[0];
   const min=Math.min.apply(null, liste.map(vu));
   const manque=liste.filter(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
   return moins(manque.length?manque:liste);
 }
 
-/* Charge une carte tirée au hasard et règle RECH pour la simuler sur ce seul motif,
-   aux exigences d'usine (indépendantes de ce que l'utilisateur avait saisi au panneau). */
+/* Charge une carte tirée au hasard et règle RECH pour la simuler sur ce seul motif, aux exigences
+   d'usine et à la demande tirée avec elle (indépendantes de ce que l'utilisateur avait saisi au panneau). */
 async function apprPreparerCarte(c, motif){
   await charger(new File([c.xml], c.nom+".xml", {type:"text/xml"}));
   RECH.zone=Object.assign({}, c.zone); RECH.etat=null; RECH.carte=null;
-  Object.assign(RECH.spec, {s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, stricte:false, piste_min:0, piste_max:0,
+  const d=c.demande||{};
+  if(d.boitier&&typeof antPieceBoitier==="function"){
+    const p=antPieceBoitier(), m=antMatiere(d.boitier.matiere);
+    Object.assign(p.gen, {jeu:d.boitier.jeu, dessus:d.boitier.dessus, dessous:d.boitier.dessous, ep:d.boitier.ep});
+    Object.assign(p.corps[0], {matiere:m.id, er:m.er, df:m.df});
+    antPieceRegenerer(p);
+    ANT.pieces.push(p);
+  }
+  if(d.metal&&typeof antPiecePile==="function"){
+    const q=d.metal, g=q.pile?null:antMaillageBoite(-q.a/2, -q.b/2, -q.h/2, q.a/2, q.b/2, q.h/2);
+    const p=q.pile?antPiecePile(q.pile):antPieceNeuve("Blindage", "modèle", [antCorpsNeuf("capot", g.pos, g.idx, "metal")]);
+    antPiecePoser(p, q.cote);
+    /* géométrie centrée sur l'origine ; 0,3 mm d'isolant : posée à nu, elle court-circuiterait la piste */
+    p.position=[q.x/antKmm(), q.y/antKmm(), p.position[2]+(q.cote==="dessus"?0.3:-0.3)/antKmm()];
+    ANT.pieces.push(p);
+  }
+  Object.assign(RECH.spec, {s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, stricte:false, piste_min:d.piste_min||0, piste_max:d.piste_max||0,
                             f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
-                            client:typeof rechClientVide==="function"?rechClientVide():undefined, gain_portee:null,
+                            client:typeof rechClientVide==="function"?Object.assign(rechClientVide(), JSON.parse(JSON.stringify(d.client||{}))):undefined, gain_portee:null,
                             technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
   if(typeof rechRendre==="function")rechRendre();
+}
+
+/* Un essai sur deux devient une variante du même motif (rechVariantes) ; le premier, le jeu
+   classique, reste. Et des variantes complètent jusqu'aux essais demandés quand la zone ne loge
+   que deux ou trois jeux types (mesuré : 1 à 4 essais au lieu de 6 pour la moitié des MIFA). */
+function apprVarier(cands, carte, spec, h){
+  const motif=cands.length?cands[0].motif:null, total=Math.max(cands.length, spec.essais|0);
+  const v=motif?rechVariantes(carte, spec, motif, total-Math.ceil(cands.length/2), h):[];
+  const out=cands.map(function(c, i){ return i%2&&v.length?Object.assign(v.shift(), {id:c.id}):c; });
+  while(out.length<total&&v.length)out.push(Object.assign(v.shift(), {id:"c"+String(out.length+1).padStart(2, "0")}));
+  return out;
 }
 
 /* LA FABRIQUE : `n` cartes au hasard, chacune taillée pour un type d'antenne (apprTypeSuivant),
@@ -488,7 +679,7 @@ async function apprFabriquer(n, opts){
   APPR.arretMsg="";
   if(typeof RECH_UI!=="undefined")RECH_UI.msg="";
   if(typeof RECH_C!=="undefined")RECH_C.stop=false;
-  APPR.fabrique={fait:0, total:n, motif:"", lignes:0, graine:opts.graine!=null?opts.graine:null, types:types};
+  APPR.fabrique={fait:0, total:n, motif:"", lignes:0, graine:opts.graine!=null?opts.graine:null, types:types, alea:h};
   try{
     try{ await prjFermer(); }catch(_){}
     await apprCharger();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Suivi de la fabrique de données</title>
 <!-- Le suivi de la fabrique : relit le journal des simulations toutes les minutes. Les modèles
-     sont jugés par le même code que l'outil (41-candidats.js, 50-apprentissage.js). -->
+     sont jugés par le même code que l'outil (41, 42, 50, 53 et 54). -->
 <style>
   :root{ --fond:#fff; --texte:#1d1d1f; --doux:#6e6e73; --trait:#e3e3e8; --barre:#eef0f4; --ok:#1d9e75; --en:#378add; --non:#b0b0b8; }
   @media (prefers-color-scheme: dark){ :root{ --fond:#1c1c1e; --texte:#f2f2f7; --doux:#a1a1a8; --trait:#38383c; --barre:#2c2c30; --non:#5e5e64; } }
@@ -30,19 +30,23 @@
 <div class="doux" id="etat">Lecture du journal…</div>
 <div class="tuiles" id="tuiles"></div>
 <h2>Par type d'antenne</h2>
-<div class="doux">Un type s'active à 20 cartes utiles et 60 finalistes, si l'un des deux modèles — loi de puissance ou processus gaussien — corrige l'essai rapide d'au moins 20 % sur des cartes qu'il n'a pas vues ; le meilleur des deux sert.</div>
-<table><thead><tr><th>Type</th><th>Cartes utiles</th><th>Finalistes</th><th>Cartes essayées</th><th>Modèle</th></tr></thead><tbody id="types"></tbody></table>
+<div class="doux">Trois modèles par type, chacun jugé sur des cartes qu'il n'a pas vues et actif s'il fait au moins 20 % mieux que sans lui, à partir de 20 cartes et 60 exemples. <b>Fréquence</b> : de combien l'essai rapide se trompe (loi de puissance ou processus gaussien, le meilleur des deux). <b>Courbe</b> : le S11 complet prédit d'après l'essai rapide (processus gaussien sur les coefficients de l'ajustement en pôles ; il lui faut les lignes écrites depuis le 21/12/2026, avec la phase). <b>Choix des essais</b> : quelle forme essayer ensuite (optimisation bayésienne).</div>
+<table><thead><tr><th>Type</th><th>Cartes utiles</th><th>Finalistes</th><th>Cartes essayées</th><th>Fréquence</th><th>Courbe</th><th>Choix des essais</th></tr></thead><tbody id="types"></tbody></table>
 <h2>Dernières cartes</h2>
 <table><thead><tr><th>Heure</th><th>Type</th><th>Simulations</th><th>Résonance trouvée</th></tr></thead><tbody id="cartes"></tbody></table>
 
 <script>
-  /* ce que 41-candidats.js et 50-apprentissage.js attendent de la page de l'outil */
+  /* ce que ces fichiers attendent de la page de l'outil */
   window.antKmm=()=>1;
+  var RECH={spec:{}, etat:null, zone:null};
   var PRJ_ROUTE="/api/projet";
   async function prjAppel(route){ const r=await fetch(route); if(!r.ok)throw new Error("HTTP "+r.status); return r.json(); }
 </script>
 <script src="js/41-candidats.js"></script>
+<script src="js/42-recherche.js"></script>
 <script src="js/50-apprentissage.js"></script>
+<script src="js/53-poles.js"></script>
+<script src="js/54-bayes.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -69,6 +73,8 @@ async function rafraichir(){
     (disque!=null?tuile((disque/1073741824).toFixed(0)+" Go", "libres sur le disque"):"");
 
   const essayees=k=>new Set(sims.filter(l=>l.motif===k).map(l=>l.carte)).size;
+  const autre=q=>!q?"—":q.actif?'<span class="actif">actif</span> ('+q.base.toFixed(1)+" → "+q.erreur.toFixed(1)+" dB)":
+    q.manque?q.cartes+" / "+APPR_MIN_CARTES+" cartes, "+q.n+" / "+APPR_MIN_LIGNES:"inactif — "+esc(q.raison);
   $("types").innerHTML=Object.keys(APPR.modeles).map(function(k){
     const m=APPR.modeles[k];
     /* les deux modèles passent le même examen ; le meilleur sert (50-apprentissage.js) */
@@ -76,7 +82,7 @@ async function rafraichir(){
     const etat=m.actif?'<span class="actif">actif</span>, '+apprGenre(m)+" — corrige "+m.base.toFixed(1)+" % en "+m.erreur.toFixed(1)+" %"+deux:
       m.manque?"en attente de données":"inactif — "+esc(m.raison)+deux;
     return "<tr><td>"+esc(apprNom(k))+"</td><td>"+barre(m.cartes, APPR_MIN_CARTES)+"</td><td>"+barre(m.n, APPR_MIN_LIGNES)+
-           "</td><td>"+essayees(k)+"</td><td>"+etat+"</td></tr>";
+           "</td><td>"+essayees(k)+"</td><td>"+etat+"</td><td>"+autre(m.courbe)+"</td><td>"+autre(m.choix)+"</td></tr>";
   }).join("");
 
   $("cartes").innerHTML=cartes.slice(-10).reverse().map(function(c){

@@ -88,7 +88,11 @@ function rechReglages(phase){
     /* La fabrique de données ne garde que le S11 : sans la boîte de rayonnement (le champ sur six
        faces à chaque pas de temps, 60 Mo par face mesurés), moins de disque usé ; le maillage, lui,
        n'en dépend pas. Rendement et gain manquent alors à ses lignes du journal. */
-    ANT.nf2ff.actif=!(typeof APPR!=="undefined"&&APPR.fabrique);
+    const fabrique=typeof APPR!=="undefined"&&!!APPR.fabrique;
+    ANT.nf2ff.actif=!fabrique;
+    /* Et elle regarde plus bas (0,75 au lieu de 0,85) : un F inversé sur six (2,4 GHz) résonnait SOUS la bande
+       simulée, et le journal notait le bord à la place de sa résonance. Mesuré : + 15 % de calcul. */
+    if(fabrique&&RECH.spec&&RECH.spec.f1>0)ANT.bande.f1=RECH.spec.f1*RECH_RAPIDE.bande[0];
     ANT.maillage.res_air=0; ANT.maillage.res_die=0;                // zéro : au mailleur
   }
 }
@@ -623,6 +627,9 @@ async function rechLancer(neuve){
     }
   }finally{ RECH_C.enCours=false; }
   if(RECH_C.stop)return;                           // « Arrêter » pendant le chiffrage
+  /* La fabrique de données remplace un jeu type sur deux par une variante au hasard : des formes
+     toujours les mêmes n'apprendraient rien de l'effet d'une cote (54-bayes.js). */
+  if(typeof APPR!=="undefined"&&APPR.fabrique&&APPR.fabrique.alea)cands=apprVarier(cands, carte, spec, APPR.fabrique.alea);
   RECH.etat={debut:new Date().toISOString(), fin:null, phase:"rapide", k:0, tache:null, fiche:null,
              reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
@@ -640,7 +647,8 @@ async function rechLancer(neuve){
 function rechFinalistes(){
   const e=RECH.etat, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
   e.phase="accord";
-  e.finalistes=rechClasser(e.essais.map(x=>x.rapide)).slice(0, Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0)).map(function(i){
+  const combien=Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0);
+  const reaccorde=function(i){
     const x=e.essais[i];
     let cand=null;
     const q=x.rapide.resume;
@@ -660,7 +668,22 @@ function rechFinalistes(){
       if(!cand)cand=accorder(fc);
     }catch(_){}
     return {cand:cand||x.cand, rapide:x.rapide, complet:null};
-  });
+  };
+  const rangs=rechClasser(e.essais.map(x=>x.rapide));
+  /* LE MODÈLE DE LA COURBE, s'il a fait ses preuves : les finalistes sont ceux dont la simulation
+     complète PROMET le meilleur pire S11 (polPrevoir), et non ceux dont l'essai rapide plaît. Un
+     motif sans modèle actif concourt avec le potentiel de son essai rapide, dans la même unité. */
+  const prevoir=typeof polPrevoir==="function"&&!(typeof APPR!=="undefined"&&APPR.fabrique);
+  const tous=prevoir?rangs.map(reaccorde):rangs.slice(0, combien).map(reaccorde);
+  const vus=prevoir?tous.map(f=>polPrevoir(RECH.carte, f.cand, f.rapide.resume, spec)):[];
+  if(vus.some(v=>v!=null)){
+    const cle=tous.map((f, i)=>vus[i]!=null?vus[i]:f.rapide.resume.potentiel_db!=null?f.rapide.resume.potentiel_db:0);
+    e.finalistes=tous.map((_, i)=>i).sort((a, b)=>cle[a]-cle[b]||a-b).slice(0, combien).map(function(i){
+      const f=tous[i];
+      if(vus[i]!=null)f.cand=Object.assign({}, f.cand, {prevu_db:+vus[i].toFixed(1), note:(f.cand.note||"")+" — "+rechNb(vus[i]).replace("-", "−")+" dB prévus au pire de la bande par le modèle appris"});
+      return f;
+    });
+  }else e.finalistes=tous.slice(0, combien);
   e.k=0;
   e.phase="complet";
 }
@@ -973,6 +996,8 @@ function rechJournalLigne(phase, cand, fiche, r){
     cellules:d.cellules, duree_s:d.duree_s,
     courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean),      // [MHz, dB]
     s:rechJournalS(r)};
+  /* ce que le client a répondu et qui change la physique (apprTraitsDemande) : l'usage, la sortie de la puce */
+  ["usage", "reseau"].forEach(function(k){ const b=typeof rechClient==="function"?rechClient(s, k):null; if(b)(ligne.client=ligne.client||{})[k]=Object.assign({}, b); });
   if(typeof APPR!=="undefined"&&APPR.salve)ligne.salve=Object.assign({}, APPR.salve);
   return ligne;
 }
@@ -1039,6 +1064,10 @@ async function rechCalcul(poser, phase, adapte, cand){
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
       fiche.resume.diag=rechDiag(t, ANT.resultat);
+      if(!complet){      // ce que l'optimisation bayésienne et le modèle de la courbe liront (54-bayes.js, 53-poles.js)
+        if(typeof rechPotentiel==="function")fiche.resume.potentiel_db=rechPotentiel(ANT.resultat, RECH.spec);
+        if(typeof polNoeuds==="function"&&!fiche.resume.sans_resonance)fiche.resume.noeuds=polNoeuds(ANT.resultat, fiche.resume.f0);
+      }
       if(fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
       rechJournal(phase, cand, fiche);
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
@@ -1161,6 +1190,7 @@ async function rechDerouler(){
         rechEtatGarder(); rechProjet(); rechAvance(true);
         continue;
       }
+      if(!complet&&!e.tache&&!e.essais[e.k].rapide&&typeof bayChoisir==="function")try{ bayChoisir(e, RECH.carte, RECH.spec); }catch(_){}
       const x=liste[e.k], phase=e.phase;
       const fiche=await rechCalcul(function(){
         rechPoserEssai(x.cand, phase);

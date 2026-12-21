@@ -1020,11 +1020,12 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
     let plan = mini(_plus_petit(&mx), _plus_petit(&my));
     let plancher_z = if plan > 0.0 { plan / 2.0 } else { 0.0 };
     let mut z_aff = Vec::new();
+    let sous_piste = ((CELLULES_PAR_SUBSTRAT as f64 / ou(f(&modele["resolution"]["detail"]["facteur"]), 1.0)).round() as i64).max(1);
     for d in liste(&modele["dielectriques"]) {
         let (ep, z0) = (f(&d["ep"]), f(&d["z0"]));
         let mut n = ((ep / res_die).ceil() as i64).max(1);
         if plancher_z > 0.0 {
-            n = n.max(CELLULES_PAR_SUBSTRAT.min((ep / plancher_z) as i64));
+            n = n.max(sous_piste.min((ep / plancher_z) as i64));
         }
         for i in 1..n {
             z_aff.push(z0 + ep * i as f64 / n as f64);
@@ -1339,7 +1340,8 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
         d
     }
     let largeur = f(&det(modele)["largeur_cuivre"]);
-    let voulu = if largeur > 0.0 { largeur / CELLULES_PAR_PISTE } else { 0.0 };
+    let facteur = ou(f(&det(modele)["facteur"]), 1.0);
+    let voulu = if largeur > 0.0 { largeur * facteur / CELLULES_PAR_PISTE } else { 0.0 };
     poser(det(modele), "fin_voulu", voulu);
     poser(det(modele), "fin", 0.0);
     poser(det(modele), "fin_borne", false);
@@ -1357,13 +1359,15 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
         return Ok(fond);
     }
 
-    let bandes = _bandes_fines(cuivre, CELLULES_PAR_PISTE * res_die);
+    let bandes = _bandes_fines(cuivre, CELLULES_PAR_PISTE * res_die / facteur);
     if bandes.x.is_empty() && bandes.y.is_empty() {
         poser(det(modele), "pistes", _bilan_pistes(cuivre, res_die, 0.0, &[], &[]));
         return Ok(fond);
     }
 
-    let budget = maxi(cout_fond, mini(CELLULES_PAS_MAX, cout_fond * AFFINAGE_COUT_MAX));
+    // L'etude de convergence compare des grilles PROPORTIONNELLES : le budget relatif, qui ferait
+    // reculer l'une et pas l'autre (mesure : x 1,95 au lieu de x 1,5), n'y vaut pas.
+    let budget = if facteur == 1.0 { maxi(cout_fond, mini(CELLULES_PAS_MAX, cout_fond * AFFINAGE_COUT_MAX)) } else { CELLULES_PAS_MAX };
     let mut fin = voulu;
     for _ in 0..AFFINAGE_ESSAIS {
         if fin >= res_die {
