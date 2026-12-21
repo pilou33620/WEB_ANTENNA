@@ -75,7 +75,7 @@ function journal(nCartes, loi, main){
                     client:tenue?{usage:{ignore:false, ou:"main", dist:3}}:undefined};
       l.push(Object.assign({}, commun, {phase:"rapide", id:"c0"+(j+1), date:i+"a"+j, pas:null, f0:fast.f0, s:rechJournalS(fast),
         s11_pire_db:rechPireS11(fast, f1, f2), courbe:fast.f.filter((_, u)=>u%10===0).map((v, u)=>[v/1e6, fast.s11_db[u*10]])}));
-      l.push(Object.assign({}, commun, {phase:"complet", id:"c0"+(j+1)+"r", date:i+"b"+j, pas:null, vise:null, f0:plein.f0, s:rechJournalS(plein), s11_pire_db:rechPireS11(plein, f1, f2)}));
+      l.push(Object.assign({}, commun, {phase:"complet", id:"c0"+(j+1)+"r", cotes:Object.assign({}, q, {La:q.La*x0/fc}), date:i+"b"+j, pas:null, vise:null, f0:plein.f0, s:rechJournalS(plein), s11_pire_db:rechPireS11(plein, f1, f2)}));
     }
   }
   return l;
@@ -86,6 +86,12 @@ console.log("3. Le modèle de la courbe");
   let m=APPR.modeles.ifa.courbe;
   verifie("les couples essai rapide / simulation complète sont retrouvés (84 de 28 cartes)", m.n===84&&m.cartes===28, [m.n, m.cartes]);
   verifie("un écart qui suit l'épaisseur est appris : actif, et le pire S11 annoncé bien mieux que par l'essai rapide", m.actif&&m.erreur<0.6*m.base, [m.base, m.erreur]);
+  {
+    /* un finaliste non réaccordé : mêmes cotes, la simulation complète est celle de l'essai rapide — aucune correction */
+    const q=JOURNAL.find(l=>l.phase==="rapide"), e=polExemples([q, Object.assign({}, q, {phase:"complet", id:q.id+"r"})], APPR.cartes, "ifa")[0];
+    verifie("un finaliste non réaccordé se compare à la fréquence de son essai rapide : même courbe, correction nulle",
+            e&&e.b.every(v=>proche(v, 0, 1e-9))&&proche(e.x1, q.f1/q.f0, 1e-12), e);
+  }
   const c=JOURNAL.find(l=>l.phase==="complet"&&l.carte==="k3"), q=JOURNAL.find(l=>l.phase==="rapide"&&l.carte==="k3"&&c.id===l.id+"r");
   const resume={f0:q.f0, noeuds:polNoeuds(q.s, q.f0)}, prevu=polPrevoir(APPR.cartes.k3, Object.assign({}, c, {vise:null}), resume, c);
   verifie("polPrevoir annonce le S11 de la simulation complète à 1,5 dB près", proche(prevu, c.s11_pire_db, 1.5), [prevu, c.s11_pire_db]);

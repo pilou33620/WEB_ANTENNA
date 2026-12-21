@@ -170,11 +170,12 @@ function polNoeudsLigne(l, fref){
 }
 function polExemples(lignes, cartes, motif){
   const cle=l=>l.recherche+"|"+String(l.id).replace(/[rs]+$/, ""), rapides={};
-  const bon=l=>l.type==="simulation"&&l.motif===motif&&l.s&&l.recherche&&l.id&&!l.sans_resonance&&l.f0>0&&l.cotes&&cartes[l.carte];
+  const visee=apprVisees(lignes.filter(l=>l.type==="simulation"&&l.motif===motif));
+  const bon=l=>l.type==="simulation"&&l.motif===motif&&l.s&&l.recherche&&l.id&&apprCreux(l)&&l.cotes&&cartes[l.carte];
   lignes.forEach(l=>{ if(l.phase==="rapide"&&bon(l))rapides[cle(l)]=l; });
   return lignes.filter(l=>l.phase==="complet"&&!l.pas&&bon(l)&&rapides[cle(l)]).map(function(l){
     try{
-      const q=rapides[cle(l)], vise=l.vise||(l.f1+l.f2)/2, a=polNoeudsLigne(q, q.f0), c=polNoeudsLigne(l, vise);
+      const q=rapides[cle(l)], vise=visee(l), a=polNoeudsLigne(q, q.f0), c=polNoeudsLigne(l, vise);
       if(!a||!c)return null;
       return {x:polTraits(cartes[l.carte], l, vise, l), b:c.map((v, i)=>v-a[i]), carte:l.carte, avant:a, x1:l.f1/vise, x2:l.f2/vise,
               vrai:Math.max(POL_PLANCHER, Math.min(0, l.s11_pire_db))};

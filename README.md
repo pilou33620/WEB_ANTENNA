@@ -1934,7 +1934,10 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   sa visée — de 28 % sur une masse fendue (6089 MHz annoncés, 4748 mesurés). La loi prédit ce
   biais d'après les cotes du candidat et la carte (substrat, zone, carte, part de masse, place),
   et la recherche vise d'autant à côté pour que la simulation complète tombe au centre de la
-  bande (`vise`, noté au journal). Prédire la fréquence entière, sans partir de l'essai rapide,
+  bande (`vise`, noté au journal). Un creux peu profond compte s'il est net (0,4 dB sous les deux
+  côtés de la courbe) : une hélice courte n'atteint pas −3 dB, mais sa fréquence se lit. Un
+  finaliste que la recherche n'a pas réaccordé se compare à son propre essai rapide, pas à la
+  bande demandée. Prédire la fréquence entière, sans partir de l'essai rapide,
   a été essayé : 33 % d'erreur sur une carte inconnue, contre 7,5 % pour l'essai rapide seul.
   Trois garde-fous :
   * **il ne sert que s'il a fait ses preuves** : par motif, au moins 60 finalistes simulés de

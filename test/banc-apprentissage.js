@@ -93,6 +93,20 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     verifie("le biais d'un finaliste visé par le modèle se mesure contre SA visée, pas contre le centre de la bande",
             proche(apprExemples([Object.assign({}, sim, {vise:sim.f0*1.05})], APPR.cartes, "ifa")[0].b, Math.log(1/1.05), 1e-12));
   }
+  console.log("3 ter. Les creux peu profonds");
+  {
+    const v=(d, i)=>[...Array(9)].map((_, k)=>[2000+100*k, k===i?-0.4-d:-0.4]);
+    const l=(phase, f0, courbe, plus)=>Object.assign({}, sim, {phase:phase, f0:f0, vise:null, sans_resonance:true, s11_min_db:Math.min(...courbe.map(p=>p[1])), courbe:courbe}, plus);
+    verifie("un creux net de 1,5 dB compte ; une courbe plate, un minimum au bord ou du cuivre ignoré, non",
+            apprCreux(l("complet", 2.4e9, v(1.5, 4)))&&!apprCreux(l("complet", 2.4e9, v(0.2, 4)))&&!apprCreux(l("complet", 2e9, v(1.5, 0)))&&
+            !apprCreux(l("complet", 2.4e9, v(1.5, 4), {cuivre_ignore:3}))&&!apprCreux(l("complet", 2.4e9, v(8, 4)))&&!apprCreux(l("complet", 2.4e9, [])));
+    const rap=l("rapide", 2.3e9, v(1.5, 3)), plein=l("complet", 2.38e9, v(1.5, 4)), ex=q=>apprExemples(q, APPR.cartes, "ifa");
+    verifie("non réaccordé (mêmes cotes que son essai rapide) : le biais se mesure contre cet essai, pas contre la bande",
+            proche(ex([rap, plein])[0].b, Math.log(2.38/2.3), 1e-12));
+    verifie("… et si l'essai rapide n'a rien lu, l'exemple est écarté, réaccordé ou non",
+            ex([l("rapide", 2e9, v(0, 0)), plein]).length===0&&
+            ex([l("rapide", 2e9, v(0, 0), {recherche:"r", id:"c03", cotes:{La:1}}), Object.assign({}, plein, {recherche:"r", id:"c03r"})]).length===0);
+  }
   JOURNAL=journal(20, 4, 0.8);
   await apprCharger();
   verifie("un biais de 80 % est borné à × 1,6, comme une retouche", proche(apprBiais(APPR.cartes.k0, JOURNAL[2]), -Math.log(1.6), 1e-12), apprBiais(APPR.cartes.k0, JOURNAL[2]));

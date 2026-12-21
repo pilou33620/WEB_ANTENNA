@@ -87,7 +87,7 @@ async function rafraichir(){
 
   $("cartes").innerHTML=cartes.slice(-10).reverse().map(function(c){
     const s=sims.filter(l=>l.carte===c.id&&l.date>=c.date), motif=(s[0]||{}).motif;
-    const creux=s.some(l=>l.phase==="complet"&&!l.sans_resonance&&l.f0>0);
+    const creux=s.some(l=>l.phase==="complet"&&apprCreux(l));
     return "<tr><td>"+heure(c.date)+"</td><td>"+esc(motif?apprNom(motif):"—")+"</td><td>"+s.length+"</td><td>"+(s.some(l=>l.phase==="complet")?(creux?"oui":"non"):enCours?"en cours":"interrompue")+"</td></tr>";
   }).join("");
 }

@@ -208,14 +208,44 @@ function apprEvaluer(m, x){
 /* Les exemples d'un motif, tirés du journal : le PREMIER calcul complet de chaque finaliste
    (aucune retouche encore), creux mesuré. `b` = ln(f0 / visée) : de combien le réaccord d'après
    l'essai rapide a manqué sa visée — le biais de l'essai rapide, ce que le modèle apprend.
-   La visée est `vise` (le modèle l'a déplacée) ou, à défaut, le centre de la bande. */
+   La visée : apprVisees. */
 function apprExemples(lignes, cartes, motif){
-  return lignes.filter(l=>l.type==="simulation"&&l.phase==="complet"&&l.motif===motif&&!l.pas&&!l.sans_resonance&&l.f0>0&&cartes[l.carte]&&l.cotes)
+  const l1=lignes.filter(l=>l.type==="simulation"&&l.motif===motif&&l.cotes), visee=apprVisees(l1);
+  return l1.filter(l=>l.phase==="complet"&&!l.pas&&apprCreux(l)&&cartes[l.carte])
     .map(function(l){
       try{
-        return {x:apprTraits(cartes[l.carte], l, l), b:Math.log(l.f0/(l.vise||(l.f1+l.f2)/2)), carte:l.carte};
+        const v=visee(l);
+        return v?{x:apprTraits(cartes[l.carte], l, l), b:Math.log(l.f0/v), carte:l.carte}:null;
       }catch(_){ return null; }       // une carte du journal illisible ne casse pas l'apprentissage
     }).filter(Boolean);
+}
+/* UN CREUX PEU PROFOND RESTE UNE RÉSONANCE. `sans_resonance` juge si l'antenne est utilisable (S11 sous
+   −3 dB) ; une hélice courte (5 à 20 Ω) n'y arrive pas, et sa fréquence se lit pourtant très bien :
+   12 hélices sur 20, 6 brins et 4 patchs étaient perdus pour l'apprentissage. Le creux compte s'il
+   est à APPR_CREUX_DB sous les deux côtés de la courbe. Mesuré sur 33 simulations complètes sans
+   résonance : 0 à 0,28 dB pour une courbe plate ou un bord de bande, 0,52 à 2,4 pour un vrai creux.
+   Sous −3 dB et `sans_resonance` quand même : du cuivre ignoré par openEMS, l'antenne n'est pas entière. */
+const APPR_CREUX_DB=0.4;
+function apprCreux(l){
+  if(!(l.f0>0))return false;
+  if(!l.sans_resonance)return true;
+  if(l.cuivre_ignore>0||!(l.s11_min_db>-3)||!Array.isArray(l.courbe)||l.courbe.length<3)return false;
+  const v=l.courbe.map(p=>p[1]), m=Math.min(...v), i=v.indexOf(m);
+  return Math.min(Math.max(...v.slice(0, i+1)), Math.max(...v.slice(i)))-m>=APPR_CREUX_DB;
+}
+/* CE QUE L'ESSAI RAPIDE ANNONÇAIT pour une simulation complète : `vise` (le modèle l'a déplacée) ou le
+   centre de la bande si le finaliste a été réaccordé ; s'il ne l'a pas été (creux trop faible, zone
+   pleine, court-circuit couché : mêmes cotes que son essai rapide), la fréquence que cet essai a lue.
+   Mesuré sur 10 hélices non réaccordées : −11 à 0 % contre le centre de la bande, +3 à +7 % contre leur
+   essai rapide, comme les hélices réaccordées. null : l'essai rapide n'a rien lu, il n'y a pas de biais. */
+function apprVisees(lignes){
+  const forme=l=>JSON.stringify([l.carte, l.cotes, l.place]), lien=l=>l.recherche&&l.id?l.recherche+"|"+String(l.id).replace(/[rs]+$/, ""):null;
+  const memes={}, parents={};
+  lignes.forEach(l=>{ if(l.phase==="rapide"){ memes[forme(l)]=l; if(lien(l))parents[lien(l)]=l; } });
+  return function(l){
+    const q=memes[forme(l)], p=q||parents[lien(l)];
+    return p&&!apprCreux(p)?null:q?q.f0:l.vise||(l.f1+l.f2)/2;
+  };
 }
 
 /* LE PROCESSUS GAUSSIEN, second modèle, à côté de la loi de puissance : l'outil standard des

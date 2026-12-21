@@ -1007,6 +1007,7 @@ function rechJournalLigne(phase, cand, fiche, r){
     cellules:d.cellules, duree_s:d.duree_s,
     courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean),      // [MHz, dB]
     s:rechJournalS(r)};
+  if(q.cuivre_ignore>0)ligne.cuivre_ignore=q.cuivre_ignore;      // l'antenne n'est pas entière : apprCreux l'écarte
   /* ce que le client a répondu et qui change la physique (apprTraitsDemande) : l'usage, la sortie de la puce */
   ["usage", "reseau"].forEach(function(k){ const b=typeof rechClient==="function"?rechClient(s, k):null; if(b)(ligne.client=ligne.client||{})[k]=Object.assign({}, b); });
   if(typeof APPR!=="undefined"&&APPR.salve)ligne.salve=Object.assign({}, APPR.salve);
