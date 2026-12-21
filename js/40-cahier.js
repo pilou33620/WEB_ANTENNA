@@ -446,6 +446,7 @@ function rechZone3dSouris(){
 function rechZoneTracer(ligne){
   ligne=ligne===true;
   if(RECH_UI.trace){ rechZoneTraceFin(); return; }
+  if(typeof rechReelleRevenir==="function")rechReelleRevenir();     // l'essai affiché n'a pas le repère de la carte du client
   const cv=document.getElementById("carte");
   if(!cv||cv.hidden||!rechCarteBoite()){
     RECH_UI.msg=rechCarteBoite()?"Passez en vue 2D pour dessiner la zone.":"Aucune carte affichée : rien sur quoi dessiner la zone.";
@@ -474,8 +475,8 @@ function rechZoneTracer(ligne){
       if(!t.a)return;
       pris(e);
       const p=mm(e), b=rechCarteBoite();
-      // 8 pixels d'écran : la portée du collage au bord
-      const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h}, b, 8/V.vue.scale*antKmm());
+      // la portée du collage au bord : 8 pixels d'écran, RECH_BORD_PRES mm au moins (carte affichée en grand)
+      const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h}, b, Math.max(RECH_BORD_PRES, 8/V.vue.scale*antKmm()));
       rechZoneTraceFin();
       if(z.x2-z.x1<0.5||z.y2-z.y1<0.5)RECH_UI.msg="Zone trop petite : tirez un rectangle d'au moins 0,5 mm de côté.";
       else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(Object.assign(z, {bout:RECH.zone.ligne&&RECH.zone.ligne.bout})); RECH_UI.msg=""; rechGarder(); }

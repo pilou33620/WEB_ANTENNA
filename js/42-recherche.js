@@ -422,6 +422,7 @@ function rechCarte(){
      vérification sur la carte réelle. Tant que l'écran montre l'un de nos essais et que la zone n'a pas bougé, on garde. */
   if(RECH.carte&&CON.actif&&RECH_C.nous!=null&&RECH_C.nous===conEtatDessin()&&RECH_C.zoneCle&&
      JSON.stringify(JSON.parse(RECH_C.zoneCle)[0])===JSON.stringify(RECH.zone))return RECH.carte;
+  if(typeof rechReelleRevenir==="function")rechReelleRevenir();     // la zone a bougé, un essai est encore affiché
   // le seul moment où la carte importée est encore à l'écran : 45-carte-reelle.js la met de côté
   RECH_C.deReelle=!CON.actif&&typeof V!=="undefined"&&!!(V&&V.modele);
   if(typeof rechReelleCapturer==="function")try{ rechReelleCapturer(); }catch(_){}
@@ -569,7 +570,9 @@ async function rechChiffrer(){
   let cands;
   try{ cands=rechCandidats(rechCarte(), spec); }
   catch(e){ return rien("REFUSÉ — "+String(e.message||e).split("\n")[0]); }
-  const est=await rechEstimer(cands);
+  let est;
+  try{ est=await rechEstimer(cands); }
+  finally{ if(typeof rechReelleRevenir==="function")rechReelleRevenir(); }
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
   const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
@@ -590,6 +593,9 @@ function rechDuree(s){
    ========================================================================== */
 function rechInachevee(){
   const e=RECH.etat;
+  /* La carte du client est revenue à l'écran (rechReelleRevenir) et son empilage ou son boîtier a
+     changé depuis : la recherche arrêtée portait sur une autre carte. */
+  if(RECH_C.revenue&&!CON.actif)try{ if(rechEmpreinte(rechCarteCapturer())!==RECH_C.revenue)return false; }catch(_){}
   return !!e&&e.phase!=="fini"&&e.signature===rechSignature()&&!!RECH.carte;
 }
 

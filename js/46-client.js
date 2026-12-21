@@ -254,7 +254,8 @@ function cliClic(ev){
   if(b.dataset.cliPas)CLI.etape=+b.dataset.cliPas;
   else if(a==="prec"||a==="suiv")CLI.etape=Math.min(8, Math.max(1, CLI.etape+(a==="suiv"?1:-1)));
   else if(a==="expert"){ cliMode("expert"); return; }
-  else if(a==="ouvrir")document.getElementById("bOuvrir").click();
+  if(["empilage", "importer", "boitier", "pile", "suppr"].includes(a))rechReelleRevenir();      // on change la carte du client, pas l'essai affiché
+  if(a==="ouvrir")document.getElementById("bOuvrir").click();
   else if(a==="exemple")cliExemple();
   else if(a==="empilage"){
     CLI.sous=CLI.sous===a?null:a;
@@ -286,6 +287,7 @@ function cliChange(ev){
     return;
   }
   if(t.dataset.cliMat==null||!t.value)return;
+  rechReelleRevenir();
   const p=ANT.pieces[+t.dataset.cliMat], mat=antMatiere(t.value);
   if(!p)return;
   for(const c of p.corps){

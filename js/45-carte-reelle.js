@@ -83,6 +83,31 @@ function rechReelleCapturer(){
   return true;
 }
 
+/* LA CARTE DU CLIENT REVIENT À L'ÉCRAN, telle qu'à la capture, quand ce qui s'y trouve est à nous : un
+   essai posé (après un chiffrage ou une recherche) ou la carte réelle avec l'antenne. Sans cela, une
+   épaisseur, un boîtier ou une zone changés après un chiffrage portaient sur l'essai affiché, et le
+   calcul suivant gardait les anciennes valeurs. → true si elle est revenue. */
+function rechReelleRevenir(){
+  if(!RECH_REELLE.doc||RECH_C.enCours)return false;
+  const essai=CON.actif?RECH_C.nous!=null&&RECH_C.nous===conEtatDessin()
+                       :!!V.modele&&(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0;
+  if(!essai)return false;
+  window.poser(JSON.parse(RECH_REELLE.doc), RECH_REELLE.nom);
+  V.sur=rechReelleClone(RECH_REELLE.sur);
+  ltPreparer();
+  ANT.netMasse=RECH_REELLE.netMasse;
+  ANT.couches=new Set(RECH_REELLE.couches);
+  ANT.revetements=rechReelleClone(RECH_REELLE.revetements);
+  ANT.primitives=rechReelleClone(RECH_REELLE.primitives);
+  if(typeof antPiecesRelire==="function"){
+    ANT.pieces=antPiecesRelire(rechReelleClone(RECH_REELLE.pieces));
+    ANT.carte3d=rechReelleClone(RECH_REELLE.carte3d);
+  }
+  if(typeof antMaj==="function")antMaj(true);
+  try{ RECH_C.revenue=rechEmpreinte(rechCarteCapturer()); }catch(_){ RECH_C.revenue=null; }
+  return true;
+}
+
 /* La carte capturée est-elle celle dont RECH.carte est l'équivalente ? */
 function rechReelleMeme(carte){
   const b=RECH_REELLE.bbox, k=rechReelleKmm({unites:RECH_REELLE.unites});

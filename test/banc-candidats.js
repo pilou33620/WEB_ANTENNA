@@ -83,6 +83,18 @@ for(const b of Object.keys(ZONES)){
 verifie("pile au format CON.pile, deux cuivres", carteAvec(ZONES.haut).pile.filter(e=>e.k==="cu").length===2);
 verifie("zone sans h : zone plane", carteAvec(ZONES.haut).zone.h===0);
 verifie("zone relue avec hb : ignoré", (z=>z.h===3&&!("hb" in z))(carteAvec(Object.assign({h:3, hb:7}, ZONES.haut)).zone));
+{ /* La zone d'un client, le 21/12/2026 : toute la largeur d'une carte de 70 × 70, tirée à 0,85 mm du bord du haut.
+     Seuls la gauche et la droite étaient « touchées », sans masse derrière : aucun motif ne logeait. */
+  CON.actif=true; CON.pile=conPileDefaut(); CON.carte={L:70, W:70}; RECH.zone={x1:0, y1:49.3, x2:70, y2:69.15, h:0};
+  const c=rechCarteCapturer(), l=rechCandidats(c, SPEC);
+  verifie("bande sur toute la largeur, à 0,85 mm du haut : le bord est « haut », la zone va jusqu'à lui, et des motifs y logent",
+          c.bord==="haut"&&c.zone.y2===70&&c.zone.y1===49.3&&["ifa", "mifa", "monopole"].every(m=>l.some(x=>x.motif===m)), c.bord+" "+JSON.stringify(c.zone)+" "+l.map(x=>x.motif));
+  let refus="";
+  RECH.zone={x1:0, y1:0.5, x2:70, y2:69.5, h:0};
+  try{ rechCarteCapturer(); }catch(e){ refus=e.message; }
+  verifie("zone sur presque toute la carte : refusée, faute de masse", /pas de masse/.test(refus), refus);
+  CON.actif=false;
+}
 let refusMilieu="";
 try{ carteAvec({x1:20, y1:15, x2:40, y2:25}); }catch(e){ refusMilieu=e.message; }
 verifie("zone au milieu de la carte refusée, avec la raison", /aucun bord/.test(refusMilieu), refusMilieu);

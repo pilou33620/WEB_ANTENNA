@@ -50,6 +50,7 @@
 
 const RECH_JEU=0.2;          // mm de garde entre le cuivre du motif et le bord de la zone
 const RECH_BORD_TOL=0.05;    // mm : en deçà, la zone « touche » le bord de la carte
+const RECH_BORD_PRES=1.5;    // mm : une zone tirée à la main aussi près du bord y va ; moins de masse que cela derrière elle n'en est pas une
 const RECH_BORDS=["haut", "bas", "gauche", "droite"];
 const RECH_MOTIFS={
   pcb:["ifa", "mifa", "monopole"],
@@ -208,13 +209,17 @@ function rechCarteCapturer(){
     if(!(z.ligne.x2-z.ligne.x1>RECH_BORD_TOL)||!(z.ligne.y2-z.ligne.y1>RECH_BORD_TOL))
       throw new Error("La zone de la ligne d'excitation est vide ou hors de la carte.");
   }
-  /* Le bord touché. En coin, celui que la zone longe le plus : le motif s'étire le long du bord. */
+  /* Le bord touché, avec DE LA MASSE EN FACE : une bande sur toute la largeur touche aussi la gauche
+     et la droite, où il n'en reste pas. En coin, celui que la zone longe le plus : le motif s'étire
+     le long du bord. */
   const large=z.x2-z.x1, haute=z.y2-z.y1;
-  const touche={haut:z.y2>=W-RECH_BORD_TOL, bas:z.y1<=RECH_BORD_TOL,
-                gauche:z.x1<=RECH_BORD_TOL, droite:z.x2>=L-RECH_BORD_TOL};
-  const bord=RECH_BORDS.filter(b=>touche[b])
+  const ecart={haut:W-z.y2, bas:z.y1, gauche:z.x1, droite:L-z.x2}, face={haut:"bas", bas:"haut", gauche:"droite", droite:"gauche"};
+  const touches=RECH_BORDS.filter(b=>ecart[b]<=RECH_BORD_PRES);
+  const bord=touches.filter(b=>ecart[face[b]]>RECH_BORD_PRES)
     .sort((a, b)=>((b==="haut"||b==="bas")?large:haute)-((a==="haut"||a==="bas")?large:haute))[0];
+  if(!bord&&touches.length)throw new Error("La zone d'antenne va d'un bord à l'autre de la carte : il ne reste pas de masse en face. Laissez du cuivre de masse d'un côté.");
   if(!bord)throw new Error("La zone d'antenne ne touche aucun bord de la carte : une antenne au milieu du cuivre ne rayonne pas. Étendez-la jusqu'à un bord.");
+  if(bord==="haut")z.y2=W; else if(bord==="bas")z.y1=0; else if(bord==="gauche")z.x1=0; else z.x2=L;      // une fente doit déboucher
   /* Les pièces, vues de la carte et ramenées à son coin : en conception l'unité est le millimètre. */
   const pieces=(typeof antPieceRelative==="function"?ANT.pieces||[]:[]).map(function(p){
     const r=antPieceRelative(p), q=rechClone(p);

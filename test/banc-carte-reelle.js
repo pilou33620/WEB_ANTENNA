@@ -282,5 +282,12 @@ verifie("le cuivre qui part au solveur : la pastille de l'antenne sur le dessus,
         !!blocHaut&&blocHaut.polys.some(p=>!p.m)&&cuivre.blocs.some(b=>b.polys.some(p=>p.m)));
 verifie("document du solveur dans l'unité du fichier, un port posé", antDocument().unite==="mm"&&antDocument().ports[0].pose===true);
 
+/* Changer l'empilage après un chiffrage ou une recherche : c'est la carte du client qu'on change. */
+V.sur.gap_er={x:9};
+verifie("la carte du client revient à la place de l'antenne posée : sans son net, saisies et pièces de la capture",
+        rechReelleRevenir()===true&&!CON.actif&&V.modele.nets.indexOf("ANTENNE_RECH")<0&&V.sur.gap_er["x"]===3.3&&
+        ANT.pieces.length===1&&ANT.primitives.length===1&&V.parNet[ANT.netMasse].nom==="GND");
+verifie("déjà à l'écran : rien à remettre, une saisie n'est pas défaite", rechReelleRevenir()===false);
+
 console.log("\n"+ok+" vérification(s) passée(s), "+ko.length+" ratée(s).");
 if(ko.length){ console.log("RATÉES : "+ko.join(" ; ")); process.exit(1); }
