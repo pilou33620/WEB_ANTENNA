@@ -1936,6 +1936,10 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   et la recherche vise d'autant à côté pour que la simulation complète tombe au centre de la
   bande (`vise`, noté au journal). Un creux peu profond compte s'il est net (0,4 dB sous les deux
   côtés de la courbe) : une hélice courte n'atteint pas −3 dB, mais sa fréquence se lit. Un
+  minimum au bord de la bande simulée n'est que le flanc d'un creux parti plus loin : la fabrique
+  resimule cette antenne avec une bande plus large, une par carte, d'après le journal. Pour un patch,
+  la loi voit aussi l'épaisseur et la permittivité du pavé céramique (`patch` au journal ; retrouvées
+  par les cotes des essais rapides sur les lignes plus anciennes). Un
   finaliste que la recherche n'a pas réaccordé se compare à son propre essai rapide, pas à la
   bande demandée. Prédire la fréquence entière, sans partir de l'essai rapide,
   a été essayé : 33 % d'erreur sur une carte inconnue, contre 7,5 % pour l'essai rapide seul.

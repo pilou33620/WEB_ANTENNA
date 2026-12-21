@@ -106,6 +106,24 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     verifie("… et si l'essai rapide n'a rien lu, l'exemple est écarté, réaccordé ou non",
             ex([l("rapide", 2e9, v(0, 0)), plein]).length===0&&
             ex([l("rapide", 2e9, v(0, 0), {recherche:"r", id:"c03", cotes:{La:1}}), Object.assign({}, plein, {recherche:"r", id:"c03r"})]).length===0);
+    verifie("un minimum au bord de la bande simulée n'est pas la résonance, même profond : l'exemple attend sa reprise",
+            apprBord(l("complet", 2e9, v(8, 0)))===-1&&apprBord(l("complet", 2.8e9, v(8, 8)))===1&&apprBord(l("complet", 2.4e9, v(8, 4)))===0&&
+            ex([l("complet", 2e9, v(8, 0), {sans_resonance:false}), l("complet", 2.4e9, v(8, 4), {sans_resonance:false, bande_large:true})]).length===1);
+  }
+  console.log("3 quater. Le pavé céramique d'un patch");
+  {
+    const a41=fs.readFileSync(path.join(__dirname, "..", "js", "41-candidats.js"), "utf8"), i=a41.indexOf("function rechPatchCote(");
+    global.rechPatchCote=(0, eval)("("+a41.slice(i, a41.indexOf("\n}\n", i)+2)+")");
+    const bandes=[[1.559e9, 1.61e9], [2.4e9, 2.4835e9], [5.15e9, 5.85e9]], faux=[];
+    const lignes=(b, H, er)=>[1, 0.95, 1.05].map(v=>({type:"simulation", phase:"rapide", motif:"patch", carte:"k0", f1:b[0], f2:b[1], cotes:{a:+(rechPatchCote((b[0]+b[1])/2, H, er)*v).toFixed(3), ds:1}, place:{pos:"centre"}}))
+      .concat({type:"simulation", phase:"complet", motif:"patch", carte:"k0", f1:b[0], f2:b[1], cotes:{a:9.876, ds:1}, place:{pos:"centre"}, f0:2.4e9, sans_resonance:false});
+    bandes.forEach(b=>APPR_PAVES.er.forEach(er=>APPR_PAVES.H.forEach(H=>{ const l=lignes(b, H, er); apprPaves(l); if(!l.every(q=>q.patch&&q.patch.H===H&&q.patch.er===er))faux.push([b[0], H, er]); })));
+    verifie("le pavé d'un ancien patch se retrouve par ses essais rapides, finaliste compris : les 27 cas, sans une erreur", faux.length===0, JSON.stringify(faux));
+    const l=lignes(bandes[1], 3, 30), x=(apprPaves(l), apprExemples(l, APPR.cartes, "patch"));
+    verifie("… et les modèles l'apprennent (épaisseur et permittivité)", x.length===1&&proche(x[0].x["ln H pave"], Math.log(3))&&proche(x[0].x["ln er pave"], Math.log(30)));
+    const n=lignes(bandes[1], 3, 30); n[0].cotes.a=8;
+    apprPaves(n);
+    verifie("un pavé introuvable n'est pas deviné : l'exemple ne sert pas", !n[0].patch&&apprExemples(n, APPR.cartes, "patch").length===0);
   }
   JOURNAL=journal(20, 4, 0.8);
   await apprCharger();

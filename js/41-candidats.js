@@ -774,6 +774,14 @@ function rechTracer(carte, cand, spec){
    Chacun part des `defauts()` du gabarit à la fréquence centrale, sur le
    substrat de la carte ; seules les cotes nommées ci-dessous varient.
    ========================================================================== */
+/* Le côté (mm) d'un patch demi-onde sur une céramique d'épaisseur H et de permittivité er (modèle de la
+   ligne de transmission, Hammerstad) : a = c / (2·f·√εe) − 2·ΔL, avec
+   εe = (εr+1)/2 + (εr−1)/2 · (1 + 12·H/a)^-½ et ΔL = 0,412·H·(εe+0,3)(a/H+0,264) / ((εe−0,258)(a/H+0,8)).
+   Relu à l'envers par apprPaves (50-apprentissage.js) : ne pas le changer sans garder l'ancien là-bas. */
+function rechPatchCote(f, H, er){
+  const c=2.99792458e11, a0=c/(2*f*Math.sqrt(er)), ee=(er+1)/2+(er-1)/2/Math.sqrt(1+12*H/a0);
+  return c/(2*f*Math.sqrt(ee))-2*0.412*H*(ee+0.3)*(a0/H+0.264)/((ee-0.258)*(a0/H+0.8));
+}
 function rechJeux(motif, carte, spec, c){
   const R=rechRepere(carte), h=carte.zone.h, f=c.f, out=[];
   const d=RECH_PROPRES[motif]?{}:conGabaritDefauts(conGabarit(motif), c);
@@ -950,19 +958,13 @@ function rechJeux(motif, carte, spec, c){
       jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:0}, "centre", dit+(tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));
     });
   }else if(motif==="patch"){
-    /* Côté du patch demi-onde sur la céramique (modèle de la ligne de
-       transmission, Hammerstad) : a = c / (2·f·√εe) − 2·ΔL, avec
-       εe = (εr+1)/2 + (εr−1)/2 · (1 + 12·H/a)^-½ et
-       ΔL = 0,412·H·(εe+0,3)(a/H+0,264) / ((εe−0,258)(a/H+0,8)).
-       La sonde : R(d) = Rbord·sin²(π·d/a) compté du CENTRE, Rbord ≈ 250 Ω pris
+    /* Côté du patch : rechPatchCote. La sonde : R(d) = Rbord·sin²(π·d/a) compté du CENTRE, Rbord ≈ 250 Ω pris
        pour une céramique à forte permittivité → 50 Ω vers d ≈ 0,15·a.
        shortcut: pavé supposé infini pour εe ; un pavé à peine plus grand que le
        patch résonne plus haut, c'est le réaccord qui le rattrape. */
     const b=spec.patch||{}, H=+b.H, er=+b.er;
     if(!(b.L>0&&b.W>0&&H>0&&er>=1)){ out.raison="pavé céramique mal défini (L, W, H, εr)"; return out; }
-    const a0=CON_C0/(2*f*Math.sqrt(er)), ee=(er+1)/2+(er-1)/2/Math.sqrt(1+12*H/a0);
-    const dL=0.412*H*(ee+0.3)*(a0/H+0.264)/((ee-0.258)*(a0/H+0.8));
-    const a1=CON_C0/(2*f*Math.sqrt(ee))-2*dL;
+    const a1=rechPatchCote(f, H, er);
     const tourne=(b.L>R.a-2*RECH_JEU||b.W>R.p-2*RECH_JEU)?1:0;
     [[1, 0.15], [1, 0.1], [1, 0.22], [0.95, 0.15], [1.05, 0.15], [0.95, 0.22]].forEach(function(v){
       const a=+(a1*v[0]).toFixed(3), ds=+(a*v[1]).toFixed(3);

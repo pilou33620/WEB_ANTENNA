@@ -173,7 +173,32 @@ function apprTraits(carte, cand, s){
     const v=cand.cotes[k];
     if(typeof v==="number"&&isFinite(v))t["cote "+k]=v>0?Math.log(v):0;
   });
+  /* un patch résonne dans sa céramique : sans elle, l'exemple ne dit rien et la prédiction non plus */
+  if(cand.motif==="patch"){
+    const p=s&&s.patch;
+    if(!p||!(p.H>0)||!(p.er>0))throw new Error("patch sans son pavé céramique");
+    t["ln H pave"]=Math.log(p.H); t["ln er pave"]=Math.log(p.er);
+  }
   return t;
+}
+/* LE PAVÉ DES PATCHS D'AVANT : le journal ne le notait pas, mais les essais rapides d'une carte sont taillés
+   sur lui (rechPatchCote, × 1, 0,95 ou 1,05) et la fabrique n'en tire que neuf (APPR_PAVES), dont les
+   côtés diffèrent d'au moins 0,01 mm. Mesuré sur les 7 cartes patch du journal : un seul pavé convient, et
+   à toutes les cotes. `patch` {H, er}, sans L ni W, est ajouté aux lignes en mémoire ; un pavé qui ne se
+   retrouve pas laisse la ligne telle quelle, et elle ne sert pas. */
+const APPR_PAVES={er:[20, 30, 40], H:[2, 3, 4]};
+function apprPaves(lignes){
+  const sans=lignes.filter(l=>l.type==="simulation"&&l.motif==="patch"&&!l.patch&&l.cotes), par={};
+  if(!sans.length||typeof rechPatchCote!=="function")return;
+  sans.forEach(l=>{ if(l.phase==="rapide")(par[l.carte]=par[l.carte]||[]).push(l); });
+  Object.keys(par).forEach(function(k){
+    const f=(par[k][0].f1+par[k][0].f2)/2, bons=[];
+    APPR_PAVES.er.forEach(er=>APPR_PAVES.H.forEach(function(H){
+      const a=rechPatchCote(f, H, er);
+      if(par[k].every(l=>[1, 0.95, 1.05].some(v=>Math.abs(l.cotes.a-a*v)<0.0015)))bons.push({H:H, er:er});
+    }));
+    if(bons.length===1)sans.forEach(l=>{ if(l.carte===k)l.patch=bons[0]; });
+  });
 }
 
 /* MOINDRES CARRÉS AMORTIS sur des traits centrés-réduits. `X` : des objets {trait: valeur} ; `y` :
@@ -226,8 +251,18 @@ function apprExemples(lignes, cartes, motif){
    résonance : 0 à 0,28 dB pour une courbe plate ou un bord de bande, 0,52 à 2,4 pour un vrai creux.
    Sous −3 dB et `sans_resonance` quand même : du cuivre ignoré par openEMS, l'antenne n'est pas entière. */
 const APPR_CREUX_DB=0.4;
-function apprCreux(l){
-  if(!(l.f0>0))return false;
+/* −1 ou 1 : le minimum est au premier ou au dernier point de la bande simulée. Ce n'est que le flanc du
+   creux, la résonance est au-delà et f0 n'est que le bord ; 0 sinon. Prolonger la courbe par ses pôles
+   (53-poles.js) a été essayé sur 49 courbes coupées exprès : 0,6 % d'erreur à 2 % du bord, 5 % à 10 % du
+   bord, autant que le biais à apprendre. L'antenne est donc resimulée plus large (apprReprendreBord). */
+function apprBord(l){
+  const c=l.courbe, n=Array.isArray(c)?c.length:0, f=l.f0/1e6;
+  if(n<3||!(f>0))return 0;
+  const t=(c[1][0]-c[0][0])/5;
+  return f<=c[0][0]+t?-1:f>=c[n-1][0]-t?1:0;
+}
+function apprCreux(l, bordAdmis){
+  if(!(l.f0>0)||(!bordAdmis&&apprBord(l)))return false;
   if(!l.sans_resonance)return true;
   if(l.cuivre_ignore>0||!(l.s11_min_db>-3)||!Array.isArray(l.courbe)||l.courbe.length<3)return false;
   const v=l.courbe.map(p=>p[1]), m=Math.min(...v), i=v.indexOf(m);
@@ -244,7 +279,8 @@ function apprVisees(lignes){
   lignes.forEach(l=>{ if(l.phase==="rapide"){ memes[forme(l)]=l; if(lien(l))parents[lien(l)]=l; } });
   return function(l){
     const q=memes[forme(l)], p=q||parents[lien(l)];
-    return p&&!apprCreux(p)?null:q?q.f0:l.vise||(l.f1+l.f2)/2;
+    /* réaccordé sur un essai rapide au bord de sa bande : la recherche a visé d'après ce bord, l'écart se mesure pareil */
+    return p&&!apprCreux(p, !q)?null:q?q.f0:l.vise||(l.f1+l.f2)/2;
   };
 }
 
@@ -425,6 +461,7 @@ async function apprCharger(){
     APPR.lignes=(r&&r.lignes)||[];
   }catch(_){ return APPR; }
   APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
+  apprPaves(APPR.lignes);
   /* tous les types que la fabrique sait nourrir, puis ceux que le journal connaît en plus.
      UN TYPE N'EST RÉENTRAÎNÉ QUE SI SES LIGNES ONT CHANGÉ : la fabrique relit le journal à chaque
      carte, qui n'en nourrit qu'un. Et la page respire entre deux types. */
@@ -534,8 +571,8 @@ function apprCarteHasard(h, motif){
   let prof, long, haut=0, pave=null;
   if(motif==="patch"){
     /* le pavé : un carré un peu plus grand que la demi-onde dans la céramique */
-    const erp=[20, 30, 40][Math.floor(h()*3)], cote=Math.ceil(lam/(2*Math.sqrt(erp))*entre(1.15, 1.4));
-    pave={L:cote, W:cote, H:[2, 3, 4][Math.floor(h()*3)], er:erp};
+    const erp=APPR_PAVES.er[Math.floor(h()*3)], cote=Math.ceil(lam/(2*Math.sqrt(erp))*entre(1.15, 1.4));
+    pave={L:cote, W:cote, H:APPR_PAVES.H[Math.floor(h()*3)], er:erp};
     prof=mm(cote+entre(3, 6)); long=mm(cote+entre(2, 10)); haut=mm(pave.H+entre(1, 4));
   }else{
     prof=mm(borne(entre(Z.p[0], Z.p[1])*lam, 5, 60)); long=mm(borne(entre(Z.a[0], Z.a[1])*lam, 8, 110));
@@ -690,6 +727,40 @@ function apprVarier(cands, carte, spec, h){
   return out;
 }
 
+/* LES RÉSONANCES SORTIES DE LA BANDE SE RESIMULENT, plus large : à partir de 0,5 fois la bande demandée
+   (au lieu de 0,75), et jusqu'à 1,7 (au lieu de 1,15) si le minimum est en haut — en haut seulement, la
+   maille s'affine et le calcul s'allonge. Toujours vers le bas : une fente au minimum à 2856 MHz, bord
+   haut, résonnait à 1854. Une simulation par carte de la fabrique, prise
+   dans le journal, donc aussi celles d'avant. Même carte, mêmes cotes, même demande du client ; la
+   nouvelle ligne (`bande_large`) porte la recherche et le numéro du finaliste d'origine. Une seule
+   reprise par antenne ; `vus` : celles déjà essayées dans ce lancement. Un patch dont le
+   journal ne donne pas le pavé entier (les lignes d'avant ce champ, apprPaves) ne se repose pas. → la ligne reprise, ou null.
+   shortcut: deux fabriques peuvent reprendre la même antenne, un exemple en double ; se partager la liste si cela pèse. */
+const APPR_BANDE_LARGE=[0.5, 1.7];
+async function apprReprendreBord(types, vus){
+  const forme=l=>JSON.stringify([l.carte, l.cotes, l.place]), sims=(APPR.lignes||[]).filter(l=>l.type==="simulation"&&l.phase==="complet"&&!l.pas&&l.cotes);
+  sims.forEach(l=>{ if(l.bande_large)vus.add(forme(l)); });
+  const l=sims.find(l=>apprBord(l)&&!l.salve&&APPR.cartes[l.carte]&&!vus.has(forme(l))&&
+                       (!types||!types.length||types.indexOf(l.motif)>=0)&&(l.motif!=="patch"||l.patch&&l.patch.L>0));
+  if(!l)return null;
+  vus.add(forme(l));
+  const cote=apprBord(l), cand={id:l.id, nom:apprNom(l.motif), techno:l.techno, motif:l.motif, cotes:l.cotes, place:l.place, depart:l.depart, vise:l.vise, bande_large:true};
+  RECH.carte=APPR.cartes[l.carte];
+  Object.assign(RECH.spec, {f1:l.f1, f2:l.f2, piste_min:0, piste_max:0, stricte:false,
+                            client:Object.assign(typeof rechClientVide==="function"?rechClientVide():{}, l.client)}, l.patch?{patch:l.patch}:{});
+  RECH.etat={debut:l.recherche||new Date().toISOString(), fin:null, phase:"complet", k:0, tache:null, fiche:null, reprise:null, signature:null,
+             plan:null, reelle:null, reelle_raison:null, essais:[], finalistes:[{cand:cand, rapide:null, complet:null}], meilleur:-1};
+  RECH_C.enCours=true;
+  try{
+    await rechCalcul(function(){
+      rechPoserEssai(cand, "complet");
+      ANT.bande.f1=l.f1*APPR_BANDE_LARGE[0];
+      if(cote>0)ANT.bande.f2=l.f2*APPR_BANDE_LARGE[1];
+    }, "complet", false, cand);
+  }finally{ RECH_C.enCours=false; RECH.etat.phase="fini"; RECH.etat.tache=null; }
+  return l;
+}
+
 /* LA FABRIQUE : `n` cartes au hasard, chacune taillée pour un type d'antenne (apprTypeSuivant),
    une recherche entière sur chacune, sans limite de temps, de ce seul type : 6 essais rapides,
    3 finalistes — il faut des cartes différentes plus que des finalistes. Chaque calcul rejoint
@@ -704,7 +775,7 @@ async function apprFabriquer(n, opts){
   if(opts.confirmer!==false&&!window.confirm("Fabriquer des données d'apprentissage : "+n+" carte(s) tirée(s) au hasard, une recherche complète sur chacune (5 à 20 minutes par carte, un seul type d'antenne).\n\n"+
                      "La carte affichée sera remplacée et le projet ouvert fermé : enregistrez d'abord votre travail.\n\nContinuer ?"))return null;
   const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone}), demander=window.confirm, faits={};
-  const types=apprTypesValides(opts.types), h=apprAlea(opts.graine), pauseMs=opts.pause_ms!=null?opts.pause_ms:30000;
+  const types=apprTypesValides(opts.types), h=apprAlea(opts.graine), pauseMs=opts.pause_ms!=null?opts.pause_ms:30000, repris=new Set();
   let fait=0, arret="";
   APPR.arretMsg="";
   if(typeof RECH_UI!=="undefined")RECH_UI.msg="";
@@ -735,6 +806,8 @@ async function apprFabriquer(n, opts){
       if(!RECH.etat||RECH.etat.phase!=="fini"){ await apprAttendre(pauseMs); continue; }
       fait++;                                                    // rechLancer a relu le journal : apprTypeSuivant voit ce qui manque encore
       APPR.fabrique.fait=fait;
+      if(fait<n)try{ await apprCharger(); await apprReprendreBord(types, repris); }catch(_){}      // une reprise ratée ne coûte qu'elle
+      if(RECH_C.stop){ arret="stop"; break; }
     }
     return {fait:fait, total:n, lignes:APPR.fabrique.lignes, arret:arret};
   }finally{

@@ -231,6 +231,28 @@ function journalActifIfa(){
             rStop&&rStop.fait===1&&rStop.arret==="stop"&&
             JSON.stringify(RECH.spec)===specAvant&&JSON.stringify(RECH.zone)===zoneAvant, JSON.stringify(rStop));
 
+    /* 2f. Les résonances sorties de la bande sont resimulées plus large, une par carte, une seule fois chacune */
+    {
+      const calcul=rechCalcul, poserEssai=rechPoserEssai, vues=[];
+      const c0={L:50, W:40, pile:CON.pile, zone:RECH.zone, bord:"haut", origine:[0, 0], masse:null};
+      const ligne=(id, motif, f0, plus)=>Object.assign({type:"simulation", phase:"complet", carte:"k0", recherche:"2026-12-21T10:00:00.000Z", id:id, motif:motif, techno:"pcb", f1:2.4e9, f2:2.4835e9,
+        cotes:{La:f0/1e8}, place:{pos:"debut"}, pas:null, f0:f0, s11_min_db:-9, courbe:[1800, 1900, 2000, 2400, 2856].map(f=>[f, f===f0/1e6?-9:-2]), client:{usage:{ignore:false, ou:"main", dist:4}}}, plus);
+      global.rechPoserEssai=()=>{ ANT.bande.f1=1800; ANT.bande.f2=2856; };
+      global.rechCalcul=async function(poser, phase, adapte, cand){
+        poser(); vues.push({id:cand.id, bande:[ANT.bande.f1, ANT.bande.f2], carte:RECH.carte.L, main:RECH.spec.client.usage.dist, debut:RECH.etat.debut});
+        rechJournalEcrire([ligne(cand.id, cand.motif, 1.9e9, {cotes:cand.cotes, bande_large:true})]);
+        return {};
+      };
+      JOURNAL=[{type:"carte", id:"k0", carte:c0}, ligne("c01r", "ifa", 1.8e9), ligne("c02r", "ifa", 2e9), ligne("c03r", "ifa", 2.856e9), ligne("c04r", "patch", 1.8e9), ligne("c05r", "helice", 1.8e9)];
+      modeSimu="ok"; cartesVues.length=0;
+      const r=await apprFabriquer(5, {graine:9, types:["ifa", "patch"], confirmer:false, pause_ms:0});
+      verifie("résonance au bord : resimulée plus bas, et plus haut aussi si elle est partie par là, sur sa carte et avec la demande de son client ; ni le creux vu, ni un autre type, ni un patch sans pavé",
+              r.fait===5&&vues.map(q=>q.id).join()==="c01r,c03r"&&vues[0].bande.join()===[1.2e9, 2856].join()&&vues[1].bande[0]===1.2e9&&proche(vues[1].bande[1], 1.7*2.4835e9)&&
+              vues.every(q=>q.carte===50&&q.main===4&&q.debut==="2026-12-21T10:00:00.000Z"), JSON.stringify([r, vues]));
+      verifie("… et la fabrique rend toujours le cahier des charges", JSON.stringify(RECH.spec)===specAvant&&!RECH_C.enCours);
+      global.rechCalcul=calcul; global.rechPoserEssai=poserEssai;
+    }
+
     global.rechLancer=vraieRechLancer;
   }
 
