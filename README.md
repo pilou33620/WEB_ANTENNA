@@ -1905,7 +1905,9 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   complète, retouche gardée ou non, carte réelle — ajoute une ligne à `journal-simulations.jsonl`,
   à la racine du dossier des projets : le motif, ses cotes, ce que le port a mesuré, la courbe
   du S11 réduite à 41 points ; la carte équivalente y est écrite une fois par recherche, sous une
-  empreinte que chaque ligne cite.
+  empreinte que chaque ligne cite. Depuis le 21/12/2026 (`v: 2`), chaque ligne porte aussi le
+  **S11 complexe** (`s` : amplitude et phase, 201 points), et relie un finaliste à son essai
+  rapide (`recherche`, `id` : `c03r` vient de `c03`).
 * **Le modèle appris** (`js/50-apprentissage.js`). À chaque recherche, l'outil relit ce journal et
   en tire, par motif, une loi qui prédit **de combien l'essai rapide se trompe** : un finaliste
   réaccordé d'après son essai rapide (maillage grossier) tombe, en simulation complète, à côté de

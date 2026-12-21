@@ -934,6 +934,16 @@ async function rechControler(){
    La recherche en jetait la plus grande part ; c'est la matière d'un modèle appris, quand il y
    en aura assez. Rien n'attend la réponse, et un échec d'écriture ne coûte rien à la recherche. */
 const RECH_JOURNAL_PTS=41;
+/* LE S11 COMPLEXE, amplitude et phase, pour l'ajustement en pôles (53-poles.js) : 201 points au
+   plus, régulièrement espacés — {f: [premier, pas] en MHz, re, im}. Mesuré : 401 points calculés,
+   un sur deux suffit à un ajustement au millième. */
+const RECH_JOURNAL_PTS_S=201;
+function rechJournalS(r){
+  const f=r&&r.f, re=r&&r.s11_re, im=r&&r.s11_im;
+  if(!Array.isArray(f)||!Array.isArray(re)||!Array.isArray(im)||f.length<3||re.length!==f.length||im.length!==f.length)return null;
+  const pas=Math.max(1, Math.ceil((f.length-1)/(RECH_JOURNAL_PTS_S-1))), l=v=>v.filter((_, i)=>i%pas===0).map(x=>+(+x).toFixed(4));
+  return {f:[+(f[0]/1e6).toFixed(4), +((f[pas]-f[0])/1e6).toFixed(6)], re:l(re), im:l(im)};
+}
 function rechEmpreinte(o){
   const t=JSON.stringify(o);
   let h=5381;
@@ -955,12 +965,14 @@ function rechJournalEcrire(lignes){
 }
 function rechJournalLigne(phase, cand, fiche, r){
   const s=RECH.spec, q=fiche.resume, d=q.diag||{}, f=(r&&r.f)||[], pas=Math.max(1, Math.ceil(f.length/RECH_JOURNAL_PTS));
-  const ligne={type:"simulation", v:1, date:new Date().toISOString(), carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
+  /* `recherche` et `id` relient un finaliste (c03r) à son essai rapide (c03) : ce que l'un devient à l'autre */
+  const ligne={type:"simulation", v:2, date:new Date().toISOString(), recherche:RECH.etat&&RECH.etat.debut||null, id:cand.id||null, carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
     techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null, vise:cand.vise||null,
     f0:q.f0, s11_min_db:q.s11_min_db, s11_pire_db:q.reseau?q.reseau.s11_pire_db_brut:q.s11_pire_db,      // l'antenne NUE
     z:[d.z_re, d.z_im], sans_resonance:!!q.sans_resonance, bp:[q.bp_f1, q.bp_f2], rendement:q.rendement, gain_realise_dbi:q.gain_realise_dbi,
     cellules:d.cellules, duree_s:d.duree_s,
-    courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean)};      // [MHz, dB]
+    courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean),      // [MHz, dB]
+    s:rechJournalS(r)};
   if(typeof APPR!=="undefined"&&APPR.salve)ligne.salve=Object.assign({}, APPR.salve);
   return ligne;
 }

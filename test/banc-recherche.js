@@ -911,6 +911,10 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("… chaque ligne dit le motif, ses cotes, son réglage, ce que le port a mesuré et la courbe réduite (MHz, dB)",
             lc&&lc.motif&&lc.techno&&lc.cotes&&lc.pas.length===2&&lc.f0>2e9&&lc.z[0]===60&&lc.f1===SPEC.f1&&lc.s11_pire_db<0&&lc.rendement>0&&
             lc.courbe.length>20&&lc.courbe.length<=RECH_JOURNAL_PTS&&lc.courbe[0][0]===2000&&lc.courbe[0][1]<0, lc&&JSON.stringify(lc).slice(0, 300));
+    const lr=sims.find(l=>l.phase==="rapide"&&lc.id.replace(/[rs]+$/, "")===l.id);
+    verifie("… et relie chaque finaliste à son essai rapide : même recherche, même numéro", lr&&lr.recherche===lc.recherche&&lc.recherche===RECH.etat.debut&&sims.every(l=>l.recherche&&l.id), JSON.stringify([lr&&lr.id, lc.id, lc.recherche]));
+    const fc=Array.from({length:401}, (_, i)=>2e9+i*1e6), js11=rechJournalS({f:fc, s11_re:fc.map((_, i)=>Math.cos(i/50)), s11_im:fc.map((_, i)=>Math.sin(i/50))});
+    verifie("… avec le S11 complexe, un point sur deux des 401 du solveur, bords compris", js11.re.length===201&&js11.im.length===201&&js11.f[0]===2000&&js11.f[1]===2&&js11.re[200]===+Math.cos(8).toFixed(4));
     PRJ.dispo=false; JOURNAL.length=0;
     rechJournal("complet", x.cand, x.complet);
     verifie("sans dossier de projets joignable : rien n'est envoyé, et rien ne casse", JOURNAL.length===0);
