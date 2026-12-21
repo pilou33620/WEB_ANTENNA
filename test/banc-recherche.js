@@ -512,6 +512,20 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     RECH.etat={essais:[{cand:{id:"p1", motif:"monopole"}, rapide:{note:-5, resume:{sans_resonance:true, f_estimee:fc*1.5}}}], plan:null};
     rechFinalistes();
     verifie("la même self sur un monopôle (trop LONG, lui) : pas de réaccord par extrapolation", vus.length===0&&RECH.etat.finalistes[0].cand.id==="p1");
+    vus.length=0;
+    RECH.etat={essais:[{cand:{id:"k1", motif:"mifa", cotes:{cc:4.6, kd:78}}, rapide:{note:-5, resume:{f0:fc*1.15, s11_min_db:-13}}}], plan:null};
+    rechFinalistes();
+    verifie("méandre à court-circuit couché : pas de réaccord sur l'essai rapide, qui le lit trop haut", vus.length===0&&RECH.etat.finalistes[0].cand.id==="k1");
+    { global.rechClone=global.rechClone||(o=>JSON.parse(JSON.stringify(o)));
+      const cc={id:"k1", motif:"mifa", cotes:{cc:4.6, ha:2.4, kd:78}}, pris=[];
+      global.rechAccorder=(c, k)=>{ pris.push(c.cotes); return Object.assign({}, c, {id:"k1r"}); };
+      rechRetoucher(cc, {f0:fc, s11_min_db:-9, diag:{z_re:28}}, {}, RECH.spec, [{p:[0, 0], m:[Math.log(fc), Math.log(28)], re:0}], 2);
+      verifie("  et sa résistance, trop basse, se règle en raccourcissant ce court-circuit, pas par la hauteur", pris.length>0&&pris[0].cc<4.6&&pris[0].ha===2.4, JSON.stringify(pris));
+      /* 912 MHz à kd, 824 à 1,04 kd (−2,6, simulé) : la suite s'appuie sur cette mesure au lieu de rejouer le pas de 1,04 */
+      const S8=Object.assign({}, RECH.spec, {f1:863e6, f2:870e6}), pt=(l, f, R)=>({p:[Math.log(l), 0], m:[Math.log(f), Math.log(R)], re:0});
+      pris.length=0;
+      const n8=rechRetoucher(cc, {f0:912e6, s11_min_db:-9.7, diag:{z_re:26}}, {}, S8, [pt(1, 912e6, 26), pt(1.04, 824e6, 21)], 2);
+      verifie("  sensibilité de −2,6 mesurée sur un méandre serré : retenue, la retouche ne rejoue pas le même pas", !!n8&&!rechDejaVu([pt(1, 1, 1), pt(1.04, 1, 1)], n8.pas), n8&&JSON.stringify([n8.pas, n8.retouche])); }
     RECH.etat=g[0]; global.rechAccorder=g[1]; RECH.spec.finalistes=g[2]; }
   { /* La retouche mesurée d'un finaliste : relevé d'une simulation complète réelle (MIFA, 868 MHz). */
     const src=fs.readFileSync(path.join(JS, "16-resultats.js"), "utf8");

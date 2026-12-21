@@ -84,6 +84,7 @@ function cliVerdict(e){
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
           alerte:(f.resume&&f.resume.alerte)||"",
+          compacte:m.cand.cotes&&m.cand.cotes.cc>0?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
             feu:x.voulu==null?"gris":x.ok?"vert":x.obtenu!=null&&x.marge_db>=-1?"orange":"rouge"}))};
 }
@@ -193,6 +194,8 @@ function cliCorps(et, faire){
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small></div>"+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
+    (v.compacte?"<p>Zone petite pour cette fréquence : l'antenne est repliée en piste fine de "+rechNb(v.compacte)+" mm. "+
+      "Sa bande et son efficacité sont plus faibles que celles d'une antenne plus grande, et la gravure doit être précise ; une zone plus grande donnerait de la marge.</p>":"")+
     '<ul class="cliCriteres">'+v.lignes.map(x=>'<li><i class="cliFeu '+x.feu+'"></i><span>'+rechEsc(x.critere)+"</span><b>"+
       (x.obtenu==null?"non mesuré":cliNb(x.obtenu))+"</b><small>"+(x.voulu==null?"sans limite":"demandé "+cliNb(x.voulu))+"</small></li>").join("")+"</ul>"+
     '<div class="cliActions"><button class="tb on" data-cli-act="rapport">📄 Rapport complet</button>'+

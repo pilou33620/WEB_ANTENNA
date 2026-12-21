@@ -65,6 +65,7 @@ v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:co
 ok([v.nom, v.conforme, v.reelle, v.lignes.length], ["ifa", true, true, 1], "la carte réelle l'emporte");
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{erreur:"solveur", ecarts:[]}});
 ok(v.reelle, false, "une vérification en erreur ne juge pas");
+ok([v.compacte, cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"m", cotes:{cc:4.6, wb:0.5}}, complet:complet}]}).compacte], [0, 0.5], "méandres serrés d'une petite zone : signalés, avec leur largeur de piste");
 // Chaque message de rechSpecErreurs tombe dans un seul bac d'étape : un message
 // reformulé qui n'y tomberait plus ferait cocher une étape à tort.
 const src=fs.readFileSync(path.join(__dirname, "..", "js", "40-cahier.js"), "utf8");

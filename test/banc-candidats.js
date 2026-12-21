@@ -301,8 +301,26 @@ verifie("plusieurs jeux de cotes par motif",
   const mifas=l.filter(x=>x.motif==="mifa");
   verifie("brin d'alimentation d'un MIFA : il touche le bras, quel que soit le nombre de replis",
           mifas.length>0&&mifas.some(x=>x.cotes.n>2)&&mifas.every(function(x){ const P=rechTracer(c, x, sp).elements.filter(el=>el.pts);
+            /* court-circuit couché : l'alimentation est le début du méandre, le port à son pied ; le couché part de ce brin et finit sur le via */
+            if(x.cotes.cc>0){ const t=rechTracer(c, x, sp), v=t.elements.find(el=>el.type==="via"), b=P[0].pts[0], k=P[1].pts;
+              return Math.hypot(t.port.x-b[0], t.port.y-b[1])<1e-3&&surSeg(k[0], b, P[0].pts[1])&&Math.hypot(k[k.length-1][0]-v.x, k[k.length-1][1]-v.y)<1e-3; }
             const brin=P.filter(el=>el.pts.length===2), bras=P.filter(el=>el.pts.length>2);
             return brin.length>0&&brin.every(el=>el.pts.some(q=>bras.some(B=>B.pts.some((w, i)=>i>0&&surSeg(q, B.pts[i-1], w))))); }), mifas.map(x=>x.cotes.n).join(","));
+}
+{ /* LES ZONES COMPACTES : pistes fines et court-circuit couché, seulement quand la piste du gabarit ne loge rien. */
+  const z=(a, p, o)=>{ const c=carteAvec({x1:30-a/2, y1:40-p, x2:30+a/2, y2:40, h:0}), sp=spec(Object.assign({technos:["pcb"], essais:99}, o)); return {c, sp, l:rechCandidats(c, sp)}; };
+  const L={f1:863e6, f2:870e6}, inf=z(11.5, 7.5), lora=z(50, 15, L), large=z(30, 15);
+  const tient=e=>e.l.length>0&&e.l.every(x=>x.motif==="mifa"&&x.cotes.cc>0&&x.cotes.wb<=0.5&&x.cotes.wf===x.cotes.wb);
+  verifie("11,5 × 7,5 mm à 2,44 GHz et 50 × 15 mm à 868 MHz : des MIFA en piste fine, court-circuit couché", tient(inf)&&tient(lora), inf.l.raison||lora.l.raison);
+  verifie("  aucun cuivre à moins de 1,2 largeur de piste d'un autre, couché et dents compris",
+          [inf, lora].every(e=>e.l.every(x=>rechEcartMin(rechTracer(e.c, x, e.sp).elements)>=1.2*x.cotes.wb)), [inf, lora].map(e=>e.l.map(x=>rechEcartMin(rechTracer(e.c, x, e.sp).elements)+"/"+x.cotes.wb)).join(" "));
+  verifie("  zone large : la piste du gabarit suffit, aucune piste fine", large.l.length>0&&large.l.every(x=>!x.cotes.cc), large.l.length);
+  verifie("  piste mini de 0,8 mm au cahier des charges : jamais plus fin", z(11.5, 7.5, {piste_min:0.8}).l.every(x=>x.cotes.wb>=0.8));
+  const vrai=global.rechClient;
+  verifie("  écart mini du fabricant tenu", (global.rechClient=(s, k)=>k==="regles"?{ecart:0.7}:null, z(11.5, 7.5).l.every(x=>rechEcartMin(rechTracer(inf.c, x, inf.sp).elements)>=0.7)));
+  global.rechClient=vrai;
+  const non=z(7, 5).l, dit=/Il faudrait environ ([\d,]+) × ([\d,]+) mm/.exec(non.raison||"").slice(1).map(v=>+v.replace(",", "."));
+  verifie("  zone trop petite : le refus dit la taille qu'il faudrait, et elle suffit", non.length===0&&dit[0]<12&&z(dit[0], dit[1]).l.length>0, non.raison);
 }
 const petite=rechCandidats(carteAvec({x1:25, y1:38, x2:30, y2:40, h:1}), spec({f1:863e6, f2:870e6}));
 verifie("zone trop petite pour la bande : liste vide et raison lisible",

@@ -858,7 +858,7 @@ function rechRapportHtml(etat,spec,carte){
   }
   if(cand&&cand.cotes&&Object.keys(cand.cotes).length)
     h+=h2('Cotes du motif retenu')+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>
-        rrLigne([esc(k),[rrValeur(cand.cotes[k])],k===cand.accord?"cote de résonance (réaccordée)":""])))+
+        rrLigne([esc(k),[rrValeur(cand.cotes[k])],k===cand.accord?"cote de résonance (réaccordée)":k==="cc"?"court-circuit couché : sa longueur le long de la masse":k==="hc"?"hauteur du court-circuit couché":k==="d"&&cand.cotes.cc>0?"sans effet ici : l'alimentation est au bout du méandre":""])))+
        '<p class="sous">Longueurs en millimètres ; les nombres de méandres ou de spires sont sans unité.'+
        (cand.note?' Ce qui distingue ce motif : '+esc(cand.note)+'.':'')+'</p>';
 

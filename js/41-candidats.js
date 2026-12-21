@@ -59,6 +59,12 @@ const RECH_MOTIFS={
   fente:["fente"],
   patch:["patch"]
 };
+const RECH_PISTES_FINES=[0.5, 0.3, 0.2];   // mm : les largeurs des méandres d'une petite zone
+/* La longueur visée d'un méandre à court-circuit couché, en % : SIMULÉ en phase complète, 2,44 GHz (zone de
+   11,5 × 7,5 mm) 2106 MHz à 83,6 et 2748 à 72,2 ; 868 MHz (50 × 15 mm) 739 MHz à 88,1 et 923 à 75,1 — la
+   bande visée tombe à 77 et 78,5. */
+const RECH_KD_COUCHE=78;
+const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA que cela tiennent
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
                  brin:"Brin coudé (fil)", helice:"Hélice (fil)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
                  fente:"Fente quart d'onde dans la masse", patch:"Patch céramique"};
@@ -357,7 +363,8 @@ function rechRegles(cand, g, c, spec){
     const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n*CON_MIFA_DENT);
     if(hm<0.3)throw new Error("empreinte de "+rechNb(q.Lx)+" mm : plus de méandre, c'est un IFA droit");
     if(q.Lx/q.n/2-q.wb<q.wb/2)throw new Error(q.n+" replis sur "+rechNb(q.Lx)+" mm : brins trop serrés");
-    if(q.d+q.wf/2>q.Lx)throw new Error("empreinte de "+rechNb(q.Lx)+" mm plus courte que l'écart d'alimentation");
+    if(q.cc>0&&(q.cc>q.Lx||q.ha<q.hc+2*q.wb))throw new Error("court-circuit couché de "+rechNb(q.cc)+" mm : il toucherait le méandre");
+    if(!(q.cc>0)&&q.d+q.wf/2>q.Lx)throw new Error("empreinte de "+rechNb(q.Lx)+" mm plus courte que l'écart d'alimentation");
   }else if(cand.motif==="helice"){
     if(q.N<1.5)throw new Error("moins d'une spire et demie : ce n'est plus une hélice à cette fréquence");
   }
@@ -775,14 +782,16 @@ function rechJeux(motif, carte, spec, c){
   const larges=RECH_PROPRES[motif]?[]:conGabarit(motif).champs.filter(ch=>ch.piste&&!ch.z50).map(ch=>ch.id);
   const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
   const lp=w=>+Math.min(pmax>0?pmax:Infinity, Math.max(pmin, w)).toFixed(3);
-  const jeu=function(cotes, pos, note, sens){
+  const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
       if(typeof q[k]!=="number"||lp(q[k])===q[k])return;
       q[k]=lp(q[k]);
       if(note.indexOf("piste imposée")<0)note+=" — piste imposée à "+rechNb(q[k])+" mm";
     });
-    out.push({cotes:q, place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note});
+    const j={cotes:q, place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note};
+    if(fin)j.fin=true;
+    out.push(j);
   };
   const ou={centre:"centré", debut:"au début de la zone", fin:"en bout de zone"};
   if(motif==="monopole"){
@@ -827,7 +836,13 @@ function rechJeux(motif, carte, spec, c){
        replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
        gardent deux largeurs de piste entre eux. Plus bas sur la masse = plus de place pour
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
-    const wz=lp(d.wb), Q=conMifaQuart(c);
+    const Q=conMifaQuart(c);
+    /* PISTES FINES : la largeur du gabarit (quart/20 : 0,94 mm à 2,44 GHz, 2,65 mm à 868 MHz) ne laisse
+       pas de place aux replis d'une petite zone — à 868 MHz, 50 × 15 mm était refusé. Ensuite donc
+       0,5 (celle de la note AN91445), 0,3 et 0,2 mm, marquées `fin` : rechCandidats ne les prend
+       que si les larges ne tiennent pas (une piste fine double la maille). */
+    const lambda4=CON_C0/(4*f);
+    [d.wb].concat(RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz, iw){
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
     const pleine=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
     /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
@@ -839,7 +854,23 @@ function rechJeux(motif, carte, spec, c){
       const court=+Math.min(Q*0.7, Math.max(Math.max(ua, ub)-m, R.a-Math.min(ua, ub)-m)+d.d-RECH_JEU-2*wz-1).toFixed(3);
       if(court>0&&court<pleine)empreintes.push([court, d.d]);
     }
-    empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
+    /* LE COURT-CIRCUIT COUCHÉ, pour tout méandre en piste fine. Simulé : avec le court-circuit droit, un
+       méandre serré présente 18 à 20 Ω (−5 à −6 dB au mieux), et écarter l'alimentation l'empire. Couché
+       sur 0,15 quart d'onde (l'air), 39 Ω et −18 dB à 2,4 GHz ; l'optimum est plat (−17 dB à 0,12, −13 à
+       0,19) mais se perd en dessous (868 MHz, essais rapides : 15 Ω et −4 dB à 0,11, −16 à −22 dB entre
+       0,15 et 0,23). Le bras au plus haut d'abord (celui de la note : 3 mm à 2,44 GHz) : à 2,4 mm, 30 Ω
+       et 58 MHz de bande seulement. */
+    if(wz<0.6*d.wb)empreintes.forEach(([Lp])=>[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]].forEach(function([k, kc]){
+      const Lx2=+Math.min(Lp, Q*0.55).toFixed(3);          // au-delà, il ne reste plus de longueur pour les dents
+      const ha=+(d.ha*k).toFixed(3), hc=+Math.max(ha/3, 1.5*wz).toFixed(3), cc=+Math.max(lambda4*kc, wz/2+d.gd+d.dVia/2+0.3).toFixed(3);   // hors du décroché de l'alimentation
+      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q*RECH_KD_COUCHE/100-ha-d.sc-Lx2)/CON_MIFA_DENT;
+      if(!(haut>0.3)||!(dents>0))return;
+      const n=Math.max(2, Math.ceil(dents/(2*haut)));
+      if(Lx2/n/2-wz<2*wz)return;
+      jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:RECH_KD_COUCHE, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
+          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste fine de "+rechNb(wz)+" mm", null, iw>0);
+    }));
+    if(!iw)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
       const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
       if(!(haut>0.3)||!(dents>0))return;
@@ -850,6 +881,10 @@ function rechJeux(motif, carte, spec, c){
       jeu({Lx:Lx2, n:n, ha:ha, d:dd, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone"+(dd>d.d?", pied à "+rechNb(dd)+" mm du court-circuit":""));
     }));
+    });
+    /* en piste fine imposée, les couchés d'abord ; les largeurs de repli (`fin`) toujours en dernier */
+    const rang=j=>j.fin?2:j.cotes.cc?0:1;
+    out.sort((a, b)=>rang(a)-rang(b));
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
        pied et l'inclinaison, jusqu'à ce que la hauteur de la zone permet. */
@@ -961,7 +996,7 @@ function rechCandidats(carte, spec){
       const couloir=!!carte.zone.ligne;
       jeux.forEach(function(j){
         const cle=JSON.stringify([j.cotes, couloir?Object.assign({}, j.place, {pos:0}):j.place]);
-        if(vus.has(cle))return;
+        if(vus.has(cle)||(j.fin&&bons.length>=RECH_FINES_SI))return;
         vus.add(cle);
         /* Avec une zone imposée à la ligne, le motif est essayé à l'endroit puis retourné : le premier qui tient. */
         /* … puis, si son pied n'y tombe d'aucune façon, avec le pied déporté (rechExcitation). */
@@ -996,9 +1031,24 @@ function rechCandidats(carte, spec){
   const dit="zone de "+rechNb(R.a)+" × "+rechNb(R.p)+" mm, haute de "+rechNb(z.h)+" mm, à "+
             rechNb((spec.f1+spec.f2)/2e9)+" GHz";
   if(!technos.length)out.raison="Aucune technologie permise dans le cahier des charges.";
-  else if(!out.length&&max>0)out.raison="Aucun motif ne tient dans la "+dit+" — "+refus.join(" ; ")+".";
+  else if(!out.length&&max>0)out.raison="Aucun motif ne tient dans la "+dit+" — "+refus.join(" ; ")+"."+rechTailleQuiVa(carte, spec);
   else if(vides.length)out.raison="Aucun candidat « "+vides.join(" », « ")+" » dans la "+dit+" — "+refus.join(" ; ")+".";
   return out;
+}
+
+/* LA TAILLE QU'IL FAUDRAIT, quand aucune antenne imprimée ne tient : la zone agrandie à ses proportions,
+   de 5 % en 5 %, jusqu'à ce qu'un F inversé à méandres y entre. "" si même le triple ne suffit pas, ou si la taille
+   n'est pas en cause (la zone telle quelle suffirait, sans sa masse, ses pièces ou sa ligne).
+   shortcut: la géométrie seule — ni la masse, ni les pièces, ni la ligne imposée ne sont regardées. */
+function rechTailleQuiVa(carte, spec){
+  if(spec.sansTaille||(spec.technos||[]).indexOf("pcb")<0)return "";
+  const z=carte.zone, R=rechRepere(carte);
+  for(let k=1; k<=3; k+=0.05){
+    const a=R.a*k, p=R.p*k, essai=Object.assign({}, carte, {bord:"haut", L:a, W:p+100, masse:null, pieces:[], zone:{x1:0, y1:100, x2:a, y2:100+p, h:z.h}});
+    if(rechCandidats(essai, Object.assign({}, spec, {technos:["pcb"], motifs:["mifa"], essais:1, sansTaille:true})).length)
+      return k===1?"":" Il faudrait environ "+rechNb(Math.ceil(a*2)/2)+" × "+rechNb(Math.ceil(p*2)/2)+" mm à ces proportions pour une antenne imprimée.";
+  }
+  return "";
 }
 
 /* LES VARIANTES D'UN MOTIF : les jeux de cotes de rechJeux, leurs cotes de FORME (celles qui ne

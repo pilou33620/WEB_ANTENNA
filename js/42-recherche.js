@@ -361,7 +361,8 @@ function rechJugerCreux(x){
   const f=x.rapide, q=f&&f.resume, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
   if(!q||f.erreur||x.cand.adapte||q.sans_resonance||!(q.s11_min_db<=spec.s11_db)||!(q.f0>0))return;
   let n=null;
-  try{ n=rechAccorder(x.cand, q.f0, fc); }catch(_){}
+  /* court-circuit couché : l'écart de fréquence est celui de l'essai rapide (rechFinalistes), rien à loger */
+  try{ n=x.cand.cotes&&x.cand.cotes.cc>0?x.cand:rechAccorder(x.cand, q.f0, fc); }catch(_){}
   if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc;
 }
 
@@ -654,6 +655,10 @@ function rechFinalistes(){
     const x=e.essais[i];
     let cand=null;
     const q=x.rapide.resume;
+    /* Un méandre à court-circuit couché ne se réaccorde pas sur l'essai rapide : sa maille lit ces pistes
+       fines 14 à 15 % trop haut (réaccordés sur lui pour 2440 et 867 MHz, ils ont donné 2106 et 739). Sa longueur de départ est
+       calée sur des simulations complètes (RECH_KD_COUCHE), et la retouche mesurée prend la suite. */
+    if(x.cand.cotes&&x.cand.cotes.cc>0)return {cand:x.cand, rapide:x.rapide, complet:null};
     /* Le réaccord d'après l'essai rapide, vers une visée. Sans résonance, f0 n'est qu'un bord de
        bande : on allonge d'après le creux estimé hors bande (rechHorsBande) ; si la zone ne le
        loge pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
@@ -733,7 +738,7 @@ function rechHorsBande(cand, q){
    shortcut: une cote d'adaptation par motif, et deux cibles — la largeur de bande n'en est pas
    une ; en déclarer une seconde si un motif tient fréquence et résistance sans tenir sa bande. */
 const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", patch:"ds"};
-const RECH_ADAPT_NOMS={d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"décalage de la sonde"};
+const RECH_ADAPT_NOMS={cc:"court-circuit couché", d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"décalage de la sonde"};
 /* LE PAS EST BORNÉ À × 1,6 SUR CHAQUE COTE : au-delà, les sensibilités ne valent plus. Simulé
    (F inversé, 2,4 GHz, 36 Ω) : un pas à écart × 0,56 a bien remonté la résistance à 46 Ω, mais
    déplacé le creux de 3,4 % que le calcul n'annonçait pas. */
@@ -818,10 +823,12 @@ function rechRetoucher(cand, q, carte, spec, points, reste){
   const ef=Math.log(!dans?fc/q.f0:rc&&rc.gain_db>=RECH_RECENTRE_DB?rc.k:1), eR=R>0?Math.log(RECH_Z0/R):0;
   const fOff=Math.abs(ef)>(dans?1e-9:0.01), ROff=Math.abs(eR)>0.15;
   if(!fOff&&!ROff)return null;
-  const c2=cand.cotes&&cand.cotes[RECH_ADAPT[cand.motif]]>0?RECH_ADAPT[cand.motif]:null;
+  const c2=cand.cotes&&["cc", RECH_ADAPT[cand.motif]].find(k=>cand.cotes[k]>0)||null;   // cc : le court-circuit couché règle la résistance
   const J=rechSensibilite(points, pas);
   /* une longueur dont la mesure sort de f ∝ L^−0,2…−2 ne dit rien de sûr : le premier pas, f ∝ 1/L */
-  const ja=J.a&&J.a[0]<-0.2&&J.a[0]>-2?J.a:null;
+  /* … sauf un méandre serré : sa longueur visée (kd) ne joue que sur les dents, une petite part du tout.
+     Mesuré à 868 MHz : 4 % de kd, 10 % de fréquence (−2,6) ; refusée, la mesure faisait rejouer le même pas. */
+  const ja=J.a&&J.a[0]<-0.2&&J.a[0]>(cand.cotes&&cand.cotes.cc>0?-4:-2)?J.a:null;
   /* une cote d'adaptation essayée sans effet est SOURDE, le motif n'a que sa longueur : sous
      f ou R ∝ cote^0,1 il faudrait la décupler pour 25 % (mesuré, l'écart d'un F à méandres :
      f ∝ d^0,04, R ∝ d^0,06) */
@@ -832,7 +839,9 @@ function rechRetoucher(cand, q, carte, spec, points, reste){
      d'affilée ne laissaient plus de quoi essayer, et le motif restait à 74 Ω. */
   const mesure=" (creux mesuré à "+nb(q.f0/1e6)+" MHz"+(R>0?", "+Math.round(R)+" Ω":"")+(dans&&fOff?", bande recentrée":"");
   if(c2&&!J.b&&ROff&&reste>0&&(!fOff||ja)){
-    const n=fini([1, -1], 0, Math.log(RECH_SONDE), c2, mesure+" ; essai de sensibilité)", true);
+    /* le court-circuit couché, lui, a un sens connu : plus court, la résistance monte (simulé à 2,4 GHz : 32, 39, 39, 54 Ω
+       pour 6,0, 4,6, 3,7 et 2,3 mm) */
+    const n=fini(c2==="cc"&&eR>0?[-1, 1]:[1, -1], 0, Math.log(RECH_SONDE), c2, mesure+" ; essai de sensibilité)", true);
     if(n)return n;
   }
   if(jb){

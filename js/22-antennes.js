@@ -967,6 +967,11 @@ const CON_MOTIF_MIFA={
       const i=Math.floor(dR/pas), r=dR-i*pas;
       if(r<pas/2-1e-9)dR=(i>0&&r<pas/4)?i*pas:i*pas+pas/2;
     }
+    /* LE COURT-CIRCUIT COUCHÉ (`cc`, sa longueur ; `hc`, sa hauteur) — celui de la note AN91445, pour un
+       méandre serré : l'alimentation est au bout, et le court-circuit longe la masse sous les dents
+       avant d'y descendre. Absent : le court-circuit droit, l'alimentation à `d`. */
+    const cc=+p.cc||0, hc=+p.hc||0;
+    if(cc>0)dR=0;
     const xf=x0+dR;
     const xg1=xf-p.wf/2-gd;
     const xg2=xf+p.wf/2+gd;
@@ -974,7 +979,7 @@ const CON_MOTIF_MIFA={
        puis pose n dents : chacune monte de hm, avance d'un demi-pas,
        redescend, et avance du demi-pas suivant. Développé d'une dent :
        2·hm + pas ; empreinte d'une dent : pas. */
-    const pts=[[x0,ys],[x0,yb]];
+    const pts=[[x0,cc>0?yd:ys],[x0,yb]];
     if(hm>0.01){
       for(let i=0;i<n;i++){
         const xg=x0+i*pas;
@@ -1032,8 +1037,8 @@ const CON_MOTIF_MIFA={
         gRect("bas","",xg1,yd,xg2,yg,true),
         gPiste("haut","ANTENNE",pts,p.wb),
         /* Le brin d'alimentation descend dans le décroché jusqu'au fond */
-        gPiste("haut","ANTENNE",[[xf,yb],[xf,yd]],p.wf),
-        gVia("ANTENNE",x0,ys,p.dVia)
+        cc>0?gPiste("haut","ANTENNE",[[x0,yg+hc],[x0+cc,yg+hc],[x0+cc,ys]],p.wb):gPiste("haut","ANTENNE",[[xf,yb],[xf,yd]],p.wf),
+        gVia("ANTENNE",x0+cc,ys,p.dVia)
       ],
       port:{x:xf, y:yd, w:p.wf, l:Math.min(ed,0.6)},
       cotes:[
