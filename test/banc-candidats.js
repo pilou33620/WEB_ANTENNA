@@ -322,7 +322,7 @@ for(const b of Object.keys(ZONES)){
             masse.length===1&&masse[0].cu===cu[1].e.uid&&masse[0].x2===60&&masse[0].y2===40&&
             CON.elements.some(e=>e.trou&&e.cu===cu[1].e.uid)&&cu[1].e.role==="gnd"&&
             CON.gabarit===null&&CON.carte.L===60&&CON.carte.W===40&&
-            Math.abs(ANT.bande.f1-2.4e9*0.85)<1&&Math.abs(ANT.bande.f2-2.4835e9*1.15)<1&&
+            Math.abs(ANT.bande.f1-2.4e9*0.75)<1&&Math.abs(ANT.bande.f2-2.4835e9*1.15)<1&&
             Math.abs(ANT.bande.fcible-2.44175e9)<1&&CON.fcible===ANT.bande.fcible&&ANT.nf2ff.actif===false&&
             CON.decoupesOrphelines===0&&CON.decoupesRatees===0&&
             doc.plans.some(p=>p.g[0].t.length>0));

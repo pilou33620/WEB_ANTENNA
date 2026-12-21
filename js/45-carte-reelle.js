@@ -351,7 +351,7 @@ function rechReellePoser(fin){
   if(r.ligne&&r.ligne.d>0&&r.ligne.w>0){ p.ligne_d=+(r.ligne.d*r.s).toFixed(5); p.ligne_w=+(r.ligne.w*r.s).toFixed(5); }
   ANT.ports=[p]; ANT.portActif=0;
   const f=(RECH.spec.f1+RECH.spec.f2)/2;
-  ANT.bande.f1=RECH.spec.f1*0.85; ANT.bande.f2=RECH.spec.f2*1.15; ANT.bande.fcible=f;
+  ANT.bande.f1=RECH.spec.f1*0.75; ANT.bande.f2=RECH.spec.f2*1.15; ANT.bande.fcible=f;
   if(typeof antMaj==="function")antMaj(true);
   if(typeof hint==="function")hint("Carte réelle « "+RECH_REELLE.nom+" » : antenne injectée dans la zone (net "+RECH_NET_ANTENNE+
                                    "), port "+r.dessus+" → "+r.reference+"."+(r.avis.length?" "+r.avis.join(" "):""));

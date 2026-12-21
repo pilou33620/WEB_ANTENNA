@@ -73,7 +73,7 @@ function rechReglages(phase){
   if(phase==="rapide"){
     /* BANDE LARGE POUR TRIER : un motif mal dimensionné résonne à 20–40 % de la cible, et un
        essai qui ne voit pas la résonance ne peut pas le réaccorder. (rechPoser remet la bande
-       étroite, 0,85–1,15, à chaque pose : les phases complètes la gardent.) */
+       étroite, 0,75–1,15, à chaque pose : les phases complètes la gardent.) */
     if(RECH.spec&&RECH.spec.f1>0){ ANT.bande.f1=RECH.spec.f1*RECH_RAPIDE.bande[0]; ANT.bande.f2=RECH.spec.f2*RECH_RAPIDE.bande[1]; }
     ANT.arret.energie=RECH_RAPIDE.energie;
     ANT.nf2ff.actif=false;
@@ -88,11 +88,7 @@ function rechReglages(phase){
     /* La fabrique de données ne garde que le S11 : sans la boîte de rayonnement (le champ sur six
        faces à chaque pas de temps, 60 Mo par face mesurés), moins de disque usé ; le maillage, lui,
        n'en dépend pas. Rendement et gain manquent alors à ses lignes du journal. */
-    const fabrique=typeof APPR!=="undefined"&&!!APPR.fabrique;
-    ANT.nf2ff.actif=!fabrique;
-    /* Et elle regarde plus bas (0,75 au lieu de 0,85) : un F inversé sur six (2,4 GHz) résonnait SOUS la bande
-       simulée, et le journal notait le bord à la place de sa résonance. Mesuré : + 15 % de calcul. */
-    if(fabrique&&RECH.spec&&RECH.spec.f1>0)ANT.bande.f1=RECH.spec.f1*RECH_RAPIDE.bande[0];
+    ANT.nf2ff.actif=!(typeof APPR!=="undefined"&&APPR.fabrique);
     ANT.maillage.res_air=0; ANT.maillage.res_die=0;                // zéro : au mailleur
   }
 }
@@ -219,7 +215,7 @@ function rechRecentre(r, spec){
    et les cotes décalées si un client demande une tenue garantie. */
 const RECH_TOLERANCE=0.02;
 /* En main, sur le corps ou sur du métal (la réponse du client), l'antenne se désaccorde de quelques
-   pour cent : la courbe est glissée de ± 5 %. La bande simulée (0,85·f1 – 1,15·f2) le couvre. */
+   pour cent : la courbe est glissée de ± 5 %. La bande simulée (0,75·f1 – 1,15·f2) le couvre. */
 function rechTol(spec){
   const u=typeof rechClient==="function"?rechClient(spec, "usage"):null;
   return u&&u.ou!=="table"?0.05:RECH_TOLERANCE;

@@ -984,7 +984,9 @@ function rechPoserBase(carte, spec, trous){
      rechReglages (42-recherche.js) qui décide de la phase. */
   CON.elements=[]; CON.sel=-1; CON.courant=null;
   CON.carte.L=carte.L; CON.carte.W=carte.W;
-  ANT.bande.f1=spec.f1*0.85; ANT.bande.f2=spec.f2*1.15; ANT.bande.fcible=f;
+  /* 0,75 en bas et non 0,85 : un F inversé sur six (2,4 GHz) résonnait SOUS la bande simulée, et la
+     retouche partait du bord au lieu de sa résonance. Mesuré : + 15 % de calcul. */
+  ANT.bande.f1=spec.f1*0.75; ANT.bande.f2=spec.f2*1.15; ANT.bande.fcible=f;
   conRoleSeconde("gnd");
   /* Ce n'est plus le motif pur : ses cotes ne se balayent pas, sa fiche ne vaut plus. */
   CON.gabarit=null; CON.gabaritP={}; CON.gabaritTouche={}; CON.calcul=null;

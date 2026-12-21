@@ -265,7 +265,7 @@ verifie("cuivre désigné : le net d'antenne, et la masse d'origine", ANT.nets.s
 verifie("couches du dessus et de référence cochées", r.couches.every(i=>ANT.couches.has(i)));
 verifie("port posé, vertical, du dessus à la référence",
         ANT.ports.length===1&&ANT.port.pose&&ANT.port.excite&&ANT.port.dir==="z"&&ANT.port.de===noms[0]&&ANT.port.a===noms[1]&&ANT.port.w>0&&ANT.port.l>0);
-verifie("bande comme rechPoser", ANT.bande.f1===RECH.spec.f1*0.85&&ANT.bande.f2===RECH.spec.f2*1.15&&ANT.bande.fcible===(RECH.spec.f1+RECH.spec.f2)/2);
+verifie("bande comme rechPoser", ANT.bande.f1===RECH.spec.f1*0.75&&ANT.bande.f2===RECH.spec.f2*1.15&&ANT.bande.fcible===(RECH.spec.f1+RECH.spec.f2)/2);
 verifie("pièces et carte 3D à leur place d'origine", ANT.pieces.length===1&&ANT.pieces[0].position[2]===3&&ANT.pieces[0].rotation[2]===90&&ANT.carte3d.position[2]===1);
 verifie("objets d'« Autour » gardés, ancien motif jeté, fil de l'antenne ajouté",
         ANT.primitives.length===2&&ANT.primitives[0].nom==="vis"&&ANT.primitives[1].type==="fil"&&ANT.primitives[1].pts.length>1);

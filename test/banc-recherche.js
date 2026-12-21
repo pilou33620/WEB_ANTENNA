@@ -68,7 +68,7 @@ global.rechPoser=(carte,cand,spec)=>{
   if(!carte||!carte.zone)throw new Error("carte absente");
   if(cand.id==="c03")throw new Error("le motif sort de la zone\nconseil");
   CON.actif=true; CON.elements=[{id:cand.id}];
-  ANT.bande.f1=spec.f1*0.85; ANT.bande.f2=spec.f2*1.15; ANT.bande.fcible=FC;
+  ANT.bande.f1=spec.f1*0.75; ANT.bande.f2=spec.f2*1.15; ANT.bande.fcible=FC;
   POSE=cand;
 };
 global.rechAccorder=(cand,f0,fcible)=>{
