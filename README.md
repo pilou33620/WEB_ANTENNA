@@ -879,10 +879,12 @@ maillée**, et ramène l'impédance au pied par elles. Rien n'est prolongé hors
 de la carte : la géométrie simulée reste celle qui est dessinée. La direction
 du ruban se lit au bord du plan de masse le plus proche du port.
 
-Il reste **expérimental**, et pour une raison chiffrée : sur le patch corrigé
-à 2,45 GHz, il mesure 47,5 Ω de Z₀ (50 calculés) mais déplace la résonance de
-+1 % par rapport au port localisé. Le suspect est le maillage plus fin qu'il
-impose le long du ruban ; ce n'est pas vérifié. Comparez les deux.
+Il reste **expérimental**, en option. Sur le patch corrigé à 2,45 GHz, il
+mesure 47,5 Ω de Z₀ (50 calculés). Il plaçait la résonance 1 % au-dessus du
+port localisé, et la campagne du 22/10/2026 a dit pourquoi : c'est le maillage,
+le port localisé était sous-maillé (2,450 GHz, contre 2,468 sous les lignes du
+`MSLPort` et 2,476 pour le `MSLPort` lui-même). Le ruban déclaré se maille
+désormais fin sous les deux ports, et l'écart restant est de 0,3 %.
 
 #### Un port collé sur la grille, au chiffre près
 
@@ -946,15 +948,18 @@ déduit d'aucun S₁₁, et elle décide pourtant du sort d'un produit à deux
 antennes : deux brins à 15 dB d'isolation partagent leur puissance au lieu de
 la rayonner, et le diagramme de chacun devient celui de l'ensemble.
 
-**Un seul port excite à la fois, et ce n'est pas un réglage mais une
-définition.** S(j,i) vaut « ce qui sort de j QUAND SEUL i excite » : deux
+**Pour des paramètres S, un seul port excite à la fois, et ce n'est pas un
+réglage mais une définition.** S(j,i) vaut « ce qui sort de j QUAND SEUL i excite » : deux
 excitations simultanées superposent leurs ondes dans la boîte, et aucun
 paramètre S ne se déduit du mélange. Les autres ports sont donc posés **en
 charge** — fermés sur leur impédance, ils absorbent ce qui leur arrive et le
 mesurent, exactement comme un analyseur de réseau à un port chargé. Une
 simulation rend donc **une colonne** du tableau S, celle du port excité ;
-l'autre colonne demande une seconde simulation, l'excitation déplacée. Deux
-excitations à la fois sont refusées, avec la raison.
+l'autre colonne demande une seconde simulation, l'excitation déplacée.
+Plusieurs ports excités ensemble forment un **réseau** (ou une paire
+différentielle, voir plus bas) : le résultat est alors la réflexion *active* de
+chaque port, pas un paramètre S. Seules deux excitations au même endroit sont
+refusées, avec la raison.
 
 Le couplage est affiché **à côté du S₁₁** et non dans un onglet où personne
 n'irait le chercher, avec sa valeur à la résonance et sa pire valeur sur la

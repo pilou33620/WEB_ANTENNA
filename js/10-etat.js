@@ -272,8 +272,8 @@ function antPortExcite(){
 }
 
 /* Exciter celui-ci, et lui seul. Deux excitations simultanées superposeraient
-   leurs ondes, et aucun paramètre S ne se déduirait du mélange — le serveur
-   le refuse, autant ne jamais le produire. */
+   leurs ondes, et aucun paramètre S ne se déduirait du mélange : c'est alors
+   un réseau, qui se demande par `antExcPoser`. */
 function antPortExciter(i){
   ANT.ports.forEach(function(p,k){ p.excite=(k===i); });
 }
@@ -378,8 +378,11 @@ function antPortDoc(p,i){
     d.ligne={longueur:p.ligne_d, largeur:p.ligne_w};
     // le MSLPort seul : l'essai « maillage » est devenu le défaut, « grossier » n'a servi qu'à la campagne
     if(p.msl===true)d.msl=true;
-    /* Deux formes de source expérimentales : la nappe (port vertical étalé
-       en travers de la piste) et le port coplanaire à deux bras. */
+  }
+  /* Deux formes de source expérimentales : la nappe (port vertical étalé
+     en travers de la piste) et le port coplanaire à deux bras. Elles ne
+     dépendent pas de la ligne déclarée. */
+  if(p.type!=="coaxial"){
     if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
     if(p.dir!=="z"&&p.cpw===true)d.cpw=true;
   }

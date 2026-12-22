@@ -1131,10 +1131,8 @@ ${(p.ligne_d>0&&p.ligne_w>0)?(function(){
   <b>mesure</b> le Z₀ et la propagation de la ligne maillée, et ramène lui-même
   l'impédance au pied de l'antenne. Le port doit être au bord du plan de masse ;
   la ligne part vers l'intérieur. Sur le patch d'essai, il a mesuré 47,5 Ω pour
-  50 calculés, mais déplacé la résonance de +1 % par rapport au port localisé —
-  écart que rien n'explique encore (le maillage plus fin le long du ruban est
-  le suspect). Comparez les deux avant de vous fier à l'un ; les deux essais
-  isolent le maillage.</label>
+  50 calculés, et une résonance à 0,3 % de celle du port localisé, désormais
+  maillé aussi finement le long du ruban.</label>
 <p class="note"><b>Cela n'améliore aucune adaptation, et ne le prétend pas.</b>
    Une ligne sans perte dont le Z₀ est celui de référence ne change pas |Γ| :
    elle le fait <b>tourner</b>. Mesuré sur le patch du gabarit, la ligne

@@ -70,7 +70,7 @@ function campPoser(e){
     throw new Error("cotes du motif « "+e.motif+" » refusées");
   ANT.arret.energie=-40; ANT.arret.nmax=0;
   ANT.maillage.res_air=0; ANT.maillage.res_die=0;
-  ANT.ports.forEach(p=>{ p.msl=e.msl||false; });
+  ANT.ports.forEach(p=>{ p.msl=e.msl||false; p.nappe=""; });
   for(const k of Object.keys(ANT.balayage))if(k!=="points")delete ANT.balayage[k];
   if(e.bal){
     Object.assign(ANT.balayage, campPlage(e.bal), {actif:true});

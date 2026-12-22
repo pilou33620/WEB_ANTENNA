@@ -116,6 +116,15 @@ verifie("on ne peut pas retirer le dernier port",
 const d=antPortDoc(ANT.ports[0],0);
 verifie("un port localise n'emporte pas les cotes d'un coaxial",
         d.ra===undefined&&d.type==="localise");
+/* La forme de la source part au solveur, ligne d'alimentation declaree ou non. */
+for(const lg of [{ligne_d:0,ligne_w:0},{ligne_d:5,ligne_w:1}]){
+  const f=o=>antPortDoc(Object.assign({},ANT.ports[0],lg,o),0), n=lg.ligne_d?"avec":"sans";
+  verifie("nappe et coplanaire partent au solveur, "+n+" ligne declaree",
+          f({dir:"z",nappe:"y"}).nappe==="y"&&f({dir:"x",cpw:true}).cpw===true);
+  verifie("... chacun dans son orientation, jamais sur un coaxial",
+          f({dir:"x",nappe:"y"}).nappe===undefined&&f({dir:"z",cpw:true}).cpw===undefined&&
+          f({type:"coaxial",dir:"z",nappe:"y"}).nappe===undefined);
+}
 ANT.ports[0].type="coaxial";
 const dc=antPortDoc(ANT.ports[0],0);
 verifie("un port coaxial les emporte",
@@ -3024,6 +3033,16 @@ charger("36-port-verdict.js");
           r&&r.echec&&ANT.port.dir==="z"&&ANT.port.a==="L2",
           JSON.stringify(ANT.port));
   verifie("... et le panneau le dit", /laissé où il a été cliqué/.test(antPortAutoHtml()));
+  /* Un ruban entre deux masses : le port coplanaire reste au milieu du ruban. */
+  CU={blocs:[{couche:"L1",polys:[R(4,0,5,20),R(5.2,0,15,20,true),R(-6,0,3.8,20,true)]}],vias:[]};
+  Object.assign(ANT.port,{de:"L1",a:"L2",dir:"x",cpw:true,x:4.5,y:10,w:1,ecart:0.2});
+  verifie("un clic ne deplace pas un port coplanaire, et son verdict est franc",
+          antPortAuto()===null&&ANT.port.x===4.5&&ANT.port.dir==="x"&&ANT.port.cpw===true&&
+          antPortAutoHtml()===""&&!graves(antPortVerdict(ANT.port)).length, JSON.stringify(antPortVerdict(ANT.port)));
+  ANT.port.dir="z";
+  antPortAuto();
+  verifie("un port pose dans la fente par le clic n'a qu'un bras",
+          ANT.port.dir==="x"&&ANT.port.cpw===false&&Math.abs(ANT.port.x-4.5)>0.5, JSON.stringify(ANT.port));
   antPortAutoOublier(ANT.port);
   verifie("une retouche a la main efface la note du clic",
           antPortAutoHtml()==="");

@@ -256,6 +256,9 @@ function antPortAutoOublier(p){
 function antPortAuto(){
   const p=ANT.port;
   if(!p||p.type==="coaxial"||!p.de||!V.modele)return null;
+  /* Un port coplanaire se pose au milieu du ruban : la recherche l'emmènerait
+     dans une fente ou le rendrait vertical. Le verdict dit s'il est franc. */
+  if(p.cpw===true&&p.dir!=="z"){ antPortAutoOublier(p); return null; }
   const k=1/antKmm();
   const couches=antCouchesEnZ();
   const cu=antCuivreDuModele();
@@ -287,7 +290,7 @@ function antPortAuto(){
   } else {
     p.x=+r.x.toFixed(4); p.y=+r.y.toFixed(4);
     p.a=r.a; p.dir=r.dir;
-    if(r.fente)p.ecart=+r.ecart.toFixed(4);
+    if(r.fente){ p.ecart=+r.ecart.toFixed(4); p.cpw=false; }   // un seul bras, au milieu de la fente
     /* La largeur du port suit le point où il est posé, pas celui du clic. */
     const t=typeof antPisteSous==="function"?antPisteSous(r.x,r.y):null;
     if(t&&t.w>0){ p.w=+Math.max(t.w,0.05).toFixed(4); p.l=p.w; }

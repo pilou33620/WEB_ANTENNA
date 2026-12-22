@@ -619,13 +619,14 @@ verifie("la doublure est mêlée aux autres, techno par techno, ids donnés par 
 verifie("une techno du crochet sans candidat : sa raison remonte", /lds/.test(lPlus.raison||"")&&/aucune pièce au-dessus/.test(lPlus.raison||""), lPlus.raison);
 verifie("une techno de 41 n'est jamais prise au crochet", lPlus.filter(x=>x.techno==="pcb").every(x=>RECH_MOTIFS.pcb.includes(x.motif)));
 const dbl=lPlus.find(x=>x.techno==="fpc");
+ANT.port.nappe="y";      // un choix d'avant la recherche ne doit pas y entrer
 CON.actif=false; ANT.primitives=[{nom:"vieux", type:"boite", motif:true, a:[0, 0, 0], b:[1, 1, 1]}, {nom:"câble", type:"fil", pts:[[0, 0, 0], [1, 1, 1]], r:0.2}];
 let errPlus="";
 try{ rechPoser(cH, dbl, SPEC); }catch(e){ errPlus=e.stack; }
 verifie("la doublure est posée APRÈS la base (carte, masse découpée, anciennes primitives du motif ôtées)", !errPlus&&vu.poser===1&&vu.base===true, errPlus);
 verifie("rechPoserPort pose le port sans toucher aux primitives ; ce qui n'est pas du motif reste",
         ANT.port.pose&&ANT.port.x===10&&ANT.port.y===31&&ANT.port.dir==="z"&&ANT.port.de===conCuivres()[0].e.nom&&ANT.port.a===conCuivres()[1].e.nom&&
-        ANT.ports.length===1&&ANT.ports[0].msl===false&&
+        ANT.ports.length===1&&ANT.ports[0].msl===false&&!ANT.ports[0].nappe&&
         ANT.primitives.map(o=>o.nom).join(",")==="câble,ruban"&&V.modele&&V.modele.plans.length>0);
 const dblR=rechAccorder(dbl, 2.5e9, 2.44e9, cH, SPEC);
 verifie("la doublure est réaccordée par SON accorder, k = f0/f_cible, id suivi de r",

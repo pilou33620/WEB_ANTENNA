@@ -1151,7 +1151,7 @@ function rechPoserPort(port){
   const prims=ANT.primitives;
   conPoser(port, null, null, []);
   ANT.primitives=prims;
-  ANT.ports.forEach(p=>{ p.msl=false; });
+  ANT.ports.forEach(p=>{ p.msl=false; p.nappe=""; });
 }
 
 /* L'ÉCART LE PLUS PETIT ENTRE DEUX CUIVRES D'UNE MÊME COUCHE QUI NE SE TOUCHENT PAS (mm), ou null.
@@ -1235,7 +1235,7 @@ function rechPoser(carte, cand, spec){
     });
   }
   const R=rechRPort(spec);
-  ANT.ports.forEach(p=>{ p.msl=false; p.R=R; });
+  ANT.ports.forEach(p=>{ p.msl=false; p.nappe=""; p.R=R; });
   ANT.primitives=ANT.primitives.concat(rechClientPrims(carte, spec));
   conAppliquer(true);
 }
