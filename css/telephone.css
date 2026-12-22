@@ -14,7 +14,7 @@
 :root{--tel-rail:150px;--tel-tiroir:min(320px,42vw)}
 
 /* ---------- docks : leurs panneaux sont dans le tiroir ---------- */
-body.tel .dock,body.tel .gut{display:none !important}
+body.tel .dock,body.tel .gut,body.tel #bilanPoignee{display:none !important}
 
 /* ---------- en-tête ---------- */
 body.tel>header{flex-wrap:nowrap;gap:6px;height:auto}

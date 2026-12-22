@@ -57,6 +57,8 @@
    3. La barre d'outils
    ------------------------------------------------------------------------- */
 function antBrancherBarre(){
+  const poignee=document.getElementById("bilanPoignee");
+  if(poignee)poignee.addEventListener("pointerdown",antBilanPoignee);
   const b=function(id,fn){
     const el=document.getElementById(id);
     if(el)el.onclick=fn;

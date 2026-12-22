@@ -408,6 +408,35 @@ function antEtapeEtat(i){
 /* ==========================================================================
    Le bilan, toujours visible
    ========================================================================== */
+/* Ce que l'utilisateur a réglé : la part de hauteur du bilan (en %, 0 = d'usine), replié ou non, et
+   les avis qu'il a ouverts ou fermés (par titre, le temps de la page). */
+const ANT_BILAN_CLE="openems-antenne.bilan.v1";
+const ANT_BILAN=Object.assign({part:0, replie:false}, (function(){
+  try{ return JSON.parse(localStorage.getItem(ANT_BILAN_CLE)||"{}"); }catch(e){ return {}; }
+})());
+const ANT_AVIS_OUVERTS={};
+function antBilanGarder(){
+  try{ localStorage.setItem(ANT_BILAN_CLE, JSON.stringify(ANT_BILAN)); }catch(e){}
+}
+function antBilanTailler(box){
+  box.style.maxHeight=ANT_BILAN.part>0?ANT_BILAN.part+"%":"";
+}
+function antBilanPoignee(e){
+  if(e.button!==0)return;
+  const p=e.currentTarget, box=aE("assistantBilan"), H=box.parentNode.clientHeight;
+  const y0=e.clientY, h0=box.offsetHeight;
+  if(!(H>0))return;
+  if(ANT_BILAN.replie){ ANT_BILAN.replie=false; antBilanRendre(); }
+  p.classList.add("act"); document.body.classList.add("ws-resize-h");
+  wsSuivre(e,function(ev){
+    ANT_BILAN.part=Math.min(85,Math.max(8,+(100*(h0+y0-ev.clientY)/H).toFixed(1)));
+    antBilanTailler(box);
+  },function(){
+    p.classList.remove("act"); document.body.classList.remove("ws-resize-h");
+    antBilanGarder();
+  });
+  e.preventDefault();
+}
 function antBilanRendre(){
   const box=aE("assistantBilan");
   if(!box)return;
@@ -432,8 +461,13 @@ function antBilanRendre(){
      mensongère ; annoncer « quelques dizaines de minutes » est utile. */
   const secondes=antDureeModele(m);
 
-  box.className="pnl-bar bilan";
+  const avis=m.avis||[], nb=r=>avis.filter(a=>(a.rang==="info")===r).length;
+  const compte=(n,mot)=>n?'<span>'+n+' '+mot+'</span>':"";
+  box.className="pnl-bar bilan"+(ANT_BILAN.replie?" replie":"");
+  antBilanTailler(box);
   box.innerHTML=
+    (avis.length?'<button class="bilan-tete" aria-expanded="'+!ANT_BILAN.replie+'" title="Replier ou ouvrir les avis">'+
+      '<i>▾</i><b>Avis sur ce modèle</b>'+compte(nb(false),"à vérifier")+compte(nb(true),"pour info")+'</button>':"")+
     '<div class="chiffres">'+
       '<span><b>'+aEnt(e.cellules)+'</b> cellules</span>'+
       '<span>≈ <b>'+antMemoire(e.memoire_Mo)+'</b> de RAM</span>'+
@@ -441,7 +475,12 @@ function antBilanRendre(){
       '<span title="'+aEsc(antDebitDit(e))+'">'+
         '≈ <b>'+antDuree(secondes)+'</b></span>'+
     '</div>'+
-    antAvisHtml(m.avis);
+    antAvisHtml(avis);
+  const tete=box.querySelector(".bilan-tete");
+  if(tete)tete.onclick=function(){ ANT_BILAN.replie=!ANT_BILAN.replie; antBilanGarder(); antBilanRendre(); };
+  box.querySelectorAll("details[data-avis]").forEach(function(d){
+    d.ontoggle=function(){ ANT_AVIS_OUVERTS[d.dataset.avis]=d.open; };
+  });
 }
 
 /* Le serveur écrit sans accents — c'est sa convention, et ses sources restent
@@ -489,9 +528,11 @@ function antAvisHtml(avis){
   if(!avis||!avis.length)return "";
   const rang={grave:0,attention:1,info:2};
   return '<div class="avis">'+avis.slice()
-    .sort((a,b)=>(rang[a.rang]||9)-(rang[b.rang]||9))
-    .map(a=>'<div class="av '+a.rang+'"><b>'+aEsc(a.titre)+'</b>'+
-            '<span>'+aEsc(a.texte)+'</span></div>').join("")+'</div>';
+    .sort((a,b)=>(rang[a.rang]??9)-(rang[b.rang]??9))
+    /* le titre dit l'essentiel, un clic donne le détail ; un avis grave est déjà ouvert */
+    .map(a=>'<details class="av '+a.rang+'" data-avis="'+aEsc(a.titre)+'"'+
+            ((ANT_AVIS_OUVERTS[a.titre]??a.rang==="grave")?" open":"")+'><summary>'+aEsc(a.titre)+'</summary>'+
+            '<span>'+aEsc(a.texte)+'</span></details>').join("")+'</div>';
 }
 
 /* ==========================================================================

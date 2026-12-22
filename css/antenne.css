@@ -226,10 +226,27 @@ table.empilage tr.rev td input[type=checkbox]{max-width:none}
 
 /* ---------- le bilan ---------- */
 .bilan{
-  flex-direction:column;align-items:stretch;gap:8px;
+  /* nowrap : .pnl-bar replie ses éléments, et une colonne à hauteur bornée les repliait VERS LA
+     DROITE — les avis sortaient du panneau */
+  flex:0 1 auto;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;
   border-top:1px solid var(--border2);background:var(--panel2);
   padding:8px 12px;max-height:46%;overflow-y:auto;min-height:0;
 }
+.bilan>*{flex:none}
+.bilan-tete{display:flex;align-items:center;gap:8px;width:100%;padding:0;background:none;border:0;
+  color:var(--txt-dim);font-family:var(--ui);font-size:11px;text-align:left;cursor:pointer}
+.bilan-tete b{color:var(--txt);font-size:12px}
+.bilan-tete span+span::before{content:"· "}
+.bilan-tete i{font-style:normal;transition:transform .12s}
+.bilan-tete:hover b{color:var(--blue)}
+.bilan.replie .bilan-tete i{transform:rotate(-90deg)}
+.bilan.replie .avis{display:none}
+/* les séparateurs qu'on peut glisser se voient : une barrette au milieu */
+#bilanPoignee{height:9px;cursor:row-resize}
+#bilanPoignee,.dock>.psplit{position:relative}
+#bilanPoignee::after,#dockL>.psplit::after,#dockR>.psplit::after{content:"";position:absolute;left:50%;top:50%;
+  width:34px;height:3px;margin:-1.5px 0 0 -17px;border-radius:2px;background:#5a606b}
+.dock>.pnl.collapsed+.psplit::after,.dock>.psplit:has(+.pnl.collapsed)::after{display:none}   /* replié : rien à partager */
 .bilan .chiffres{
   display:flex;flex-wrap:wrap;gap:4px 18px;font-family:var(--mono);
   font-size:11px;color:var(--txt-dim);
@@ -248,14 +265,16 @@ table.empilage tr.rev td input[type=checkbox]{max-width:none}
   display:flex;flex-direction:column;gap:2px;font-size:11.5px;line-height:1.55;
   border-left:2px solid var(--border2);padding:3px 0 3px 9px;
 }
-.av b{font-size:11px;letter-spacing:.04em}
+details.av{display:block}
+.av summary{cursor:pointer}
+.av b,.av summary{font-size:11px;font-weight:700;letter-spacing:.04em}
 .av span{color:var(--txt-dim)}
 .av.grave{border-left-color:var(--red)}
-.av.grave b{color:var(--red)}
+.av.grave b,.av.grave summary{color:var(--red)}
 .av.attention{border-left-color:var(--yellow)}
-.av.attention b{color:var(--yellow)}
+.av.attention b,.av.attention summary{color:var(--yellow)}
 .av.info{border-left-color:var(--blue-deep)}
-.av.info b{color:var(--blue)}
+.av.info b,.av.info summary{color:var(--blue)}
 
 /* ---------- le journal ---------- */
 #journalBarre{flex-wrap:wrap;gap:10px;align-items:center}

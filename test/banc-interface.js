@@ -2292,6 +2292,22 @@ verifie("résonance trop basse, au bord : élargir la bande, puis raccourcir",
         /^Élargissez.*raccourcissez-la d'environ 15,0 %/.test(conseilF0(-15, true)), conseilF0(-15, true));
 verifie("résonance trop haute : allonger", /^retouchez.*allongez-la d'environ 8,0 %/.test(conseilF0(8, false)), conseilF0(8, false));
 
+// Les avis de l'assistant : un titre cliquable, seul l'avis grave est ouvert, et la zone defile
+// vers le bas (en « wrap », ils partaient hors du panneau, a droite)
+{
+  const src=fs.readFileSync(path.join(__dirname,"..","js","13-assistant.js"),"utf8");
+  const f=src.slice(src.indexOf("function antAvisHtml("),src.indexOf("/* ===",src.indexOf("function antAvisHtml(")));
+  const rendre=new Function("aEsc","ANT_AVIS_OUVERTS",f+";return antAvisHtml;");
+  const avis=[{rang:"info",titre:"I",texte:"i"},{rang:"grave",titre:"G",texte:"g"}];
+  const ouverts=h=>(h.match(/data-avis="[^"]*" open/g)||[]).join();
+  verifie("avis : le grave d'abord et ouvert, l'info fermee",
+          /data-avis="G" open.*data-avis="I">/.test(rendre(String,{})(avis)), rendre(String,{})(avis));
+  verifie("avis : ce que l'utilisateur a ouvert ou ferme le reste au rendu suivant",
+          ouverts(rendre(String,{G:false,I:true})(avis))==='data-avis="I" open');
+  verifie("bilan : une colonne qui ne se replie pas",
+          /\.bilan\{[^}]*flex-wrap:nowrap/.test(fs.readFileSync(path.join(__dirname,"..","css","antenne.css"),"utf8")));
+}
+
 // Test génération HTML & Markdown
 const htmlRapport = rapGenererHtml(donneesConv, diagsConv);
 verifie("le rapport HTML contient les sections clés",
