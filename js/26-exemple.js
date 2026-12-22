@@ -158,7 +158,7 @@ const EX_IFA={
      même quand le pas est saisi à la main. */
   nmax:0,
   /* Seule la carte est imposée, 50 × 50 mm ; bras et écartement restent ceux du gabarit. Mesuré sur
-     openEMS : −20 dB à 2,45 GHz, sous −10 dB de 2,24 à 2,73 GHz. Un bras de 24,35 et un écartement
+     openEMS : −21 dB à 2,45 GHz, sous −10 dB de 2,23 à 2,70 GHz. Un bras de 24,35 et un écartement
      de 3,80 mm, posés ici auparavant, faisaient résonner l'exemple à 2,0 GHz (HISTORIQUE.md § 1). */
   cotes:{
     Lg:50.00,

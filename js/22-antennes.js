@@ -695,7 +695,7 @@ const CON_MOTIF_IFA={
     {id:"masseTop", nom:"plan de masse dessus (TOP)", booleen:true, sym:"GND₂",
      aide:"plan de masse sur la face supérieure (recommandé et actif par défaut)"},
     {id:"viasCouture", nom:"vias de couture de masse", booleen:true, sym:"Vias",
-     aide:"rangée de vias de couture le long du bord de masse, espacés d'au plus λ₀/20"}
+     aide:"vias de couture sur tout le tour de la masse, espacés d'au plus λ₀/20"}
   ],
   defauts:function(c){
     /* Les proportions classiques, bras et écart corrigés de la mesure :
@@ -790,6 +790,23 @@ const CON_MOTIF_IFA={
         if(x>=xg1-0.4 && x<=xg2+0.4)continue;
         formes.push(gVia("GND", +x.toFixed(3), yStitch, dVia));
       }
+      /* ET SUR LES TROIS AUTRES CÔTÉS, quand il y a deux plans : cousus d'un seul bord, ils
+         forment une cavité ouverte qui résonne. Sur 50 × 50 mm elle posait un second creux à
+         2,61 GHz (mesuré le 22/12/2026) ; le tour cousu l'efface sans bouger l'antenne. */
+      const b=dVia/2+0.7, bas=yd-wf/2-gd-0.4;
+      if(p.masseTop&&Lb>2*b&&yg>2*b){
+        const coins=[[b,yg-b],[b,b],[Lb-b,b],[Lb-b,yg-b]];
+        for(let k=0;k<3;k++){
+          const [xa,ya]=coins[k], [xb,ybas]=coins[k+1];
+          const n=Math.ceil(Math.hypot(xb-xa,ybas-ya)/pas);
+          for(let i=k?1:0;i<=n;i++){
+            const x=xa+(xb-xa)*i/n, y=ya+(ybas-ya)*i/n;
+            if(x>=xg1-0.4&&x<=xg2+0.4&&y>=bas)continue;
+            if(formes.some(v=>v.type==="via"&&Math.hypot(v.x-x,v.y-y)<dVia+0.3))continue;
+            formes.push(gVia("GND", +x.toFixed(3), +y.toFixed(3), dVia));
+          }
+        }
+      }
     }
 
     return {
@@ -829,7 +846,7 @@ const CON_MOTIF_IFA={
           ["Écartement brins (d)", conLong(d,2)+" — règle l'impédance"],
           ["Vias de court-circuit", "2 vias ⌀ "+conLong(dVia,2)+" (réduit l'inductance)"],
           ["Vias de couture", p.viasCouture
-             ? ("au pas de "+conLong(cl.pasCouture,2)+" — λ₀/20 le long de la masse")
+             ? ("au pas de "+conLong(cl.pasCouture,2)+" — λ₀/20, "+(p.masseTop?"tout autour":"le long")+" de la masse")
              : "aucun"],
           ["Plan de masse", p.masseTop
              ? (conLong(yg,1)+" — dessus (TOP) et dessous (BOTTOM)")

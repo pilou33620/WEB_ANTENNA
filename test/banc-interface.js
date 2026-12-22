@@ -456,6 +456,21 @@ verifie("l'IFA avec masseTop pose aussi son decroche d'isolation sur le dessus",
         tIfa.formes.some(f=>f.cu==="haut"&&f.trou&&f.type==="rect"));
 verifie("l'IFA pose des vias de couture de masse le long du bord",
         tIfa.formes.some(f=>f.type==="via"&&f.net==="GND"));
+/* Cousus d'un seul bord, les deux plans font une cavite qui resonne a 2,61 GHz sur 50 x 50 mm :
+   le tour entier est cousu, dans le cuivre, hors du decroche, et sans deux vias qui se touchent. */
+{ const t=CON_MOTIF_IFA.tracer(cx,Object.assign({},pIfa,{Lg:50,Lb:50}));
+  const v=t.formes.filter(f=>f.type==="via"), g=v.filter(f=>f.net==="GND"), trou=t.formes.find(f=>f.trou);
+  const pas=conIfaCorrige(cx).pasCouture;
+  const bord=[g.filter(f=>f.x<1.5),g.filter(f=>f.x>48.5)].map(l=>l.map(f=>f.y).sort((a,b)=>a-b));
+  const bas=g.filter(f=>f.y<1.5).map(f=>f.x).sort((a,b)=>a-b);
+  verifie("la masse de l'IFA est cousue sur ses quatre cotes, au pas de lambda/20",
+          [...bord,bas].every(l=>l[0]<=1.01&&l[l.length-1]>=48.9&&l.every((y,i)=>!i||y-l[i-1]<=pas+1e-6)),
+          JSON.stringify([...bord,bas]));
+  verifie("... sans vias qui se touchent, ni dans le decroche",
+          v.every((a,i)=>v.every((b,j)=>j<=i||Math.hypot(a.x-b.x,a.y-b.y)>=0.6))&&
+          !g.some(f=>f.x>trou.x1-0.3&&f.x<trou.x2+0.3&&f.y>trou.y1-0.3), JSON.stringify(trou));
+  verifie("... et un seul bord quand il n'y a pas de plan dessus",
+          CON_MOTIF_IFA.tracer(cx,Object.assign({},pIfa,{masseTop:0})).formes.filter(f=>f.net==="GND"&&f.type==="via").every(f=>f.y>pIfa.Lg-pIfa.sc)); }
 
 /* -- le MIFA : replier ne raccourcit pas le fil -------------------------- */
 /* La longueur ELECTRIQUE d'usine est le quart d'onde MESURE (conMifaQuart : substrat mince =

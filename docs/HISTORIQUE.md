@@ -318,6 +318,15 @@ dans l'encoche. openEMS 0.0.36 et 37022fc donnent la même courbe. Avec le bras 
 gabarit (22,01 et 5,51 mm) sur la même carte de 50 × 50 mm : −20,2 dB à 2,45 GHz, Z = 45 + 8j, sous
 −10 dB de 2,24 à 2,73 GHz.
 
+**La masse de l'IFA est cousue sur ses quatre côtés, et chaque via compte (22/12/2026).** Cousus d'un
+seul bord, les deux plans de l'exemple (50 × 50 mm) résonnaient entre eux : second creux de −15,3 dB à
+2,61 GHz, arrêt au garde-fou. Le tour cousu l'efface : un seul creux, −21,4 dB à 2,45 GHz, sous −10 dB
+de 2,23 à 2,70 GHz, −40 dB atteints en 44 763 pas au lieu de 59 133. Il a fallu corriger aussi un défaut
+général : un via sans nœud de maillage dans son cercle était ignoré par openEMS sans un mot (9 sur 34
+ici, d'où un creux parasite à 2,65 GHz) ; `rayon_vu` (solveur/src/xml.rs) l'élargit jusqu'au nœud voisin,
+dans la limite de deux rayons. Le gabarit seul (carte de 30 mm) ne bouge pas : −11,7 dB à 2,49 GHz contre
+−11,9 dB à 2,50.
+
 **Reste ouvert — le MIFA.** Son tracé garde le développé égal au quart d'onde
 en raccourcissant les dents quand l'empreinte grandit ; allonger l'empreinte
 le rapproche de 2,45 GHz (2,79 GHz à 14 mm, 2,415 GHz à 17 mm) mais **efface

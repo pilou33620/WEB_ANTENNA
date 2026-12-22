@@ -1,7 +1,7 @@
 //! Ce que python/test/banc-openems.py verifiait du script genere, repris sur le XML : la
 //! meme intention pour chaque verification, sur ce que le solveur lit desormais.
 
-use antenne_modele::{json_depuis_texte, modele, Json};
+use antenne_modele::{json_depuis_texte, modele, obj, Json};
 use antenne_solveur::{antenne, ports::GenrePort, xml};
 
 fn doc(nom: &str) -> Json {
@@ -460,4 +460,26 @@ fn sens_du_port_et_fentes_inegales() {
     let (m, _) = generer(&port_retouche("banc-0049", &[("dir", "x".into()), ("cpw", true.into()), ("ecart", 0.2.into()), ("ecart2", 0.5.into())]));
     let (p, l) = (&m["ports"][0], |q: &Json| (q["x2"].as_f64().unwrap() - q["x1"].as_f64().unwrap()).abs());
     assert!((l(p) - 0.2).abs() < 1e-6 && (l(&p["bras2"]) - 0.5).abs() < 1e-6, "{p:?}");
+}
+
+/// Un via qui tombe entre les lignes du maillage est elargi jusqu'au noeud le plus proche (sinon
+/// openEMS l'ignore sans le dire) ; un via deja vu garde son rayon.
+#[test]
+fn chaque_via_touche_le_maillage() {
+    let vias = (0..60).map(|i| obj! {"x" => 1.0 + 0.37 * i as f64, "y" => 5.0 + 0.23 * i as f64, "d" => 0.9}).collect();
+    let (_, sim) = generer(&avec(doc("banc-0047"), "vias", Json::Liste(vias)));
+    let x = roxmltree::Document::parse(&sim.xml).unwrap();
+    let lignes = |n: &str| -> Vec<f64> { x.descendants().find(|e| e.has_tag_name(n)).unwrap().text().unwrap().split(',').map(|v| v.parse().unwrap()).collect() };
+    let (lx, ly) = (lignes("XLines"), lignes("YLines"));
+    let (mut elargis, mut tels) = (0, 0);
+    for c in x.descendants().filter(|n| n.has_tag_name("Cylinder")) {
+        let r: f64 = c.attribute("Radius").unwrap().parse().unwrap();
+        let p = c.children().find(|n| n.has_tag_name("P1")).unwrap();
+        let ecart = |l: &[f64], a: &str| { let v: f64 = p.attribute(a).unwrap().parse().unwrap(); l.iter().map(|u| (u - v).abs()).fold(f64::INFINITY, f64::min) };
+        let d = ecart(&lx, "X").hypot(ecart(&ly, "Y"));
+        assert!(r >= 0.45 && r <= 0.902);
+        assert!(d < r || d > 0.9, "via invisible : ecart {d}, rayon {r}");
+        if r > 0.45 { elargis += 1 } else if d < r { tels += 1 }
+    }
+    assert!(elargis > 5 && tels > 5, "{elargis} elargis, {tels} tels quels");
 }
