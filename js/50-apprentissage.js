@@ -453,12 +453,22 @@ function apprJuger(m, unite){
 
 /* Relit le journal et réentraîne tout. Figé (`APPR.gele`) pendant la salve de test,
    pour ne pas apprendre de ses propres cartes. Sans serveur de projets, ou journal vide : aucun modèle. */
+/* Une simulation refaite à l'identique (même carte, même forme, même résultat ; seules l'heure et la
+   durée changent) ne compte qu'une fois : la carte réelle testée trois fois sur le Mac le 18/12 pesait
+   triple. Une même forme posée ailleurs, ou un résultat qui change, reste une ligne à part. */
+function apprSansDoublons(lignes){
+  const vus=new Set();
+  return lignes.filter(function(l){
+    const {date, duree_s, ...reste}=l, k=JSON.stringify(reste);
+    return vus.has(k)?false:(vus.add(k), true);
+  });
+}
 async function apprCharger(){
   if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};
   try{
     const r=await prjAppel(PRJ_ROUTE+"/journal");
-    APPR.lignes=(r&&r.lignes)||[];
+    APPR.lignes=apprSansDoublons((r&&r.lignes)||[]);
   }catch(_){ return APPR; }
   APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
   apprPaves(APPR.lignes);

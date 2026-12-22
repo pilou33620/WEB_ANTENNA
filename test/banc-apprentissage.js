@@ -72,6 +72,11 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
   const accordeur=function(cand, vus){ return v=>{ vus.push(v); return Object.assign({}, cand, {id:cand.id+"r"}); }; };
   verifie("… rien n'est prédit, et le réaccord reste celui de l'essai rapide", apprBiais(APPR.cartes.k0, JOURNAL[1])===null&&
           apprAccorder({id:"a", motif:"ifa", cotes:JOURNAL[1].cotes, note:""}, APPR.cartes.k0, {f1:2.4e9, f2:2.48e9}, accordeur({id:"a"}, []))===null);
+  JOURNAL=journal(20, 4, 0.1).flatMap(l=>l.type==="simulation"?[l, Object.assign({}, l, {date:"2026-12-18T21:37:06Z", duree_s:7})]:[l, l]);
+  JOURNAL.push(Object.assign({}, JOURNAL[2], {place:{pos:"coin"}}));
+  await apprCharger();
+  verifie("une simulation refaite à l'identique (heure et durée à part) ne compte qu'une fois ; posée ailleurs, elle compte",
+          APPR.lignes.length===JOURNAL.length/2+0.5&&APPR.modeles.ifa.n===61, APPR.lignes.length+" / "+JOURNAL.length);
   JOURNAL=journal(20, 4, 0.1);
   await apprCharger();
   m=APPR.modeles.ifa;
