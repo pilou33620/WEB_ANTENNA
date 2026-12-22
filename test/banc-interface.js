@@ -672,6 +672,36 @@ verifie("la planche montre le port, et la vignette non",
           Math.abs(tb.calcul.festim-conContexte().f)/conContexte().f<0.005);
 }
 
+/* -- le reseau 4 x 4 de patchs --------------------------------------------- */
+/* Un repartiteur coupe quelque part laisse des patchs muets, et la courbe n'en dit rien : tout le
+   cuivre du dessus doit tenir d'un seul morceau, aux trois frequences. */
+[868e6,2.45e9,5.8e9].forEach(function(f){
+  CON.fcible=f;
+  const c=conContexte(), g=CON_MOTIF_RESEAU4, q=conGabaritCotes(g,c,null), nom=" a "+(f/1e9)+" GHz";
+  const morceaux=function(t){
+    const r=t.formes.filter(x=>x.cu==="haut"), vus=[];
+    const touche=(a,b)=>a.x1<=b.x2+1e-9&&b.x1<=a.x2+1e-9&&a.y1<=b.y2+1e-9&&b.y1<=a.y2+1e-9;
+    return r.map(function(a){
+      if(vus.includes(a))return 0;
+      const pile=[a]; vus.push(a);
+      while(pile.length){ const x=pile.pop(); r.forEach(b=>{ if(!vus.includes(b)&&touche(x,b)){ vus.push(b); pile.push(b); } }); }
+      return 1;
+    }).reduce((s,x)=>s+x,0);
+  };
+  const t=g.tracer(c,q), m=g.tracer(c,Object.assign({},q,{repart:0,dphx:30,dphy:-40}));
+  const patchs=t.formes.filter(x=>Math.abs(x.x2-x.x1-q.L)<1e-6&&Math.abs(x.y2-x.y1-q.W)<1e-6);
+  verifie("reseau 4 x 4 : seize patchs dans la carte"+nom, patchs.length===16&&
+          t.formes.every(x=>x.x1>=0&&x.y1>=0&&x.x2<=t.carte.L+1e-9&&x.y2<=t.carte.W+1e-9));
+  verifie("... tout le cuivre d'un seul morceau, un seul port, au centre des deux colonnes"+nom,
+          morceaux(t)===1&&t.autres.length===0&&Math.abs(t.port.y-t.carte.W/2)<1e-9, String(morceaux(t)));
+  verifie("... sans repartiteur : huit rangees separees, un port sur chacune, dephasees"+nom,
+          morceaux(m)===8&&m.autres.length===7&&
+          [m.port].concat(m.autres).every(p=>m.formes.some(x=>x.cu==="haut"&&p.x>x.x1&&p.x<x.x2&&p.y>x.y1&&p.y<x.y2))&&
+          [m.port].concat(m.autres).map(p=>p.phase).join()==="0,-40,-80,-120,30,-10,-50,-90",
+          morceaux(m)+" "+[m.port].concat(m.autres).map(p=>p.phase).join());
+});
+CON.fcible=2.45e9;
+
 /* -- tous les motifs, une passe de bon sens ------------------------------ */
 /* Ce qu'aucun motif n'a le droit de faire, quelle que soit la frequence :
    sortir du substrat, poser un port hors carte, ou rendre une carte nulle.

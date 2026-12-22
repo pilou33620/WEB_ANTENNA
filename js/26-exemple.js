@@ -177,41 +177,25 @@ const EX_IFA={
   }
 };
 
-/* LE TROISIÈME CAS : NEUF ANTENNES À LA FOIS.
+/* LE TROISIÈME CAS : UN RÉSEAU, ET UN SEUL PORT.
 
-   Un réseau 3 × 3 de dipôles imprimés, un port par élément, tous excités en
-   phase. Ce qu'il éprouve, ni le patch ni l'IFA ne le touchent : NEUF PORTS
-   dans une même boîte, et le mode « réseau » du serveur — plusieurs
-   excitations simultanées, un coefficient de réflexion ACTIF par port au
-   lieu d'un S₁₁, une puissance acceptée sommée sur les neuf.
-
-   AUCUNE COTE N'EST IMPOSÉE, comme pour l'IFA : le dipôle et le pas λ₀/2
-   sortent du gabarit. Ce qu'on attend est une silhouette, pas un chiffre —
-   un dipôle nu sur 50 Ω n'est pas adapté (il présente ~70 Ω seul, autre
-   chose au milieu de ses voisins), et un creux vers −10 dB près de 2,45 GHz
-   est un réseau qui marche. Le diagramme, lui, doit montrer un lobe
-   nettement plus étroit que le huit du dipôle seul, et une directivité de
-   l'ordre de 10 dBi. C'est LE PLUS CHER des trois : une carte de
-   17 × 15 cm et neuf volumes de port à mailler — 2,3 millions de cellules,
-   trois quarts d'heure à l'estimation du panneau. */
+   Seize patchs sur un plan de masse, alimentés du centre par un répartiteur gravé : le
+   réseau tel qu'on le fabrique. Aucune cote imposée, le gabarit les calcule toutes. */
 const EX_RESEAU={
-  motif:"reseau",
+  motif:"reseau4",
   f:2.45e9,
   energie:-40,
   nmax:0,
   cotes:null,
-  confirme:"L'exemple remplace le dessin en cours par un réseau 3 × 3 de "+
-           "dipôles 2,45 GHz. Continuer ?",
+  confirme:"L'exemple remplace le dessin en cours par un réseau 4 × 4 de "+
+           "patchs 2,45 GHz. Continuer ?",
   mot:function(){
     const p=CON.gabaritP||{};
     const mm=function(v){ return (v==null)?"?":conLong(v,2); };
-    return "Exemple posé : réseau 3 × 3 de dipôles imprimés 2,45 GHz sur FR-4 "+
-      "1,6 mm — bras "+mm(p.La)+", pas "+mm(p.pas)+", neuf ports excités en "+
-      "phase. Le « S₁₁ » est le coefficient de réflexion ACTIF de l'élément "+
-      "central ; les huit autres sont dans l'onglet Couplage. Pour orienter "+
-      "le faisceau, réglez Δφx / Δφy dans la fiche du motif (90° ≈ 30° de "+
-      "dépointage). Cotes du gabarit, non recalées : attendez une "+
-      "silhouette, pas un chiffre.";
+    return "Exemple posé : réseau 4 × 4 de patchs 2,45 GHz sur FR-4 1,6 mm — patchs "+
+      mm(p.L)+" × "+mm(p.W)+", répartiteur gravé, un seul port au centre. Pour orienter "+
+      "le faisceau, décochez « répartiteur gravé » dans la fiche du motif : huit ports, un "+
+      "par rangée, déphasés par Δφx / Δφy.";
   }
 };
 

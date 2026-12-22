@@ -263,6 +263,23 @@ function patchCorrRbord(df,h){
   return 1/(a+R.b*t);
 }
 
+/* La résistance au bord d'un patch de largeur W à la fréquence visée : conductance de fente
+   (Balanis), corrigée par la mesure. */
+function patchRbord(c,W){
+  const u=W*c.f/CON_C0;
+  return patchCorrRbord(c.df,c.h)/(2*((u<1)?(1/90)*u*u:(1/120)*u));
+}
+
+/* L'allongement d'un bord (Hammerstad), et la résonance que des cotes dessinées donnent. */
+function patchDL(c,W){
+  const ee=conEeff(c.er,c.h,W);
+  return 0.412*c.h*(ee+0.3)*(W/c.h+0.264)/((ee-0.258)*(W/c.h+0.8));
+}
+function patchFestim(c,L,W){
+  const f=CON_C0/(2*(L+2*patchDL(c,W))*Math.sqrt(conEeff(c.er,c.h,W)));
+  return f*patchCorrLongueur(c.h,f);
+}
+
 const CON_MOTIF_PATCH={
   id:"patch", nom:"Patch rectangulaire", role:"gnd",
   aide:"l'antenne imprimée de référence, ligne encastrée à 50 Ω",
@@ -300,14 +317,12 @@ const CON_MOTIF_PATCH={
     /* L'allongement des bords : le champ déborde du patch, il est donc
        électriquement plus long qu'il n'est dessiné. Deux fois 0,4 mm sur un
        FR-4 de 1,6 mm — soit 2 % de la longueur à 2,45 GHz. */
-    const dL=0.412*h*(ee+0.3)*(W/h+0.264)/((ee-0.258)*(W/h+0.8));
+    const dL=patchDL(c,W);
     /* Puis la correction mesurée (voir `patchCorrLongueur`). */
     const L=(CON_C0/(2*f*Math.sqrt(ee))-2*dL)*patchCorrLongueur(h,f);
     /* L'impédance au bord, par la conductance de fente, corrigée par la
        mesure (voir `patchCorrRbord`). */
-    const lam0=CON_C0/f;
-    const G1=(W/lam0<1)?(1/90)*Math.pow(W/lam0,2):(1/120)*(W/lam0);
-    const Rin=patchCorrRbord(c.df,c.h)/(2*G1);
+    const Rin=patchRbord(c,W);
     return {
       W:W, L:L,
       y0:(Rin>50)?(L/Math.PI)*Math.acos(Math.sqrt(50/Rin)):0,
@@ -340,13 +355,9 @@ const CON_MOTIF_PATCH={
 
     /* Ce que les cotes DESSINÉES donnent, et non ce que le calcul proposait :
        c'est tout l'intérêt d'une cote qu'on retouche à la main. */
-    const ee=conEeff(c.er,c.h,p.W);
-    const dL=0.412*c.h*(ee+0.3)*(p.W/c.h+0.264)/((ee-0.258)*(p.W/c.h+0.8));
-    const f_cav=CON_C0/(2*(p.L+2*dL)*Math.sqrt(ee));
-    const festim=f_cav*patchCorrLongueur(c.h,f_cav);
-    const lam0=CON_C0/c.f;
-    const G1=(p.W/lam0<1)?(1/90)*Math.pow(p.W/lam0,2):(1/120)*(p.W/lam0);
-    const Rin=patchCorrRbord(c.df,c.h)/(2*G1);
+    const ee=conEeff(c.er,c.h,p.W), dL=patchDL(c,p.W);
+    const festim=patchFestim(c,p.L,p.W);
+    const Rin=patchRbord(c,p.W);
     const Zin=Rin*Math.pow(Math.cos(Math.PI*p.y0/Math.max(p.L,1e-6)),2);
 
     return {
@@ -1276,6 +1287,123 @@ const CON_MOTIF_RESEAU={
 };
 
 /* ==========================================================================
+   5 ter. Le réseau 4 × 4 de patchs et son répartiteur gravé
+   --------------------------------------------------------------------------
+   Seize patchs sur un plan de masse, alimentés PAR LE CUIVRE : un seul port, au
+   centre, et des lignes qui partagent la puissance en parts égales et en phase.
+
+   TOUT TIENT EN DEUX RÈGLES. Les éléments sont à UNE LONGUEUR D'ONDE GUIDÉE l'un de
+   l'autre : ils sont donc en phase sans une ligne de plus. Et chaque jonction est
+   adaptée : une rangée (deux patchs en série) est ramenée à 100 Ω par la branche quart
+   d'onde ; deux rangées en parallèle font 50 Ω, la largeur du tronçon épais ; les deux
+   moitiés d'une colonne font 25 Ω, qu'un quart d'onde de 50 Ω remonte à 100 ; et les
+   deux colonnes en parallèle, au centre, 50 Ω.
+
+   LE MÊME CUIVRE SANS RÉPARTITEUR (case décochée) : un port par rangée, huit ports qui
+   émettent ensemble, chacun avec sa phase. C'est ce que fait un réseau à déphaseurs, et
+   c'est la seule façon d'orienter le faisceau — le cuivre, lui, fige les phases. Huit et
+   non seize : le serveur s'arrête à neuf ports (MAX_PORTS).
+   ========================================================================== */
+const CON_MOTIF_RESEAU4={
+  id:"reseau4", nom:"Réseau 4 × 4 de patchs", role:"gnd",
+  aide:"seize patchs en phase, répartiteur gravé, un seul port au centre — ou huit ports déphasables",
+  besoin:CON_MOTIF_PATCH.besoin,
+  champs:[
+    {id:"L",  nom:"longueur des patchs", aide:"c'est elle qui fixe la résonance, comme pour un patch seul"},
+    {id:"W",  nom:"largeur des patchs", aide:"elle décide de l'impédance de bord"},
+    {id:"pasx", nom:"pas dans une rangée", sym:"px",
+     aide:"d'un patch au suivant : le patch plus une demi-onde de ligne, pour rester en phase"},
+    {id:"pasy", nom:"pas entre rangées", sym:"py",
+     aide:"une longueur d'onde guidée le long de la colonne, pour rester en phase"},
+    {id:"lb", nom:"quart d'onde", sym:"λ/4",
+     aide:"la branche qui adapte chaque rangée, et le tronçon épais de part et d'autre du centre"},
+    {id:"wl", nom:"ligne fine (100 Ω)", sym:"wl", piste:true, aide:"entre deux patchs, bouts de colonne, ligne centrale"},
+    {id:"wf", nom:"ligne épaisse (50 Ω)", piste:true, z50:true, aide:"milieu de colonne et quarts d'onde centraux"},
+    {id:"wb", nom:"branche de rangée", piste:true, aide:"calculée pour ramener deux patchs à 100 Ω"},
+    {id:"marge", nom:"marge de carte", aide:"le substrat et la masse qui dépassent des patchs"},
+    {id:"repart", nom:"répartiteur gravé", booleen:true, sym:"1 port",
+     aide:"coché : un seul port au centre. Décoché : huit ports, un par rangée, à déphaser ci-dessous"},
+    {id:"dphx", nom:"déphasage entre moitiés (x)", sym:"Δφx", unite:"°", signe:true,
+     aide:"sans répartiteur : la moitié droite, par rapport à la gauche"},
+    {id:"dphy", nom:"déphasage entre rangées (y)", sym:"Δφy", unite:"°", signe:true,
+     aide:"sans répartiteur : oriente le faisceau dans le plan yz"}
+  ],
+  defauts:function(c){
+    const u=CON_MOTIF_PATCH.defauts(c);
+    const lg=w=>CON_C0/(c.f*Math.sqrt(conEeff(c.er,c.h,w)));
+    const wl=conBorne(c,conLargeurMicroruban(100,c.er,c.h));
+    const wb=conBorne(c,conLargeurMicroruban(Math.sqrt(100*patchRbord(c,u.W)/2),c.er,c.h));
+    return {L:u.L, W:u.W, pasx:u.L+lg(wl)/2, pasy:lg(wl), lb:lg(wb)/4,
+            wl:wl, wf:c.wf, wb:wb, marge:Math.max(6*c.h,3), repart:1, dphx:0, dphy:0};
+  },
+  tracer:function(c,p){
+    const xt=[0,1].map(i=>p.marge+p.wf/2+2*i*p.pasx);          // les deux colonnes
+    const y=[0,1,2,3].map(j=>p.marge+p.W/2+j*p.pasy);           // les quatre rangées
+    const Lb=xt[1]+p.lb+p.pasx+p.L+p.marge, Wb=y[3]+p.W/2+p.marge, xc=(xt[0]+xt[1])/2, yc=Wb/2;
+    const h=(x1,x2,yy,w)=>gRect("haut","ANTENNE",x1,yy-w/2,x2,yy+w/2);
+    const v=(xx,y1,y2,w)=>gRect("haut","ANTENNE",xx-w/2,y1,xx+w/2,y2);
+    const formes=[gRect("bas","GND",0,0,Lb,Wb)], ports=[];
+    xt.forEach(function(x,i){
+      y.forEach(function(yy,j){
+        const x1=x+p.lb, x2=x1+p.pasx;
+        formes.push(h(x1,x1+p.L,yy,p.W), h(x2,x2+p.L,yy,p.W), h(x1+p.L,x2,yy,p.wl));
+        /* Sans répartiteur, la branche part d'un port de 50 Ω et non de 100 : à la largeur
+           épaisse, 50²/(R/2) retombe près de 50. */
+        formes.push(h(p.repart?x:x-p.wf/2,x1,yy,p.repart?p.wb:p.wf));
+        if(!p.repart)ports.push({x:x-p.wf/4, y:yy, w:p.wf/2, l:p.wf, phase:i*p.dphx+j*p.dphy});
+      });
+      if(!p.repart)return;
+      formes.push(v(x,y[0]-p.wb/2,y[1],p.wl), v(x,y[2],y[3]+p.wb/2,p.wl), v(x,y[1]-p.wb/2,y[2]+p.wb/2,p.wf));
+      formes.push(i?h(x-p.lb,x,yc,p.wf):h(x,x+p.lb,yc,p.wf));
+    });
+    if(p.repart){
+      formes.push(h(xt[0]+p.lb,xt[1]-p.lb,yc,p.wl));
+      ports.push({x:xc, y:yc, w:p.wl, l:p.wl});
+    }
+    const lam0=CON_C0/c.f, R2=patchRbord(c,p.W)/2, z=w=>conZ0Microruban(c.er,c.h,w);
+    /* Même loi que le réseau de dipôles : k·d·sin θ + Δφ = 0. */
+    const angle=function(dph,d){
+      const u=-dph*lam0/(360*d);
+      return Math.abs(u)>1?"aucun lobe principal réel":(Math.asin(u)*180/Math.PI).toFixed(1)+"°";
+    };
+    const x1=xt[0]+p.lb;
+    return {
+      carte:{L:Lb, W:Wb},
+      formes:formes,
+      port:ports[0],
+      autres:ports.slice(1),
+      cotes:[
+        gCote("L",x1,Wb,x1+p.L,Wb,2.2,"L"),
+        gCote("pasx",x1,0,x1+p.pasx,0,-2.2,"px"),
+        gCote("W",Lb,y[0]-p.W/2,Lb,y[0]+p.W/2,2.2,"W"),
+        gCote("pasy",0,y[0],0,y[1],-2.2,"py"),
+        gCote("lb",xt[1],Wb,xt[1]+p.lb,Wb,2.2,"λ/4"),
+        gCote("marge",Lb-p.marge,0,Lb,0,-2.2,"m",true)
+      ],
+      calcul:{
+        titre:"Réseau 4 × 4 de patchs",
+        resume:"seize patchs de "+conLong(p.L,2)+" × "+conLong(p.W,2)+", "+
+               (p.repart?"répartiteur gravé, un port":"huit ports déphasables"),
+        festim:patchFestim(c,p.L,p.W),
+        lignes:[
+          ["Pas du réseau", conLong(p.pasx,2)+" × "+conLong(p.pasy,2)+" ("+(p.pasx/lam0).toFixed(2)+" × "+
+                            (p.pasy/lam0).toFixed(2)+" λ₀)"]
+        ].concat(p.repart?[
+          ["Une rangée, vue de la colonne", (z(p.wb)*z(p.wb)/R2).toFixed(0)+" Ω (100 attendus)"],
+          ["Ligne fine", conLong(p.wl,3)+" → "+z(p.wl).toFixed(1)+" Ω"],
+          ["Ligne épaisse", conLong(p.wf,3)+" → "+z(p.wf).toFixed(1)+" Ω"],
+          ["Port", "un seul, au centre : les phases sont figées par le cuivre"]
+        ]:[
+          ["Ports", "8, tous excités : le « S₁₁ » est le coefficient de réflexion ACTIF du port 1"],
+          ["Dépointage estimé (plan xz)", angle(p.dphx,2*p.pasx)+" pour Δφx = "+p.dphx+"°"],
+          ["Dépointage estimé (plan yz)", angle(p.dphy,p.pasy)+" pour Δφy = "+p.dphy+"°"]
+        ]).concat([["Carte", conLong(Lb,2)+" × "+conLong(Wb,2)]])
+      }
+    };
+  }
+};
+
+/* ==========================================================================
    6. La ligne 50 Ω seule — l'étalon
    --------------------------------------------------------------------------
    Ce n'est pas une antenne : c'est une ligne microruban ouverte au bout,
@@ -1562,7 +1690,8 @@ const CON_MOTIF_HELICE={
 
 const CON_GABARITS=[
   CON_MOTIF_PATCH, CON_MOTIF_MONOPOLE, CON_MOTIF_IFA,
-  CON_MOTIF_MIFA, CON_MOTIF_DIPOLE, CON_MOTIF_RESEAU, CON_MOTIF_LIGNE,
+  CON_MOTIF_MIFA, CON_MOTIF_DIPOLE, CON_MOTIF_RESEAU, CON_MOTIF_RESEAU4,
+  CON_MOTIF_LIGNE,
   CON_MOTIF_BRIN, CON_MOTIF_HELICE
 ];
 

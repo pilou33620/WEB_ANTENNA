@@ -25,7 +25,7 @@
     {sel:"#depot",titre:"Partir d'une carte",
      texte:"Déposez l'IPC-2581 livré par le fabricant (.xml, .cvg, .zip) ou un .json déjà exporté d'ici. La lecture se fait sur le serveur."},
     {sel:"#accueil .ou:not(.reprendre)",titre:"Ou dessiner",
-     texte:"<b>Concevoir</b> : empilage, matériaux, et un gabarit donne le premier dessin à la fréquence visée. Les <b>exemples</b> posent un cas déjà réglé : patch, IFA, réseau 3×3."},
+     texte:"<b>Concevoir</b> : empilage, matériaux, et un gabarit donne le premier dessin à la fréquence visée. Les <b>exemples</b> posent un cas déjà réglé : patch, IFA, réseau 4×4."},
     {sel:"#carte",titre:"L'exemple patch",
      texte:"On pose le patch 2,45 GHz sur FR-4 : le cuivre, couche par couche. <kbd>F</kbd> ajuste, <kbd>B</kbd> retourne la carte, <kbd>P</kbd> montre les plans.",
      faire:()=>typeof exPoser==="function"&&exPoser("patch")},

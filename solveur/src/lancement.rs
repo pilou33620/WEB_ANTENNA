@@ -1006,7 +1006,7 @@ impl Tache {
         if m["nf2ff"]["actif"].vrai() {
             // UN CHAMP LOINTAIN MANQUE NE DOIT PAS EMPORTER LE S11 : il se dit au journal, et
             // le resultat part sans diagramme.
-            match self.champ_lointain(m, p.freq[p.i0], plans, dossier) {
+            match self.champ_lointain(m, p.freq[p.i_nf], plans, dossier) {
                 Ok(c) => {
                     let (p_inc, p_acc) = depouillement::puissances(m, ports, &p);
                     for l in depouillement::journal_nf2ff(&c, p_inc, p_acc) {

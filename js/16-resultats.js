@@ -141,7 +141,7 @@ function antResultatsRendre(){
       antCouplageVerdict(r)+
       (nf&&nf.dmax_dbi!=null
         ?'<div class="cle"><b>'+aNb(nf.dmax_dbi,2)+' dBi</b>'+
-          '<span>directivité</span></div>':"")+
+          '<span>directivité'+(nf.f>0?' à '+aF(nf.f):'')+'</span></div>':"")+
       (nf&&nf.gain_dbi!=null&&(reso.reelle||r.f0==null)
         ?'<div class="cle"><b>'+aNb(nf.gain_dbi,2)+' dBi</b>'+
           '<span>gain (désadaptation exclue)</span></div>':"")+

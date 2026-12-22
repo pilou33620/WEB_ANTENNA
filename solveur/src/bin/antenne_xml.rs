@@ -44,7 +44,7 @@ fn main() {
             });
             let journal_nf = nf.as_ref().map(|nf| {
                 // le XML de nf2ff, tel que le lancement l'ecrit
-                let _ = std::fs::write(dossier.join("nf2ff.xml"), depouillement::xml_nf2ff(&m.m, p.freq[p.i0], &sim.nf2ff));
+                let _ = std::fs::write(dossier.join("nf2ff.xml"), depouillement::xml_nf2ff(&m.m, p.freq[p.i_nf], &sim.nf2ff));
                 let (p_inc, p_acc) = depouillement::puissances(&m.m, &sim.ports, &p);
                 depouillement::journal_nf2ff(nf, p_inc, p_acc)
             });

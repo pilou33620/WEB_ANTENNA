@@ -360,10 +360,22 @@ pub struct Ports {
     pub zin: Vec<C>,
     /// le rang de la resonance : la ou |S11| est le plus bas
     pub i0: usize,
+    /// L'indice de la frequence du champ lointain. Voir `depouiller_ports`.
+    pub i_nf: usize,
     couplages: Vec<(i64, Vec<C>)>,
     z_pied: Option<Vec<C>>,
     /// Les lignes que le script imprimait.
     pub journal: Vec<String>,
+}
+
+/// LE CHAMP LOINTAIN SE LIT A LA FREQUENCE VISEE des que l'antenne y est adaptee (-10 dB), et
+/// toujours quand plusieurs ports emettent ; sinon a la resonance. Le creux le plus profond peut
+/// tomber ailleurs dans la bande (2,70 GHz pour un reseau 4 x 4 vise a 2,45), et le faisceau y est
+/// tout autre.
+pub fn indice_champ_lointain(freq: &[f64], s11: &[f64], vise: f64, reseau: bool, i0: usize) -> usize {
+    let iv = argmin(&freq.iter().map(|x| (x - vise).abs()).collect::<Vec<_>>());
+    let dedans = vise >= freq[0] && vise <= freq[freq.len() - 1];
+    if dedans && (reseau || db(s11[iv]) <= -10.0) { iv } else { i0 }
 }
 
 /// Les sondes -> S11, impedance, couplages. Rend aussi ce qui s'imprimait au journal.
@@ -413,6 +425,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
     journal.push(String::new());
     journal.push(format!("Resonance : {:.4} GHz, S11 = {:.2} dB, Z = {:.1} {}j ohms", freq[i0] / 1e9, 20.0 * s11[i0].abs().log10(),
                          zin[i0].re, signe1(zin[i0].im, 1, 0)));
+    let i_nf = indice_champ_lointain(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&b["fcible"]), reseau, i0);
 
     // -- l'impedance ramenee au pied de l'antenne -------------------------
     // Une ligne de longueur d fait tourner l'impedance :
@@ -450,7 +463,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
         let nom = if reseau { format!("Gamma actif {q}") } else { format!("S{q}{n_excite}") };
         journal.push(format!("{nom}       : {:.2} dB a la resonance, {:.2} dB au pire", db(s[i0].abs()), db(pire)));
     }
-    Ok(Ports { freq, calcules, excite, s11, zin, i0, couplages, z_pied, journal })
+    Ok(Ports { freq, calcules, excite, s11, zin, i0, i_nf, couplages, z_pied, journal })
 }
 
 /// LA PUISSANCE ACCEPTEE PAR L'ANTENNE, et non 0.5.Re(V.I*) : le signe de cette derniere
@@ -459,7 +472,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
 /// SOMME sur les ports excites, chacun avec son coefficient de reflexion actif.
 /// Rend (incidente, acceptee).
 pub fn puissances(m: &Json, mesures: &[PortMesure], p: &Ports) -> (f64, f64) {
-    let i0 = p.i0;
+    let i0 = p.i_nf;
     let inc = |pc: &PortCalcule| (0.5 * (pc.uf_inc[i0] * pc.if_inc[i0].conj()).re).abs();
     if m["reseau"].vrai() {
         let (mut p_inc, mut p_acc) = (0.0, 0.0);
@@ -579,7 +592,7 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
         let mut o = Objet::new();
         o.insert("theta".into(), nombres(liste(&m["nf2ff"]["theta"]).iter().map(|v| lit(f(v), 2))));
         o.insert("phi".into(), nombres(liste(&m["nf2ff"]["phi"]).iter().map(|v| lit(f(v), 2))));
-        o.insert("f".into(), p.freq[i0].into());
+        o.insert("f".into(), p.freq[p.i_nf].into());
         o.insert("dmax_dbi".into(), if nf.dmax.is_finite() && nf.dmax > 0.0 { (10.0 * nf.dmax.log10()).into() } else { Json::Nul });
         o.insert("prad".into(), nf.prad.into());
         // Une COURBE PAR PLAN — c'est-a-dire par phi.
@@ -597,4 +610,18 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
         pose("nf2ff", Json::Objet(o));
     }
     sain(Json::Objet(out))
+}
+
+#[cfg(test)]
+mod essais {
+    use super::indice_champ_lointain;
+
+    #[test]
+    fn le_champ_lointain_suit_la_frequence_visee() {
+        let (freq, s11) = ([2.1e9, 2.45e9, 2.7e9], [0.5, 0.2, 0.01]); // -6, -14 et -40 dB
+        assert_eq!(indice_champ_lointain(&freq, &s11, 2.45e9, false, 2), 1); // adaptee a la cible
+        assert_eq!(indice_champ_lointain(&freq, &s11, 2.1e9, false, 2), 2); // pas adaptee : la resonance
+        assert_eq!(indice_champ_lointain(&freq, &s11, 2.1e9, true, 2), 0); // plusieurs ports emettent
+        assert_eq!(indice_champ_lointain(&freq, &s11, 5.0e9, true, 2), 2); // hors de la bande calculee
+    }
 }
