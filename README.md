@@ -2698,8 +2698,11 @@ mise à jour, télécharge l'openEMS compilé par GitHub (publication « openems
 d'échec, celui du poste reste en place. L'ancien est gardé dans `openEMS-ancien-1/` ; pour y revenir,
 supprimer `openEMS/`, renommer l'ancien et y créer un fichier vide `garder.txt`.
 
-Changer de version d'openEMS peut déplacer un S11 (jusqu'à 1,1 dB vu sur une antenne de la fabrique) :
-le même écart se voit avec l'ancien moteur de cette version, il ne vient pas du moteur rapide.
+**Précision** : à version égale, le moteur rapide rend les tensions et les courants de l'ancien à
+10⁻⁷ près (GitHub le vérifie à chaque compilation). C'est changer de *version* d'openEMS qui déplace un
+peu un S11, jusqu'à 1,1 dB sur une antenne de la fabrique : −12,6 dB avec la 0.0.36, −11,5 avec la
+nouvelle. Au maillage deux fois plus fin les deux se rejoignent (−11,0 et −11,1) : sur ce cas, la
+nouvelle est la plus proche.
 
 ### Vérifier
 
