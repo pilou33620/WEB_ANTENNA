@@ -863,7 +863,8 @@ mesure la largeur du ruban et ses deux fentes, cherche un plan de masse dessous 
 donne l'impédance estimée de la ligne. Il prévient si un bout de ruban pend
 derrière le port, et sait le ramener au début du ruban.
 
-Les genres « localisé » (tout à la main) et « coaxial » restent disponibles.
+Le genre « localisé » (tout à la main) reste disponible. Le port coaxial a été retiré :
+un ancien projet qui en contient un se rouvre avec ce port à reposer, et un message le dit.
 
 #### La ligne d'alimentation, et l'impédance au pied de l'antenne
 
@@ -897,10 +898,6 @@ Deux réserves, écrites à côté du nombre et dans le script qui le calcule :
   rotation amplifie toute erreur sur ces deux nombres, et l'impédance ramenée
   y est fragile. Elle se lit alors comme un ordre de grandeur, pas au dixième
   d'ohm.
-
-Un port **coaxial** n'en déclare pas : il porte déjà son propre déport de plan
-de référence, ramené à la surface de la carte, et en empiler un second
-reviendrait à compter deux fois.
 
 #### Le port microruban (`MSLPort`), expérimental
 
@@ -999,61 +996,6 @@ Le couplage est affiché **à côté du S₁₁** et non dans un onglet où pers
 n'irait le chercher, avec sa valeur à la résonance et sa pire valeur sur la
 bande.
 
-#### Le port coaxial — le connecteur, et pas seulement sa trace
-
-`AddCoaxialPort` existe dans l'interface MATLAB d'openEMS, **pas dans les
-liaisons Python 0.0.36** : `openEMS/ports.py` n'y définit que `LumpedPort`,
-`MSLPort`, `WaveguidePort` et `RectWGPort`. Le connecteur est donc construit
-ici, et il est fait de quatre choses : l'âme, la gaine, le diélectrique du
-câble, et les **dégagements** — un disque percé dans chaque couche de cuivre
-que l'âme traverse, sauf celle où elle se raccorde. Sans eux l'âme touche le
-plan de masse, le S₁₁ vaut 0 dB sur toute la bande, et rien dans le résultat
-ne dit pourquoi.
-
-**Un port localisé ne pouvait pas faire ce travail**, et c'est la raison
-d'être du code ajouté : sa sonde de courant est un segment posé dans le plan
-*perpendiculaire* à l'excitation. Radiale ici, elle ne peut par construction
-pas encercler l'âme — le courant axial du coaxial ne traverse jamais sa
-surface, et l'impédance rendue n'aurait aucun rapport avec celle de la ligne.
-Le port est donc bâti sur la classe `Port` de base, avec ses propres sondes :
-la tension est l'intégrale de E le long d'un rayon, le courant celle de H sur
-une **boucle fermée** autour de l'âme — deux boucles en fait, une de chaque
-côté du plan de mesure, parce que dans une grille de Yee E et H ne vivent pas
-au même endroit.
-
-L'**excitation**, elle, est approchée : une croix de quatre bras radiaux au
-bout du tronçon. Cela n'a pas d'importance, et c'est démontrable — tout ce qui
-n'est pas TEM dans un coaxial est évanescent sous le premier mode supérieur,
-et celui-là coupe vers 25 GHz pour une SMA. Ce qui n'est pas TEM meurt en
-quelques cellules, bien avant le plan de mesure.
-
-L'impédance de la ligne — 60/√εᵣ · ln(b/a) — est calculée et affichée **pendant
-qu'on tape les rayons**, parce qu'un connecteur qui ne fait pas 50 Ω ajoute sa
-propre désadaptation à celle de l'antenne : on croit corriger l'antenne alors
-qu'on corrige le câble. Les paramètres S sont ramenés à la **surface de la
-carte** par un déport de plan de référence — exact pour un mode TEM, qui n'est
-pas dispersé —, et la longueur du tronçon ne tourne donc pas la phase du
-résultat.
-
-**Le dégagement doit passer au-dessus du cuivre.** Sans lui, l'âme touche le
-plan de masse : le port est un court-circuit franc, le S₁₁ vaut 0 dB sur toute
-la bande, et rien dans le résultat ne dit pourquoi. Il était émis à la
-priorité 11, celle des *découpes* d'un versement — mais un plan de masse **sans
-découpe** n'est pas émis comme un versement : il part avec les pistes, à la
-priorité 12. Douze bat onze. Le dégagement ne perçait donc rien dès que le plan
-était plein, ce qui est le cas de toute carte d'essai et de bien des cartes
-réelles, et la simulation le disait sans ambiguïté — Z = 0,0 + 1,5j Ω au plan
-de référence, |S₁₁| = 0 dB — à qui la lançait. Il est désormais à 15 : au-dessus
-du cuivre (12) et des vias (13), en dessous de l'âme et de la gaine (20), parce
-que le dégagement creuse le cuivre et non le connecteur.
-
-Le banc d'essai le vérifie par une **vraie simulation** : le même patch, nourri
-par une sonde localisée puis par un coaxial, doit résonner au même endroit.
-Mesuré — 2,3825 GHz à la sonde (S₁₁ = −8,6 dB, Z = 24,2 + 10,5j Ω) contre
-2,3775 GHz au coaxial (S₁₁ = −10,2 dB, Z = 27,4 + 10,2j Ω) : **0,2 % d'écart**,
-avec l'inductance de l'âme en plus sur l'impédance d'entrée — ce qu'ajoute une
-sonde réelle. La résonance tombe à 2,8 % de la formule du patch.
-
 ### Les ports, par l'usage — ce qui a été ajouté pour aller plus vite
 
 **Poser un port sans chercher.** À l'ouverture d'une carte, l'outil repère les
@@ -1062,9 +1004,7 @@ de ligne, et les propose aux étapes « Le cuivre » et « Les ports » : un cli
 sur « Simuler depuis J1 » pose le port sur la pastille de signal et désigne
 l'antenne. Un composant sélectionné s'ajoute à la liste. À l'étape du cuivre,
 un clic sur une piste l'ajoute à l'antenne — la case « clic direct » le coupe.
-Un port coaxial se recale sur le centre de la pastille ou du perçage le plus
-proche (à moins de 1 mm), et se règle par un préréglage : SMA, MMCX, U.FL,
-sonde.
+Le connecteur lui-même n'est pas simulé : le port est posé sur la carte.
 
 **Plusieurs ports ensemble.** Le sélecteur d'excitation propose : un port à la
 fois, différentiel (0° / 180°), ou réseau déphasé (une phase par port). Un port
@@ -2212,7 +2152,7 @@ du panneau Assistant l'affiche ; Claude le lit par `antenna_lire` (audit) :
 |---|---|
 | la bande et la cible | une fréquence visée hors de la bande simulée ; une bande trop étroite pour qu'un creux y apparaisse ; une bande hors du vraisemblable, c'est-à-dire une faute d'unité |
 | le cuivre, l'empilage | rien de désigné ; un intervalle sans épaisseur saisie ; une couche déclarée masse qui ne porte aucun cuivre — le dipôle imprimé dessiné en géométrie libre, dont la seconde couche reste « masse » d'usine |
-| les ports | aucun port posé ; un port qui relie une couche à elle-même ; un coaxial qui ne fait pas son impédance de référence |
+| les ports | aucun port posé ; un port qui relie une couche à elle-même |
 | l'arrêt | un garde-fou qui coupera avant que l'énergie soit descendue — ce qui rend une descente tronquée, et une transformée sur une descente tronquée n'est pas une mesure |
 | le maillage | moins de trois cellules en travers de la ligne d'alimentation : le cas exact qui fait disparaître la résonance du patch de cet outil |
 | le motif patch | un encastrement `y₀` laissé au calcul du gabarit sur un stratifié autre que les quatre mesurés : **il y est interpolé, pas mesuré** (voir « Limites connues ») |
@@ -2300,20 +2240,16 @@ regard, et l'on s'enfonçait dans la scène en croyant glisser de côté —, et
 clic droit n'ouvre plus le menu du navigateur.
 
 
-Quatre des fautes qui gâchent une simulation d'antenne ne se voient **pas**
+Trois des fautes qui gâchent une simulation d'antenne ne se voient **pas**
 en 2D, parce qu'elles portent sur la hauteur :
 
 * un port posé entre les mauvaises couches (il relie la piste au plan
   d'alimentation et non à la masse : rien ne le distingue vu de dessus) ;
 * une boîte d'air trop plate (la marge est bonne en X et Y, dérisoire en Z — et
   c'est par le dessus qu'une antenne rayonne) ;
-* un via dont la portée a été supposée traversante alors qu'il est enterré ;
-* un connecteur coaxial dont le tronçon plonge dans la couche absorbante —
-  c'est-à-dire hors du calcul. L'âme, la gaine et le tronçon sous la carte sont
-  dessinés en entier, et c'est ici qu'ils servent le plus : vus de dessus, ils
-  ne sont qu'un cercle.
+* un via dont la portée a été supposée traversante alors qu'il est enterré.
 
-Les quatre sautent aux yeux dès qu'on regarde la pile par le côté. Ce qui est
+Les trois sautent aux yeux dès qu'on regarde la pile par le côté. Ce qui est
 dessiné est le **modèle normalisé**, celui que le serveur a rendu — pas la
 carte. Si un polygone manque là, il manquera dans la simulation. Les ports en
 charge y sont plus pâles que celui qui excite : le S₁₁ est celui du vif.
@@ -2431,7 +2367,7 @@ polygones, maillage, refus attendus, conversion pouces/millimètres, fichier
 généré, les deux modèles de pertes, les quatre primitives, les pièces
 importées (recollage, corps ouvert refusé, lignes sur les parois, rotation), la conductivité
 déclarée d'un conducteur, le poids des enregistrements, les ports multiples et
-leurs refus, la géométrie du connecteur coaxial, les points d'un balayage —
+leurs refus, les points d'un balayage —
 croisement compris, où le garde-fou porte sur le produit —, l'assemblage des
 colonnes d'un tableau S et le résultat complet que chacune garde, la calibration
 de la durée sur le débit du poste, la facture du maillage et la plus petite
@@ -2504,18 +2440,14 @@ de la page (`node test/banc-interface.js`) :
 - l'ordre des colonnes d'un fichier Touchstone, et le balayage d'une cote de **motif** — que le dessin revienne en place au bit près, que la carte et le port suivent la cote, qu'un second port survive au point, et que les cotes du motif disparaissent dès que le dessin n'en est plus la copie.
 
 **Ce qui n'est pas rejoué ici : la vraie simulation.** Le banc Python avait une option
-`--simuler` qui lançait **deux** vraies simulations FDTD sur le patch d'essai — l'une
-nourrie par une sonde localisée, l'autre par un connecteur coaxial — et vérifiait
-que la résonance tombe à quelques pour-cent de la formule, et que les deux
-alimentations tombent au même endroit. Elle demande openEMS, et n'a pas d'équivalent
+`--simuler` qui lançait de vraies simulations FDTD sur le patch d'essai et vérifiait
+que la résonance tombe à quelques pour-cent de la formule. Elle demande openEMS, et n'a pas d'équivalent
 automatique : le XML écrit par l'outil reste **à éprouver sur un vrai openEMS** (les endroits
 sont marqués « à vérifier sur un vrai openEMS » dans `solveur/src/`). Dernier passage du banc
 Python, pour mémoire :
 
 ```
 sonde localisée   résonance 2,3750 GHz   S11 −6,72 dB   Z = 19,7 +12,0j Ω
-port coaxial      résonance 2,3700 GHz   S11 −7,25 dB   Z = 22,3 +17,4j Ω
-                  soit 0,2 % d'écart, et l'inductance de l'âme en plus
 directivité 6,88 dBi      gain 2,91 dBi      rendement 40,1 %
 ```
 
@@ -2557,15 +2489,6 @@ découpes de versement l'ont toujours été.
   résultat se lit en tableau à deux entrées. Le prix est alors un **produit** :
   six valeurs croisées avec six font trente-six simulations, et le garde-fou
   des quarante points porte sur ce produit.
-* **L'excitation du port coaxial est une croix de quatre bras**, pas un mode
-  TEM continu sur toute la couronne — `AddCoaxialPort` n'existe pas dans les
-  liaisons Python. La MESURE, elle, est rigoureuse : tension radiale, courant
-  en boucle fermée autour de l'âme, plan de référence ramené à la carte. Ce que
-  l'approximation coûte est borné par le premier mode supérieur du câble, qui
-  coupe vers 25 GHz pour une SMA : au plan de mesure, il ne reste que du TEM.
-* **Le port coaxial ne fait pas de charge réparti exacte** : les quatre bras
-  portent chacun 4·Z₀, et quatre en parallèle font Z₀. C'est une charge
-  correcte à quelques pour-cent, pas un absorbeur parfait.
 * **Les polygones de cuivre se chevauchent.** Un trait coudé devient un
   rectangle par segment plus un octogone à chaque sommet. Calculer leur union
   exacte serait un travail considérable pour un gain nul : CSXCAD superpose des

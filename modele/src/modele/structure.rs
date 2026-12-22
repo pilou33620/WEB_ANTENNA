@@ -240,7 +240,7 @@ pub(super) fn _masse_cachee(doc: &Json, cuivre: &mut Vec<Bloc>, conducteurs: &[J
     // faut deux conducteurs distincts, et la page y met la couche voisine
     // (37-port-auto.js). La prendre pour le plan qui cache la masse
     // retirerait celle d'une antenne coplanaire sur la foi d'un remplissage.
-    if !port["coax"].vrai() && !port["via"].vrai() && matches!(txt(&port["dir"]), "x" | "y") {
+    if !port["via"].vrai() && matches!(txt(&port["dir"]), "x" | "y") {
         return rien;
     }
     let z_de = |nom: &str| conducteurs.iter().rev().find(|c| txt(&c["nom"]) == nom).map(|c| f(&c["z0"]));
@@ -966,72 +966,6 @@ pub fn _emprise_primitive(o: &Json) -> [f64; 6] {
 // openems_script.py) : ce qui en sort n'est plus nomme S, et ne l'est jamais.
 pub const MAX_PORTS: usize = 9; // un reseau 3 x 3
 
-// -- le port coaxial --------------------------------------------------------
-// `AddCoaxialPort` EXISTE DANS L'INTERFACE MATLAB D'openEMS, PAS DANS LES
-// LIAISONS PYTHON 0.0.36 : openEMS/python/openEMS/ports.py n'y definit que
-// LumpedPort, MSLPort, WaveguidePort et RectWGPort. Un port coaxial se
-// construit donc ici a la main, et il est fait de quatre choses :
-//
-//   1. l'ame -- un cylindre plein de rayon a, qui traverse la carte et vient
-//      toucher la couche de l'antenne ;
-//   2. la gaine -- un tube de rayon interieur b, qui vient toucher le plan de
-//      masse et s'arrete la ;
-//   3. le dielectrique du cable entre les deux, de permittivite er_c ;
-//   4. les DEGAGEMENTS -- un disque de rayon b perce dans chaque couche de
-//      cuivre que l'ame traverse, sauf celle a laquelle elle se raccorde.
-//      Sans eux l'ame touche le plan de masse : le port est court-circuite,
-//      le S11 vaut 0 dB, et rien dans le resultat ne dit pourquoi.
-//
-// L'EXCITATION ET LA MESURE NE SE RESSEMBLENT PAS, ET C'EST LA TOUT LE SUJET.
-//
-//   L'EXCITATION est approchee : une CROIX de quatre bras radiaux au bout du
-//   troncon -- +x, -x, +y, -y --, chacun portant une source de champ E dirigee
-//   vers l'exterieur et une resistance de 4.Z0 (quatre en parallele font Z0).
-//   Ce n'est pas le profil exact du mode TEM, qui est continu sur toute la
-//   couronne. Cela n'a aucune importance : tout ce qui n'est pas TEM dans un
-//   coaxial est EVANESCENT en dessous du premier mode superieur, et ce mode-la
-//   (TE11) coupe vers c/(pi.(a+b).racine(er)) -- 25 GHz pour une SMA. Ce qui
-//   n'est pas TEM meurt donc en quelques cellules, bien avant le plan de
-//   mesure.
-//
-//   LA MESURE, elle, est exacte, et c'est pour cela qu'on ne pouvait pas se
-//   contenter d'un port localise : la sonde de courant d'un `LumpedPort` est
-//   un segment place dans le plan PERPENDICULAIRE a l'excitation. Radiale
-//   ici, elle ne peut par construction pas encercler l'ame -- le courant
-//   axial du coaxial ne traverse jamais sa surface, et l'impedance rendue
-//   n'aurait aucun rapport avec celle de la ligne. Le port est donc bati sur
-//   la classe `Port` de base d'openEMS, avec ses propres sondes :
-//
-//     - la TENSION : l'integrale de E le long d'un rayon, de l'ame a la gaine,
-//       dans un plan de mesure a mi-troncon ;
-//     - le COURANT : l'integrale de H sur une BOUCLE FERMEE autour de l'ame,
-//       dans le meme plan. Deux boucles en fait, une de chaque cote du plan,
-//       dont on prend la moyenne : dans une grille de Yee, E et H ne vivent
-//       pas au meme endroit, et ne pas le corriger biaise l'impedance d'une
-//       demi-cellule de ligne.
-//
-// Le plan de mesure est donc a mi-troncon, et les S sont ramenes a la SURFACE
-// DE LA CARTE par un deport de plan de reference -- beta = 2.pi.f.racine(er)/c,
-// exact pour un mode TEM, qui n'est pas disperse.
-pub const COAX_RA: f64 = 0.635; // mm, rayon de l'ame d'une SMA (1,27 mm de diametre)
-pub const COAX_RB: f64 = 2.05; // mm, rayon interieur de la gaine
-pub const COAX_ER: f64 = 2.05; // PTFE
-pub const COAX_EP: f64 = 0.3; // mm, epaisseur de la gaine
-pub const COAX_LONGUEUR: f64 = 3.0; // mm, troncon modelise sous la carte
-
-/// Impedance caracteristique d'un coaxial : 60/racine(er) . ln(b/a).
-///
-/// C'EST LE CHIFFRE QUI PIEGE. Un connecteur dessine « a peu pres » ne fait
-/// pas 50 ohms, et une ligne d'alimentation qui n'a pas l'impedance du port
-/// ajoute sa propre desadaptation a celle de l'antenne : on croit corriger
-/// l'antenne alors qu'on corrige le cable.
-fn _coax_z0(ra: f64, rb: f64, er: f64) -> f64 {
-    if ra <= 0.0 || rb <= ra || er <= 0.0 {
-        return 0.0;
-    }
-    59.9585 / er.sqrt() * (rb / ra).ln()
-}
-
 /// Le conducteur du haut et celui du bas, de deux conducteurs.
 fn haut_bas<'a>(ca: &'a Json, cb: &'a Json) -> (&'a Json, &'a Json) {
     if f(&ca["z0"]) > f(&cb["z0"]) { (ca, cb) } else { (cb, ca) }
@@ -1154,99 +1088,6 @@ fn _port_via(p: &Json, ca: &Json, cb: &Json, conducteurs: &[Json], x: f64, y: f6
     let volume = obj! {"x1" => x + rp, "x2" => x + ri, "y1" => y, "y2" => y,
                        "z1" => cb["z0"].clone(), "z2" => cb["z1"].clone()};
     Ok((via, volume))
-}
-
-/// Le connecteur : ame, gaine, dielectrique, degagements, et la source.
-///
-/// `ca` porte l'ame (la couche de l'antenne), `cb` la gaine (le plan de
-/// masse). Le troncon sort de la carte DU COTE DE LA MASSE : c'est la que se
-/// visse un connecteur, et c'est le seul sens ou la gaine puisse toucher le
-/// plan sans traverser l'antenne.
-fn _port_coaxial(p: &Json, ca: &Json, cb: &Json, conducteurs: &[Json], x: f64, y: f64, k_mm: f64) -> Res<(Json, Json)> {
-    let ra = _nb_pos(&p["ra"], COAX_RA) * k_mm;
-    let rb = _nb_pos(&p["rb"], COAX_RB) * k_mm;
-    let ep = _nb_pos(&p["ep_gaine"], COAX_EP) * k_mm;
-    let er = ou(_nb_pos(&p["er"], COAX_ER), COAX_ER);
-    // `_nb` ET NON `_nb_pos` : une longueur explicitement nulle doit etre
-    // refusee, pas remplacee en silence par le defaut. Absente, elle vaut le
-    // troncon standard ; ecrite a zero, elle est une faute.
-    let lg = _nb(&p["longueur"], COAX_LONGUEUR) * k_mm;
-
-    if rb <= ra {
-        return Err(refus(
-            format!("Le coaxial du port a une gaine (rayon {:.3} mm) qui n'est pas \
-                     plus large que son ame ({:.3} mm).", rb, ra),
-            "L'impedance d'un coaxial vaut 60/racine(er).ln(b/a) : il lui \
-             faut b > a. Une SMA ordinaire donne a = 0,635 et b = 2,05 mm."));
-    }
-    if lg <= 0.0 {
-        return Err(refus(
-            "Le troncon de coaxial a une longueur nulle.",
-            "Donnez-lui quelques millimetres : c'est la ligne de transmission \
-             entre la source et la carte, et le plan de reference des S est a \
-             son extremite."));
-    }
-
-    // Le sens ou sort le connecteur : du cote de la masse.
-    let sens = if f(&cb["z0"]) < f(&ca["z0"]) { -1.0 } else { 1.0 };
-    let z_gaine = if sens < 0.0 { f(&cb["z0"]) } else { f(&cb["z1"]) };
-    let z_bas = z_gaine + sens * lg;
-    // L'ame va du bout du troncon jusqu'a la face exterieure de la couche a
-    // laquelle elle se raccorde : elle traverse donc toute la carte.
-    let z_ame = if sens < 0.0 { f(&ca["z1"]) } else { f(&ca["z0"]) };
-    // LA CROIX D'ALIMENTATION EST AU BOUT DU TRONCON, ET IL N'Y A RIEN
-    // DERRIERE. C'est exactement la disposition d'un port localise : la source
-    // et sa resistance occupent le meme volume, et le cote oppose est le bord
-    // du modele. Un fond metallique pose derriere la source la court-
-    // circuiterait ; pose derriere une charge, il la renverrait a un
-    // court-circuit -- et un port 2 court-circuite au lieu d'etre adapte rend
-    // un S21 qui ne veut rien dire, puisque les S se definissent tous autres
-    // ports FERMES SUR LEUR IMPEDANCE.
-    let z_feed = z_bas;
-    // Le plan de mesure : a mi-troncon. Assez loin de la source pour que les
-    // modes superieurs soient morts, assez loin de la carte pour que le champ
-    // de bord du degagement ne soit pas compte comme de la ligne.
-    let z_mes = 0.5 * (z_bas + z_gaine);
-    // LA BOUCLE DE COURANT EST UN CARRE, ET SES COINS SONT PLUS LOIN QUE SES
-    // COTES. `rm` est son demi-cote : les cotes passent a rm de l'axe, les
-    // coins a rm.racine(2). Au milieu de la couronne -- rm = (a+b)/2 -- les
-    // coins sortaient de la gaine des que b/a < 2,414 : un coaxial a air de
-    // 50 ohms (b/a = 2,3) comptait dans sa boucle une part du courant de
-    // retour de la gaine, et l'impedance lue etait fausse sans que rien le
-    // dise. Le demi-cote est donc pris a mi-chemin entre l'ame et le plus
-    // grand carre qui tienne dans la gaine, b/racine(2).
-    let rb_carre = rb / 2.0f64.sqrt();
-    if ra >= rb_carre {
-        return Err(refus(
-            format!("Le coaxial du port est trop gras pour sa gaine : ame de {:.3} mm \
-                     pour une gaine de {:.3} mm (b/a = {:.2}).", ra, rb, rb / ra),
-            &format!("La sonde de courant est un carre autour de l'ame, qui doit tenir \
-                      dans la gaine : il faut b/a > 1,414, soit Z0 > {:.1} ohms avec \
-                      er = {:.2}. Une SMA ordinaire donne a = 0,635 et b = 2,05 mm.",
-                     _coax_z0(1.0, 2.0f64.sqrt(), er), er)));
-    }
-    let rm = 0.5 * (ra + rb_carre);
-
-    // LES DEGAGEMENTS. Toute couche de cuivre que l'ame traverse doit etre
-    // percee, sauf celle qui la recoit. Celle de la gaine en fait partie : sans
-    // son degagement l'ame touche le plan de masse, et le port est un
-    // court-circuit.
-    let degagements = _degagements(conducteurs, txt(&ca["nom"]), mini(z_ame, z_bas), maxi(z_ame, z_bas), rb);
-
-    let coax = obj! {
-        "ra" => ra, "rb" => rb, "ep_gaine" => ep, "er" => er, "longueur" => lg,
-        "sens" => sens, "z_gaine" => z_gaine, "z_bas" => z_bas, "z_ame" => z_ame,
-        "z_feed" => z_feed, "z_mes" => z_mes, "rm" => rm,
-        "z0_ligne" => _coax_z0(ra, rb, er),
-        "degagements" => degagements,
-    };
-    // Le « volume » declare du port : le bras +x de la croix. Il ne sert qu'a
-    // ce qui regarde tous les ports sans distinction -- le maillage, l'emprise,
-    // la vue 3D. La croix entiere, elle, est ecrite par le script.
-    let volume = obj! {"x1" => x + ra, "x2" => x + rb,
-                       "y1" => y - ra, "y2" => y + ra,
-                       "z1" => z_feed, "z2" => z_feed};
-    Ok((coax, volume))
 }
 
 // ==========================================================================
@@ -1437,7 +1278,12 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
              la position, la largeur de la piste et les deux couches."));
     }
     let genre = ou_texte(_texte(&p["type"], 20), "localise").to_lowercase();
-    let genre = if genre.starts_with("coax") { "coaxial" } else { "localise" };
+    if genre.starts_with("coax") {
+        // un projet d'avant : le calculer en port localise changerait le resultat sans le dire
+        return Err(refus(
+            format!("Le port {} est coaxial, un genre que l'outil n'a plus.", rang),
+            "Reposez-le en deux points a l'etape « Les ports »."));
+    }
     let mut direction = ou_texte(_texte(&p["dir"], 2), "z").to_lowercase();
     if !matches!(direction.as_str(), "x" | "y" | "z") {
         direction = "z".into();
@@ -1466,7 +1312,7 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
     // a rien (`_port_volume_localise` ne lit que `ca`). Le refuser rendait
     // impossible toute antenne coplanaire sur une carte simple face, ou la
     // page n'a pas de couche voisine a proposer.
-    let dans_plan = genre == "localise" && matches!(direction.as_str(), "x" | "y");
+    let dans_plan = matches!(direction.as_str(), "x" | "y");
     if txt(&ca["nom"]) == txt(&cb["nom"]) && !dans_plan {
         return Err(refus(
             format!("Le port {} relie « {} » a elle-meme.", rang, txt(&ca["nom"])),
@@ -1474,15 +1320,9 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
              conducteurs distincts."));
     }
 
-    let mut coax = None;
     let mut via = None;
     let volume;
-    if genre == "coaxial" {
-        let (c, v) = _port_coaxial(p, ca, cb, conducteurs, x, y, k_mm)?;
-        coax = Some(c);
-        volume = v;
-        direction = "x".into(); // la source est radiale, selon +x
-    } else if direction == "z" && p["via"].vrai() {
+    if direction == "z" && p["via"].vrai() {
         let (c, v) = _port_via(p, ca, cb, conducteurs, x, y, k_mm)?;
         via = Some(c);
         volume = v;
@@ -1504,7 +1344,7 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
     let mut out = obj! {
         "n" => rang,
         "nom" => ou_texte(_texte(&p["nom"], 40), format!("port {}", rang)),
-        "type" => genre,
+        "type" => "localise",
         "dir" => direction,
         "x" => x, "y" => y, "w" => w, "l" => l,
         "R" => _nb_pos(&p["R"], 50.0),
@@ -1521,17 +1361,12 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
     // LE SENS DE L'EXCITATION : de la cote basse a la cote haute, ou l'inverse
     // si le port a ete pique dans l'autre sens. Le S11 n'en depend pas ; le
     // signe d'un S21 et la phase d'un reseau, si.
-    if p["inverse"].vrai() && coax.is_none() {
+    if p["inverse"].vrai() {
         poser(&mut out, "inverse", true);
     }
-    if let Some(coax) = coax {
-        poser(&mut out, "coax", coax);
-    } else if let Some(via) = via {
+    if let Some(via) = via {
         poser(&mut out, "via", via); // ni ligne declaree ni MSLPort : la source est sur l'autre face
     } else {
-        // UN COAXIAL NE DECLARE PAS DE LIGNE : il porte deja son propre deport
-        // de plan de reference, ramene a la surface de la carte, et empiler un
-        // second desembedage par-dessus reviendrait a compter deux fois.
         let ligne = _ligne_alim(p, ca, cb, dielectriques, k_mm, rang)?;
         // Deux ESSAIS pour l'ecart de +1 % du MSLPort (HISTORIQUE.md, § 1) :
         // « maillage » pose les lignes du MSLPort sous un port localise (c'est
@@ -1658,23 +1493,14 @@ pub(super) fn _retards(ports: &mut [Json], bande: &Json) {
     }
 }
 
-/// Ce qu'un port ajoute a l'emprise. Un connecteur coaxial sort de la
-/// carte : une boite d'air mesuree sans lui le laisserait DANS la PML --
-/// c'est-a-dire hors du calcul, sans que rien ne le dise.
+/// Ce qu'un port ajoute a l'emprise.
 pub(super) fn _emprise_port(p: &Json) -> [f64; 6] {
-    let c = &p["coax"];
     let v = &p["via"];
     if v.vrai() {
         let r = f(&v["ri"]);
         return [f(&p["x"]) - r, f(&p["y"]) - r, f(&v["z0"]), f(&p["x"]) + r, f(&p["y"]) + r, f(&v["z1"])];
     }
-    if !c.vrai() {
-        return [f(&p["x1"]), f(&p["y1"]), f(&p["z1"]), f(&p["x2"]), f(&p["y2"]), f(&p["z2"])];
-    }
-    let r = f(&c["rb"]) + f(&c["ep_gaine"]);
-    let zs = [f(&c["z_bas"]), f(&c["z_gaine"]), f(&c["z_ame"])];
-    [f(&p["x"]) - r, f(&p["y"]) - r, min_de(zs),
-     f(&p["x"]) + r, f(&p["y"]) + r, max_de(zs)]
+    [f(&p["x1"]), f(&p["y1"]), f(&p["z1"]), f(&p["x2"]), f(&p["y2"]), f(&p["z2"])]
 }
 
 // ==========================================================================

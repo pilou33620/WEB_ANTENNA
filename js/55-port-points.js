@@ -31,9 +31,8 @@ const PTS={i:0, seul:false, retour:"pres"};
 /* --------------------------------------------------------------------------
    Lire et écrire les deux points d'un port
    -------------------------------------------------------------------------- */
-/* Comment ce port se saisit : « points », « cpw », « coaxial » ou « localise ». */
+/* Comment ce port se saisit : « points », « cpw » ou « localise ». */
 function antSaisie(p){
-  if(p.type==="coaxial")return "coaxial";
   if(p.dir!=="z"&&p.cpw===true)return p.saisie==="localise"?"localise":"cpw";
   if(p.dir==="z"&&p.nappe)return "localise";
   return p.saisie||"localise";
@@ -43,8 +42,7 @@ function antSaisie(p){
    l'a pas été, il n'est plus « posé ». */
 function antGenrePoser(p,g){
   const cpw=p.cpw===true&&p.dir!=="z";
-  p.type=g==="coaxial"?"coaxial":"localise";
-  if(g!=="coaxial")p.saisie=g;
+  p.saisie=g;
   antPtsFinir();
   antPortSimple(p); p.nappe="";
   if(g==="cpw"||cpw){ p.pose=false; p.cpw=g==="cpw"; p.dir=p.cpw?"x":"z"; }
@@ -499,7 +497,7 @@ function antPortBloque(){
   if(ANT.netMasse<0)return "";                 // masse inconnue : le verdict ne peut pas trancher
   for(let i=0;i<ANT.ports.length;i++){
     const p=ANT.ports[i];
-    if(!(p.type!=="coaxial"&&((p.via&&p.dir==="z")||antSaisie(p)==="cpw")))continue;
+    if(!((p.via&&p.dir==="z")||antSaisie(p)==="cpw"))continue;
     const d=antPortVerdict(p).find(v=>v.ok===false);
     if(d)return "Port "+(i+1)+" : "+d.t;
   }
@@ -631,7 +629,6 @@ function antCoupeDessiner(){
     if(x<g.W&&x+2*l*g.Ex>g.x0)c.fillRect(Math.max(g.x0,x),Math.min(a,b),2*l*g.Ex,Math.abs(b-a));
   }
   ANT.ports.forEach(function(p){
-    if(p.type==="coaxial")return;
     const pts=antPts(p), teinte=p.pose?(p.excite?"#f2c744":"#8fb8d8"):"#e8443a";
     const la=t=>Math.abs(enX?t.y-o.y:t.x-o.x)<0.05/antKmm(), ou=t=>({x:px(enX?t.x:t.y),y:cote(t.c)});
     c.strokeStyle=c.fillStyle=teinte; c.lineWidth=2;

@@ -114,32 +114,15 @@ verifie("on ne peut pas retirer le dernier port",
         antPortRetirer(0)===false&&ANT.ports.length===1);
 
 const d=antPortDoc(ANT.ports[0],0);
-verifie("un port localise n'emporte pas les cotes d'un coaxial",
-        d.ra===undefined&&d.type==="localise");
+verifie("un port localise se dit localise", d.type==="localise");
 /* La forme de la source part au solveur, ligne d'alimentation declaree ou non. */
 for(const lg of [{ligne_d:0,ligne_w:0},{ligne_d:5,ligne_w:1}]){
   const f=o=>antPortDoc(Object.assign({},ANT.ports[0],lg,o),0), n=lg.ligne_d?"avec":"sans";
   verifie("nappe et coplanaire partent au solveur, "+n+" ligne declaree",
           f({dir:"z",nappe:"y"}).nappe==="y"&&f({dir:"x",cpw:true}).cpw===true);
-  verifie("... chacun dans son orientation, jamais sur un coaxial",
-          f({dir:"x",nappe:"y"}).nappe===undefined&&f({dir:"z",cpw:true}).cpw===undefined&&
-          f({type:"coaxial",dir:"z",nappe:"y"}).nappe===undefined);
+  verifie("... chacun dans son orientation",
+          f({dir:"x",nappe:"y"}).nappe===undefined&&f({dir:"z",cpw:true}).cpw===undefined);
 }
-ANT.ports[0].type="coaxial";
-const dc=antPortDoc(ANT.ports[0],0);
-verifie("un port coaxial les emporte",
-        dc.ra===0.635&&dc.rb===2.05&&dc.er===2.05&&dc.longueur===3);
-
-/* 60/racine(2,05).ln(2,05/0,635) = 49,1 ohms : une SMA ordinaire. La page
-   calcule cette valeur PENDANT qu'on tape les rayons, parce qu'un connecteur
-   qui ne fait pas 50 ohms ajoute sa desadaptation a celle de l'antenne. */
-verifie("l'impedance du coaxial est calculee aussi cote page",
-        Math.abs(antCoaxZ0(ANT.ports[0])-49.08)<0.1,
-        antCoaxZ0(ANT.ports[0]).toFixed(2));
-verifie("une gaine plus etroite que l'ame ne rend pas un nombre",
-        antCoaxZ0({ra:2,rb:1,er:2.05})===0);
-ANT.ports[0].type="localise";
-
 console.log("");
 console.log("2. Le balayage");
 ANT.balayage={actif:true,source:"",nom:"",min:10,max:11,pas:0.25,points:[]};
@@ -3002,28 +2985,6 @@ charger("36-port-verdict.js");
           b[0].touche==="antenne"&&b[1].touche==="masse"&&
           Math.abs(b[0].x-5)<1e-9&&Math.abs(b[1].x-5.2)<1e-9, JSON.stringify(b));
 
-  /* Le coaxial : l'âme sur l'antenne, la gaine sur la masse, tout autour. */
-  CU={blocs:[{couche:"L1",polys:[R(0,0,10,20)]},
-             {couche:"L2",polys:[R(-10,-10,30,30,true)]}],vias:[]};
-  const cx=(o)=>port(Object.assign({type:"coaxial",x:5,y:10,ra:0.635,rb:2.05,
-                                    ep_gaine:0.3},o));
-  v=antPortVerdict(cx());
-  verifie("coaxial franc : âme sur l'antenne, gaine sur la masse",
-          v.length===2&&v.every(d=>d.ok===true), JSON.stringify(v));
-  v=antPortVerdict(cx({x:15}));
-  verifie("coaxial hors de l'antenne : l'âme dans le vide, ✗",
-          graves(v).some(t=>/Âme sur « L1 » : dans le vide/.test(t)),
-          JSON.stringify(v));
-  v=antPortVerdict(cx({y:28.5}));
-  verifie("coaxial au bord du plan : la gaine ne touche la masse qu'en partie",
-          avertis(v).some(t=>/qu'en partie|sur une partie/.test(t)),
-          JSON.stringify(v));
-  CU.blocs[1]={couche:"L2",polys:[R(-10,-10,30,30,true,[[0,5,10,15]])]};
-  v=antPortVerdict(cx());
-  verifie("coaxial dans une réserve de masse : la gaine dans le vide, ✗",
-          graves(v).some(t=>/aucun cuivre retenu sur son tour/.test(t)),
-          JSON.stringify(v));
-
   /* La recherche qui echoue ne garde rien du clic precedent. */
   Object.assign(ANT.port,{pose:true,type:"localise",de:"L1",a:"L3",
                           dir:"x",ecart:0.3,x:50,y:50});
@@ -3414,6 +3375,23 @@ await prjEnregistrer("C");
 verifie("le projet ouvert et un nom neuf ne demandent rien",
         question===""&&envois.length===3&&envois[1].ecraser===true&&!envois[2].ecraser);
 delete window.confirm;
+
+/* UN PROJET D'AVANT À PORT COAXIAL : le port est à reposer, et c'est dit. */
+{
+  extraire("28-projet.js","prjAntAppliquer");
+  extraire("28-projet.js","prjFormesDerouler");
+  extraire("28-projet.js","prjNombre");
+  const avant=Object.assign({},ANT), dits=[], avisAvant=global.prjAvis;
+  global.prjAvis=(e,titre)=>dits.push(titre);
+  prjAntAppliquer({ports:[{type:"localise",pose:true,x:1,y:2,de:"L1",a:"L2",excite:true},
+                          {type:"coaxial",pose:true,x:3,y:4,de:"L1",a:"L2",R:75,ra:0.6,rb:2}]});
+  const [n,c]=ANT.ports;
+  verifie("ancien projet : le port coaxial est a reposer, son impedance gardee",
+          c.type==="localise"&&c.pose===false&&c.R===75&&c.saisie==="points", JSON.stringify(c));
+  verifie("... l'autre port n'a pas bouge, et l'avis nomme le bon", n.pose===true&&n.x===1&&
+          dits.length===1&&/port 2$/.test(dits[0]), dits.join());
+  Object.assign(ANT,avant); global.prjAvis=avisAvant;
+}
 
 /* SERVEUR ARRÊTÉ : l'avis offre une copie complète, qui se rouvre ; un refus
    du serveur n'en offre pas. */

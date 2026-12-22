@@ -279,10 +279,6 @@ function rapCollecterDonnees(){
       R: p.R != null ? p.R : 50,
       w: p.w || 0,
       l: p.l || 0,
-      ra: p.ra || 0,
-      rb: p.rb || 0,
-      er: p.er || 1,
-      z0_coax: (p.type === "coaxial" && typeof antCoaxZ0 === "function") ? antCoaxZ0(p) : 50,
       ligne: p.ligne || ((p.ligne_d > 0 && p.ligne_w > 0) ? { d: p.ligne_d, w: p.ligne_w } : null)
     });
   });
@@ -389,7 +385,7 @@ function rapCollecterDonnees(){
    python/openems_modele.py), la première règle qui répond l'emporte.
    ============================================================================= */
 const RAP_AVIS_ETAPE = [
-  [/port|ame |gaine|coaxial|degagement|tableau s/i, "port"],
+  [/port|tableau s/i, "port"],
   [/cuivre modelise|cuivre suppose|pertes|debye|empilage|valeurs completees/i, "empilage"],
   [/piece/i, "objets"],
   [/impulsion|garde-fou|enregistrement/i, "calcul"],
@@ -940,7 +936,7 @@ function rapGenererHtml(d, diags){
       h += '          <td class="mono">' + p.n + '</td>';
       h += '          <td class="highlight">' + rapEscHtml(p.nom) + '</td>';
       h += '          <td><span class="rap-badge-mini ' + (p.excite ? "rap-badge-cuivre" : "rap-badge-die") + '">' + (p.excite ? "EXCITÉ" : "CHARGE 50 Ω") + '</span></td>';
-      h += '          <td>' + (p.type === "coaxial" ? "Coaxial (ra=" + rapNb(p.ra, 3) + ", rb=" + rapNb(p.rb, 3) + " mm)" : "Localisé (" + rapNb(p.w, 2) + "×" + rapNb(p.l, 2) + " mm)") + '</td>';
+      h += '          <td>' + "Localisé (" + rapNb(p.w, 2) + "×" + rapNb(p.l, 2) + " mm)" + '</td>';
       h += '          <td class="num mono">' + rapNb(p.x, 3) + ', ' + rapNb(p.y, 3) + ' mm</td>';
       h += '          <td>' + rapEscHtml(p.de) + ' → ' + rapEscHtml(p.a) + ' (' + p.dir + ')</td>';
       h += '          <td>' + (p.ligne && p.ligne.d > 0 ? "Ruban d=" + rapNb(p.ligne.d, 2) + " mm (w=" + rapNb(p.ligne.w, 2) + " mm)" : "Aucun") + '</td>';
@@ -1153,7 +1149,7 @@ function rapGenererMarkdown(d, diags){
   // 5. Ports
   L.push("## 5. Ports & Excitation");
   d.ports.forEach(function(p){
-    L.push("- Port " + p.n + " (" + p.nom + ") : " + (p.excite ? "EXCITÉ" : "CHARGE 50 Ω") + ", type " + p.type + ", position (" + rapNb(p.x, 3) + ", " + rapNb(p.y, 3) +  " mm), " + ((p.dir === "x" || p.dir === "y") && p.type !== "coaxial" ? "dans le plan de " + p.de + " (" + p.dir + ")" : "de " + p.de + " à " + p.a));
+    L.push("- Port " + p.n + " (" + p.nom + ") : " + (p.excite ? "EXCITÉ" : "CHARGE 50 Ω") + ", type " + p.type + ", position (" + rapNb(p.x, 3) + ", " + rapNb(p.y, 3) +  " mm), " + (p.dir === "x" || p.dir === "y" ? "dans le plan de " + p.de + " (" + p.dir + ")" : "de " + p.de + " à " + p.a));
   });
   L.push("");
 

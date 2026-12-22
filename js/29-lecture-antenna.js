@@ -163,12 +163,7 @@ const LECTURE_ANTENNA = (function(){
                     "de « " + propre(p.de || "?") + " » a « " + propre(p.a || "?") + " »",
                     "direction " + p.dir,
                     "R = " + nbp(p.R, 1) + " ohm"];
-      if(p.type === "coaxial")
-        bits.push("ame " + nbp(p.ra, 3) + " / gaine " + nbp(p.rb, 3) + " " + u +
-                  ", er = " + nbp(p.er, 3) + ", Z0 = " +
-                  nbp(antCoaxZ0(p), 1) + " ohm");
-      else
-        bits.push("empreinte " + nbp(p.w, 4) + " x " + nbp(p.l, 4) + " " + u);
+      bits.push("empreinte " + nbp(p.w, 4) + " x " + nbp(p.l, 4) + " " + u);
       if(p.ligne_d > 0 && p.ligne_w > 0)
         bits.push("desembedage : ligne de " + nbp(p.ligne_d, 3) + " " + u +
                   " de long, " + nbp(p.ligne_w, 3) + " " + u + " de large");

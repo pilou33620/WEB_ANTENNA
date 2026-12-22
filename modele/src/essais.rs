@@ -237,6 +237,9 @@ fn banc_formules_et_textes() {
     let refus = |doc: &str| normaliser(&json_depuis_texte(doc).unwrap()).unwrap_err();
     assert_eq!(refus("[]").message, "Document JSON (objet) attendu.");
     assert_eq!(refus("{}").message, "Empilage absent du document.");
+    // un document d'avant, a port coaxial : refuse, jamais calcule en port localise
+    let ancien = lire("essais/cas/banc-0001.json").replace(r#""type": "localise""#, r#""type": "coaxial""#);
+    assert_eq!(refus(&ancien).message, "Le port 1 est coaxial, un genre que l'outil n'a plus.");
     assert_eq!(modele::balayage(&json("essais/cas/banc-0001.json")).unwrap_err().message,
                "Un balayage demande au moins deux points (0 recu).");
     assert_eq!(modele::tableau_s(&json("essais/cas/banc-0001.json")).unwrap_err().message,

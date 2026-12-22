@@ -368,6 +368,13 @@ function prjAntAppliquer(a){
      port excité — deux excitations, ou aucune, et le serveur refuse tout. */
   if(Array.isArray(a.ports)&&a.ports.length){
     ANT.ports=a.ports.slice(0,9).map(p=>Object.assign(antPortNeuf(false),p));
+    /* Le genre coaxial n'existe plus : le port garde sa place dans la liste et
+       son impédance, mais il est à reposer — le calculer autrement sans le
+       dire changerait le S₁₁ du projet. */
+    const coax=ANT.ports.map((p,i)=>p.type==="coaxial"?i+1:0).filter(Boolean);
+    for(const i of coax)Object.assign(ANT.ports[i-1],{type:"localise",saisie:"points",dir:"z",pose:false});
+    if(coax.length)prjAvis("partiel","Port coaxial à reposer : port "+coax.join(", "),
+      "Ce genre de port n'existe plus dans l'outil. Reposez-le en deux points à l'étape « Les ports ».");
     if(!ANT.ports.some(p=>p.excite))ANT.ports[0].excite=true;
     ANT.portActif=Math.min(Math.max(0,a.portActif|0),ANT.ports.length-1);
   }

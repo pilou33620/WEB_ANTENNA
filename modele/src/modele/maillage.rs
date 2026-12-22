@@ -793,7 +793,7 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         }
         let v = &p["via"];
         if v.vrai() {
-            // Rond dans une grille carree, comme le coaxial : une ligne sur
+            // Rond dans une grille carree : une ligne sur
             // chaque rayon et sur l'axe, deux dans l'anneau de la source.
             let (px, py_, rp, ri) = (f(&p["x"]), f(&p["y"]), f(&v["rp"]), f(&v["ri"]));
             for (obl, fond, c) in [(&mut x_obl, &mut x, px), (&mut y_obl, &mut y, py_)] {
@@ -806,35 +806,6 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
                 }
             }
         }
-        let c = &p["coax"];
-        if !c.vrai() {
-            continue;
-        }
-        // LE COAXIAL EST UNE GEOMETRIE RONDE DANS UNE GRILLE CARREE, et c'est
-        // la seule facon de la rater : si aucune ligne ne tombe sur le rayon
-        // de l'ame, le cylindre est rendu par les cellules qui l'approchent --
-        // une ame de 0,635 mm dans une maille de 1 mm devient un carre de
-        // 1 mm, ou disparait. On pose donc une ligne sur CHAQUE rayon, des
-        // deux cotes de l'axe, plus trois lignes dans la couronne isolante :
-        // c'est elle qui porte le champ du mode TEM.
-        let (px, py_, ra, rb) = (f(&p["x"]), f(&p["y"]), f(&c["ra"]), f(&c["rb"]));
-        for r in [ra, f(&c["rm"]), rb, rb + f(&c["ep_gaine"])] {
-            x_obl.extend([px - r, px + r]);
-            y_obl.extend([py_ - r, py_ + r]);
-        }
-        x_obl.push(px);
-        y_obl.push(py_);
-        let pas = (rb - ra) / 3.0;
-        for i in [1.0, 2.0] {
-            x.extend([px - ra - i * pas, px + ra + i * pas]);
-            y.extend([py_ - ra - i * pas, py_ + ra + i * pas]);
-        }
-        // Le fond du connecteur, le plan de la source et la sortie de carte :
-        // trois cotes en z qu'un glissement d'une demi-cellule fausserait,
-        // puisque c'est la longueur du troncon qui transforme l'impedance.
-        let (z_bas, z_gaine) = (f(&c["z_bas"]), f(&c["z_gaine"]));
-        z_obl.extend([z_bas, f(&c["z_mes"]), z_gaine, f(&c["z_ame"])]);
-        z.extend(_lignes(mini(z_bas, z_gaine), maxi(z_bas, z_gaine), res_die));
     }
 
     // -- les aretes des objets hors carte ------------------------------------
@@ -1211,7 +1182,7 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
         // une ligne : ce sont ses deux bornes, x1/x2 ou y1/y2, qui y tombent.
         // Le coller deplacait le centre d'une demi-fente et criait a la face
         // perdue -- 0,1075 mm sur le point de test de P01x274PCB-C.xml.
-        if !p["coax"].vrai() && !p["via"].vrai() && matches!(txt(&p["dir"]), "x" | "y") {
+        if !p["via"].vrai() && matches!(txt(&p["dir"]), "x" | "y") {
             let dir = txt(&p["dir"]).to_string();
             cotes.retain(|cv| cv.0 != dir);
         }
@@ -1237,15 +1208,6 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
                                   ("t1", en_travers), ("t2", en_travers),
                                   ("z_ruban", &mz), ("z_masse", &mz)] {
                 coller(q, cle, lignes);
-            }
-        }
-        if !p["coax"].vrai() {
-            continue;
-        }
-        let c = champ(p, "coax");
-        for cle in ["z_bas", "z_mes", "z_gaine", "z_ame"] {
-            if c.get(cle).is_some() {
-                coller(c, cle, &mz);
             }
         }
     }

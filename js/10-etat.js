@@ -245,11 +245,6 @@ function antPortNeuf(exc){
           /* La phase d'excitation, en degrés, à la fréquence visée. Elle ne
              compte que dans un réseau — plusieurs ports excités ensemble. */
           phase:0,
-          /* Le connecteur, quand `type` vaut « coaxial ». Ce sont les cotes
-             d'une SMA ordinaire : âme de 1,27 mm de diamètre, diélectrique
-             PTFE de 4,1 mm, ce qui donne 49 Ω — un coaxial n'est à 50 Ω que
-             par le rapport de ses deux rayons. */
-          ra:0.635, rb:2.05, er:2.05, ep_gaine:0.3, longueur:3,
           /* La ligne d'alimentation DÉCLARÉE entre le port et le pied de
              l'antenne. Zéro veut dire « non déclarée », et c'est le défaut :
              l'impédance est alors lue là où le port est posé, sans rien
@@ -324,39 +319,6 @@ function antPortAjouter(){
   return true;
 }
 
-/* LES CONNECTEURS COURANTS, en millimètres. Ce sont des coaxiaux à 49 – 50 Ω
-   de même âme que le connecteur, diélectrique PTFE : la vraie pièce a ses
-   propres cotes et sa propre matière, ce modèle n'en garde que l'âme et
-   l'impédance — ce que la carte voit. */
-const ANT_COAX_TYPES=[
-  {id:"sma",  nom:"SMA traversant — âme 1,27 mm", ra:0.635, rb:2.05,  er:2.05},
-  {id:"mmcx", nom:"MMCX — âme 0,8 mm",            ra:0.4,   rb:1.3,   er:2.05},
-  {id:"ufl",  nom:"U.FL / MHF1 — âme 0,5 mm",     ra:0.25,  rb:0.81,  er:2.05},
-  {id:"sonde",nom:"Via ou sonde de test — 0,3 mm",ra:0.15,  rb:0.49,  er:2.05}
-];
-function antCoaxType(p){
-  const k=antKmm();
-  const t=ANT_COAX_TYPES.find(t=>Math.abs(p.ra*k-t.ra)<1e-3&&Math.abs(p.rb*k-t.rb)<1e-3&&Math.abs(p.er-t.er)<1e-3);
-  return t?t.id:"";
-}
-function antCoaxPoser(p,id){
-  const t=ANT_COAX_TYPES.find(t=>t.id===id), k=antKmm();
-  if(!t)return;
-  p.ra=+(t.ra/k).toFixed(5); p.rb=+(t.rb/k).toFixed(5); p.er=t.er;
-}
-
-/* UN COAXIAL S'ENFILE DANS UNE PASTILLE OU UN PERÇAGE : le clic se recale sur
-   le centre le plus proche, à moins d'un millimètre. Au-delà, on garde le
-   point cliqué — c'est qu'il n'y a pas de pastille, et on ne devine pas. */
-function antCoaxAccrocher(wx,wy){
-  const r=1/antKmm();
-  let mieux=null;
-  const voir=function(x,y){ const d=Math.hypot(x-wx,y-wy); if(d<=r&&(!mieux||d<mieux.d))mieux={x:x,y:y,d:d}; };
-  for(const t of (V.modele&&V.modele.percages)||[])voir(t.x,t.y);
-  for(const c of V.couches||[])if(c.cuivre)for(const q of c.pads)voir(q.x,q.y);
-  return mieux;
-}
-
 function antPortRetirer(i){
   if(ANT.ports.length<2)return false;
   const partait=ANT.ports[i].excite;
@@ -366,24 +328,16 @@ function antPortRetirer(i){
   return true;
 }
 
-/* Le document décrit un port. Les champs du coaxial n'y sont que s'il en est
-   un : un document qui porterait un rayon d'âme sur un port localisé
-   laisserait croire qu'il compte pour quelque chose. */
+/* Le document décrit un port. */
 function antPortDoc(p,i){
   const d={type:p.type||"localise", nom:"port "+(i+1),
            dir:p.dir, x:p.x, y:p.y, w:p.w, l:p.l, ecart:p.ecart,
            R:p.R, de:p.de, a:p.a, excite:!!p.excite, pose:!!p.pose,
            phase:+p.phase||0};
-  if(p.type==="coaxial"){
-    d.ra=p.ra; d.rb=p.rb; d.er=p.er;
-    d.ep_gaine=p.ep_gaine; d.longueur=p.longueur;
-  }else if(p.via&&p.dir==="z"){
+  if(p.via&&p.dir==="z"){
     /* pas de ligne déclarée : la source est au bout du via, sur une autre couche */
     d.via={percage:p.via.percage, pastille:p.via.pastille, isolement:p.via.isolement};
   }else if(p.ligne_d>0&&p.ligne_w>0){
-    /* UN COAXIAL N'EN DÉCLARE PAS : il porte déjà son propre déport de plan
-       de référence, ramené à la surface de la carte, et en empiler un second
-       reviendrait à compter deux fois. */
     d.ligne={longueur:p.ligne_d, largeur:p.ligne_w};
     // le MSLPort seul : l'essai « maillage » est devenu le défaut, « grossier » n'a servi qu'à la campagne
     if(p.msl===true)d.msl=true;
@@ -391,22 +345,10 @@ function antPortDoc(p,i){
   /* Deux formes de source expérimentales : la nappe (port vertical étalé
      en travers de la piste) et le port coplanaire à deux bras. Elles ne
      dépendent pas de la ligne déclarée. */
-  if(p.type!=="coaxial"){
-    if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
-    if(p.dir!=="z"&&p.cpw===true){ d.cpw=true; if(p.ecart2>0)d.ecart2=p.ecart2; }
-    if(p.inverse)d.inverse=true;
-  }
+  if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
+  if(p.dir!=="z"&&p.cpw===true){ d.cpw=true; if(p.ecart2>0)d.ecart2=p.ecart2; }
+  if(p.inverse)d.inverse=true;
   return d;
-}
-
-/* L'impédance caractéristique d'un coaxial : 60/√εr · ln(b/a). Calculée aussi
-   côté page, et pas seulement au serveur, parce qu'elle doit s'afficher
-   PENDANT qu'on tape les rayons — un connecteur qui ne fait pas 50 Ω ajoute sa
-   désadaptation à celle de l'antenne, et on croit alors corriger l'antenne
-   alors qu'on corrige le câble. */
-function antCoaxZ0(p){
-  if(!(p.ra>0)||!(p.rb>p.ra)||!(p.er>0))return 0;
-  return 59.9585/Math.sqrt(p.er)*Math.log(p.rb/p.ra);
 }
 
 /* LA DURÉE D'UN CALCUL, CELLE DU SERVEUR (`duree_estimee`,

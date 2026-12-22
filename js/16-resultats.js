@@ -1649,7 +1649,7 @@ function antExportS1p(){
   const l=[
     "! Antenne openEMS — "+(V.fichier||"antenne"),
     "! "+new Date().toISOString(),
-    "! port "+(p.type==="coaxial"?"coaxial":"localise")+" "+p.de+" -> "+p.a+
+    "! port localise "+p.de+" -> "+p.a+
       ", R = "+p.R+" ohms",
     "# HZ S RI R "+p.R
   ];

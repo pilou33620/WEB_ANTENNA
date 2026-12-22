@@ -335,47 +335,6 @@ fn port_en_nappe_et_port_coplanaire() {
 }
 
 #[test]
-fn port_coaxial() {
-    let (m, s) = generer(&doc("banc-0056"));
-    let c = &m["port"]["coax"];
-    let x = roxmltree::Document::parse(&s.xml).unwrap();
-    // la croix : quatre resistances de 4.Z0 en parallele, quatre sources
-    let z0 = xml::lit(c["z0_ligne"].as_f64().unwrap(), 4);
-    assert_eq!(attributs(&s.xml, "LumpedElement", "R"), vec![xml::nb(4.0 * z0); 4]);
-    assert_eq!(noms(&s.xml, "Excitation").len(), 4);
-    assert_eq!(attributs(&s.xml, "Excitation", "Excite"), ["1,0,0", "-1,0,0", "0,1,0", "0,-1,0"]);
-    // une tension radiale, deux boucles de courant de normale z qui encadrent le plan de tension
-    assert_eq!(noms(&s.xml, "ProbeBox"), ["port_ut_1", "port_it_1A", "port_it_1B"]);
-    assert_eq!(attributs(&s.xml, "ProbeBox", "NormDir"), ["-1", "2", "2"]);
-    let z_de = |nom: &str| -> f64 {
-        x.descendants().find(|n| n.attribute("Name") == Some(nom)).unwrap().descendants().find(|n| n.has_tag_name("P1")).unwrap().attribute("Z").unwrap().parse().unwrap()
-    };
-    let (zu, za, zb) = (z_de("port_ut_1"), z_de("port_it_1A"), z_de("port_it_1B"));
-    assert!(za < zu && zu < zb && (zu - c["z_mes"].as_f64().unwrap()).abs() < 1e-6);
-    // LA BOUCLE DE COURANT EST UN CARRE entre l'ame et la gaine
-    let rm = c["rm"].as_f64().unwrap();
-    assert!(rm > c["ra"].as_f64().unwrap() && rm * 2f64.sqrt() < c["rb"].as_f64().unwrap() + 1e-9);
-    // LE DEGAGEMENT PASSE AU-DESSUS DU CUIVRE (12) et sous le connecteur (20) ; c'est une
-    // SURFACE, comme la feuille qu'il perce, et il se remplit du substrat voisin
-    let core = x.descendants().find(|n| n.attribute("Name") == Some("CORE")).unwrap();
-    let deg: Vec<_> = core.descendants().filter(|n| n.has_tag_name("Polygon")).collect();
-    assert_eq!((deg.len(), deg[0].attribute("Priority"), deg[0].attribute("QtyVertices")), (1, Some("15"), Some("24")));
-    assert!(!s.xml.contains("coax_air"));
-    assert_eq!(attributs(&s.xml, "CylindricalShell", "Priority"), ["20"]);
-    // l'impedance de reference est celle de la ligne, et le plan est ramene a la carte
-    match &s.ports[0].genre {
-        GenrePort::Coaxial { z0: z, er, deport } => {
-            assert_eq!((*z, *er), (z0, xml::lit(c["er"].as_f64().unwrap(), 4)));
-            assert!((deport - (c["z_mes"].as_f64().unwrap() - c["z_gaine"].as_f64().unwrap()).abs()).abs() < 1e-5);
-        }
-        g => panic!("{g:?}"),
-    }
-    // en volume, le degagement est extrude comme le cuivre
-    let (_, v) = generer(&avec(doc("banc-0056"), "modele_cuivre", "volume".into()));
-    assert!(v.xml.contains("<LinPoly Priority=\"15\""));
-}
-
-#[test]
 fn port_microruban() {
     let (m, s) = generer(&doc("banc-0100"));
     let q = &m["port"]["msl"];

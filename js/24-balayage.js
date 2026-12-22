@@ -56,13 +56,8 @@ function balSources(){
               chemin:"ports."+i+".x"});
     out.push({id:"p"+i+".y", nom:n+"Y",        unite:u, valeur:p.y,
               chemin:"ports."+i+".y"});
-    if(p.type==="coaxial"){
-      out.push({id:"p"+i+".rb", nom:n+"rayon de gaine", unite:u, valeur:p.rb,
-                chemin:"ports."+i+".rb"});
-    }else{
-      out.push({id:"p"+i+".w", nom:n+"largeur", unite:u, valeur:p.w,
-                chemin:"ports."+i+".w"});
-    }
+    out.push({id:"p"+i+".w", nom:n+"largeur", unite:u, valeur:p.w,
+              chemin:"ports."+i+".w"});
   });
 
   /* L'empilage : les deux nombres qu'aucun fichier ne porte, et dont on a

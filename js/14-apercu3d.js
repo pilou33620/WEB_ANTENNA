@@ -651,12 +651,6 @@ function ant3dTube(a,b,r,mat,T){
    flèche est couchée alors qu'on croyait l'avoir posé debout est une faute
    qu'aucun chiffre du panneau ne montre.
 
-   LE CONNECTEUR COAXIAL SE DESSINE EN ENTIER, et c'est ici qu'il sert le
-   plus : l'âme, la gaine et le tronçon qui sort sous la carte sont
-   précisément ce qu'on ne voit pas en 2D. Un tronçon qui plonge dans la PML
-   — c'est-à-dire hors du calcul — saute aux yeux vu de côté, et de nulle
-   part ailleurs.
-
    Les ports en charge sont plus pâles que celui qui excite : le S₁₁ est
    celui du vif. */
 function ant3dPorts(m,T){
@@ -703,18 +697,6 @@ function ant3dPorts(m,T){
       const vide=new THREE.MeshLambertMaterial({color:0x9aa6b2,transparent:true,opacity:0.25,depthWrite:false});
       for(const q of v.degagements)ant3dTube([p.x,p.y,q.z0-0.003],[p.x,p.y,q.z1+0.003],v.ri,vide,T);
     }
-
-    const k=p.coax;
-    if(!k)return;
-    /* L'âme : du bout du tronçon jusqu'à la couche qu'elle alimente, en
-       traversant toute la carte. */
-    ant3dTube([p.x,p.y,k.z_bas],[p.x,p.y,k.z_ame],k.ra,
-              new THREE.MeshLambertMaterial({color:0xd8b55a}),T);
-    /* La gaine : dessinée par son cylindre extérieur en transparence — ce
-       qui compte ici est son emprise et sa longueur, pas son épaisseur. */
-    ant3dTube([p.x,p.y,k.z_bas],[p.x,p.y,k.z_gaine],k.rb+k.ep_gaine,
-              new THREE.MeshLambertMaterial({color:0x9aa6b2,
-                transparent:true,opacity:0.30}),T);
   });
 }
 

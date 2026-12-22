@@ -963,16 +963,14 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     let masse = _masse_cachee(doc, &mut cuivre, &conducteurs, &mut vias, &ports);
     n_polys -= masse.retires.iter().map(|(_, n)| *n).sum::<i64>();
     let (conducteurs, dielectriques, empilage_reduit) = _reduire_empilage(conducteurs, dielectriques, &cuivre, &vias, &ports);
-    // UN DEGAGEMENT NE PERCE QUE CE QUI EXISTE. Ceux du coaxial ont ete poses
+    // UN DEGAGEMENT NE PERCE QUE CE QUI EXISTE. Ceux d'un via ont ete poses
     // sur l'empilage entier, avant la fusion : une couche interne vide,
     // fusionnee avec ses deux substrats, gardait le sien -- et le script
     // l'ecrivait en disque d'AIR au milieu du FR-4 fusionne, faute de face de
     // substrat a sa cote.
     for p in ports.iter_mut() {
-        for cle in ["coax", "via"] {
-            if p[cle].vrai() {
-                liste_mut(champ(p, cle), "degagements").retain(|d| conducteurs.iter().any(|c| c["nom"] == d["couche"]));
-            }
+        if p["via"].vrai() {
+            liste_mut(champ(p, "via"), "degagements").retain(|d| conducteurs.iter().any(|c| c["nom"] == d["couche"]));
         }
     }
 

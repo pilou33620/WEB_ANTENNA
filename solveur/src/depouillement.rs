@@ -194,13 +194,6 @@ pub fn calculer_port(p: &PortMesure, dossier: &Path, freq: &[f64]) -> Result<Por
         GenrePort::Localise { r } if u.len() == 2 && i.len() == 2 =>
             (moyenne(&u[0], &u[1]), i[0].iter().zip(&i[1]).map(|(x, y)| *x + *y).collect(), vec![c(*r, 0.0); n], None, 0.0),
         GenrePort::Localise { r } => (u[0].clone(), i[0].clone(), vec![c(*r, 0.0); n], None, 0.0),
-        GenrePort::Coaxial { z0, er, deport } => {
-            // Une tension, deux courants moyennes. La constante de propagation du mode TEM
-            // est exacte, et sans dispersion : c'est elle qui permet de ramener le plan de
-            // reference du milieu du troncon a la surface de la carte.
-            let beta = freq.iter().map(|fr| 2.0 * std::f64::consts::PI * fr * er.sqrt() / 2.99792458e8).collect();
-            (u[0].clone(), moyenne(&i[0], &i[1]), vec![c(*z0, 0.0); n], Some(beta), *deport)
-        }
         GenrePort::Microruban { u_delta, i_delta, plan, deport } => {
             // Z0 et propagation de la ligne TELLE QU'ELLE EST MAILLEE, par les derivees
             // de la tension et du courant entre les sondes (MSLPort.ReadUIData).
@@ -562,7 +555,7 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
         // aurait besoin des deux parties.
         pose("ports", Json::Liste(liste(&m["ports"]).iter().map(|q| obj! {
             "n" => q["n"].clone(), "nom" => q["nom"].clone(), "type" => q["type"].clone(), "excite" => q["excite"].vrai(),
-            "R" => q["R"].clone(), "z0_ligne" => q["coax"]["z0_ligne"].as_f64().unwrap_or(0.0)}).collect()));
+            "R" => q["R"].clone(), "z0_ligne" => 0.0}).collect()));
         pose("excite", m["port"]["n"].clone());
         // Un reseau : `couplages` porte les coefficients de reflexion ACTIFS, et la page
         // doit les nommer ainsi, pas « S21 ».

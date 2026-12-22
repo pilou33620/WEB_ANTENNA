@@ -237,7 +237,7 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
         if p["via"].vrai() {
             continue; // voir `_avis_ports_via`
         }
-        if !p["coax"].vrai() && matches!(txt(&p["dir"]), "x" | "y") && p["de"].vrai() {
+        if matches!(txt(&p["dir"]), "x" | "y") && p["de"].vrai() {
           // les deux bras d'un port coplanaire symetrique se jugent chacun
           for q in std::iter::once(p).chain(p["bras2"].vrai().then_some(&p["bras2"])) {
             let x = (f(&q["x1"]) + f(&q["x2"])) / 2.0;
@@ -257,7 +257,7 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
           }
             continue;
         }
-        if p["coax"].vrai() || txt(&p["dir"]) != "z" || !p["de"].vrai() || !p["a"].vrai() || p["de"] == p["a"] {
+        if txt(&p["dir"]) != "z" || !p["de"].vrai() || !p["a"].vrai() || p["de"] == p["a"] {
             continue;
         }
         let x = (f(&p["x1"]) + f(&p["x2"])) / 2.0;
@@ -386,80 +386,6 @@ pub(super) fn _avis_pieces_antenne(m: &Json, pieces: &[crate::pieces::Piece]) ->
                     c.nom, p.nom,
                     if touche.masse { "elle est court-circuitee, sans point d'alimentation" }
                     else { "elle flotte, et le port ne l'alimente pas" })));
-    }
-    out
-}
-
-// LE CONNECTEUR COAXIAL A AUSSI DEUX BORNES, et aucune n'etait verifiee. L'ame
-// se raccorde a « de » sur l'axe, la gaine a « a » sur tout son tour. Une ame
-// posee a cote du cuivre est un circuit ouvert ; une gaine dans une reserve de
-// masse aussi. Le calcul va au bout dans les deux cas, et rend un S11 vers
-// 0 dB que rien ne distingue d'une antenne desaccordee. La gaine est lue au
-// milieu de son epaisseur, sur COAX_POINTS_GAINE points ; la page tient la
-// meme regle (36-port-verdict.js, `antPortVerdictCoax`). Comme pour
-// `_avis_ports_court_circuit`, ce qui distingue l'antenne de la masse n'est
-// dit que si la masse est connue.
-pub const COAX_POINTS_GAINE: usize = 16;
-
-fn _avis_coax_contacts(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
-    let mut out = Vec::new();
-    let connue = cuivre.iter().flat_map(|b| &b.polys).any(|q| q.m || q.mixte);
-    for p in liste(&m["ports"]) {
-        let c = &p["coax"];
-        if !c.vrai() {
-            continue;
-        }
-        let (x, y, n, de, a) = (f(&p["x"]), f(&p["y"]), ent(&p["n"]), txt(&p["de"]), txt(&p["a"]));
-        let ame = _cuivre_sous(cuivre, de, x, y);
-        if ame == Vu::default() {
-            out.push(avis(
-                "grave",
-                format!("L'ame du port {} ne touche aucun cuivre", n),
-                format!("En ({:.3} ; {:.3}) mm, il n'y a pas de cuivre retenu \
-                         sur « {} », la couche ou l'ame se raccorde. Le port \
-                         est ouvert : le calcul ira au bout et rendra un S11 \
-                         vers 0 dB. Posez le connecteur sur le cuivre de \
-                         l'antenne.", x, y, de)));
-        } else if connue && ame == MASSE {
-            out.push(avis(
-                "grave",
-                format!("L'ame du port {} se raccorde a la masse", n),
-                format!("En ({:.3} ; {:.3}) mm, le cuivre de « {} » est de la \
-                         masse : l'ame et la gaine sont au meme potentiel, \
-                         le connecteur est court-circuite.", x, y, de)));
-        }
-        let r = f(&c["rb"]) + f(&c["ep_gaine"]) / 2.0;
-        let tour = |k: usize| 2.0 * std::f64::consts::PI * k as f64 / COAX_POINTS_GAINE as f64;
-        let vus: Vec<Vu> = (0..COAX_POINTS_GAINE)
-            .map(|k| _cuivre_sous(cuivre, a, x + r * tour(k).cos(), y + r * tour(k).sin())).collect();
-        let vides = vus.iter().filter(|v| **v == Vu::default()).count();
-        if connue && vus.contains(&ANTENNE) {
-            out.push(avis(
-                "grave",
-                format!("La gaine du port {} touche l'antenne", n),
-                format!("Sur « {} », autour du connecteur (rayon {:.3} mm), \
-                         une partie du cuivre est celle de l'antenne : la \
-                         gaine la met a la masse, et le connecteur est \
-                         court-circuite par ce cuivre.", a, r)));
-        } else if vides == vus.len() {
-            out.push(avis(
-                "grave",
-                format!("La gaine du port {} ne touche aucun cuivre", n),
-                format!("Sur « {} », il n'y a pas de cuivre retenu autour du \
-                         connecteur (rayon {:.3} mm) : la gaine ne touche pas \
-                         la masse, et le port est ouvert. Verifiez la couche \
-                         « vers » du port, ou la reserve du plan de masse a \
-                         cet endroit.", a, r)));
-        } else if vides != 0 {
-            out.push(avis(
-                "attention",
-                format!("La gaine du port {} ne touche la masse qu'en partie", n),
-                format!("Sur « {} », {} points sur {} du tour de la gaine \
-                         (rayon {:.3} mm) tombent hors du cuivre : un bord ou \
-                         une reserve passe sous le connecteur. Le retour de \
-                         courant fait alors un detour que le vrai connecteur \
-                         ne fait pas.", a, vides, vus.len(), r)));
-        }
     }
     out
 }
@@ -833,57 +759,7 @@ pub(super) fn _avis(m: &Json) -> Vec<Json> {
                     ports.len(), ports.len())));
     }
 
-    for p in ports {
-        let c = &p["coax"];
-        if !c.vrai() {
-            continue;
-        }
-        let (n, r) = (ent(&p["n"]), f(&p["R"]));
-        let ecart = 100.0 * (f(&c["z0_ligne"]) - r).abs() / maxi(r, 1e-9);
-        if ecart > 5.0 {
-            out.push(avis(
-                if ecart < 20.0 { "attention" } else { "grave" },
-                format!("Le coaxial du port {} ne fait pas {:.0} ohms", n, r),
-                format!("Sa geometrie donne {:.1} ohms : 60/racine({:.2}) . \
-                         ln({:.3}/{:.3}). Un coaxial n'est a l'impedance voulue \
-                         que par le RAPPORT de ses deux rayons, et cet ecart \
-                         de {:.0} % n'est pas une erreur de calcul — c'est une \
-                         desadaptation reelle, qui se lira dans le S11 comme \
-                         si elle venait de l'antenne. Une SMA ordinaire fait \
-                         a = 0,635 et b = 2,05 mm dans du PTFE.",
-                        f(&c["z0_ligne"]), f(&c["er"]), f(&c["rb"]), f(&c["ra"]), ecart)));
-        }
-        // L'AME EST RONDE DANS UNE GRILLE CARREE. Si la maille est plus large
-        // que son diametre, le cylindre est rendu par les cellules qui
-        // l'approchent : il grossit, maigrit, ou disparait -- et le port
-        // n'excite plus rien. La borne est ici le rayon, parce qu'il faut au
-        // moins deux cellules dans le diametre pour que le rond soit un rond.
-        if f(&c["ra"]) < res_die {
-            out.push(avis(
-                "attention",
-                format!("L'ame du port {} est plus fine que la maille", n),
-                format!("Rayon {:.3} mm contre un pas de {:.3} mm dans le \
-                         dielectrique. Le maillage pose bien une ligne sur \
-                         chaque rayon, mais entre deux lignes il n'y a rien : \
-                         l'ame sera rendue par une ou deux cellules, et son \
-                         inductance avec. Resserrez le maillage, ou prenez un \
-                         connecteur plus gros.",
-                        f(&c["ra"]), res_die)));
-        }
-        if !c["degagements"].vrai() {
-            out.push(avis(
-                "info",
-                format!("Aucun degagement pour le port {}", n),
-                "L'ame ne traverse aucune couche de cuivre autre que \
-                 la sienne : rien a percer. C'est normal sur un \
-                 empilage a deux couches ou la masse est du meme \
-                 cote ; cela ne l'est pas si vous attendiez un \
-                 connecteur qui traverse la carte."));
-        }
-    }
-
     out.extend(_avis_ports_court_circuit(m, &cuivre));
-    out.extend(_avis_coax_contacts(m, &cuivre));
     out.extend(_avis_ports_via(m, &cuivre));
     out.extend(_avis_fils_antenne(m, &cuivre));
     out.extend(_avis_cuivre_axe(m));

@@ -933,9 +933,6 @@ ANT_CORPS.port=function(){
       aEsc(c.nom)+'</option>').join("");
   };
   const p=ANT.port;
-  const coax=(p.type==="coaxial");
-  const z0=antCoaxZ0(p);
-  const ecart=p.R>0?100*Math.abs(z0-p.R)/p.R:0;
   const saisie=antSaisie(p), pique=saisie==="points"||saisie==="cpw";   // 55-port-points.js
 
   /* LES ONGLETS DE PORTS. Un seul port : pas de liste — il n'y a rien à
@@ -959,13 +956,12 @@ ANT_CORPS.port=function(){
       (q.excite?"Ce port excite : c\'est lui qui donne le S₁₁"
                :"Ce port est en charge : il mesure, il n\'émet pas")+'">'+
       (q.excite?"⚡ ":"")+'port '+(i+1)+
-      (q.type==="coaxial"?" ⌾":"")+
       ' <b data-retirer="'+i+'">✕</b></button>';
   }).join(""):""}
   ${ANT.ports.length<9?'<button class="jeton plus" id="bPortPlus" title="Un second port donne le S₂₁ : le couplage entre deux antennes, qui ne se déduit d\'aucun S₁₁">+ port</button>':""}
 </div>`;
 
-  const ligne=coax||saisie==="cpw"?"":`<div class="champ">
+  const ligne=saisie==="cpw"?"":`<div class="champ">
   <label>La ligne d'alimentation, jusqu'au pied de l'antenne
     <small>L'impédance est lue <b>là où le port est posé</b> : au bord de la
     carte quand l'antenne est alimentée par un ruban. Entre les deux il y a un
@@ -1046,7 +1042,6 @@ ${ANT.ports.length>1?(function(){
       <option value="points"${saisie==="points"?" selected":""}>deux points — piqués sur la carte, la coupe ou la 3D</option>
       <option value="cpw"${saisie==="cpw"?" selected":""}>coplanaire (CPW) — un clic sur le ruban</option>
       <option value="localise"${saisie==="localise"?" selected":""}>localisé — saisi à la main, couche et cotes</option>
-      <option value="coaxial"${coax?" selected":""}>coaxial — un connecteur, âme et gaine</option>
     </select></span>
 </div>
 
@@ -1066,45 +1061,13 @@ ${pique?antPtsHtml(p,ligne):`<div class="champ">
 </div>
 
 <div class="champ ligne">
-  <span><label>${coax?"Âme sur la couche":"De la couche"}</label><select id="antPde">${opt(p.de)}</select></span>
-  <span><label>${coax?"gaine sur":"vers"}</label><select id="antPa">${opt(p.a)}</select></span>
+  <span><label>De la couche</label><select id="antPde">${opt(p.de)}</select></span>
+  <span><label>vers</label><select id="antPa">${opt(p.a)}</select></span>
 </div>
-<p class="note">${coax
-  ? `L'âme traverse la carte et vient toucher la première couche ; la gaine
-     s'arrête sur la seconde, qui est le plan de masse. Le connecteur sort
-     du côté de la masse — c'est là qu'on le visse.`
-  : `Un port localisé excite une <b>différence</b> de potentiel : il lui faut
+<p class="note">Un port localisé excite une <b>différence</b> de potentiel : il lui faut
      deux conducteurs distincts. Pour une antenne imprimée, c'est presque
-     toujours « couche de l'antenne » → « plan de masse ».`}</p>
+     toujours « couche de l'antenne » → « plan de masse ».</p>
 
-${coax?`
-<div class="champ">
-  <label>Connecteur <small>remplit les deux rayons et le diélectrique ; le clic sur la carte se recale au centre de la pastille</small></label>
-  <select id="antPcoaxType"><option value="">cotes libres</option>${ANT_COAX_TYPES.map(t=>'<option value="'+t.id+'"'+(antCoaxType(p)===t.id?" selected":"")+">"+aEsc(t.nom)+"</option>").join("")}</select>
-</div>
-<div class="champ ligne">
-  <span><label>Rayon de l'âme</label><input type="text" inputmode="decimal" spellcheck="false" id="antPra" value="${mdlNb(p.ra)}"></span>
-  <span><label>Rayon de la gaine</label><input type="text" inputmode="decimal" spellcheck="false" id="antPrb" value="${mdlNb(p.rb)}"></span>
-  <span class="unite">${antUnite()}</span>
-</div>
-<div class="champ ligne">
-  <span><label>ε<sub>r</sub> de l'isolant</label><input type="text" inputmode="decimal" spellcheck="false" id="antPer" value="${mdlNb(p.er)}"></span>
-  <span><label>Épaisseur de gaine</label><input type="text" inputmode="decimal" spellcheck="false" id="antPepg" value="${mdlNb(p.ep_gaine)}"></span>
-  <span><label>Longueur du tronçon</label><input type="text" inputmode="decimal" spellcheck="false" id="antPlong" value="${mdlNb(p.longueur)}"></span>
-</div>
-<div class="recap${ecart>5?" ko":""}">
-  <span>Z₀ = 60/√ε<sub>r</sub> · ln(b/a) = <b>${aNb(z0,1)} Ω</b></span>
-  <span>port déclaré à <b>${aNb(p.R,0)} Ω</b>${ecart>5?" — "+aNb(ecart,0)+" % d'écart":""}</span>
-</div>
-<p class="note${ecart>5?" alerte":""}">${ecart>5
-  ? `Un coaxial n'est à 50 Ω que par le <b>rapport</b> de ses deux rayons.
-     Cet écart-là n'est pas une erreur de calcul : c'est une désadaptation
-     réelle, et elle se lira dans le S₁₁ comme si elle venait de l'antenne.`
-  : `Le plan de référence des paramètres S est ramené à la <b>surface de la
-     carte</b> : la longueur du tronçon ne tourne pas la phase du résultat.
-     L'âme, la gaine et le dégagement percé dans les plans traversés, eux,
-     comptent — c'est tout l'intérêt de modéliser le connecteur.`}</p>`
-:`
 <div class="champ ligne">
   <span><label>Orientation</label>
     <select id="antPdir">
@@ -1147,7 +1110,7 @@ ${p.dir==="x"||p.dir==="y"?`<p class="note">Dans le plan, le port enjambe la
    courant de déplacement du diélectrique qu'il couvre — et l'impédance
    d'entrée n'est alors plus celle de l'antenne.</p>
 
-${ligne}`}`}
+${ligne}`}
 
 <div class="champ ligne">
   <span><label>Impédance de référence</label><input type="text" inputmode="numeric" spellcheck="false" id="antPR" value="${p.R}"> Ω</span>
@@ -1187,9 +1150,6 @@ function antPortRecapHtml(){
       : "volume du port : "+aL(q.x2-q.x1)+" × "+aL(q.y2-q.y1)+" × "+
         aL(q.z2-q.z1)}</span>
   <span>entre <b>${aEsc(q.de)}</b> et <b>${aEsc(q.a)}</b></span>
-  ${q.coax?'<span>dégagement de '+aL(q.coax.rb)+' dans <b>'+
-     (q.coax.degagements.map(d=>aEsc(d.couche)).join(", ")||"aucune couche")+
-     '</b></span>':""}
 </div>`;
 }
 
@@ -1225,8 +1185,6 @@ ANT_LIER.port=function(box){
     exc.blur();   // une case cochée garde le foyer, et un champ au foyer n'est jamais refait
     antAssistantRendre(true);
   };
-  const pct=box.querySelector("#antPcoaxType");
-  if(pct)pct.onchange=function(){ if(pct.value){ antCoaxPoser(ANT.port,pct.value); antMaj(true); antAssistantRendre(true); } };
   const pm=box.querySelector("#antPmode");
   if(pm)pm.onchange=function(){ antExcPoser(pm.value); antMaj(true); antAssistantRendre(true); };
 
@@ -1256,8 +1214,6 @@ ANT_LIER.port=function(box){
   n("#antPx","x"); n("#antPy","y"); n("#antPecart","ecart",0.001);
   n("#antPw","w",0.001);
   n("#antPl","l",0.001); n("#antPR","R",1); n("#antPphase","phase");
-  n("#antPra","ra",0.001); n("#antPrb","rb",0.001); n("#antPer","er",1);
-  n("#antPepg","ep_gaine",0.001); n("#antPlong","longueur",0.01);
   antLierNombre(box.querySelector("#antPlgd"), ANT.port, "ligne_d", {min:0});
   antLierNombre(box.querySelector("#antPlgw"), ANT.port, "ligne_w", {min:0});
   const msl=box.querySelector("#antPmsl");
@@ -1286,10 +1242,6 @@ ANT_LIER.port=function(box){
   if(t)t.onchange=function(){
     antGenrePoser(ANT.port,this.value);
     oublier();
-    /* Un coaxial est toujours vertical : sa source est radiale, et son axe
-       est celui du perçage. Laisser « x » affiché sur un port coaxial ferait
-       croire à un choix qui n'existe pas. */
-    if(this.value==="coaxial")ANT.port.dir="z";
     this.blur(); antAssistantRendre(true);
     antMaj(true);
   };

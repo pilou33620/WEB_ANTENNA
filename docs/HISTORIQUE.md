@@ -427,6 +427,9 @@ Trois réponses possibles, et deux d'entre elles ferment le sujet.
 
 Rien à faire ici tant que la brique en dessous ne bouge pas.
 
+*(Le port coaxial a été retiré de l'outil le 22/12/2026 : il ne servait pas. Les deux
+points qui suivent valent pour l'historique ; le code est dans git, avant cette date.)*
+
 * **L'excitation du port coaxial est une croix de quatre bras**, pas un mode
   TEM continu sur toute la couronne — `AddCoaxialPort` n'existe pas dans les
   liaisons Python. La MESURE, elle, est rigoureuse : tension radiale, courant

@@ -136,7 +136,7 @@ fn ecart(a: &Json, b: &Json, chemin: &str, tol: f64) -> Option<String> {
 fn cas() -> Vec<std::path::PathBuf> {
     let mut v: Vec<_> = std::fs::read_dir("essais/ref").unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     v.sort();
-    assert!(v.len() >= 15, "{} cas", v.len());
+    assert!(v.len() >= 14, "{} cas", v.len());
     v
 }
 

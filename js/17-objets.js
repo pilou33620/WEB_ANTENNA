@@ -22,7 +22,7 @@
 
 const ANT_FORMES={
   fil:      {titre:"Fil",      aide:"une polyligne épaissie : monopole, brin, câble"},
-  cylindre: {titre:"Cylindre", aide:"vis, entretoise, âme de coaxial"},
+  cylindre: {titre:"Cylindre", aide:"vis, entretoise"},
   boite:    {titre:"Boîte",    aide:"boîtier, batterie, écran ; plate, c'est un réflecteur"},
   sphere:   {titre:"Sphère",   aide:"perle de ferrite, goutte de colle, tête de vis"}
 };

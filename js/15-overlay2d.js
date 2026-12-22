@@ -320,7 +320,7 @@ function antPeindrePort(c,dpr){
        du port côté antenne, le vert côté masse, le rouge s'ils ne touchent
        rien. Les points lus sont ceux du verdict (`antPortBornesPlan`,
        36-port-verdict.js) : l'écran et le panneau disent la même chose. */
-    const plan=(p.dir==="x"||p.dir==="y")&&p.ecart>0&&p.type!=="coaxial";
+    const plan=(p.dir==="x"||p.dir==="y")&&p.ecart>0;
     let bornes=null;
     if(plan){
       /* Sans modèle, on ne sait pas ce qu'elles touchent (null) : ni rouge
@@ -359,18 +359,6 @@ function antPeindrePort(c,dpr){
       c.moveTo(s.x,s.y-R*1.7); c.lineTo(s.x,s.y+R*1.7);
       c.stroke();
     }
-    /* Un coaxial a une gaine, et elle occupe de la place sur la carte : le
-       dégagement qu'elle impose dans le plan de masse fait deux fois son
-       rayon, et c'est une surface qu'on doit voir pour savoir si elle mord
-       sur une piste voisine. */
-    if(p.type==="coaxial"&&p.rb>0){
-      const s2=w2s(p.x+p.rb,p.y);
-      const rp=Math.abs(s2.x-s.x);
-      if(rp>2){
-        c.setLineDash([2,3]);
-        c.beginPath(); c.arc(s.x,s.y,rp,0,2*Math.PI); c.stroke();
-      }
-    }
     if(i===ANT.portActif&&ANT.ports.length>1){
       c.setLineDash([]);
       c.lineWidth=1;
@@ -400,7 +388,7 @@ function antPeindrePort(c,dpr){
     const t=libre(c.measureText(txt).width)?txt:libre(c.measureText(court).width)?court:"";
     if(t){c.fillText(t,x0,y0);pris.push([x0,y0,c.measureText(t).width,h]);}
     c.restore();
-    if(p.type!=="coaxial"&&p.de&&p.a&&typeof antPeindrePoints==="function")antPeindrePoints(c,p);
+    if(p.de&&p.a&&typeof antPeindrePoints==="function")antPeindrePoints(c,p);
   });
 }
 
@@ -439,10 +427,6 @@ function antPosePortInstaller(){
    plan de masse le plus proche en dessous. C'est la configuration de toutes
    les antennes imprimées ; les deux listes restent là pour les autres. */
 function antPortEn(wx,wy){
-  if(ANT.port.type==="coaxial"&&typeof antCoaxAccrocher==="function"){
-    const a=antCoaxAccrocher(wx,wy);
-    if(a){ wx=a.x; wy=a.y; }
-  }
   antPortSimple(ANT.port);
   ANT.port.x=+wx.toFixed(4);
   ANT.port.y=+wy.toFixed(4);

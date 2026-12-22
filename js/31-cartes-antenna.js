@@ -74,7 +74,6 @@ const CARTES_ANTENNA = (function(){
     "nf2ff.actif":    {nom:"calcul du champ lointain", bool:true},
 
     /* -- les ports ------------------------------------------------------- */
-    "ports.N.type":  {nom:"type de port", choix:["localise", "coaxial"]},
     "ports.N.x":     {nom:"position X du port", u:"unité du fichier",
                       min:-1e5, max:1e5},
     "ports.N.y":     {nom:"position Y du port", u:"unité du fichier",
@@ -86,13 +85,6 @@ const CARTES_ANTENNA = (function(){
     "ports.N.ecart": {nom:"écart du port", u:"unité du fichier", min:0, max:1e4},
     "ports.N.dir":   {nom:"direction du port", choix:["x", "y", "z"]},
     "ports.N.R":     {nom:"impédance de référence", u:"Ω", min:1, max:1000},
-    "ports.N.ra":    {nom:"rayon de l'âme du coaxial", u:"unité du fichier",
-                      min:1e-4, max:100},
-    "ports.N.rb":    {nom:"rayon du diélectrique du coaxial",
-                      u:"unité du fichier", min:1e-4, max:100},
-    "ports.N.er":    {nom:"permittivité du coaxial", u:"", min:1, max:20},
-    "ports.N.longueur": {nom:"longueur du tronçon coaxial",
-                         u:"unité du fichier", min:0, max:1e4},
     "ports.N.ligne_d":  {nom:"longueur de ligne à désembeder",
                          u:"unité du fichier", min:0, max:1e4,
                          zero:"aucun désembedage"},
@@ -392,17 +384,6 @@ const CARTES_ANTENNA = (function(){
         dire("grave", "Le port " + (i + 1) + " relie une couche à elle-même",
              "« " + p.de + " » des deux côtés : ce port ne traverse rien, et "+
              "le serveur le refusera.");
-      if(p.type === "coaxial" && p.ra > 0 && p.rb > p.ra){
-        const z0 = antCoaxZ0(p);
-        if(Math.abs(z0 - p.R) / p.R > 0.1)
-          dire("attention", "Le coaxial du port " + (i + 1) + " ne fait pas "+
-               "son impédance de référence",
-               "Les rayons donnent " + nb(z0, 1) + " Ω alors que la référence "+
-               "est " + nb(p.R, 1) + " Ω. Un connecteur qui n'est pas à sa "+
-               "propre impédance ajoute sa désadaptation à celle de "+
-               "l'antenne, et on croit alors corriger l'antenne alors qu'on "+
-               "corrige le câble.");
-      }
     });
 
     /* -- 5. l'arrêt : le compteur ne doit pas être ce qui arrête --------- */

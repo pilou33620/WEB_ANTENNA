@@ -255,7 +255,7 @@ function antPortAutoOublier(p){
 
 function antPortAuto(){
   const p=ANT.port;
-  if(!p||p.type==="coaxial"||!p.de||!V.modele)return null;
+  if(!p||!p.de||!V.modele)return null;
   /* Un port coplanaire se pose au milieu du ruban : la recherche l'emmènerait
      dans une fente ou le rendrait vertical. Le verdict dit s'il est franc. */
   if(p.cpw===true&&p.dir!=="z"){ antPortAutoOublier(p); return null; }

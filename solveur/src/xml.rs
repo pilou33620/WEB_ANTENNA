@@ -63,7 +63,7 @@ pub fn liste_nb(vals: impl IntoIterator<Item = f64>) -> String {
 
 // Un disque n'existe pas en 2D dans CSXCAD : il s'approche par un polygone
 // regulier. Vingt-quatre cotes donnent une erreur de rayon de 0,9 % au pire,
-// soit 18 microns sur un degagement de SMA — trente fois moins que la cellule
+// soit 18 microns sur un degagement de 2 mm de rayon — trente fois moins que la cellule
 // la plus fine qu'on maille jamais a ces frequences.
 pub const DISQUE_COTES: usize = 24;
 
@@ -266,12 +266,6 @@ impl Csx {
             .e(point("P1", a)).e(point("P2", b)));
     }
 
-    /// AddCylindricalShell : `rayon` est le rayon MOYEN de la coque.
-    pub fn coque(&mut self, prop: usize, priorite: i64, a: P3, b: P3, rayon: f64, epaisseur: f64) {
-        self.props[prop].prims.push(Elt::new("CylindricalShell").a("Priority", priorite.to_string()).n("Radius", rayon)
-            .n("ShellWidth", epaisseur).e(point("P1", a)).e(point("P2", b)));
-    }
-
     pub fn sphere(&mut self, prop: usize, priorite: i64, c: P3, rayon: f64) {
         self.props[prop].prims.push(Elt::new("Sphere").a("Priority", priorite.to_string()).n("Radius", rayon).e(point("Center", c)));
     }
@@ -307,7 +301,7 @@ impl Csx {
 
 /// L'indice du dielectrique dont une face touche la cote z, ou None.
 ///
-/// Sert aux DEGAGEMENTS du coaxial comme aux decoupes d'un versement : un
+/// Sert aux DEGAGEMENTS d'un via de port comme aux decoupes d'un versement : un
 /// trou dans du cuivre se fait en redessinant la matiere qui l'entoure a une
 /// priorite plus haute, et cette matiere-la est le substrat voisin.
 pub fn _die_contre(m: &Json, z: f64) -> Option<usize> {
