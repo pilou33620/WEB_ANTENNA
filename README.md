@@ -24,8 +24,8 @@ L'outil lui-même ne demande **rien sur le poste** : ni Python, ni paquet à ins
 
 La page, la lecture d'un fichier IPC-2581, la préparation du modèle et l'export du fichier openEMS marchent ainsi partout : sans solveur, seul le bouton « Lancer » reste éteint. Pour lancer des simulations il faut **openEMS**, c'est-à-dire ses deux exécutables `openEMS` et `nf2ff` (et leurs bibliothèques) :
 
-- dans un dossier **`openEMS/`** à la racine du dépôt (l'archive binaire officielle, sous Windows) ;
-- ou installés sur le poste, dans le `PATH` (Linux, Raspberry Pi, macOS).
+- dans un dossier **`openEMS/`** à la racine du dépôt : `demarrer_WEB_ANTENNA` l'y installe tout seul sous Windows et sur Mac Apple Silicon ;
+- ou installés sur le poste, dans le `PATH` (Linux, Raspberry Pi, Mac Intel).
 
 Plus de roues Python, plus d'environnement virtuel : voir [Installation d'openEMS](#installation-dopenems) en bas de page.
 
@@ -2639,16 +2639,20 @@ FDTD) et `nf2ff` (le champ lointain), avec leurs bibliothèques. Aucun Python : 
 | Poste | L'outil | Les simulations |
 |---|---|---|
 | Raspberry Pi, Linux | `git clone https://github.com/pilou33620/WEB_ANTENNA.git`, puis `./demarrer_WEB_ANTENNA.sh` | installer openEMS de sorte que `openEMS` et `nf2ff` soient dans le `PATH` (paquet de la distribution, ou compilation d'[openEMS-project](https://github.com/thliebig/openEMS-project)), ou les poser dans `openEMS/` à la racine du dépôt. Sans eux, « Lancer » reste éteint et le reste marche |
-| macOS | le même `git clone`, puis `./demarrer_WEB_ANTENNA.sh` | compiler openEMS, une fois : `./scripts/openems_mac.sh installer` (ci-dessous) |
-| Windows | le même `git clone`, puis double-clic sur `demarrer_WEB_ANTENNA.cmd` | l'archive binaire dans `openEMS/` : ci-dessous, ou le bouton « Installer openEMS » de WEB·SUITE |
+| macOS | le même `git clone`, puis `./demarrer_WEB_ANTENNA.sh` | Apple Silicon : rien à faire, le script de démarrage installe openEMS. Mac Intel : le compiler, une fois (ci-dessous) |
+| Windows | le même `git clone`, puis double-clic sur `demarrer_WEB_ANTENNA.cmd` | rien à faire, le script de démarrage installe openEMS. À la main : l'archive binaire dans `openEMS/` (ci-dessous), ou le bouton « Installer openEMS » de WEB·SUITE |
 
 Par WEB·SUITE (`scripts/installer.sh`, `scripts\installer.cmd`), l'outil se télécharge avec les autres et écoute sur le port 8732.
 
-### macOS : compiler openEMS, une fois
+### macOS
 
-openEMS n'est pas publié en binaire pour Mac, et sa formule Homebrew est abandonnée : il se
-compile. Il faut les outils d'Apple (`xcode-select --install`) et [Homebrew](https://brew.sh),
-puis, depuis le dossier de WEB_ANTENNA :
+**Sur Apple Silicon, il n'y a rien à compiler** : `demarrer_WEB_ANTENNA.sh` télécharge l'openEMS
+compilé par GitHub, moteur rapide compris, et le met dans `openEMS/` (voir « Le moteur rapide »
+ci-dessous). Ni Homebrew ni outils d'Apple.
+
+Compiler reste utile sur un Mac Intel, ou si l'openEMS publié ne démarre pas sur ce macOS. Il faut
+alors les outils d'Apple (`xcode-select --install`) et [Homebrew](https://brew.sh), puis, depuis le
+dossier de WEB_ANTENNA :
 
 ```bash
 ./scripts/openems_mac.sh installer      # 10 à 30 minutes
@@ -2682,7 +2686,17 @@ ln -sf ~/opt/openEMS/bin/openEMS ~/opt/openEMS/bin/nf2ff <WEB_ANTENNA>/openEMS/
 Essayé sur un Mac mini Apple Silicon en décembre 2026 (Boost 1.92, HDF5 2.3) pour la compilation ;
 le script, lui, n'a tourné que sur un Homebrew simulé.
 
-### Windows : l'archive binaire dans `openEMS/`
+#### Publier la version Mac sans GitHub
+
+GitHub n'a pas toujours de machine macOS libre : la version Mac de la publication « binaires » reste
+alors à un commit plus ancien. Un Mac Apple Silicon avec `cargo` peut faire ce travail à sa place :
+
+```bash
+.github/publier_binaires_mac.sh            # compile, emballe, essaye ; n'envoie rien
+.github/publier_binaires_mac.sh publier    # puis envoie (il faut gh, connecté au dépôt)
+```
+
+### Windows : l'archive binaire dans `openEMS/`, à la main
 
 1. **Télécharger l'archive binaire openEMS pour Windows (64-bit)** :
    - sur le site officiel : [openems.de/download](https://www.openems.de/download/)
