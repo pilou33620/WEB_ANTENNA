@@ -122,7 +122,7 @@ function antFilsHtml(){
     Moteur rapide d'openEMS (expérimental)
     <small>${f.moteur_cpu_dispo
       ? "Plusieurs fois plus rapide. Le banc repasse quand on le change : le bon nombre de fils n'est pas le même."
-      : "Votre openEMS ("+aEsc((e.solveur||{}).version||"?")+") ne le propose pas : il faut une version de développement."}</small></label>
+      : "Votre openEMS ("+aEsc((e.solveur||{}).version||"?")+") ne le propose pas. Pour l'installer, outil fermé : sous Windows, double-clic sur scripts\\openems_windows.cmd ; sur Mac, ./scripts/openems_mac.sh installer."}</small></label>
 </div>`;
 }
 
