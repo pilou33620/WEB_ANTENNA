@@ -102,7 +102,7 @@ jobs:
         run: bash .github/publier_openems.sh openEMS-windows-x86_64.zip
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15   # et non macos-latest : openEMS exigerait alors macOS 26
     steps:
       - uses: actions/checkout@v4
 
