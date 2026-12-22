@@ -1312,7 +1312,7 @@ const CON_MOTIF_RESEAU4={
     {id:"L",  nom:"longueur des patchs", aide:"c'est elle qui fixe la résonance, comme pour un patch seul"},
     {id:"W",  nom:"largeur des patchs", aide:"elle décide de l'impédance de bord"},
     {id:"pasx", nom:"pas dans une rangée", sym:"px",
-     aide:"d'un patch au suivant : le patch plus une demi-onde de ligne, pour rester en phase"},
+     aide:"d'un patch au suivant : le patch plus une demi-onde de ligne, pour rester en phase. C'est elle qui redresse le faisceau dans le plan xz"},
     {id:"pasy", nom:"pas entre rangées", sym:"py",
      aide:"une longueur d'onde guidée le long de la colonne, pour rester en phase"},
     {id:"lb", nom:"quart d'onde", sym:"λ/4",
@@ -1333,7 +1333,12 @@ const CON_MOTIF_RESEAU4={
     const lg=w=>CON_C0/(c.f*Math.sqrt(conEeff(c.er,c.h,w)));
     const wl=conBorne(c,conLargeurMicroruban(100,c.er,c.h));
     const wb=conBorne(c,conLargeurMicroruban(Math.sqrt(100*patchRbord(c,u.W)/2),c.er,c.h));
-    return {L:u.L, W:u.W, pasx:u.L+lg(wl)/2, pasy:lg(wl), lb:lg(wb)/4,
+    /* LES TROIS FACTEURS SONT MESURÉS (openEMS, FR-4 1,53 mm, 2,45 GHz, 22/12/2026). La théorie
+       seule penchait le faisceau de 7° : un patch traversé retarde plus que la demi-onde du modèle,
+       la ligne qui le suit se raccourcit d'autant (0,84) ; les coudes et les jonctions, eux,
+       demandent des lignes un peu plus longues.
+       shortcut: une fréquence et un substrat ; ailleurs, balayez px (faisceau) puis λ/4 (S₁₁). */
+    return {L:u.L, W:u.W, pasx:u.L+0.842*lg(wl)/2, pasy:1.027*lg(wl), lb:1.05*lg(wb)/4,
             wl:wl, wf:c.wf, wb:wb, marge:Math.max(6*c.h,3), repart:1, dphx:0, dphy:0};
   },
   tracer:function(c,p){
