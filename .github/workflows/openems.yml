@@ -134,7 +134,10 @@ jobs:
         run: |
           cargo run -q --release --manifest-path solveur/Cargo.toml --bin antenne_xml -- solveur/src/banc.json > banc.xml
           export OPENEMS_SOURCE="file://$PWD"
-          mv "$(brew --prefix)/opt" "$(brew --prefix)/opt-absent"
+          B=$(brew --prefix)
+          # remis en place a la fin, meme en cas d'echec : le bash et le git de l'etape suivante en viennent
+          trap '/bin/mv "$B/opt-absent" "$B/opt"' EXIT
+          mv "$B/opt" "$B/opt-absent"
           mv ~/opt ~/opt-absent
           export PATH=/usr/bin:/bin:/usr/sbin   # celui d'un Mac nu
           ./scripts/openems_mac.sh maj

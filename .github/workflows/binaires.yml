@@ -23,7 +23,7 @@ jobs:
           # musl : exécutables statiques, indépendants de la glibc du poste (Raspberry Pi OS)
           - { os: ubuntu-latest, cible: x86_64-unknown-linux-musl, nom: linux-x86_64 }
           - { os: ubuntu-24.04-arm, cible: aarch64-unknown-linux-musl, nom: linux-aarch64 }
-          - { os: macos-latest, cible: aarch64-apple-darwin, nom: macos-aarch64 }
+          - { os: macos-15, cible: aarch64-apple-darwin, nom: macos-aarch64 }
           - { os: windows-latest, cible: x86_64-pc-windows-msvc, nom: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     steps:
