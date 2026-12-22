@@ -157,14 +157,10 @@ const EX_IFA={
      deux cellules par brin au lieu de quatre : l'assistant le dit désormais,
      même quand le pas est saisi à la main. */
   nmax:0,
-  /* Cotes pré-adaptées issues de l'analyse 3D FDTD (openEMS) :
-     - La = 24.35 mm (allonge le bras pour caler la résonance à 2,45 GHz au lieu de 2,69 GHz, +9,85 %)
-     - d = 3.80 mm (augmente l'écartement court-circuit → alim pour remonter la résistance vers 50 Ω au lieu de 33 Ω)
-     - Lg = 50.00 mm (hauteur du plan de masse)
-     - Lb = 50.00 mm (largeur de carte / plan de masse étendue à 50 mm en X pour un plan de 50 × 50 mm et un rendement de 45-55 %) */
+  /* Seule la carte est imposée, 50 × 50 mm ; bras et écartement restent ceux du gabarit. Mesuré sur
+     openEMS : −20 dB à 2,45 GHz, sous −10 dB de 2,24 à 2,73 GHz. Un bras de 24,35 et un écartement
+     de 3,80 mm, posés ici auparavant, faisaient résonner l'exemple à 2,0 GHz (HISTORIQUE.md § 1). */
   cotes:{
-    La:24.35,
-    d:3.80,
     Lg:50.00,
     Lb:50.00
   },
@@ -177,7 +173,7 @@ const EX_IFA={
       mm(p.La)+" à "+mm(p.ha)+" de la masse, écartement "+mm(p.d)+
       ", plan de masse "+mm(p.Lb)+" × "+mm(p.Lg)+
       " mm, vias de court-circuit et couture de masse, bande 2,08–2,82 GHz, "+
-      "arrêt à −40 dB, garde-fou calculé. Cotes recalées en 3D FDTD (S₁₁ < −15 dB).";
+      "arrêt à −40 dB, garde-fou calculé. Attendu : S₁₁ vers −20 dB à 2,45 GHz.";
   }
 };
 

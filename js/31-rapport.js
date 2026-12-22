@@ -702,14 +702,19 @@ function rapDiagnostiquer(d){
 
   // Diagnostic 8 : Écart à la fréquence cible
   if(d.resultat && d.resultat.ecart_cible_pct != null){
-    const ec = d.resultat.ecart_cible_pct;
+    const ec = d.resultat.ecart_cible_pct, auBord = !!(d.resultat.resonance && d.resultat.resonance.bord);
     if(Math.abs(ec) > 4.0){
       diags.push({
         id: "ecart_f0",
         titre: "Écart de résonance de " + (ec > 0 ? "+" : "") + rapNb(ec, 1) + " % vs Cible (" + rapFmtHz(d.solver.fcible) + ")",
         rang: "info",
-        desc: "La résonance mesurée est à " + rapFmtHz(d.resultat.f0) + ". Les formules analytiques préliminaires (Hammerstad, Balanis) ignorent l'épaisseur finie du métal, les effets de troncature du substrat et la dispersion.",
-        conseil: "Retouchez la longueur résonante proportionnellement à l'écart constaté (ex: allonger de " + rapNb(Math.abs(ec), 1) + " % pour abaisser f0) ou effectuez un balayage paramétrique."
+        desc: (auBord
+          ? "Le minimum du S11 est au bord de la bande simulée (" + rapFmtHz(d.resultat.f0) + ") : la vraie résonance est sans doute au-delà, et l'écart plus grand encore."
+          : "La résonance mesurée est à " + rapFmtHz(d.resultat.f0) + ".") + " Les formules analytiques préliminaires (Hammerstad, Balanis) ignorent l'épaisseur finie du métal, les effets de troncature du substrat et la dispersion.",
+        conseil: (auBord ? "Élargissez d'abord la bande (étape 4 'La bande') pour voir la vraie résonance. Ensuite, " : "") +
+          "retouchez la longueur résonante en proportion de l'écart : " +
+          (ec > 0 ? "allongez-la d'environ " + rapNb(ec, 1) + " % pour abaisser f0" : "raccourcissez-la d'environ " + rapNb(-ec, 1) + " % pour remonter f0") +
+          ", ou effectuez un balayage paramétrique."
       });
     }
   }
@@ -751,7 +756,7 @@ function rapGenererHtml(d, diags){
   h += '<div class="rap-sec">';
   h += '  <div class="rap-kpis">';
   h += '    <div class="rap-kpi accent">';
-  h += '      <span class="rap-kpi-lbl">Résonance f₀</span>';
+  h += '      <span class="rap-kpi-lbl">Résonance f₀' + (res && res.resonance && res.resonance.bord ? " (au bord de la bande)" : "") + '</span>';
   h += '      <span class="rap-kpi-val">' + (sansReso ? "aucune" : (res ? rapFmtHz(res.f0) : "—")) + '</span>';
   h += '      <span class="rap-kpi-detail">' + (sansReso ? "S₁₁ jamais sous −3 dB" : res && res.ecart_cible_pct != null ? (res.ecart_cible_pct >= 0 ? "+" : "") + rapNb(res.ecart_cible_pct, 2) + " % vs cible" : "Cible : " + rapFmtHz(d.solver.fcible)) + '</span>';
   h += '    </div>';
@@ -938,7 +943,7 @@ function rapGenererHtml(d, diags){
       h += '          <td><span class="rap-badge-mini ' + (p.excite ? "rap-badge-cuivre" : "rap-badge-die") + '">' + (p.excite ? "EXCITÉ" : "CHARGE 50 Ω") + '</span></td>';
       h += '          <td>' + "Localisé (" + rapNb(p.w, 2) + "×" + rapNb(p.l, 2) + " mm)" + '</td>';
       h += '          <td class="num mono">' + rapNb(p.x, 3) + ', ' + rapNb(p.y, 3) + ' mm</td>';
-      h += '          <td>' + rapEscHtml(p.de) + ' → ' + rapEscHtml(p.a) + ' (' + p.dir + ')</td>';
+      h += '          <td>' + (p.dir === "z" ? rapEscHtml(p.de) + ' → ' + rapEscHtml(p.a) : "dans le plan de " + rapEscHtml(p.de)) + ' (' + p.dir + ')</td>';
       h += '          <td>' + (p.ligne && p.ligne.d > 0 ? "Ruban d=" + rapNb(p.ligne.d, 2) + " mm (w=" + rapNb(p.ligne.w, 2) + " mm)" : "Aucun") + '</td>';
       h += '        </tr>';
     });

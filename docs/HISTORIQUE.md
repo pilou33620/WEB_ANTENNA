@@ -312,6 +312,12 @@ trois fréquences). Les facteurs du dipôle, du monopôle et de l'IFA sont **des
 cas uniques** : chacun le dit dans son code (`ponytail:`), et d'autres
 fréquences ou substrats diront s'ils tiennent.
 
+**L'exemple IFA, recalé le 22/12/2026.** Ses cotes à part (bras 24,35, écartement 3,80 mm) le
+faisaient résonner à 1,99 GHz (−4,4 dB à 2,45), port à travers la carte ; 2,01 GHz avec un port à plat
+dans l'encoche. openEMS 0.0.36 et 37022fc donnent la même courbe. Avec le bras et l'écartement du
+gabarit (22,01 et 5,51 mm) sur la même carte de 50 × 50 mm : −20,2 dB à 2,45 GHz, Z = 45 + 8j, sous
+−10 dB de 2,24 à 2,73 GHz.
+
 **Reste ouvert — le MIFA.** Son tracé garde le développé égal au quart d'onde
 en raccourcissant les dents quand l'empreinte grandit ; allonger l'empreinte
 le rapproche de 2,45 GHz (2,79 GHz à 14 mm, 2,415 GHz à 17 mm) mais **efface

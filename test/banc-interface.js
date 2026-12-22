@@ -1727,14 +1727,11 @@ charger("26-exemple.js");
 charger("15-overlay2d.js");
 verifie("l'exemple patch pose le gabarit corrige, sans cote reprise a la main",
         typeof EX==="object"&&EX.cotes===null);
-/* L'EXEMPLE IFA PORTE SES COTES RECALÉES EN 3D FDTD (openEMS) :
-   - La = 24.35 mm (corrige le décalage de +9,85 % vers 2,45 GHz)
-   - d = 3.80 mm (remonte l'impédance vers 50 Ω au lieu de 33 Ω)
-   - Lg = 50.0 mm et Lb = 50.0 mm (plan de masse étendu à 50 × 50 mm pour 45-55 % de rendement) */
-verifie("l'exemple IFA porte des cotes adaptees 3D",
-        typeof EX_IFA==="object"&&EX_IFA.motif==="ifa"&&
-        EX_IFA.cotes&&EX_IFA.cotes.La===24.35&&EX_IFA.cotes.d===3.8&&
-        EX_IFA.cotes.Lg===50&&EX_IFA.cotes.Lb===50&&EX_IFA.f===2.45e9);
+/* L'exemple IFA n'impose que sa carte : un bras (24,35) et un écartement (3,80) écrits à la main
+   l'avaient désaccordé, 2,0 GHz au lieu de 2,45. */
+verifie("l'exemple IFA n'impose que la carte de 50 x 50 mm, le gabarit fait le reste",
+        EX_IFA.motif==="ifa"&&EX_IFA.f===2.45e9&&
+        JSON.stringify(EX_IFA.cotes)==='{"Lg":50,"Lb":50}', EX_IFA.cotes);
 verifie("les deux exemples sont deux cas distincts",
         EX.motif==="patch"&&EX_CAS.patch===EX&&EX_CAS.ifa===EX_IFA);
 /* Le motif que l'exemple designe doit exister : une cle mal orthographiee ne
@@ -2284,6 +2281,16 @@ donneesPertes.resultat.nf2ff = { dmax_dbi: 5.5, gain_dbi: 0.2, rendement: 0.28 }
 const diagsPertes = rapDiagnostiquer(donneesPertes);
 verifie("un rendement de rayonnement inférieur à 50% sur bon S11 est signalé",
         diagsPertes.some(d => d.id === "faible_rendement"));
+
+// Test du sens de la retouche : trop bas → raccourcir, trop haut → allonger
+const conseilF0 = (ec, bord) => {
+  const x = JSON.parse(JSON.stringify(donneesConv));
+  x.resultat.ecart_cible_pct = ec; x.resultat.resonance = {reelle: true, bord: bord, panne: ""};
+  return (rapDiagnostiquer(x).find(q => q.id === "ecart_f0") || {}).conseil || "";
+};
+verifie("résonance trop basse, au bord : élargir la bande, puis raccourcir",
+        /^Élargissez.*raccourcissez-la d'environ 15,0 %/.test(conseilF0(-15, true)), conseilF0(-15, true));
+verifie("résonance trop haute : allonger", /^retouchez.*allongez-la d'environ 8,0 %/.test(conseilF0(8, false)), conseilF0(8, false));
 
 // Test génération HTML & Markdown
 const htmlRapport = rapGenererHtml(donneesConv, diagsConv);

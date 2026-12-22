@@ -144,7 +144,7 @@ function antResultatsRendre(){
           '<span>directivité</span></div>':"")+
       (nf&&nf.gain_dbi!=null&&(reso.reelle||r.f0==null)
         ?'<div class="cle"><b>'+aNb(nf.gain_dbi,2)+' dBi</b>'+
-          '<span>gain réalisé</span></div>':"")+
+          '<span>gain (désadaptation exclue)</span></div>':"")+
       (nf&&nf.rendement!=null&&(reso.reelle||r.f0==null)
         ?'<div class="cle"><b>'+aNb(nf.rendement*100,1)+' %</b>'+
          '<span>rendement de rayonnement</span></div>':"")+
