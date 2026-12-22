@@ -967,10 +967,10 @@ function ant3dRepere(m,T){
    n'a pas de taille, seulement une forme. */
 const ANT3D_LOBE_DB=30;
 function ant3dLobeNf(){
-  const r=(typeof antRes==="function")?antRes():null, nf=r&&r.nf2ff;
+  const r=(typeof antRes==="function")?antRes():null, nf=(typeof antNfVu==="function")?antNfVu(r):r&&r.nf2ff;
   return (ANT.vueLobe!==false&&nf&&Array.isArray(nf.e_norm)&&nf.e_norm.length&&nf.theta&&nf.phi)?nf:null;
 }
-function ant3dLobeClef(){ const nf=ant3dLobeNf(); return nf?"lobe"+nf.f+"/"+nf.prad+"/"+nf.phi.length:""; }
+function ant3dLobeClef(){ const nf=ant3dLobeNf(); return nf?"lobe"+nf.f+"/"+(nf.clef||nf.prad)+"/"+nf.phi.length:""; }
 /* Le niveau 0..1 d'un point du diagramme, et sa position sur la sphère. */
 function ant3dLobePoint(nf,ip,i,R){
   const db=20*Math.log10(Math.max(nf.e_norm[ip][i]||0,1e-6));

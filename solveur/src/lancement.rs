@@ -1737,7 +1737,15 @@ pub fn lancer_tableau_s(ts: Suite) -> Res<Json> {
         let n = c["n"].as_i64().unwrap_or(0);
         (format!("port {n}"), n as f64, Json::Nul)
     }).collect();
-    let modeles: Vec<(Json, Vec<Piece>)> = cols.iter().map(|c| c["modele"].clone()).zip(ts.pieces.clone()).collect();
+    let modeles: Vec<(Json, Vec<Piece>)> = cols.iter().map(|c| {
+        // Les champs lointains des colonnes se somment : tous a la frequence visee, meme pour un
+        // port qui n'y est pas adapte.
+        let mut m = c["modele"].clone();
+        if let Json::Objet(o) = &mut m {
+            o.insert("champ_a_la_cible".into(), true.into());
+        }
+        m
+    }).zip(ts.pieces.clone()).collect();
     let entete = format!("Tableau S complet : {} simulations, l'excitation deplacee d'un port a l'autre", points.len());
     _lancer_suite("tableau_s", obj! {"nom" => "port excite", "unite" => ""}, modeles, points, ts.json["ports"].clone(), entete)
 }

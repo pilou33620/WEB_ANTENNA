@@ -1044,6 +1044,27 @@ S**, des curseurs de phase combinent les ports sans relancer : réflexion
 active de chaque port, part de puissance qui revient, pire couplage, modes
 différentiel et commun.
 
+**Un réseau, sans relancer.** Chaque colonne du tableau S garde son champ
+lointain **complexe** (E_θ et E_φ, avec leur phase), à la fréquence visée et
+rapporté à l'onde incidente de son port. La structure est linéaire : la page
+somme ces champs avec les phases voulues, et c'est le vrai diagramme de
+l'ensemble, couplages compris. Sous le diagramme, dès deux ports :
+
+- un **curseur de phase par port**, et le diagramme suit en direct (la vue 3D,
+  au relâchement) ;
+- **Viser θ** règle toutes les phases pour envoyer le faisceau dans une
+  direction, dans le plan choisi ; **Balayer le faisceau** le promène seul de
+  −60° à +60° ;
+- **Comparer à une simulation avec retards** lance *une* simulation, tous les
+  ports actifs avec ces phases, la trace en pointillés sur la somme et donne
+  l'écart en dB.
+
+Le niveau affiché est le **gain réalisé** (ce qui revient aux ports est
+compté), cherché dans les plans calculés : avec les deux coupes d'usage, un
+maximum situé entre les deux ne se voit pas ; cochez « Lobe complet » pour
+douze plans. Un tableau enregistré avant cette fonction n'a pas la phase des
+champs : il faut le relancer.
+
 ### 6. La boîte — l'air, la PML, le maillage
 
 **La marge se compte en deux morceaux, et les confondre coûte cher.**

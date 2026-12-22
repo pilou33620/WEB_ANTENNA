@@ -182,7 +182,7 @@ function antResultatsRendre(){
     '<div class="legende" id="legende"></div>'+
     (ANT_ONGLET==="smith"&&typeof smithBancHtml==="function"?smithBancHtml(r):"")+
     (bal?(bal.croise?antBalMatrice(bal):antBalTableau(bal)):"")+
-    (ts?antTsTableau(ts):"");
+    (ts?antTsCombiHtml(ts)+antTsTableau(ts):"");   // les curseurs sous le diagramme qu'ils font bouger
 
   // Sécuriser les indices de marqueurs par rapport aux données actuelles
   const curF = r ? r.f : null;
@@ -212,7 +212,7 @@ function antResultatsRendre(){
        que la case de décibels qu'on en montre. */
     box.querySelectorAll("[data-tscol]").forEach(function(b){
       b.onclick=function(){
-        ANT_TS_COL=+b.dataset.tscol;
+        ANT_TS_COL=+b.dataset.tscol; ANT_TS_ENSEMBLE=false;   // on demande cette colonne, pas la somme
         if(ANT_ONGLET==="ts"){
           const rc=antRes();
           ANT_ONGLET=(rc&&rc.nf2ff&&rc.nf2ff.e_norm&&rc.nf2ff.e_norm.length)
@@ -613,7 +613,7 @@ function antCourbeDessiner(){
   c.clearRect(0,0,W,H);
 
   if(ANT_ONGLET==="smith"&&typeof smithDessiner==="function"){ smithDessiner(c,W,H,r); return; }
-  if(ANT_ONGLET==="ff"){ antFfDessiner(c,W,H,r.nf2ff); return; }
+  if(ANT_ONGLET==="ff"){ antFfDessiner(c,W,H,(typeof antNfVu==="function")?antNfVu(r):r.nf2ff); return; }
   if(ANT_ONGLET==="bal"){ antBalDessiner(c,W,H); return; }
   if(ANT_ONGLET==="ts"){
     const ts=antTs();
@@ -1184,10 +1184,11 @@ function antFfDessiner(c,W,H,nf){
 
   const couleurs=["#3fa0ea","#4cc38a","#c07cf0","#f2c744"];
   const th=nf.theta;
-  nf.phi.forEach(function(phi,ip){
-    const ligne=antFfChamp(nf)[ip];
+  const tracer=(champ,pointille)=>nf.phi.forEach(function(phi,ip){
+    const ligne=champ[ip];
     if(!ligne||ANT_COURBE_ETAT.ffCaches[phi])return;
-    c.strokeStyle=couleurs[ip%couleurs.length]; c.lineWidth=1.8;
+    c.strokeStyle=pointille?"#e6e8ec":couleurs[ip%couleurs.length]; c.lineWidth=pointille?1.2:1.8;
+    c.setLineDash(pointille?[4,4]:[]);
     c.beginPath();
     for(let i=0;i<th.length;i++){
       /* e_norm est un rapport d'amplitudes normalisé à 1 : 20 log, et non 10. */
@@ -1197,8 +1198,10 @@ function antFfDessiner(c,W,H,nf){
       const x=cx+r*Math.sin(t), y=cy-r*Math.cos(t);
       if(i)c.lineTo(x,y); else c.moveTo(x,y);
     }
-    c.stroke();
+    c.stroke(); c.setLineDash([]);
   });
+  tracer(antFfChamp(nf));
+  if(nf.compare)tracer(nf.compare,true);     // la simulation avec retards (29-tableau-s.js)
 
   // Le rayon de lecture : sous la souris, sinon à l'angle réglé
   {
@@ -1295,7 +1298,9 @@ function antFfDessiner(c,W,H,nf){
         ' dB</b>, '+(ra.db<=3?'circulaire '+ra.sens:ra.db<=10?'elliptique, plutôt '+ra.sens:'rectiligne')+
         '. Sens à recouper sur une mesure.</span>':'';
     })()+
-    '<span class="note">niveau relatif au maximum, '+ANT_COURBE_ETAT.ffPas+
+    (nf.compare?'<span class="note">pointillés blancs : la simulation avec retards (polarisation totale).</span>':'')+
+    '<span class="note">'+(nf.max?'tous les ports ensemble, maximum '+aNb(nf.max.dbi,1)+' dBi de gain réalisé ; ':'')+
+    'niveau relatif au maximum, '+ANT_COURBE_ETAT.ffPas+
     ' dB par division ('+PLAGE+' dB au total) ; '+
     'angle θ mesuré depuis le zénith (0° = au-dessus de la carte).</span>';
 }

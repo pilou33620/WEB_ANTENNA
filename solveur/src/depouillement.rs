@@ -244,6 +244,10 @@ pub struct ChampLointain {
     /// Les deux composantes circulaires, |E_droite| et |E_gauche|, memes indices.
     pub rhcp: Vec<Vec<f64>>,
     pub lhcp: Vec<Vec<f64>>,
+    /// E_theta et E_phi COMPLEXES, memes indices : sans leur phase, les champs de deux ports ne
+    /// se somment pas.
+    pub e_theta: Vec<Vec<C>>,
+    pub e_phi: Vec<Vec<C>>,
 }
 
 /// Les angles et le centre de phase que le script donnait a CalcNF2FF.
@@ -302,7 +306,12 @@ pub fn lire_nf2ff(chemin: &Path, n_theta: usize, n_phi: usize) -> Result<ChampLo
     let droite: Vec<f64> = (0..tr.len()).map(|k| (tr[k] - pi[k]).hypot(ti[k] + pr[k]) / r2).collect();
     let gauche: Vec<f64> = (0..tr.len()).map(|k| (tr[k] + pi[k]).hypot(ti[k] - pr[k]) / r2).collect();
     let plans = |v: &[f64]| v.chunks(n_theta).map(|l| l.to_vec()).collect::<Vec<_>>();
-    Ok(ChampLointain { dmax: premier("Dmax")?, prad: premier("Prad")?, e_norm: plans(&norme), rhcp: plans(&droite), lhcp: plans(&gauche) })
+    let complexes = |re: &[f64], im: &[f64]| {
+        let v: Vec<C> = re.iter().zip(im).map(|(re, im)| C { re: *re, im: *im }).collect();
+        v.chunks(n_theta).map(|l| l.to_vec()).collect::<Vec<_>>()
+    };
+    Ok(ChampLointain { dmax: premier("Dmax")?, prad: premier("Prad")?, e_norm: plans(&norme), rhcp: plans(&droite), lhcp: plans(&gauche),
+                       e_theta: complexes(&tr, &ti), e_phi: complexes(&pr, &pi) })
 }
 
 // ==========================================================================
@@ -432,7 +441,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
     journal.push(String::new());
     journal.push(format!("Resonance : {:.4} GHz, S11 = {:.2} dB, Z = {:.1} {}j ohms", freq[i0] / 1e9, 20.0 * s11[i0].abs().log10(),
                          zin[i0].re, signe1(zin[i0].im, 1, 0)));
-    let i_nf = indice_champ_lointain(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&b["fcible"]), reseau, i0);
+    let i_nf = indice_champ_lointain(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&b["fcible"]), reseau || m["champ_a_la_cible"].vrai(), i0);
 
     // -- l'impedance ramenee au pied de l'antenne -------------------------
     // Une ligne de longueur d fait tourner l'impedance :
@@ -614,6 +623,20 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
         }
         if p_inc > 0.0 && nf.prad > 0.0 && nf.dmax.is_finite() {
             o.insert("gain_realise_dbi".into(), (10.0 * (nf.dmax * nf.prad / p_inc).log10()).into());
+        }
+        // LES CHAMPS COMPLEXES, des qu'il y a plusieurs ports : la page les somme avec les phases
+        // qu'on veut, sans relancer de calcul. Rapportes a l'onde incidente du port qui emet (son
+        // module ET sa phase) et mis a l'echelle ou |E_theta|^2 + |E_phi|^2 EST le gain realise :
+        // 4 pi (E^2 / 2 eta0) / P_incidente, a un metre.
+        if mesures.len() > 1 && p_inc > 0.0 {
+            let inc = p.calcules[p.excite].uf_inc[p.i_nf];
+            let k = (2.0 * std::f64::consts::PI / 376.730_313_668 / p_inc).sqrt() / inc.abs();
+            let partie = |v: &[Vec<C>], re: bool| Json::Liste(v.iter().map(|l| nombres(l.iter().map(|e| {
+                let z = *e * inc.conj() * k;
+                lit(if re { z.re } else { z.im }, 6)
+            }))).collect());
+            o.insert("champ".into(), obj! {"et_re" => partie(&nf.e_theta, true), "et_im" => partie(&nf.e_theta, false),
+                                           "ep_re" => partie(&nf.e_phi, true), "ep_im" => partie(&nf.e_phi, false)});
         }
         pose("nf2ff", Json::Objet(o));
     }

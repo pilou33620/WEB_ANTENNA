@@ -178,6 +178,8 @@ fn depouillement_de_numpy() {
         if let Json::Objet(o) = &mut r {
             if let Some(Json::Objet(nf)) = o.get_mut("nf2ff") {
                 assert!(nf.remove("rhcp").is_some() && nf.remove("lhcp").is_some(), "{nom} : composantes circulaires absentes");
+                // Les champs complexes aussi, et seulement a plusieurs ports.
+                assert_eq!(nf.remove("champ").is_some(), sim.ports.len() > 1, "{nom} : champs complexes");
             }
         }
         if let Some(e) = ecart(&reference["resultats"], &r, &nom, 1e-9) {
