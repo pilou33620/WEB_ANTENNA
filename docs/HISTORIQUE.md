@@ -327,6 +327,24 @@ ici, d'où un creux parasite à 2,65 GHz) ; `rayon_vu` (solveur/src/xml.rs) l'é
 dans la limite de deux rayons. Le gabarit seul (carte de 30 mm) ne bouge pas : −11,7 dB à 2,49 GHz contre
 −11,9 dB à 2,50.
 
+**L'exemple réseau est devenu un 4 × 4 de patchs, répartiteur gravé, un seul port (22/12/2026).** La
+théorie seule (branches quart d'onde, 100 et 50 Ω, éléments à une longueur d'onde guidée) donnait déjà
+−17,5 dB à 2,45 GHz et 17 dBi, mais un faisceau penché de 7° dans le plan xz : un patch traversé retarde
+plus que la demi-onde du modèle. Huit simulations ont donné quatre facteurs (L × 1,008, ligne entre deux
+patchs × 0,85, pas entre rangées × 1,037, quart d'onde × 1,062). Résultat, à −40 dB d'énergie
+(70 305 pas, 3,4 M cellules) : −35 dB à 2,45 GHz, faisceau à 1,4° de l'axe, 16,7 dBi, rendement 31 %.
+Agrandir aussi les patchs (× 1,02) adaptait encore mieux mais déséquilibrait les rangées : 15,2 dBi.
+Le même cuivre à huit ports (répartiteur décoché) : 17,2 dBi, 38 % ; avec Δφy = 60°, le faisceau
+part à −15,8° pour −16,1° calculés. L'ancien réseau 3 × 3 de dipôles reste dans la liste des motifs.
+
+**Le champ lointain se lit à la fréquence visée (22/12/2026)** dès que l'antenne y est adaptée (−10 dB),
+et toujours quand plusieurs ports émettent. Il se lisait au creux le plus profond de la bande, qui sur un
+réseau peut tomber loin de la cible (2,70 GHz ici), où le faisceau est tout autre.
+
+**La largeur de bande est celle de la résonance (22/12/2026).** Elle allait du premier au dernier point
+sous −10 dB, creux étrangers compris : 419 MHz annoncés sur le réseau 4 × 4 pour 92 MHz utilisables
+(2,41 à 2,50 GHz). Une bande d'un seul tenant (patch, IFA) ne change pas.
+
 **Reste ouvert — le MIFA.** Son tracé garde le développé égal au quart d'onde
 en raccourcissant les dents quand l'empreinte grandit ; allonger l'empreinte
 le rapproche de 2,45 GHz (2,79 GHz à 14 mm, 2,415 GHz à 17 mm) mais **efface

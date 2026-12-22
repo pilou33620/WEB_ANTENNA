@@ -540,8 +540,8 @@ function antVerdictTexte(r,bp,nf){
       "Élargissez la bande pour la voir en entier."});
   if(bp.existe&&!bp.continue)
     dits.push({rang:"attention",t:"Le S₁₁ repasse au-dessus de −10 dB à "+
-      "l'intérieur de la plage : il y a plusieurs résonances, et la largeur "+
-      "affichée est celle de l'enveloppe, pas d'une bande utilisable."});
+      "l'intérieur de la plage : il y a plusieurs résonances. La largeur "+
+      "affichée est celle de la bande autour de "+aF(r.f0)+", sans les autres creux."});
   const res=antResonance(r);
   if(!res.reelle)
     dits.push({rang:"grave",t:antResonanceTexte(r,res)});

@@ -368,6 +368,13 @@ pub struct Ports {
     pub journal: Vec<String>,
 }
 
+/// Les bornes du morceau de courbe sous -10 dB qui contient `i0`.
+fn bande_autour(s11_db: &[f64], i0: usize) -> (usize, usize) {
+    let a = (0..i0).rev().take_while(|k| s11_db[*k] < -10.0).last().unwrap_or(i0);
+    let z = (i0..s11_db.len()).take_while(|k| s11_db[*k] < -10.0).last().unwrap_or(i0);
+    (a, z)
+}
+
 /// LE CHAMP LOINTAIN SE LIT A LA FREQUENCE VISEE des que l'antenne y est adaptee (-10 dB), et
 /// toujours quand plusieurs ports emettent ; sinon a la resonance. Le creux le plus profond peut
 /// tomber ailleurs dans la bande (2,70 GHz pour un reseau 4 x 4 vise a 2,45), et le faisceau y est
@@ -554,12 +561,13 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
     // La bande passante : ou le S11 reste sous -10 dB (VSWR < 2), la convention d'usage
     // pour une antenne. Elle n'a de sens que si la resonance est DANS la bande simulee —
     // sinon on mesure un bord.
-    let sous: Vec<usize> = (0..n).filter(|k| s11_db[*k] < -10.0).collect();
-    if let (Some(a), Some(z)) = (sous.first(), sous.last()) {
-        pose("bp_f1", p.freq[*a].into());
-        pose("bp_f2", p.freq[*z].into());
-        pose("bp_continue", (sous.len() == z - a + 1).into());
-        pose("bp_bord", (*a == 0 || *z == n - 1).into());
+    // Autour d'ELLE seule : un second creux ailleurs ne rend pas utilisable ce qui les separe.
+    if s11_db[i0] < -10.0 {
+        let (a, z) = bande_autour(&s11_db, i0);
+        pose("bp_f1", p.freq[a].into());
+        pose("bp_f2", p.freq[z].into());
+        pose("bp_continue", (s11_db.iter().filter(|v| **v < -10.0).count() == z - a + 1).into());
+        pose("bp_bord", (a == 0 || z == n - 1).into());
     }
     if mesures.len() > 1 {
         // LES COUPLAGES, PORT PAR PORT. Un S21 ne se lit pas dans un S11 et ne s'en deduit
@@ -614,7 +622,15 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
 
 #[cfg(test)]
 mod essais {
-    use super::indice_champ_lointain;
+    use super::{bande_autour, indice_champ_lointain};
+
+    #[test]
+    fn la_bande_est_celle_de_la_resonance() {
+        let s = [-12.0, -20.0, -5.0, -11.0, -35.0, -14.0, -6.0, -10.5];
+        assert_eq!(bande_autour(&s, 4), (3, 5)); // ni le creux de gauche, ni celui de droite
+        assert_eq!(bande_autour(&s, 1), (0, 1));
+        assert_eq!(bande_autour(&s, 7), (7, 7));
+    }
 
     #[test]
     fn le_champ_lointain_suit_la_frequence_visee() {

@@ -996,6 +996,19 @@ Le couplage est affiché **à côté du S₁₁** et non dans un onglet où pers
 n'irait le chercher, avec sa valeur à la résonance et sa pire valeur sur la
 bande.
 
+#### Alimenter un réseau : par le cuivre, ou port par port
+
+| | un seul port, répartiteur gravé | plusieurs ports qui émettent ensemble |
+|---|---|---|
+| qui règle les phases | la longueur des lignes : le faisceau est fixe | le champ « phase » de chaque port : le faisceau s'oriente |
+| ce qu'on lit | un vrai S₁₁, pertes des lignes comprises | un coefficient de réflexion *actif* par port, sans les pertes du répartiteur |
+| pour quoi | la carte à fabriquer | un réseau à déphaseurs, ou étudier les éléments avant de tracer les lignes |
+
+Le motif **Réseau 4 × 4 de patchs** fait les deux : la case « répartiteur gravé » passe de l'un à
+l'autre, et Δφx / Δφy posent les phases des huit ports (Δφy = 60° incline le faisceau de 16°). Sur un
+dessin à vous : ajoutez les ports à l'étape « Les ports », puis choisissez l'excitation « Réseau
+déphasé ». Neuf ports au plus.
+
 ### Les ports, par l'usage — ce qui a été ajouté pour aller plus vite
 
 **Poser un port sans chercher.** À l'ouverture d'une carte, l'outil repère les
@@ -1562,7 +1575,7 @@ coupe de l'empilage la redonne en onces à côté des micromètres.
 
 ### Les motifs d'antenne — un point de départ, pas une antenne finie
 
-Une galerie de six motifs imprimés, **dessinés** et non nommés : chaque
+Une galerie de motifs, **dessinés** et non nommés : chaque
 vignette est un vrai tracé, aux cotes que la fréquence et l'empilage courants
 donnent. Un patch à 868 MHz n'a pas la silhouette d'un patch à 5,8 GHz, et
 cela se voit dans la galerie.
@@ -1574,6 +1587,8 @@ cela se voit dans la galerie.
 | **F inversé (IFA)** | quart d'onde replié, court-circuité par un **vrai via** métallisé |
 | **F inversé à méandres (MIFA)** | le même quart d'onde replié en accordéon : deux fois plus court, plus étroit de bande |
 | **Dipôle imprimé** | un bras par face, sans masse : c'est la forme qui se nourrit du port vertical |
+| **Réseau 3 × 3 de dipôles** | neuf dipôles, un port chacun, à déphaser |
+| **Réseau 4 × 4 de patchs** | seize patchs et leur répartiteur gravé, un port au centre ; répartiteur décoché, huit ports à déphaser (voir *Alimenter un réseau*) |
 | **Ligne 50 Ω** | pas une antenne : la structure dont on connaît d'avance le résultat |
 | **Brin coudé (fil)** | un fil soudé par un pied plié sur une pastille, masse dessous : couché (0°), incliné, vertical (90°) ou rabattu sur la masse (180°) |
 | **Hélice (fil)** | le même pied, puis un fil enroulé — l'antenne ressort ; le nombre de spires est la cote à balayer |
@@ -2281,7 +2296,8 @@ du S₁₁ et non dans un onglet où personne n'irait le chercher.
 
 La bande à −10 dB porte trois mentions qui la rendent honnête : elle peut être
 **coupée** par le bord de la bande simulée, elle peut être en **plusieurs
-morceaux** (deux résonances), et elle peut **ne pas exister**.
+morceaux** (deux résonances : la largeur est alors celle du morceau où tombe la
+résonance), et elle peut **ne pas exister**.
 
 Le **couplage** est affiché à côté du S₁₁ dès qu'il y a deux ports, avec sa
 valeur à la résonance et sa pire valeur sur la bande. Sur un balayage, un

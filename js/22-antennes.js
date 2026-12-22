@@ -1333,12 +1333,13 @@ const CON_MOTIF_RESEAU4={
     const lg=w=>CON_C0/(c.f*Math.sqrt(conEeff(c.er,c.h,w)));
     const wl=conBorne(c,conLargeurMicroruban(100,c.er,c.h));
     const wb=conBorne(c,conLargeurMicroruban(Math.sqrt(100*patchRbord(c,u.W)/2),c.er,c.h));
-    /* LES TROIS FACTEURS SONT MESURÉS (openEMS, FR-4 1,53 mm, 2,45 GHz, 22/12/2026). La théorie
+    /* LES QUATRE FACTEURS SONT MESURÉS (openEMS, FR-4 1,53 mm, 2,45 GHz, 22/12/2026). La théorie
        seule penchait le faisceau de 7° : un patch traversé retarde plus que la demi-onde du modèle,
-       la ligne qui le suit se raccourcit d'autant (0,84) ; les coudes et les jonctions, eux,
+       la ligne qui le suit se raccourcit d'autant (0,85) ; les coudes et les jonctions, eux,
        demandent des lignes un peu plus longues.
        shortcut: une fréquence et un substrat ; ailleurs, balayez px (faisceau) puis λ/4 (S₁₁). */
-    return {L:u.L, W:u.W, pasx:u.L+0.842*lg(wl)/2, pasy:1.027*lg(wl), lb:1.05*lg(wb)/4,
+    const L=1.008*u.L;
+    return {L:L, W:u.W, pasx:L+0.85*lg(wl)/2, pasy:1.037*lg(wl), lb:1.062*lg(wb)/4,
             wl:wl, wf:c.wf, wb:wb, marge:Math.max(6*c.h,3), repart:1, dphx:0, dphy:0};
   },
   tracer:function(c,p){
