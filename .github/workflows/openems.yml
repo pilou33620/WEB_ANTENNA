@@ -1,13 +1,12 @@
 name: openEMS (moteur rapide)
 
 # openEMS n'est pas publie avec son moteur --engine=cpu : on le compile a la version de
-# scripts/openems_version.txt. Windows : compile, essaye, publie dans la publication « openems », que
-# scripts/openems_windows.cmd installe. macOS : le poste compile lui-meme (scripts/openems_mac.sh),
-# et l'on verifie ici que ce script marche. Recette de Windows : windows-package.yml d'openEMS-Project,
-# sans les cartes graphiques, Qt ni Python.
+# scripts/openems_version.txt, on l'essaye, on le publie dans la publication « openems ». L'outil l'y
+# prend a son demarrage (scripts/openems_windows.cmd, scripts/openems_mac.sh maj). Recette de Windows :
+# windows-package.yml d'openEMS-Project, sans les cartes graphiques, Qt ni Python.
 on:
   push:
-    paths: [scripts/openems_*, .github/workflows/openems.yml, .github/essai_openems.sh]
+    paths: [scripts/openems_*, .github/workflows/openems.yml, .github/*_openems.sh]
   workflow_dispatch:
 
 permissions:
@@ -58,20 +57,28 @@ jobs:
           copy C:\vi\x64-windows-openems\bin\*.dll paquet\openEMS || exit /b 1
           copy "%VCToolsRedistDir%x64\Microsoft.VC143.CRT\*.dll" paquet\openEMS || exit /b 1
           copy C:\o\openEMS\COPYING paquet\openEMS || exit /b 1
+          copy scripts\openems_version.txt paquet\openEMS\version.txt || exit /b 1
 
       - name: Archive
         shell: bash
         run: |
           (cd paquet && 7z a ../openEMS-windows-x86_64.zip openEMS > /dev/null)
           sha256sum openEMS-windows-x86_64.zip | cut -d" " -f1 > openEMS-windows-x86_64.zip.sha256
+          cp scripts/openems_version.txt openEMS-windows-x86_64.zip.version
           ls -la paquet/openEMS openEMS-windows-x86_64.zip
 
       - name: Installation par le script, a la place d'un autre openEMS
         shell: cmd
+        env:
+          OPENEMS_SOURCE: file:///${{ github.workspace }}
         run: |
           mkdir openEMS
           echo temoin> openEMS\temoin.txt
-          call scripts\openems_windows.cmd "file:///%GITHUB_WORKSPACE:\=/%" || exit /b 1
+          set OPENEMS_SOURCE=%OPENEMS_SOURCE:\=/%
+          call scripts\openems_windows.cmd auto || exit /b 1
+          rem une seconde fois : rien a faire
+          call scripts\openems_windows.cmd auto || exit /b 1
+          if exist openEMS-ancien-2 exit /b 1
           if not exist openEMS-ancien-1\temoin.txt exit /b 1
           if not exist openEMS\nf2ff.exe exit /b 1
 
@@ -92,20 +99,48 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          v=$(cat scripts/openems_version.txt)
-          note="openEMS pour Windows avec le moteur rapide (--engine=cpu), compile sans modification par .github/workflows/openems.yml. Installe par scripts/openems_windows.cmd. Logiciel libre (GPL v3), sources : https://github.com/thliebig/openEMS-Project/tree/$v"
-          if gh release view openems >/dev/null 2>&1; then gh release edit openems --notes "$note"
-          else gh release create openems --title "openEMS (moteur rapide)" --prerelease --notes "$note"; fi
-          gh release upload openems openEMS-windows-x86_64.zip openEMS-windows-x86_64.zip.sha256 --clobber
+        run: bash .github/publier_openems.sh openEMS-windows-x86_64.zip
 
   macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Compilation par le script de l'outil
         run: ./scripts/openems_mac.sh installer
-      - name: Essai
+
+      - name: Archive, bibliotheques comprises
+        run: |
+          brew install dylibbundler
+          mkdir -p paquet/openEMS
+          cp ~/opt/openEMS/bin/openEMS ~/opt/openEMS/bin/nf2ff paquet/openEMS/
+          dylibbundler -of -cd -b -x paquet/openEMS/openEMS -x paquet/openEMS/nf2ff \
+            -d paquet/openEMS/lib -p @executable_path/lib/ -s ~/opt/openEMS/lib < /dev/null
+          cp ~/openEMS-Project/openEMS/COPYING paquet/openEMS/
+          cp scripts/openems_version.txt paquet/openEMS/version.txt
+          vtool -show-build paquet/openEMS/openEMS | grep -i 'minos\|sdk'
+          a=openEMS-macos-aarch64.tar.gz
+          tar -czf $a -C paquet openEMS
+          shasum -a 256 $a | cut -d" " -f1 > $a.sha256
+          cp scripts/openems_version.txt $a.version
+
+      - name: Installation par le script, puis essai sans Homebrew ni la compilation
         run: |
           cargo run -q --release --manifest-path solveur/Cargo.toml --bin antenne_xml -- solveur/src/banc.json > banc.xml
-          bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
+          export OPENEMS_SOURCE="file://$PWD"
+          mv "$(brew --prefix)/opt" "$(brew --prefix)/opt-absent"
+          mv ~/opt ~/opt-absent
+          ./scripts/openems_mac.sh maj
+          test -e openEMS-ancien-1 && ./scripts/openems_mac.sh maj && test ! -e openEMS-ancien-2
+          PATH=/usr/bin:/bin bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openEMS-macos-aarch64
+          path: openEMS-macos-aarch64.tar.gz*
+
+      - name: Publication
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/publier_openems.sh openEMS-macos-aarch64.tar.gz

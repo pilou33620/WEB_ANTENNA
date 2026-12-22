@@ -46,6 +46,8 @@ pub fn etat() -> Json {
     let solveur = lancement::etat(false);
     poser(&mut out, "lancer", solveur["dispo"].vrai());
     poser(&mut out, "fils", fils());
+    // l'outil vient de se mettre a jour (demarrer_WEB_ANTENNA pose la variable) : la page le dit
+    poser(&mut out, "outil_maj", std::env::var("WEB_ANTENNA_DEJA_MAJ").as_deref() == Ok("1"));
     if !solveur["dispo"].vrai() {
         poser(&mut out, "lancer_detail", solveur["detail"].as_str().unwrap_or(""));
         poser(&mut out, "lancer_conseil", solveur["conseil"].as_str().unwrap_or(""));

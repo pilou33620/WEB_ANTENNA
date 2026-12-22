@@ -1,19 +1,40 @@
 @echo off
-rem openEMS avec le moteur rapide, pour WEB_ANTENNA sous Windows : a double-cliquer, outil ferme.
-rem Le telecharge depuis GitHub (publication "openems", compilee par .github/workflows/openems.yml)
-rem et le met dans openEMS\. L'openEMS deja la n'est pas efface : il devient openEMS-ancien-1.
-rem Pour y revenir : supprimer openEMS\ et renommer openEMS-ancien-1 en openEMS.
+rem L'openEMS de WEB_ANTENNA sous Windows, moteur rapide compris. binaires.cmd l'appelle a chaque
+rem demarrage ("auto") ; il se double-clique aussi, outil ferme.
+rem Si openEMS\version.txt n'est pas la version de scripts\openems_version.txt, il telecharge celle que
+rem GitHub a compilee (publication "openems", .github/workflows/openems.yml) et la met dans openEMS\.
+rem L'openEMS deja la n'est pas efface : il devient openEMS-ancien-1. Pour y revenir : supprimer
+rem openEMS\, renommer openEMS-ancien-1 en openEMS et y creer un fichier garder.txt.
 setlocal
 cd /d "%~dp0.."
+set AUTO=%~1
 set SOURCE=https://github.com/pilou33620/WEB_ANTENNA/releases/download/openems
-rem une autre adresse en argument : la verification automatique installe ce qu'elle vient de compiler
-if not "%~1"=="" set SOURCE=%~1
+rem une autre adresse : la verification automatique installe ce qu'elle vient de compiler
+if defined OPENEMS_SOURCE set SOURCE=%OPENEMS_SOURCE%
 set NOM=openEMS-windows-x86_64.zip
+set VOULU=
+set /p VOULU=<scripts\openems_version.txt
+set ICI=
+if exist openEMS\version.txt set /p ICI=<openEMS\version.txt
+if "%ICI%"=="%VOULU%" (
+  if not defined AUTO echo   openEMS est deja a jour.
+  goto fin
+)
+if defined AUTO if exist openEMS\garder.txt goto fin
+echo   Mise a jour d'openEMS disponible.
 if exist openEMS-neuf rmdir /s /q openEMS-neuf
 mkdir openEMS-neuf || goto echec
-echo   Telechargement d'openEMS (moteur rapide)...
-curl -fsSL -o openEMS-neuf\archive.zip "%SOURCE%/%NOM%" || goto echec
-curl -fsSL -o openEMS-neuf\empreinte "%SOURCE%/%NOM%.sha256" || goto echec
+curl -fsSL --connect-timeout 10 -o openEMS-neuf\version "%SOURCE%/%NOM%.version" || goto echec
+set LA=
+set /p LA=<openEMS-neuf\version
+if not "%LA%"=="%VOULU%" (
+  echo   GitHub la compile encore : elle s'installera a un prochain demarrage.
+  rmdir /s /q openEMS-neuf
+  goto fin
+)
+echo   Telechargement et installation...
+curl -fsSL --connect-timeout 10 -o openEMS-neuf\archive.zip "%SOURCE%/%NOM%" || goto echec
+curl -fsSL --connect-timeout 10 -o openEMS-neuf\empreinte "%SOURCE%/%NOM%.sha256" || goto echec
 rem l'archive doit avoir l'empreinte SHA-256 publiee avec elle : tronquee ou alteree en route, elle est refusee
 set ATTENDU=
 set /p ATTENDU=<openEMS-neuf\empreinte
@@ -38,21 +59,19 @@ if exist openEMS-ancien-%N% (
   goto libre
 )
 ren openEMS openEMS-ancien-%N% || (
-  echo   [!] openEMS est en cours d'usage : fermez WEB_ANTENNA, puis relancez ce script.
+  echo   [!] openEMS est en cours d'usage : fermez WEB_ANTENNA, puis relancez.
   goto echec
 )
 echo   L'ancien openEMS est garde dans openEMS-ancien-%N%
 :poser
 move openEMS-neuf\openEMS openEMS >nul || goto echec
 rmdir /s /q openEMS-neuf
-echo.
-echo   openEMS est installe. Relancez WEB_ANTENNA, puis cochez "Moteur rapide d'openEMS"
-echo   sous "Fils de calcul".
-echo.
-if "%~1"=="" pause
+echo   openEMS est a jour.
+:fin
+if not defined AUTO pause
 exit /b 0
 :echec
 if exist openEMS-neuf rmdir /s /q openEMS-neuf
-echo [X] Installation impossible : l'openEMS du poste n'a pas change.
-if "%~1"=="" pause
+echo   [!] openEMS n'a pas ete mis a jour : celui du poste reste en place.
+if not defined AUTO pause
 exit /b 1

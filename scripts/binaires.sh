@@ -15,6 +15,8 @@ empreinte_juste() {
 }
 
 obtenir_binaires() {
+  # openEMS d'abord ; un echec n'empeche pas de demarrer : celui du poste reste en place
+  if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then sh scripts/openems_mac.sh maj || true; fi
   # archive de production (publication « binaires », sans les sources) : son executable est deja la
   if [ ! -f Cargo.toml ] && [ -x bin/web_antenna ]; then return 0; fi
   mkdir -p bin

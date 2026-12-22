@@ -1,7 +1,8 @@
 #!/bin/sh
-# openEMS sur macOS, pour WEB_ANTENNA : il n'existe pas en binaire pour Mac, il se compile.
+# openEMS sur macOS, pour WEB_ANTENNA, moteur rapide compris.
 #
-#   ./scripts/openems_mac.sh installer      compile openEMS et le branche dans openEMS/
+#   ./scripts/openems_mac.sh maj            installe l'openEMS compile par GitHub (fait a chaque demarrage)
+#   ./scripts/openems_mac.sh installer      compile openEMS sur ce Mac et le branche dans openEMS/
 #   ./scripts/openems_mac.sh nettoyer       retire ce qui n'a servi qu'a compiler
 #   ./scripts/openems_mac.sh desinstaller   retire tout, openEMS compris
 #
@@ -29,6 +30,48 @@ a_brew() { brew list --formula "$1" >/dev/null 2>&1; }
 # demande, et seulement pour bash : cmake sert a trop d'autres choses pour etre devine.
 ajoute_par_nous() {
   if [ -f "$NOTE" ]; then grep -qx "$1" "$NOTE"; else [ "$1" != cmake ]; fi
+}
+
+# Si openEMS/version.txt n'est pas la version de scripts/openems_version.txt : celle que GitHub a
+# compilee (.github/workflows/openems.yml) prend sa place. L'openEMS deja la devient openEMS-ancien-1 ;
+# pour y revenir : supprimer openEMS/, renommer openEMS-ancien-1 en openEMS et y creer garder.txt.
+maj() {
+  cd "$ICI"
+  # une autre adresse : la verification automatique installe ce qu'elle vient de compiler
+  source=${OPENEMS_SOURCE:-https://github.com/pilou33620/WEB_ANTENNA/releases/download/openems}
+  archive=openEMS-macos-aarch64.tar.gz
+  voulu=$(cat scripts/openems_version.txt)
+  [ "$(cat openEMS/version.txt 2>/dev/null)" != "$voulu" ] || return 0
+  [ ! -e openEMS/garder.txt ] || return 0
+  dire "  Mise a jour d'openEMS disponible."
+  rm -rf openEMS-neuf; mkdir openEMS-neuf
+  if ! curl -fsSL --connect-timeout 10 -o openEMS-neuf/version "$source/$archive.version"; then rate "GitHub ne repond pas"; return 1; fi
+  if [ "$(cat openEMS-neuf/version)" != "$voulu" ]; then
+    dire "  GitHub la compile encore : elle s'installera a un prochain demarrage."
+    rm -rf openEMS-neuf
+    return 0
+  fi
+  dire "  Telechargement et installation..."
+  curl -fsSL --connect-timeout 10 -o openEMS-neuf/archive "$source/$archive" \
+    && curl -fsSL --connect-timeout 10 -o openEMS-neuf/empreinte "$source/$archive.sha256" || { rate "telechargement interrompu"; return 1; }
+  recu=$(shasum -a 256 openEMS-neuf/archive)
+  [ "${recu%% *}" = "$(cat openEMS-neuf/empreinte)" ] || { rate "empreinte de l'archive incorrecte"; return 1; }
+  tar -xzf openEMS-neuf/archive -C openEMS-neuf || { rate "archive illisible"; return 1; }
+  # il doit demarrer sur CE poste avant de prendre la place de l'autre
+  ./openEMS-neuf/openEMS/openEMS 2>&1 | grep -q "cpu:" || { rate "le nouvel openEMS ne demarre pas sur ce Mac"; return 1; }
+  if [ -e openEMS ]; then
+    n=1
+    while [ -e "openEMS-ancien-$n" ]; do n=$((n + 1)); done
+    mv openEMS "openEMS-ancien-$n"
+    dire "  L'ancien openEMS est garde dans openEMS-ancien-$n"
+  fi
+  mv openEMS-neuf/openEMS openEMS
+  rm -rf openEMS-neuf
+  dire "  openEMS est a jour."
+}
+rate() {
+  rm -rf openEMS-neuf
+  dire "  [!] openEMS n'a pas ete mis a jour ($1) : celui du poste reste en place."
 }
 
 verifier_poste() {
@@ -120,6 +163,7 @@ desinstaller() {
   for f in openEMS nf2ff; do
     if [ -L "$ICI/openEMS/$f" ]; then rm -f "$ICI/openEMS/$f"; fi
   done
+  if [ -f "$ICI/openEMS/version.txt" ]; then rm -rf "$ICI/openEMS"; fi   # celui que « maj » a pose
   rmdir "$ICI/openEMS" 2>/dev/null || true
   # la note doit survivre a la suppression du dossier : on la lit avant
   if [ -f "$NOTE" ]; then cp "$NOTE" "${TMPDIR:-/tmp}/ajoutes_par_web_antenna"; fi
@@ -134,10 +178,11 @@ desinstaller() {
   rm -f "${TMPDIR:-/tmp}/ajoutes_par_web_antenna"
 }
 
+if [ "${1:-}" = maj ]; then maj; exit; fi
 verifier_poste
 case "${1:-}" in
   installer) installer ;;
   nettoyer) nettoyer ;;
   desinstaller) desinstaller ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

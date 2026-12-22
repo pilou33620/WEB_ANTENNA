@@ -4,6 +4,9 @@ rem Avec cargo sur le poste : compiles ici, toujours a jour avec les sources.
 rem Sinon : telecharges depuis GitHub (publication "binaires", compilee par la CI a chaque
 rem envoi sur main), une fois par version : bin\commit dit de quelle version ils viennent.
 setlocal
+rem openEMS d'abord. Ici et non dans demarrer_WEB_ANTENNA.cmd : la mise a jour git le reecrit pendant qu'il tourne.
+rem Un echec n'empeche pas de demarrer : l'openEMS du poste reste en place.
+call "%~dp0openems_windows.cmd" auto
 rem archive de production (publication "binaires", sans les sources) : son executable est deja la
 if not exist Cargo.toml if exist bin\web_antenna.exe exit /b 0
 if not exist bin mkdir bin

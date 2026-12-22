@@ -80,7 +80,25 @@ async function oeEtat(){
   /* Le banc de vitesse lancé par le serveur à son démarrage : la page le suit
      dès qu'elle le voit (35-fils.js). */
   if(typeof antFilsReprendre==="function")antFilsReprendre();
+  oeAnnoncerMaj(ANT.etatServeur);
   return ANT.etatServeur;
+}
+
+/* Les mises à jour faites au démarrage, dites une fois : l'outil (git pull) et openEMS
+   (scripts/openems_windows.cmd, openems_mac.sh), dont on retient la dernière version vue. */
+function oeAnnoncerMaj(e){
+  const dit=[], v=(e.solveur||{}).version;
+  try{
+    if(e.outil_maj&&!sessionStorage.getItem("antOutilMaj")){
+      sessionStorage.setItem("antOutilMaj","1"); dit.push("l'outil");
+    }
+    const avant=localStorage.getItem("antOpenems");
+    if(v&&v!=="?"&&v!==avant){
+      localStorage.setItem("antOpenems",v);
+      if(avant)dit.push("openEMS ("+avant+" → "+v+")");
+    }
+  }catch(x){}   // stockage refusé : rien à annoncer
+  if(dit.length&&typeof wsHint==="function")wsHint("Mis à jour : "+dit.join(" et ")+".");
 }
 
 /* -- 2. la préparation ---------------------------------------------------- */

@@ -2691,14 +2691,12 @@ Les versions de développement d'openEMS (après la 0.37.0) ont un moteur `--eng
 plus rapide. L'outil le reconnaît au démarrage : la case « Moteur rapide d'openEMS », sous les fils de
 calcul, devient cochable. Elle est décochée par défaut et reste grisée avec un openEMS qui ne l'a pas.
 
-Pour l'installer, outil fermé :
-
-- **Windows** : double-clic sur `scripts\openems_windows.cmd`. Il télécharge l'openEMS compilé par
-  GitHub (publication « openems », `.github/workflows/openems.yml`), vérifie qu'il démarre et le met
-  dans `openEMS/`. L'ancien est gardé dans `openEMS-ancien-1/` : pour y revenir, supprimer `openEMS/`
-  et renommer l'ancien.
-- **macOS** : `./scripts/openems_mac.sh installer` (ci-dessus), même si openEMS y est déjà compilé :
-  il passe à la version de `scripts/openems_version.txt`.
+**L'outil l'installe tout seul** sous Windows et sur Mac Apple Silicon : à chaque démarrage par
+`demarrer_WEB_ANTENNA`, il compare `openEMS/version.txt` à `scripts/openems_version.txt`, annonce la
+mise à jour, télécharge l'openEMS compilé par GitHub (publication « openems »,
+`.github/workflows/openems.yml`), vérifie qu'il démarre et le met dans `openEMS/`. Hors ligne ou en cas
+d'échec, celui du poste reste en place. L'ancien est gardé dans `openEMS-ancien-1/` ; pour y revenir,
+supprimer `openEMS/`, renommer l'ancien et y créer un fichier vide `garder.txt`.
 
 Changer de version d'openEMS peut déplacer un S11 (jusqu'à 1,1 dB vu sur une antenne de la fabrique) :
 le même écart se voit avec l'ancien moteur de cette version, il ne vient pas du moteur rapide.
