@@ -39,8 +39,8 @@ let ANT_COURBE_ETAT={
   zoom:null,        // { k0, k1 } ou null si zoom 100%
   glisse:null,      // { downX, downY, moved, k0, k1 } lors du déplacement
   polarSurvol:false,
-  polarAngle:null,  // angle theta en degrés
-  polarR:null,
+  polarAngle:null,  // angle theta sous la souris, en degrés
+  polarFixe:0,      // angle theta réglé (clic, curseur ou nombre) : il reste quand la souris part
   ffPas:10,         // dB par division du diagramme polaire (4 divisions)
   ffCaches:{},      // plans φ masqués, par valeur de φ : { 90:true }
   ffPol:""          // "" = champ total, "rhcp" / "lhcp" = une composante circulaire
@@ -1140,6 +1140,22 @@ function antFfRa(nf,ip,i){
   if(!(d+g>0))return null;
   return {db:e>0?Math.min(40,20*Math.log10((d+g)/e)):40, sens:d>=g?"droite (RHCP)":"gauche (LHCP)"};
 }
+/* L'angle de lecture, entier de 0 à 359 : celui sous la souris, sinon celui qu'on a réglé. */
+function antFfTheta(){
+  const e=ANT_COURBE_ETAT, a=(e.polarSurvol&&e.polarAngle!=null)?e.polarAngle:e.polarFixe;
+  return ((Math.round(a)%360)+360)%360;
+}
+/* Le solveur rend θ de −180° à 180°, le cadran se lit de 0° à 359° : la comparaison se fait donc
+   sur le cercle. Sans cela toute la moitié gauche lisait la valeur de θ = 180°. */
+function antFfIndice(th,angle){
+  return antPlusProche(th.map(t=>Math.abs((((t-angle)%360)+540)%360-180)),0);
+}
+function antFfFixer(v){
+  if(!isFinite(v))return;
+  ANT_COURBE_ETAT.polarFixe=((Math.round(v)%360)+360)%360;
+  ANT_COURBE_ETAT.polarSurvol=false;
+  antCourbeDessiner(); antCourbeBarreMettreAJour();
+}
 function antFfChamp(nf){ return nf[ANT_COURBE_ETAT.ffPol]||nf.e_norm; }
 
 function antFfDessiner(c,W,H,nf){
@@ -1184,9 +1200,9 @@ function antFfDessiner(c,W,H,nf){
     c.stroke();
   });
 
-  // Exploration interactive du diagramme polaire
-  if(ANT_COURBE_ETAT.polarSurvol&&ANT_COURBE_ETAT.polarAngle!=null){
-    const angleDeg=((Math.round(ANT_COURBE_ETAT.polarAngle)%360)+360)%360;
+  // Le rayon de lecture : sous la souris, sinon à l'angle réglé
+  {
+    const angleDeg=antFfTheta();
     const tRad=angleDeg*Math.PI/180;
 
     c.save();
@@ -1198,7 +1214,7 @@ function antFfDessiner(c,W,H,nf){
     c.lineTo(cx+(R+12)*Math.sin(tRad),cy-(R+12)*Math.cos(tRad));
     c.stroke();
 
-    const iTheta=antPlusProche(th,angleDeg);
+    const iTheta=antFfIndice(th,angleDeg);
     const hudLignes=[];
 
     nf.phi.forEach(function(phi,ip){
@@ -1314,7 +1330,6 @@ function antCourbeEcouteursAttacher(cv){
         if(t<0)t+=2*Math.PI;
         ANT_COURBE_ETAT.polarSurvol=true;
         ANT_COURBE_ETAT.polarAngle=t*180/Math.PI;
-        ANT_COURBE_ETAT.polarR=dist;
       } else {
         ANT_COURBE_ETAT.polarSurvol=false;
       }
@@ -1372,6 +1387,8 @@ function antCourbeEcouteursAttacher(cv){
 
   cv.onpointerdown=function(e){
     cv.focus();
+    // au doigt, aucun survol ne précède l'appui : c'est lui qui pose l'angle
+    if(ANT_ONGLET==="ff"){ cv.onpointermove(e); return; }
     const rect=cv.getBoundingClientRect();
     const px=e.clientX-rect.left, py=e.clientY-rect.top;
     const r=antRes();
@@ -1385,6 +1402,10 @@ function antCourbeEcouteursAttacher(cv){
   };
 
   cv.onpointerup=function(){
+    if(ANT_ONGLET==="ff"){
+      if(ANT_COURBE_ETAT.polarSurvol)antFfFixer(ANT_COURBE_ETAT.polarAngle);
+      return;
+    }
     if(ANT_COURBE_ETAT.glisse&&!ANT_COURBE_ETAT.glisse.moved){
       if(ANT_COURBE_ETAT.k!=null){
         if(ANT_COURBE_ETAT.m1==null){
@@ -1455,6 +1476,11 @@ function antCourbeEcouteursAttacher(cv){
     const r=antRes();
     const f=(ANT_ONGLET==="ts"&&typeof antTs==="function"&&antTs())?antTs().f:(r?r.f:null);
     if(!f||!f.length)return;
+    if(ANT_ONGLET==="ff"){
+      const s={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];
+      if(s){ e.preventDefault(); antFfFixer(antFfTheta()+s*(e.shiftKey?10:1)); }
+      return;
+    }
 
     if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
       e.preventDefault();
@@ -1501,12 +1527,17 @@ function antCourbeBarreMettreAJour(){
 
   if(ANT_ONGLET==="smith"){ barre.innerHTML=""; return; }
   if(ANT_ONGLET==="ff"){
-    let txt="";
-    if(ANT_COURBE_ETAT.polarSurvol&&ANT_COURBE_ETAT.polarAngle!=null){
-      txt='<span class="courbe-badge">θ = <b>'+Math.round(ANT_COURBE_ETAT.polarAngle)+'°</b></span>';
-    } else {
-      txt='<span class="courbe-astuce">Survolez le diagramme polaire pour sonder le niveau selon l\'angle θ</span>';
+    /* LA BARRE NE SE RECONSTRUIT PAS À CHAQUE MOUVEMENT : refaire son HTML pendant que la souris
+       passe fermait les listes et effaçait l'angle avant qu'on ait pu y toucher. */
+    const champs=barre.querySelectorAll(".ff-theta");
+    if(champs.length){
+      champs.forEach(function(el){ if(el!==document.activeElement||el.type==="range")el.value=antFfTheta(); });
+      return;
     }
+    let txt='<label class="courbe-badge" title="0° = zénith, 90° = à droite, 180° = dessous">Angle θ '+
+      '<input type="range" class="ff-theta" min="0" max="359" step="1" value="'+antFfTheta()+'" oninput="antFfFixer(+this.value)">'+
+      '<input type="number" class="ff-theta" min="0" max="359" step="1" value="'+antFfTheta()+
+      '" aria-label="Angle θ en degrés" oninput="if(this.value!==\'\')antFfFixer(+this.value)">°</label>';
     txt+='<label class="courbe-badge">Échelle <select onchange="ANT_COURBE_ETAT.ffPas=+this.value;antCourbeDessiner()">'+
       [1,2,3,5,10,15,20].map(p=>'<option value="'+p+'"'+(p===ANT_COURBE_ETAT.ffPas?' selected':'')+'>'+
         p+' dB/div</option>').join("")+'</select></label>';
@@ -1514,6 +1545,7 @@ function antCourbeBarreMettreAJour(){
       txt+='<label class="courbe-badge">Polarisation <select onchange="ANT_COURBE_ETAT.ffPol=this.value;antCourbeDessiner()">'+
         [["","totale"],["rhcp","circulaire droite"],["lhcp","circulaire gauche"]].map(o=>'<option value="'+o[0]+'"'+
           (o[0]===ANT_COURBE_ETAT.ffPol?' selected':'')+'>'+o[1]+'</option>').join("")+'</select></label>';
+    txt+='<span class="courbe-astuce">Survol : lire · Clic : fixer l\'angle</span>';
     barre.innerHTML=txt;
     return;
   }

@@ -5,7 +5,8 @@
 //! que rend le Python (`json.dumps(..., ensure_ascii=False)` du modèle sans géométrie, du
 //! balayage ou du tableau S), avec l'état du poste qu'il suppose. Deux sorties sont gardées
 //! entières (*.modele.json) pour qu'un écart se lise. essais/champs/ : des .vtr du banc, et
-//! les sorties d'`inventaire` et de `serie`.
+//! les sorties d'`inventaire` et de `serie`. Écarts voulus depuis le Python, références refaites
+//! le 22/12/2026 : le poids d'un enregistrement temporel (banc-0048) et la clé « premiere ».
 
 use crate::modele::{self, *};
 use crate::{champs, comparaison, dumps, json_depuis_texte, obj, pieces, Json};
@@ -156,6 +157,51 @@ fn vtr_forge() {
     assert_eq!(ecrire(r#"format="binary""#, &bloc(256, &[0; 256])), Ok(64));
     assert!(ecrire(r#"format="binary""#, &bloc(256, &vec![0; 1 << 20])).is_err());
     let _ = std::fs::remove_file(&chemin);
+}
+
+/// 200 images, l'impulsion a la 100e : la fenetre se suit et contient l'impulsion ; la premiere
+/// image, nulle, ne sert de repere a rien (la tranche forte est z = 1, pas 0).
+#[test]
+fn fenetre_temporelle() {
+    let dos = std::env::temp_dir().join(format!("essai_fenetre_{}", std::process::id()));
+    std::fs::create_dir_all(&dos).unwrap();
+    for n in 0..200 {
+        let a = (-((n as f64 - 100.0) / 20.0).powi(2)).exp() * if n == 0 { 0.0 } else { 1.0 };
+        let v: Vec<String> = (0..8).map(|i| (a * if i >= 4 { 2.0 } else { 1.0 }).to_string()).collect();
+        std::fs::write(dos.join(format!("E_{:010}.vtr", n * 129)), format!(
+            r#"<VTKFile type="RectilinearGrid"><RectilinearGrid><Piece>
+            <PointData><DataArray type="Float32" Name="E" NumberOfComponents="1" format="ascii">{}</DataArray></PointData>
+            <Coordinates>{}</Coordinates></Piece></RectilinearGrid></VTKFile>"#, v.join(" "),
+            r#"<DataArray type="Float64" format="ascii">0 1</DataArray>"#.repeat(3))).unwrap();
+    }
+    let s = champs::serie(&dos, "td|E", "z", None, 0, 0).unwrap();
+    let _ = std::fs::remove_dir_all(&dos);
+    let debut = s["premiere"].as_i64().unwrap();
+    assert_eq!((s["n_rendues"].as_i64(), s["n_total"].as_i64(), s["indice"].as_i64()), (Some(90), Some(200), Some(1)));
+    assert!((60..=80).contains(&debut), "{debut}");
+    let pas: Vec<String> = s["trames"].as_liste().unwrap().iter().map(|t| t["etiquette"].as_str().unwrap().to_string()).collect();
+    assert_eq!(pas, (debut..debut + 90).map(|n| format!("pas {}", n * 129)).collect::<Vec<_>>());
+    assert!((s["max"].as_f64().unwrap() - 2.0).abs() < 1e-6);
+}
+
+/// La coupe par defaut est le cuivre du dessus, en mm comme en pouces, et 0 reste la face du dessous.
+#[test]
+fn coupe_par_defaut() {
+    let _v = seul();
+    let doc = json("essais/cas/banc-0047.json");
+    let essai = |z: Json, region: &str| {
+        let mut d = doc.clone();
+        let Json::Objet(o) = &mut d else { unreachable!() };
+        o.insert("dumps".into(), obj! {"actif" => true, "region" => region, "z" => z.clone(), "x" => z, "types" => Json::Liste(vec!["J".into()])});
+        comparaison::rendu("normaliser", &d, false)
+    };
+    let m = essai(Json::Nul, "plan_z");
+    let haut = m["conducteurs"].as_liste().unwrap().iter().map(|c| c["z0"].as_f64().unwrap()).fold(0.0, f64::max);
+    assert!(haut > 0.0 && (m["dumps"]["z1"].as_f64().unwrap() - haut).abs() < 1e-9);
+    assert_eq!(essai(0.0.into(), "plan_z")["dumps"]["z1"].as_f64(), Some(0.0));
+    let c = essai(Json::Nul, "coupe_x");
+    assert_eq!(c["dumps"]["x1"], c["dumps"]["x2"]);
+    assert!(c["dumps"]["x1"].as_f64().unwrap() > 0.0);
 }
 
 // -- banc-openems.py ---------------------------------------------------------

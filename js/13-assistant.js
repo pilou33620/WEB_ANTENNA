@@ -55,7 +55,7 @@ function antLierNombre(el, obj, cle, options){
   const opts=options||{};
   const min=(opts.min!=null)?opts.min:-Infinity;
   const max=(opts.max!=null)?opts.max:Infinity;
-  const defaut=(opts.defaut!=null)?opts.defaut:0;
+  const defaut=("defaut" in opts)?opts.defaut:0;
   const facteur=opts.facteur||1;
   const ent=!!opts.entier;
   const apres=opts.apres;
@@ -142,7 +142,12 @@ const ANT_AUTO=[
   {id:"antRd",  o:function(){return ANT.maillage;}, c:"res_die",
    v:function(m){return (m.resolution.detail||{}).die;}, etq:"antRdEtq"},
   {id:"antNmax",o:function(){return ANT.arret;},    c:"nmax",
-   v:function(m){return m.arret.nmax_calcule;},     etq:"antNmaxEtq", entier:true}
+   v:function(m){return m.arret.nmax_calcule;},     etq:"antNmaxEtq", entier:true},
+  /* La coupe où l'on enregistre les champs. Zéro y est une vraie cote — la face du dessous —,
+     donc « calculé » s'écrit `null`. */
+  ...["x","y","z"].map(a=>({id:"antDump"+a.toUpperCase(), nul:true,
+   o:function(){return ANT.dumps.coupe;},           c:a,
+   v:function(m){return (m.dumps||{})[a+"1"];},     etq:"antDumpEtq"}))
 ];
 
 /* Le bouton-étiquette posé à côté du libellé. Vide au rendu : c'est
@@ -165,7 +170,7 @@ function antAutoEcrire(corps){
   ANT_AUTO.forEach(function(ch){
     const el=corps.querySelector("#"+ch.id);
     if(!el)return;
-    const auto=!(+ch.o()[ch.c]>0);
+    const auto=ch.nul?ch.o()[ch.c]==null:!(+ch.o()[ch.c]>0);
     let v=null;
     if(m){ try{ v=ch.v(m); }catch(e){ v=null; } }
     if(auto&&v!=null&&isFinite(v)){
@@ -194,7 +199,7 @@ function antAutoEcrire(corps){
       ? "Cette valeur est calculée par le modèle. Tapez-en une pour l'imposer."
       : "Revenir à la valeur que le modèle calcule.";
     b.onclick=e.auto?null:function(){
-      e.champs.forEach(function(ch){ ch.o()[ch.c]=0; });
+      e.champs.forEach(function(ch){ ch.o()[ch.c]=ch.nul?null:0; });
       antMaj(true);
     };
   });

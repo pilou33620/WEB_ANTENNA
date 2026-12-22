@@ -816,13 +816,13 @@ pub(super) fn _avis(m: &Json) -> Vec<Json> {
     let d = &m["dumps"];
     if d["actif"].vrai() {
         let mo = f(&d["octets"]) / 1048576.0;
-        if txt(&d["mode"]) == "temporel" {
+        if txt(&d["mode"]) == "temporel" && mo > 200.0 {
             out.push(avis(
                 if mo > 20000.0 { "grave" } else { "attention" },
                 format!("Enregistrement temporel : {} sur le disque",
                         if mo > 1024.0 { format!("{:.1} Go", mo / 1024.0) } else { format!("{:.0} Mo", mo) }),
-                "openEMS ecrit un fichier PAR PAS DE TEMPS, pas par \
-                 frequence. Le temporel ne sert qu'a faire une \
+                "openEMS ecrit un fichier PAR IMAGE, huit par periode, et non \
+                 un par frequence. Le temporel ne sert qu'a faire une \
                  animation ; pour voir ou passe le courant, le mode \
                  frequentiel rend la meme information en quelques \
                  mega-octets."));

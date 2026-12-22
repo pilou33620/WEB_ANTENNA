@@ -518,9 +518,11 @@ chaque relecture.
   qu'elle apporte, c'est l'immédiateté et le mouvement : deux secondes, aucune
   installation, et une animation qui distingue une onde stationnaire d'une
   onde qui se propage — ce qu'une image figée ne fait pas.
-* **Une animation temporelle est échantillonnée.** openEMS écrit un fichier
-  par pas de temps, des milliers ; le serveur en garde au plus soixante,
-  régulièrement espacés, et réduit la finesse spatiale pour tenir dans un
+* **Une animation temporelle est une fenêtre.** openEMS écrit huit images par
+  période, des centaines en tout ; le serveur en garde au plus quatre-vingt-dix,
+  qui se suivent, autour de l'instant le plus fort (jusqu'au 22/12/2026 il en
+  prenait soixante espacées sur tout le calcul : moins de deux par période,
+  des taches qui sautent au lieu d'une onde), et réduit la finesse spatiale pour tenir dans un
   budget. Ce qui est montré est juste ; ce n'est pas tout ce qui a été écrit,
   et le pied du panneau l'annonce.
 * **Le mode conception n'est pas un éditeur de CAO** — pas de contraintes,

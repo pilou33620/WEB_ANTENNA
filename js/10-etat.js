@@ -180,10 +180,10 @@ const ANT={
             points:[], devis:null},
   nf2ff:{actif:true},
   /* L'enregistrement des champs. Le mode fréquentiel rend UN champ complexe
-     par fréquence ; le temporel, un fichier PAR PAS DE TEMPS — des dizaines
-     de milliers. Le premier suffit pour voir où passe le courant. */
+     par fréquence ; le temporel, une image tous les huitièmes de période —
+     quelques centaines. Le premier suffit pour voir où passe le courant. */
   dumps:{actif:false, types:["J"], mode:"frequentiel", region:"plan_z",
-         z:0, x:0, y:0, sous_ech:2},
+         coupe:{x:null, y:null, z:null}, sous_ech:2}, // null : le cuivre du dessus, le milieu
 
   /* -- ce qui revient du serveur ----------------------------------------- */
   etatServeur:null,            // /api/openems : ce que ce poste sait faire
@@ -431,7 +431,7 @@ function antRaz(){
      autour d'elle tomberait n'importe où autour de la suivante. */
   ANT.pieces=[];
   ANT.carte3d={position:[0,0,0], rotation:[0,0,0]};
-  ANT.dumps.actif=false;
+  ANT.dumps.actif=false; ANT.dumps.coupe={x:null,y:null,z:null};
   ANT.modele=null; ANT.refus=null; ANT.tache=null; ANT.resultat=null; ANT.verif=null;
 
   /* Ce qu'on peut deviner sans rien demander : les couches de cuivre qui
@@ -638,7 +638,7 @@ function antDocument(){
            contour:(V.modele&&V.modele.contour&&V.modele.contour.o)||[]},
     dumps:{actif:ANT.dumps.actif, types:ANT.dumps.types.slice(),
            mode:ANT.dumps.mode, region:ANT.dumps.region,
-           z:ANT.dumps.z, x:ANT.dumps.x, y:ANT.dumps.y,
+           z:ANT.dumps.coupe.z, x:ANT.dumps.coupe.x, y:ANT.dumps.coupe.y,
            sous_ech:ANT.dumps.sous_ech, f:[ANT.bande.fcible]}
   };
 }
@@ -822,8 +822,9 @@ function antReglagesLire(){
     /* La SÉLECTION n'est pas gardée — elle désigne du cuivre par index — mais
        les réglages d'enregistrement, si : ce sont des préférences. En
        revanche `actif` repart à faux, pour qu'une carte ouverte demain ne
-       remplisse pas un disque sans qu'on l'ait demandé. */
-    Object.assign(ANT.dumps, j.dumps, {actif:false});
+       remplisse pas un disque sans qu'on l'ait demandé, et la hauteur de
+       coupe au calcul : elle était celle d'une autre carte. */
+    Object.assign(ANT.dumps, j.dumps, {actif:false, coupe:{x:null,y:null,z:null}});
     if(!Array.isArray(ANT.dumps.types)||!ANT.dumps.types.length)
       ANT.dumps.types=["J"];
   }

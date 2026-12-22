@@ -382,6 +382,8 @@ table.bal-table td.ok{color:var(--green)}
   color:var(--txt);
 }
 .courbe-badge b{font-weight:700}
+.courbe-badge input[type=range]{width:140px}
+.courbe-badge input[type=number]{width:52px}
 .courbe-badge.m1{border-color:var(--yellow);color:var(--yellow)}
 .courbe-badge.m2{border-color:var(--blue);color:var(--blue)}
 .courbe-badge.delta{border-color:var(--cyan);color:var(--cyan);background:rgba(138,240,255,.08)}

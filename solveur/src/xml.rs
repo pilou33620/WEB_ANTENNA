@@ -606,8 +606,8 @@ pub fn generer(m: &Json, pieces: &[Piece]) -> Result<Simulation, ErreurModele> {
     // -- 7bis. Les enregistrements de champ --------------------------------
     // Mode FREQUENTIEL : un champ complexe par frequence demandee, soit quelques
     // fichiers. C'est ce qu'il faut pour voir OU passe le courant — la question
-    // qu'un S11 ne repond pas. Mode TEMPOREL : openEMS ecrit un fichier PAR PAS
-    // DE TEMPS ; utile pour une animation, ruineux pour le disque.
+    // qu'un S11 ne repond pas. Mode TEMPOREL : openEMS ecrit un fichier PAR
+    // IMAGE ; utile pour une animation, ruineux pour le disque.
     // Fichiers .vtr (grille rectiligne VTK).
     let d = &m["dumps"];
     if d["actif"].vrai() {

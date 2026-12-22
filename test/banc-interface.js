@@ -2382,10 +2382,10 @@ verifie("une carte qui s'ouvre rend les sept reglages au calcul",
         ANT.boite.mx === 0 && ANT.boite.my === 0 && ANT.boite.mz_haut === 0 &&
         ANT.boite.mz_bas === 0 && ANT.maillage.res_air === 0 &&
         ANT.maillage.res_die === 0 && ANT.arret.nmax === 0);
-verifie("et les sept champs calcules sont bien ces sept-la",
-        ANT_AUTO.length === 7 &&
-        ANT_AUTO.map(c => c.c).join(",") ===
-          "mx,my,mz_haut,mz_bas,res_air,res_die,nmax");
+verifie("et les champs calcules sont bien ceux-la, plus la coupe des champs, ou zero est une vraie cote",
+        ANT_AUTO.map(c => (c.nul?"nul:":"")+c.c).join(",") ===
+          "mx,my,mz_haut,mz_bas,res_air,res_die,nmax,nul:x,nul:y,nul:z" &&
+        ANT.dumps.coupe.z === null);
 
 /* Un faux panneau : chaque champ est un objet, comme dans la section 14. */
 function champFaux(){ return {value:"", dataset:{}, classList:{
@@ -3496,6 +3496,26 @@ prjRechAppliquer({etat:{phase:"fini", essais:[]}});
 verifie("recherche en cours dans la page : RECH n'est pas remplace", RECH.etat===null);
 document.getElementById=getG;
 delete global.RECH; delete global.RECH_C;
+
+/* LE DIAGRAMME DE RAYONNEMENT. Le solveur rend θ de -180 à 180, le cadran se lit de 0 à 359 :
+   la moitié gauche lisait toute entière θ = 180. Et l'angle réglé reste quand la souris part. */
+["antPlusProche","antFfTheta","antFfIndice","antFfFixer"].forEach(f=>extraire("16-resultats.js",f));
+const TH=Array.from({length:181},(_,i)=>-180+2*i);
+verifie("rayonnement : chaque angle du cadran lit le bon θ",
+        [0,90,180,270,300].every(a=>((TH[antFfIndice(TH,a)]%360)+360)%360===a),
+        [0,90,180,181,270,300,359].map(a=>TH[antFfIndice(TH,a)]).join());
+global.ANT_COURBE_ETAT={polarSurvol:true,polarAngle:123.4,polarFixe:0};
+global.antCourbeDessiner=global.antCourbeBarreMettreAJour=()=>{};
+const sonde=antFfTheta(); antFfFixer(-90); const regle=antFfTheta(); antFfFixer(NaN);
+verifie("rayonnement : la souris sonde, le réglage reste, une saisie vide ne change rien",
+        sonde===123&&regle===270&&antFfTheta()===270);
+
+/* LA PLEINE ÉCHELLE D'UNE CARTE : un point cent fois plus fort ne la rend pas noire. */
+extraire("32-visionneuse.js","chpGainAuto");
+const carte=Float32Array.from({length:400},(_,i)=>i===7?100:1);
+global.CHP={serie:{u:Array(20),v:Array(20),max:100}, amp:null, trames:[[new Float32Array(400)],[carte]]};
+verifie("champs : l'echelle suit 98 % des points", Math.abs(chpGainAuto()-100)<1e-3, chpGainAuto());
+CHP.serie.max=0; verifie("champs : un champ nul garde l'echelle", chpGainAuto()===1);
 
 }).then(()=>{
 console.log("");

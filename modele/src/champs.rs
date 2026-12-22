@@ -30,9 +30,9 @@
 //!   qu'un ecran sait l'afficher. C'est verifie : la reconstruction retombe
 //!   sur les instantanes d'openEMS a la precision du flottant simple.
 //!
-//!   LE TEMPOREL, LUI, EST UNE VRAIE SUITE D'IMAGES — un fichier par pas de
-//!   temps, des milliers parfois. On n'en garde qu'un echantillon regulier :
-//!   soixante images font une animation fluide, six mille font une attente.
+//!   LE TEMPOREL, LUI, EST UNE VRAIE SUITE D'IMAGES — des centaines, huit par
+//!   periode. On en garde une FENETRE d'images qui se suivent, autour de
+//!   l'instant le plus fort (voir `_fenetre`).
 //!
 //! Fonctions : inventaire, serie, lire_vtr, entete_vtr
 //!
@@ -72,13 +72,13 @@ type Res<T> = Result<T, ErreurChamps>;
 // meme chose -- c'est d'ailleurs deja l'argument du reglage « une cellule
 // sur » au moment d'enregistrer.
 pub const MAX_POINTS: usize = 90000; // points d'une tranche, apres sous-echantillonnage
-pub const MAX_TRAMES: usize = 60; // images d'une animation temporelle
+pub const MAX_TRAMES: usize = 90; // images d'une animation temporelle
 pub const MAX_FICHIERS: usize = 20000; // garde-fou de lecture de dossier
 
 // LE BUDGET D'UNE ANIMATION TEMPORELLE, ET POURQUOI IL EST SEPARE. Une
 // tranche frequentielle, c'est deux tableaux ; une animation temporelle, c'est
-// soixante fois trois. Garder MAX_POINTS par image ferait une reponse de
-// quatre-vingts mega-octets, que le navigateur mettrait plus de temps a lire
+// quatre-vingt-dix fois trois. Garder MAX_POINTS par image ferait une reponse de
+// cent mega-octets, que le navigateur mettrait plus de temps a lire
 // que le solveur a produire. On repartit donc un budget total entre les
 // images : moins de points chacune, mais un mouvement qu'on voit.
 pub const BUDGET_VALEURS: usize = 2000000;
@@ -96,7 +96,7 @@ pub const UNITES: [(&str, &str, &str); 4] = [
     ("E", "V/m", "champ electrique"),
     ("H", "A/m", "champ magnetique"),
     ("J", "A/m^2", "densite de courant"),
-    ("I", "A", "courant total (rot H)"),
+    ("I", "A/m^2", "courant total (rot H)"),
 ];
 
 pub const AXES: [&str; 3] = ["x", "y", "z"];
@@ -761,13 +761,38 @@ fn arrondis(t: &[f64]) -> Json {
     nombres(t.iter().map(|x| py::round(*x, 6)))
 }
 
+/// Le plus grand module d'une image entiere.
+fn _force(g: &Grille) -> f64 {
+    g.v.chunks(g.ncomp.max(1)).map(|c| c.iter().map(|x| *x as f64 * *x as f64).sum()).fold(0.0, maxi)
+}
+
+/// Les images a montrer, et le rang de la plus forte de celles qu'on a sondees.
+///
+/// DES IMAGES QUI SE SUIVENT, ET NON UN ECHANTILLON DE TOUT LE CALCUL. En prendre une sur huit
+/// tombait sur moins de deux images par periode : on ne voyait plus une onde avancer mais des
+/// taches sauter, puis du noir — l'impulsion ne dure qu'une fraction du calcul. La fenetre
+/// commence un tiers avant l'instant le plus fort : la montee, le maximum, et la suite.
+fn _fenetre(dossier: &Path, trames: &[Trame], max_trames: usize) -> Res<(std::ops::Range<usize>, usize)> {
+    let n = trames.len();
+    let (mut fort, mut rang) = (0.0, 0);
+    for k in (0..n).step_by(n.div_ceil(40).max(1)) {
+        let v = _force(&*_lire_cache(&dossier.join(&trames[k].fichier))?);
+        if v > fort {
+            (fort, rang) = (v, k);
+        }
+    }
+    let taille = n.min(max_trames);
+    let debut = rang.saturating_sub(taille / 3).min(n - taille);
+    Ok((debut..debut + taille, rang))
+}
+
 /// Les donnees d'une serie, pretes a animer dans la page.
 ///
 /// Frequentiel : deux tableaux (amplitude, phase) par composante. La page
 /// rejoue l'onde par `A cos(phi + wt)`, aussi finement qu'elle veut, sans
 /// rien redemander au serveur.
 ///
-/// Temporel : jusqu'a `max_trames` images regulierement espacees.
+/// Temporel : `max_trames` images qui se suivent, autour de l'instant le plus fort.
 ///
 /// `indice` None ou negatif : la tranche la plus forte ; `max_points` et `max_trames` a zero :
 /// les bornes du module.
@@ -781,7 +806,11 @@ pub fn serie(dossier: &Path, cle: &str, axe: &str, indice: Option<i64>, max_poin
     if s.premier().is_empty() {
         return Err(refus("Cet enregistrement ne contient aucun fichier.", ""));
     }
-    let g0 = _lire_cache(&dossier.join(s.premier()))?;
+    let max_trames = (if max_trames == 0 { MAX_TRAMES } else { max_trames }).clamp(1, MAX_TRAMES);
+    // En temporel, l'image de reference est la plus forte : la premiere est a zero partout, et
+    // la tranche « la plus forte » d'un champ nul ne veut rien dire.
+    let (fenetre, repere) = _fenetre(dossier, &s.trames, max_trames)?;
+    let g0 = _lire_cache(&dossier.join(s.trames.get(repere).map(|t| t.fichier.as_str()).unwrap_or(s.premier())))?;
     let dims = g0.dims;
     let axe_final = AXES.iter().find(|a| **a == axe).copied().unwrap_or(_axe_par_defaut(&dims));
     let (i_n, i_u, i_v) = _plan(axe_final);
@@ -829,24 +858,13 @@ pub fn serie(dossier: &Path, cle: &str, axe: &str, indice: Option<i64>, max_poin
         return Err(refus("Cet enregistrement ne contient aucune image.", ""));
     }
     let n = trames.len();
-    let max_trames = (if max_trames == 0 { MAX_TRAMES } else { max_trames }).clamp(1, MAX_TRAMES);
     // Le budget se repartit entre les images : c'est lui, et non MAX_POINTS,
     // qui fixe la finesse d'une animation temporelle.
     let ncomp0 = g0.ncomp.max(1);
     max_points = max_points.min(BUDGET_VALEURS / (n.min(max_trames) * ncomp0)).max(1024);
-    let pris: Vec<&Trame> = if n > max_trames {
-        if max_trames > 1 {
-            (0..max_trames).map(|i| &trames[((i * (n - 1)) as f64 / (max_trames - 1) as f64).round_ties_even() as usize]).collect()
-        } else {
-            vec![&trames[0]]
-        }
-    } else {
-        trames.iter().collect()
-    };
-
     let (mut images, mut fort) = (Vec::new(), 0.0);
     let mut derniere = None;
-    for t in pris {
+    for t in &trames[fenetre.clone()] {
         let g = _lire_cache(&dossier.join(&t.fichier))?;
         let tr = _decouper(&g, axe_final, indice, max_points);
         fort = maxi(fort, _amplitude_max(&tr.comps));
@@ -866,6 +884,7 @@ pub fn serie(dossier: &Path, cle: &str, axe: &str, indice: Option<i64>, max_poin
     poser("trames", Json::Liste(images));
     poser("n_total", n.into());
     poser("n_rendues", n_rendues.into());
+    poser("premiere", fenetre.start.into());
     Ok(sortie)
 }
 

@@ -1233,9 +1233,10 @@ boîte.
 
 Le mode **fréquentiel** rend un champ complexe par fréquence demandée :
 quelques fichiers, quelques mégaoctets — 46 fichiers et 0,9 Mo sur la carte
-d'essai. Le mode **temporel** rend un fichier **par pas de temps**, des
-dizaines de milliers, et remplit un disque en quelques minutes ; il ne sert
-qu'à faire une animation, et son poids est annoncé avant. Les fichiers sont
+d'essai. Le mode **temporel** rend un fichier **par image**, huit par période
+de la plus haute fréquence — 459 sur l'IFA d'exemple ; il ne sert qu'à faire
+une animation, et son poids est annoncé avant. Sans hauteur donnée, le plan
+enregistré est celui du **cuivre du dessus**. Les fichiers sont
 des `.vtr`, et **l'outil les lit lui-même** : le bouton « Voir les champs »
 ouvre le panneau **Champs**, qui affiche la carte et **l'anime**. Le bouton
 « Ouvrir le dossier » reste à côté, pour lire les `.vtr` avec un autre outil.

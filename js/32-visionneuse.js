@@ -184,6 +184,10 @@ async function chpInventaire(){
 
 async function chpCharger(){
   if(!CHP.id||!CHP.cle)return;
+  /* UN FILM NE CHANGE PAS DE SUJET EN COURS DE ROUTE, et la carte d'avant ne reste pas sous le
+     nom de la suivante pendant la lecture : un film « H » commençait par une seconde de E. */
+  if(CHP.enreg)CHP.enreg.stop();
+  if(CHP.serie&&CHP.serie.cle!==CHP.cle){CHP.serie=null;chpDessiner();}
   CHP.occupe=true; CHP.erreur=""; chpBarres();
   try{
     const q="?id="+encodeURIComponent(CHP.id)+
@@ -201,10 +205,11 @@ async function chpCharger(){
     if(CHP.comp!=="mag"&&CHP.comp!=="amp"&&(+CHP.comp)>=s.ncomp)CHP.comp="mag";
     if(CHP.comp==="amp"&&!CHP.amp)CHP.comp="mag";
     CHP.trame=0; CHP.phase=0; CHP.mapCle="";
+    CHP.gain=chpGainAuto();
   }catch(e){
     CHP.serie=null; CHP.erreur=String(e.message||e);
   }finally{
-    CHP.occupe=false; chpBarres(); chpDessiner();
+    CHP.occupe=false; chpBarres(); chpDessiner(); chpRelancer();
   }
 }
 
@@ -271,6 +276,24 @@ function chpValeurs(){
    gain. Elle est FIXE pour toute l'animation — une échelle recalculée à
    chaque image ferait clignoter la carte et donnerait à un champ mourant
    l'air d'un champ intense. */
+/* LA PLEINE ÉCHELLE DE DÉPART N'EST PAS LE MAXIMUM. Un seul point — le port, un angle vif du
+   cuivre — vaut dix à cent fois le reste : une échelle réglée sur lui laisse la carte noire. On
+   la règle sur ce que 98 % des points ne dépassent pas ; les autres saturent, et la barre de
+   couleurs le dit (« ≥ »). Le curseur reste libre. */
+function chpGainAuto(){
+  const s=CHP.serie, images=CHP.amp?[CHP.amp]:(CHP.trames||[]);
+  if(!s||!images.length||!(s.max>0))return 1;
+  const pics=new Float32Array(s.u.length*s.v.length);
+  for(const im of images)
+    for(let i=0;i<pics.length;i++){
+      let q=0;
+      for(let c=0;c<im.length;c++)q+=im[c][i]*im[c][i];
+      if(q>pics[i])pics[i]=q;
+    }
+  const p=Math.sqrt(pics.sort()[Math.floor(0.98*(pics.length-1))]);
+  return p>0?Math.max(1,Math.min(300,s.max/p)):1;
+}
+
 function chpPleineEchelle(){
   const m=(CHP.serie&&CHP.serie.max)||0;
   return (m>0?m:1)/(CHP.gain||1);
@@ -485,7 +508,7 @@ function chpBarreCouleur(c,cad,W,H,pleine,signee,lut){
     c.fillText("0 dB",x+w+4,y+5);
     c.fillText("−"+CHP.dyn+" dB",x+w+4,y+h-5);
   }else{
-    c.fillText(chpExposant(pleine),x+w+4,y+5);
+    c.fillText((CHP.gain>1.001?"≥ ":"")+chpExposant(pleine),x+w+4,y+5);
     c.fillText(signee?("−"+chpExposant(pleine)):"0",x+w+4,y+h-5);
     /* L'unité sous la barre, et non couchée à côté : la place à droite est
        déjà prise par des nombres en notation scientifique. */
@@ -694,7 +717,8 @@ function chpPied(){
   <span>${s.u.length} × ${s.v.length} points dans le plan ${aEsc(s.axes_image.join("–"))}</span>
   ${s.n_tranches>1?'<span>coupe ⟂'+aEsc(s.axe)+' à '+aNb(s.position_mm,3)+' mm</span>':""}
   <span>maximum ${chpExposant(s.max)} ${aEsc(chpUnite(s.unite))}</span>
-  ${s.mode==="temporel"?'<span>'+s.n_rendues+" images sur "+s.n_total+"</span>":""}
+  ${s.mode==="temporel"?'<span>'+s.n_rendues+" images sur "+s.n_total+
+    (s.n_rendues<s.n_total?", à partir de la "+(s.premiere+1)+"ᵉ : l'impulsion et sa suite":"")+"</span>":""}
   ${sous}
   ${v?'<span class="chp-lu">en ('+aNb(v.u,2)+" ; "+aNb(v.v,2)+") : <b>"+
       chpExposant(v.val)+" "+aEsc(chpUnite(s.unite))+"</b></span>":""}
@@ -810,6 +834,8 @@ function chpFilm(){
   const cv=aE("chpCanvas");
   if(!cv||typeof MediaRecorder==="undefined"||!cv.captureStream)return;
   if(CHP.enreg){ CHP.enreg.stop(); return; }
+  if(!CHP.serie||CHP.occupe){ hint("Champs en cours de lecture : le film attendra."); return; }
+  const nom=chpNomFichier("webm");
   let flux, rec;
   try{
     flux=cv.captureStream(30);
@@ -822,7 +848,7 @@ function chpFilm(){
   rec.ondataavailable=e=>{ if(e.data&&e.data.size)morceaux.push(e.data); };
   rec.onstop=function(){
     CHP.enreg=null;
-    telecharger(new Blob(morceaux,{type:"video/webm"}),chpNomFichier("webm"));
+    telecharger(new Blob(morceaux,{type:"video/webm"}),nom);
     hint("Animation enregistrée.");
     chpTransport(); chpLier();
   };

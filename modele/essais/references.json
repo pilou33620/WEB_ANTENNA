@@ -46,7 +46,7 @@
 {"cas": "banc-0045", "mode": "normaliser", "sha256": "c989b3b4ea5faf96c903e3693c5aa7411318d65722fe5d522f827d54ef60239c", "octets": 10006},
 {"cas": "banc-0046", "mode": "normaliser", "sha256": "4995a5ff7641dba89d4747c712fa2c0c1ae1f1301caef7b99a49b781cda5f21b", "octets": 11664},
 {"cas": "banc-0047", "mode": "normaliser", "sha256": "b16e035e3a38036d2b7d5ef510e3d910bed53d0bb7ad79e0e9f1b56f981206c9", "octets": 9320},
-{"cas": "banc-0048", "mode": "normaliser", "sha256": "9e1a92629d9e264fd390ba34a76093ba58099a3fc58ba796752b271a751f1882", "octets": 9715},
+{"cas": "banc-0048", "mode": "normaliser", "sha256": "751e9eda17012d98b0d5384ea268f538a972411c43120a132640bef3bc1791d2", "octets": 9410},
 {"cas": "banc-0049", "mode": "normaliser", "sha256": "c4c338e04c8d9937d46b334c8654e8c3e83862cb0f91f935783dc434fb158684", "octets": 9878},
 {"cas": "banc-0050", "mode": "normaliser", "sha256": "568d8d559d3c4871e8ba8d7de4371ae4cd3d185cbedff0236e6bc5f0b7fbaa38", "octets": 185},
 {"cas": "banc-0051", "mode": "normaliser", "sha256": "18cdc773811148a5e2ab064f02beb771dc1b11e5b22ab31494e5feab72240ec7", "octets": 9781},

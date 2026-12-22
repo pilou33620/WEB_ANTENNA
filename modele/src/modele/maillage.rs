@@ -1543,9 +1543,9 @@ pub(super) fn _pertes(doc: &Json, dielectriques: &mut [Json], bande: &Json, dt_s
 // LE DOMAINE FREQUENTIEL PLUTOT QUE TEMPOREL, ET DE LOIN. Un enregistrement
 // frequentiel rend UN champ complexe par frequence demandee : quelques
 // fichiers, quelques mega-octets. Un enregistrement temporel rend un fichier
-// PAR PAS DE TEMPS -- des dizaines de milliers -- et remplit un disque en
-// quelques minutes. Le temporel ne sert qu'a faire une animation ; pour
-// comprendre, le frequentiel suffit et coute mille fois moins.
+// PAR IMAGE -- quelques centaines, huit par periode de la plus haute frequence.
+// Le temporel ne sert qu'a faire une animation ; pour comprendre, le
+// frequentiel suffit et coute bien moins.
 /// nom, type temporel, type frequentiel, libelle
 pub const DUMP_TYPES: [(&str, i64, i64, &str); 4] = [
     ("E", 0, 10, "champ electrique"),
@@ -1558,9 +1558,10 @@ pub const DUMP_REGIONS: [&str; 5] = ["structure", "plan_z", "coupe_x", "coupe_y"
 pub const OCTETS_PAR_CELLULE_DUMP: f64 = 12.0;
 
 /// Ce qu'on enregistre du champ, et ce que cela coutera en disque.
+/// `z_cuivre` : le plan du cuivre du dessus, coupe horizontale par defaut.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn _dumps(doc: &Json, emprise: &[f64; 6], boite: &Json, bande: &Json, mx: &[f64], my: &[f64], mz: &[f64],
-                     nmax: i64) -> Json {
+                     nmax: i64, dt_s: f64, z_cuivre: f64) -> Json {
     let d = &doc["dumps"];
     if !d["actif"].vrai() {
         return obj! {"actif" => false};
@@ -1581,6 +1582,7 @@ pub(super) fn _dumps(doc: &Json, emprise: &[f64; 6], boite: &Json, bande: &Json,
     }
     let sous = (_nb_pos(&d["sous_ech"], 2.0) as i64).clamp(1, 20);
 
+    let k = _k_mm(&doc["unite"]);
     let [mut x1, mut y1, mut z1, mut x2, mut y2, mut z2] = *emprise;
     match region.as_str() {
         "boite" => {
@@ -1590,15 +1592,17 @@ pub(super) fn _dumps(doc: &Json, emprise: &[f64; 6], boite: &Json, bande: &Json,
         "plan_z" => {
             // Un plan horizontal : c'est la vue qui montre le courant sur le
             // cuivre, et c'est celle qu'on regarde neuf fois sur dix.
-            let z = _nb(&d["z"], 0.0) * _k_mm(&doc["unite"]);
+            // SANS HAUTEUR DONNEE, LE CUIVRE DU DESSUS : c'est la qu'est l'antenne. Le defaut
+            // etait 0, la face du dessous — on y regardait l'envers du plan de masse.
+            let z = _nb(&d["z"], z_cuivre / k) * k;
             (z1, z2) = (z, z);
         }
         "coupe_x" => {
-            let x = _nb(&d["x"], (x1 + x2) / 2.0);
+            let x = _nb(&d["x"], (x1 + x2) / 2.0 / k) * k;
             (x1, x2) = (x, x);
         }
         "coupe_y" => {
-            let y = _nb(&d["y"], (y1 + y2) / 2.0);
+            let y = _nb(&d["y"], (y1 + y2) / 2.0 / k) * k;
             (y1, y2) = (y, y);
         }
         _ => {}
@@ -1617,8 +1621,9 @@ pub(super) fn _dumps(doc: &Json, emprise: &[f64; 6], boite: &Json, bande: &Json,
     }
 
     // LE POIDS SUR LE DISQUE, ANNONCE AVANT ET NON DECOUVERT APRES. En
-    // temporel, openEMS ecrit un fichier par pas de temps : le facteur n'est
-    // pas le nombre de frequences mais le nombre de PAS.
+    // temporel, openEMS n'ecrit pas a chaque pas mais quatre fois par pas de
+    // Nyquist (1 / 2 f_max) : 459 images mesurees pour 59 133 pas sur l'IFA.
+    // Compter les pas annoncait cent fois trop.
     let octets = if mode == "frequentiel" {
         nc as f64 * OCTETS_PAR_CELLULE_DUMP * freqs.len() as f64 * 2.0 * types.len() as f64
     } else {
@@ -1626,7 +1631,9 @@ pub(super) fn _dumps(doc: &Json, emprise: &[f64; 6], boite: &Json, bande: &Json,
         // document dit « calcule-le », et chiffrer le disque sur un defaut
         // annoncerait des gigaoctets qui ne correspondent a aucun calcul.
         let pas = if nmax != 0 { nmax as f64 } else { _nb_pos(&doc["arret"]["nmax"], NMAX_DEFAUT as f64) };
-        nc as f64 * OCTETS_PAR_CELLULE_DUMP * pas * types.len() as f64
+        let f_max = f(&bande["f0"]) + f(&bande["fc"]);
+        let intervalle = if dt_s > 0.0 && f_max > 0.0 { maxi((0.125 / (f_max * dt_s)).floor(), 1.0) } else { 1.0 };
+        nc as f64 * OCTETS_PAR_CELLULE_DUMP * (pas / intervalle).ceil() * types.len() as f64
     };
 
     obj! {

@@ -12,9 +12,8 @@
    LE DOMAINE FRÉQUENTIEL PLUTÔT QUE TEMPOREL, ET DE LOIN. Un enregistrement
    fréquentiel rend UN champ complexe par fréquence demandée : quelques
    fichiers, quelques mégaoctets. Un enregistrement temporel rend un fichier
-   PAR PAS DE TEMPS — des dizaines de milliers — et remplit un disque en
-   quelques minutes. Le temporel ne sert qu'à faire une animation ; pour
-   comprendre, le fréquentiel suffit et coûte mille fois moins. C'est pour
+   PAR IMAGE — quelques centaines. Le temporel ne sert qu'à faire une
+   animation ; pour comprendre, le fréquentiel suffit et coûte moins. C'est pour
    cela qu'il est le défaut, et que l'autre affiche son poids avant.
 
    CE MODULE NE DESSINE PAS LES CHAMPS, IL LES DEMANDE. Les fichiers sont
@@ -84,8 +83,9 @@ ${antChampsOuHtml()}
     <b>À la fréquence de résonance</b> <small>un champ complexe, quelques
     fichiers. C'est ce qu'il faut pour comprendre.</small></label>
   <label class="rd"><input type="radio" name="antDumpMode" value="temporel"${d.mode==="temporel"?" checked":""}>
-    <b>Au cours du temps</b> <small>un fichier par pas de temps. Pour une
-    animation — et pour rien d'autre, vu le prix.</small></label>
+    <b>Au cours du temps</b> <small>l'impulsion qui part du port et
+    s'éteint : quelques centaines d'images. Pour une animation, pas pour lire
+    une valeur à 2,45 GHz.</small></label>
 </div>
 
 <div class="champ">
@@ -96,17 +96,17 @@ ${antChampsOuHtml()}
       aEsc(ANT_REGIONS[r])+'</option>').join("")}
   </select>
   ${d.region==="plan_z"?`<div class="ligne">
-    <span><label>Hauteur Z</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpZ" value="${mdlNb(d.z)}"></span>
+    <span><label>Hauteur Z${antAutoEtq("antDumpEtq")}</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpZ" value="${mdlNb(d.coupe.z)}"></span>
     <span class="unite">${antUnite()}</span>
     <span class="note-inline">Le cuivre du dessus est à
       ${ANT.modele?antLongModele(ANT.modele.conducteurs[ANT.modele.conducteurs.length-1].z0,3):"—"},
       celui du dessous à 0.</span>
   </div>`:""}
   ${d.region==="coupe_x"?`<div class="ligne">
-    <span><label>Abscisse X</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpX" value="${mdlNb(d.x)}"></span>
+    <span><label>Abscisse X${antAutoEtq("antDumpEtq")}</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpX" value="${mdlNb(d.coupe.x)}"></span>
     <span class="unite">${antUnite()}</span></div>`:""}
   ${d.region==="coupe_y"?`<div class="ligne">
-    <span><label>Ordonnée Y</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpY" value="${mdlNb(d.y)}"></span>
+    <span><label>Ordonnée Y${antAutoEtq("antDumpEtq")}</label><input type="text" inputmode="decimal" spellcheck="false" id="antDumpY" value="${mdlNb(d.coupe.y)}"></span>
     <span class="unite">${antUnite()}</span></div>`:""}
 </div>
 
@@ -173,13 +173,9 @@ function antChampsLier(box){
   const reg=box.querySelector("#antDumpRegion");
   if(reg)reg.onchange=function(){ ANT.dumps.region=this.value; antMaj(true); };
 
-  const nb=function(id,cle,ent){
-    const el=box.querySelector(id);
-    if(!el)return;
-    antLierNombre(el, ANT.dumps, cle, {entier: !!ent});
-  };
-  nb("#antDumpZ","z"); nb("#antDumpX","x"); nb("#antDumpY","y");
-  nb("#antDumpSous","sous_ech",true);
+  for(const a of ["x","y","z"])
+    antLierNombre(box.querySelector("#antDump"+a.toUpperCase()), ANT.dumps.coupe, a, {defaut:null});
+  antLierNombre(box.querySelector("#antDumpSous"), ANT.dumps, "sous_ech", {entier:true});
 }
 
 /* ==========================================================================

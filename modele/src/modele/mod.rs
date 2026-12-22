@@ -1240,7 +1240,8 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     let duree = duree_estimee(&modele);
     poser(champ(&mut modele, "estimation"), "duree_s", duree);
 
-    poser(&mut modele, "dumps", _dumps(doc, &emprise, &boite, &bande, &mx, &my, &mz, nmax));
+    let z_cuivre = liste(&modele["conducteurs"]).iter().map(|c| f(&c["z0"])).reduce(maxi).unwrap_or(0.0);
+    poser(&mut modele, "dumps", _dumps(doc, &emprise, &boite, &bande, &mx, &my, &mz, nmax, dt_s, z_cuivre));
 
     // LES PERTES APRES LE MAILLAGE, ET NON L'INVERSE : la borne qui decide
     // quels poles de Debye le solveur acceptera est « trois pas de temps », et
