@@ -116,6 +116,12 @@ jobs:
           cp ~/opt/openEMS/bin/openEMS ~/opt/openEMS/bin/nf2ff paquet/openEMS/
           dylibbundler -of -cd -b -x paquet/openEMS/openEMS -x paquet/openEMS/nf2ff \
             -d paquet/openEMS/lib -p @executable_path/lib/ -s ~/opt/openEMS/lib < /dev/null
+          # dylibbundler reecrit deux fois le meme LC_RPATH : macOS refuse un doublon, et plus rien ne s'en sert
+          for f in paquet/openEMS/openEMS paquet/openEMS/nf2ff paquet/openEMS/lib/*; do
+            while install_name_tool -delete_rpath @executable_path/lib/ "$f" 2>/dev/null; do :; done
+            codesign --force --sign - "$f"
+          done
+          if otool -L paquet/openEMS/openEMS paquet/openEMS/nf2ff paquet/openEMS/lib/* | grep -E '^[[:space:]].*(homebrew|/Users/|@rpath)'; then exit 1; fi
           cp ~/openEMS-Project/openEMS/COPYING paquet/openEMS/
           cp scripts/openems_version.txt paquet/openEMS/version.txt
           vtool -show-build paquet/openEMS/openEMS | grep -i 'minos\|sdk'
@@ -130,9 +136,10 @@ jobs:
           export OPENEMS_SOURCE="file://$PWD"
           mv "$(brew --prefix)/opt" "$(brew --prefix)/opt-absent"
           mv ~/opt ~/opt-absent
+          export PATH=/usr/bin:/bin:/usr/sbin   # celui d'un Mac nu
           ./scripts/openems_mac.sh maj
           test -e openEMS-ancien-1 && ./scripts/openems_mac.sh maj && test ! -e openEMS-ancien-2
-          PATH=/usr/bin:/bin bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
+          bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
 
       - uses: actions/upload-artifact@v4
         with:
