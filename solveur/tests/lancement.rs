@@ -291,9 +291,9 @@ fn banc_de_vitesse() {
     for n in &essais {
         assert_eq!(v["banc"]["mesures"][n.to_string().as_str()].as_f64(), Some(100.0 + *n as f64));
     }
-    assert_eq!(v["resultat"]["cellules"].as_i64(), Some(180 * 180 * 90));
+    assert_eq!(v["resultat"]["cellules"].as_i64(), Some(574_605));
     assert!(lignes(&v).contains(&"Banc : 1 fil(s) -> 101.0 MCells/s"));
-    // la table va au modele, le debit non : une boite vide n'est pas une antenne
+    // la table va au modele, le debit non : l'antenne du banc n'est pas celle qu'on calcule
     assert_eq!(modele::banc().len(), essais.len());
     assert!(modele::debit_mesure().is_none());
     // a vitesse egale a 3 % pres, le plus petit gagne. L'attendu se calcule sur les essais faits :
@@ -337,6 +337,39 @@ fn banc_de_vitesse() {
 
 fn ligne(pas: i64, brute: f64, db: f64) -> String {
     format!("[@ {}s] Timestep: {} || Speed: 20.0 MC/s (1.0e-02 s/TS) || Energy: ~{:.3e} (- {:.2}dB)", pas / 10, pas, brute, db.abs())
+}
+
+/// La barre n'avance que dans un sens, meme quand l'energie rebondit.
+#[test]
+fn la_barre_ne_recule_pas() {
+    let _v = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+    let modele = obj! {"arret" => obj! {"nmax" => 30000i64, "energie_dB" => -40.0}};
+    // une descente de 0,3 dB par ligne, qui remonte de 3 dB une ligne sur trois
+    let l: Vec<String> = (1..100).map(|i| ligne(200 * i, 1e-15, 0.3 * i as f64 + if i % 3 == 0 { -3.0 } else { 0.0 })).collect();
+    let mut avant = 0.0;
+    for (n, p) in lancement::_barre_pour_essai(modele, &l).into_iter().enumerate() {
+        assert!(p >= avant, "ligne {n} : {avant} -> {p}");
+        avant = p;
+    }
+    // l'energie a bien pris la main sur le garde-fou (19800 pas sur 30000 : 66 %)
+    assert!((70.0..100.0).contains(&avant), "{avant}");
+}
+
+/// Le moteur rapide n'est demande qu'a un openEMS qui le liste, et seulement s'il est regle.
+#[test]
+fn moteur_rapide() {
+    let d = doc("essais/ref/localise/document.json");
+    for (scenario, regle, attendu) in [("cpu", true, true), ("cpu", false, false), ("", true, false)] {
+        let (_v, _racine) = poste(scenario);
+        modele::regler_fils(3);
+        let f = antenne::regler_moteur_cpu(regle);
+        assert_eq!((f["moteur_cpu"].vrai(), f["moteur_cpu_dispo"].vrai()), (regle, scenario == "cpu"));
+        let v = attendre(antenne::lancer(&d).unwrap()["id"].as_str().unwrap());
+        antenne::regler_moteur_cpu(false);
+        assert_eq!(v["etat"].as_str(), Some("fini"), "{:?}", lignes(&v));
+        assert_eq!(lignes(&v).contains(&"openEMS - enabled the CPU engine (experimental)"), attendu, "{scenario} {regle}");
+        assert_eq!(v["avancement"]["fils"].as_i64(), Some(3));
+    }
 }
 
 #[test]

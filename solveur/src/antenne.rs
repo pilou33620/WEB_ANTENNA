@@ -199,6 +199,8 @@ pub fn fils() -> Json {
         "effectif" => modele::fils_effectif(), "coeurs" => coeurs, "max" => modele::FILS_MAX,
         "banc" => Json::Objet(modele::banc().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect()),
         "meilleur" => modele::banc_meilleur(),
+        // Le moteur rapide (--engine=cpu) : regle ou non, et si CET openEMS le connait.
+        "moteur_cpu" => lancement::moteur_cpu_regle(), "moteur_cpu_dispo" => lancement::etat(false)["moteur_cpu"].vrai(),
         // Combien de simulations ensemble : mesure au banc de la fabrique seulement (0 : pas mesure).
         "ensemble" => Json::Objet(ensemble.into_iter().map(|(k, v)| (k.to_string(), v.into())).collect()),
         "ensemble_meilleur" => meilleur_ensemble,
@@ -214,13 +216,18 @@ pub fn regler_fils(n: i64) -> Json {
     fils()
 }
 
+pub fn regler_moteur_cpu(oui: bool) -> Json {
+    lancement::regler_moteur_cpu(oui);
+    fils()
+}
+
 /// Recolle un banc de vitesse d'une session precedente.
 pub fn banc_noter(mesures: impl IntoIterator<Item = (i64, f64)>) -> Json {
     modele::noter_banc(mesures);
     fils()
 }
 
-/// Demarre le banc de vitesse : une boite vide, un essai par nombre de
+/// Demarre le banc de vitesse : une antenne d'essai, un essai par nombre de
 /// fils. Rend la vue de la tache, que la page suit comme un calcul.
 ///
 /// `auto` : lance par le serveur a son demarrage ; il cede la place a la

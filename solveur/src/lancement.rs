@@ -19,6 +19,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use antenne_modele::modele::{self, ErreurModele, Modele, Suite, MAX_CORPS};
@@ -130,7 +131,34 @@ fn sonder(programme: &Path) -> Json {
     }
     static VERSION: OnceLock<Regex> = OnceLock::new();
     let re = VERSION.get_or_init(|| Regex::new(r"openEMS.*version\s+(\S+)").unwrap());
-    obj! {"dispo" => true, "version" => re.captures(&texte).map(|c| c[1].to_string()).unwrap_or_else(|| "?".into())}
+    // Le moteur « cpu », experimental, n'existe que dans les openEMS recents : l'usage le liste (« cpu: ... »).
+    let cpu = texte.lines().any(|l| l.trim_start().starts_with("cpu:"));
+    obj! {"dispo" => true, "version" => re.captures(&texte).map(|c| c[1].to_string()).unwrap_or_else(|| "?".into()), "moteur_cpu" => cpu}
+}
+
+/// Le reglage « moteur rapide » du poste (openEMS --engine=cpu), eteint par defaut.
+static MOTEUR_CPU: AtomicBool = AtomicBool::new(false);
+
+pub fn regler_moteur_cpu(oui: bool) {
+    MOTEUR_CPU.store(oui, Ordering::Relaxed);
+}
+
+pub fn moteur_cpu_regle() -> bool {
+    MOTEUR_CPU.load(Ordering::Relaxed)
+}
+
+/// Les arguments d'openEMS. `fils` a zero : a lui de choisir. Le moteur rapide n'est demande que si
+/// CET openEMS le connait : 0.0.36 et 0.37.0 ignorent l'option, d'autres versions s'arretent dessus.
+fn arguments(xml: &str, fils: i64, bavard: &str) -> Vec<String> {
+    let mut args = vec![xml.to_string()];
+    if fils > 0 {
+        args.push(format!("--numThreads={fils}"));
+    }
+    if moteur_cpu_regle() && etat(false)["moteur_cpu"].vrai() {
+        args.push("--engine=cpu".into());
+    }
+    args.push(bavard.into());
+    args
 }
 
 /// openEMS est-il utilisable, et par quel executable ?
@@ -201,8 +229,9 @@ fn motifs() -> &'static Motifs {
         vitesse: Regex::new(r"Speed:\s*([\d.]+)\s*MC/s").unwrap(),
         // « Multithreaded engine using 3 threads. » -- une ligne par palier quand
         // openEMS tatonne (reglage a 0), une seule quand le nombre est impose. La
-        // derniere dit avec combien de fils le calcul tourne vraiment.
-        fils: Regex::new(r"Multithreaded engine using\s+(\d+)\s+thread").unwrap(),
+        // derniere dit avec combien de fils le calcul tourne vraiment. Le moteur « cpu » n'ecrit
+        // que « fixed number of threads: 4 ».
+        fils: Regex::new(r"(?:Multithreaded engine using\s+|fixed number of threads:\s*)(\d+)").unwrap(),
         // La ligne que le banc de vitesse ecrit apres chaque essai.
         banc: Regex::new(r"Banc : (\d+) fil\(s\) -> ([\d.]+) MCells/s").unwrap(),
         // « Speed: 243.1 MCells/s » : la vitesse de la boucle FDTD seule, montage du
@@ -394,7 +423,9 @@ impl Interne {
             self.avancement.pas = pas;
             let nmax = self.nmax();
             if nmax > 0 {
-                self.avancement.pourcent = (100.0 * pas as f64 / nmax as f64).min(100.0);
+                // JAMAIS EN ARRIERE : l'estimation par l'energie (`_reste`) est souvent plus haute, et
+                // l'ecraser ici faisait redescendre la barre de 80 a 77 % a chaque rebond de l'energie.
+                self.avancement.pourcent = self.avancement.pourcent.max((100.0 * pas as f64 / nmax as f64).min(100.0));
             }
         }
         if let Some(m) = re.energie.captures(ligne) {
@@ -548,7 +579,7 @@ impl Interne {
     /// Rend `None` quand il n'y a rien a dire -- pas de journal d'avancement,
     /// donc pas de courbe a lire.
     fn diagnostic_energie(&self) -> Option<String> {
-        // Une boite vide fermee en PEC n'a pas d'energie qui descende : il
+        // Le banc s'arrete au bout de 500 pas, avant que l'energie ne descende : il
         // n'y a rien a diagnostiquer, et le message des antennes serait faux.
         if matches!(self.genre, Genre::Banc(_)) {
             return None;
@@ -692,10 +723,9 @@ impl Interne {
     /// regime etabli. La mediane de ce qui reste va au modele, qui la range
     /// avec celles des calculs precedents.
     ///
-    /// LE BANC, LUI, NE NOTE PAS DE DEBIT mais sa table entiere : une boite vide va
-    /// bien plus vite qu'une antenne -- 182 MC/s contre 20 pour un patch sur le meme
-    /// poste, a huit fils --, et la melanger aux vrais calculs ferait annoncer des
-    /// durees d'antenne au rythme d'une boite vide. Seuls les RAPPORTS servent.
+    /// LE BANC, LUI, NE NOTE PAS DE DEBIT mais sa table entiere : son antenne n'a ni
+    /// champ lointain ni enregistrements, et la melanger aux vrais calculs fausserait
+    /// les durees annoncees. Seuls les RAPPORTS servent.
     fn _noter_debit(&self) {
         if let Genre::Banc(b) = &self.genre {
             modele::noter_banc(b.mesures.iter().copied());
@@ -947,12 +977,7 @@ impl Tache {
         // `verbose=3` du script.
         // à vérifier sur un vrai openEMS : ces trois arguments (main.cpp et global.cpp de 0.0.36),
         // et que le journal arrive bien ligne a ligne par le tube.
-        let mut args = vec!["antenne.xml".to_string()];
-        let fils = m["fils"].as_i64().unwrap_or(0);
-        if fils > 0 {
-            args.push(format!("--numThreads={fils}"));
-        }
-        args.push("-vvv".into());
+        let args = arguments("antenne.xml", m["fils"].as_i64().unwrap_or(0), "-vvv");
         let (code, _) = self.executer(&programme, &args, dossier, false)
             .map_err(|e| Echec::Detail(format!("Impossible de lancer le solveur : {e}")))?;
         if self.etat() == "arrete" {
@@ -1227,7 +1252,7 @@ impl Tache {
         for n in 0..k {
             let d = dossier.join(format!("ensemble_{k}_{n}"));
             let enfant = std::fs::create_dir_all(&d).and_then(|_| std::fs::File::create(d.join("sortie.txt"))).and_then(|f| {
-                commande(programme, &d).args(["../banc.xml", &format!("--numThreads={fils}"), "-v"]).stdout(f).stderr(Stdio::null()).spawn()
+                commande(programme, &d).args(arguments("../banc.xml", fils, "-v")).stdout(f).stderr(Stdio::null()).spawn()
             });
             enfants.push((d, enfant));
         }
@@ -1260,7 +1285,11 @@ impl Tache {
             (i.dossier.clone(), b.essais.clone())
         };
         let programme = executable("openEMS");
-        if let Err(e) = std::fs::write(dossier.join("banc.xml"), xml::generer_banc()) {
+        let (xml, cellules) = match xml::generer_banc() {
+            Ok(b) => b,
+            Err(e) => return self.echouer(format!("L'antenne du banc est refusee : {}", e.message)),
+        };
+        if let Err(e) = std::fs::write(dossier.join("banc.xml"), xml) {
             return self.echouer(format!("Le fichier du banc n'a pas pu etre ecrit : {e}"));
         }
         for n in essais {
@@ -1272,7 +1301,7 @@ impl Tache {
             let _ = std::fs::remove_dir_all(&d);
             let r = std::fs::create_dir_all(&d).map_err(|e| e.to_string()).and_then(|_| {
                 let p = programme.as_ref().ok_or("l'executable « openEMS » est introuvable")?;
-                self.executer(p, &["../banc.xml".to_string(), format!("--numThreads={n}"), "-v".to_string()], &d, true)
+                self.executer(p, &arguments("../banc.xml", n, "-v"), &d, true)
             });
             let _ = std::fs::remove_dir_all(&d);
             if self.etat() == "arrete" {
@@ -1312,9 +1341,8 @@ impl Tache {
             i.detail = i._diagnostic(1);
             return;
         }
-        let [nx, ny, nz] = xml::BANC_LIGNES;
         let r = obj! {"banc" => Json::Objet(b.mesures.iter().map(|(k, v)| (k.to_string(), (*v).into())).collect()),
-                      "cellules" => nx * ny * nz, "pas" => xml::BANC_PAS};
+                      "cellules" => cellules};
         let _ = std::fs::write(i.dossier.join("resultats.json"), dumps(&r));
         i.resultat = r;
         i.avancement.pourcent = 100.0;
@@ -2008,6 +2036,19 @@ pub fn _inscrire_pour_essai(ident: &str, dossier: &Path, etat: &'static str) {
     let t = Tache::nouvelle(ident.to_string(), dossier.to_path_buf(), obj! {}, Genre::Simple);
     t.i().etat = etat;
     verrou(&TACHES).push(t);
+}
+
+/// La barre apres chaque ligne, comme si une ligne arrivait toutes les quatre secondes.
+pub fn _barre_pour_essai(modele: Json, lignes: &[String]) -> Vec<f64> {
+    let t = Tache::nouvelle("essai".into(), PathBuf::new(), modele, Genre::Simple);
+    let mut i = t.i();
+    lignes.iter().map(|l| {
+        for p in i.hist.iter_mut() {
+            p.0 -= 4.0;
+        }
+        i.ajouter(l);
+        i.avancement.pourcent
+    }).collect()
 }
 
 /// Une tache hors registre nourrie d'un journal, pour les essais du suivi : rend la vue,

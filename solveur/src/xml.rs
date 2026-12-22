@@ -14,10 +14,10 @@
 //!     tout consomme, et un nombre suivi d'un blanc est saute sans un mot ;
 //!   - un attribut absent prend sa valeur d'usine : on n'ecrit que ce que le script posait.
 
-use antenne_modele::modele::{ErreurModele, DUMP_TYPES};
+use antenne_modele::modele::{self, ErreurModele, DUMP_TYPES};
 use antenne_modele::outils::fmt_g;
 use antenne_modele::pieces::{corps_inclus, Piece};
-use antenne_modele::Json;
+use antenne_modele::{json_depuis_texte, Json};
 
 use crate::ports::{self, PortMesure};
 
@@ -686,56 +686,24 @@ fn materiau_debye(csx: &mut Csx, nom: &str, jeu: &Json) -> usize {
 // ==========================================================================
 // Le banc de vitesse
 // --------------------------------------------------------------------------
-// UNE BOITE VIDE, LE MEME NOMBRE DE PAS, UN NOMBRE DE FILS DIFFERENT A CHAQUE
-// FOIS. Ce qu'on veut savoir n'est pas la vitesse d'une antenne, c'est la
-// FORME de la courbe vitesse / fils sur ce poste : ou elle plafonne, et si
-// elle redescend. Une boite vide la donne en une minute, la ou l'antenne
-// elle-meme demanderait un quart d'heure de maillage par essai.
+// UNE VRAIE ANTENNE, LE MEME NOMBRE DE PAS, UN NOMBRE DE FILS DIFFERENT A CHAQUE FOIS.
+// Ce qu'on veut savoir est la FORME de la courbe vitesse / fils sur ce poste : ou elle
+// plafonne, et si elle redescend.
 //
-// ASSEZ GROSSE POUR SORTIR DES CACHES. Une boite qui tiendrait dans le cache
-// du processeur irait plus vite par cellule que n'importe quelle vraie carte,
-// et son optimum serait celui d'un autre regime : trois millions de cellules
-// pesent trois cents megaoctets, tres loin de tout cache.
+// PAS UNE BOITE VIDE. C'en etait une, et elle conseillait trop de fils : sans bords
+// absorbants, ni cuivre, ni substrat, elle allait dix fois plus vite qu'une antenne (157 MC/s
+// contre 11 a 17 sur le meme poste) et montait encore la ou une antenne redescend. C'est donc
+// un patch 2,45 GHz (banc.json), pose par le meme generateur que les calculs : ~600 000 cellules.
 //
 // UN PROCESSUS PAR ESSAI : un solveur qui garderait un etat d'un calcul au
 // suivant fausserait le deuxieme essai, et l'on ne verrait pas lequel.
-//
-// Les valeurs absolues sont plus hautes que sur une vraie antenne (ni PML, ni
-// materiaux, ni enregistrements) : ce sont les RAPPORTS qui servent.
 // ==========================================================================
-pub const BANC_LIGNES: [usize; 3] = [180, 180, 90]; // 181 x 181 x 91 lignes : ~2,9 M cellules
-pub const BANC_PAS: usize = 300;
-
-/// Le XML du banc de vitesse : le meme pour tous les essais, les fils passent en argument.
-pub fn generer_banc() -> String {
-    let [nx, ny, _] = BANC_LIGNES;
-    let mut csx = Csx::default();
-    let (x, y) = ((nx / 2) as f64, (ny / 2) as f64);
-    // FDTD.AddLumpedPort(1, 50, [x, y, 0], [x, y, 4], 'z', excite=1)
-    let r = csx.resistance("port_resist_1", 2, 50.0);
-    csx.boite(r, 0, [x, y, 0.0], [x, y, 4.0]);
-    let e = csx.excitation("port_excite_1", [0.0, 0.0, -1.0], 0.0);
-    csx.boite(e, 0, [x, y, 0.0], [x, y, 4.0]);
-    let u = csx.sonde("port_ut_1", 0, -1.0, -1);
-    csx.boite(u, 0, [x, y, 0.0], [x, y, 4.0]);
-    let i = csx.sonde("port_it_1", 1, 1.0, 2);
-    csx.boite(i, 0, [x, y, 2.0], [x, y, 2.0]);
-    let mut bords = Elt::new("BoundaryCond");
-    for face in ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"] {
-        bords = bords.a(face, "PEC");
-    }
-    // à vérifier sur un vrai openEMS : que 1e-30 n'arrete jamais le banc avant ses 300 pas.
-    // endCriteria : le script passait 0 (« ne jamais s'arreter sur l'energie ») ; dans le XML
-    // un zero veut dire « valeur d'usine », d'ou ce seuil qu'aucune energie n'atteint.
-    let fdtd = Elt::new("FDTD").a("NumberOfTimesteps", BANC_PAS.to_string()).a("endCriteria", "1e-30").n("f_max", 3e9)
-        .e(Elt::new("Excitation").a("Type", "0").n("f0", 2e9).n("fc", 1e9)).e(bords);
-    let mut grille = Elt::new("RectilinearGrid").a("DeltaUnit", "0.001").a("CoordSystem", "0");
-    for (axe, n) in ["XLines", "YLines", "ZLines"].iter().zip(BANC_LIGNES) {
-        grille = grille.e(Elt::new(axe).a("Qty", (n + 1).to_string()).t(liste_nb((0..=n).map(|v| v as f64))));
-    }
-    let mut racine = Elt::new("openEMS");
-    racine.com("Banc de vitesse openEMS : la meme boite vide, un nombre de fils different a chaque essai.");
-    document(&racine.e(fdtd).e(Elt::new("ContinuousStructure").a("CoordSystem", "0").e(grille).e(csx.elt())))
+/// Le XML du banc de vitesse et son nombre de cellules : le meme pour tous les essais, les fils
+/// passent en argument.
+pub fn generer_banc() -> Result<(String, i64), ErreurModele> {
+    let doc = json_depuis_texte(include_str!("banc.json")).expect("banc.json est livre avec l'outil");
+    let m = modele::normaliser(&doc)?;
+    Ok((generer(&m.m, &m.pieces)?.xml, m.m["estimation"]["cellules"].as_i64().unwrap_or(0)))
 }
 
 /// Le lisez-moi qui accompagne le XML exporte.

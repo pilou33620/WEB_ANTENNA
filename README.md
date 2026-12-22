@@ -416,7 +416,7 @@ demandé par la page.
 |---|---|
 | les projets | le dossier de travail : par défaut `~/Documents/Antennes openEMS` (`~/Antennes openEMS` sans dossier Documents), ou celui de `--projets DIR` (`PROJETS/ANTENNA` sous WEB·SUITE, un dépôt à part) |
 | un calcul sans projet ouvert | `openems_antenne/` dans le dossier temporaire du système |
-| le dossier de travail retenu, le débit mesuré, les fils de calcul, le dernier banc de vitesse | `~/.antenne-openems.json` |
+| le dossier de travail retenu, le débit mesuré, les fils de calcul, le moteur rapide, le dernier banc de vitesse | `~/.antenne-openems.json` |
 | le jeton réseau, l'autorité et le certificat HTTPS, communs aux web tools du poste | `~/.web_tools/` |
 | la disposition des panneaux et les préférences d'affichage | le stockage local du navigateur, sur chaque appareil |
 
@@ -2684,6 +2684,14 @@ le script, lui, n'a tourné que sur un Homebrew simulé.
 
 Aucune modification du `PATH` n'est nécessaire : le serveur lance ces exécutables avec leur
 dossier en tête des chemins de recherche des bibliothèques.
+
+### Le moteur rapide (expérimental)
+
+Les versions de développement d'openEMS (après la 0.37.0) ont un moteur `--engine=cpu`, plusieurs fois
+plus rapide. L'outil le reconnaît au démarrage : la case « Moteur rapide d'openEMS », sous les fils de
+calcul, devient cochable. Elle est décochée par défaut et reste grisée avec un openEMS qui ne l'a pas.
+Changer de version d'openEMS peut déplacer un S11 (jusqu'à 1,1 dB vu sur une antenne de la fabrique) :
+le même écart se voit avec l'ancien moteur de cette version, il ne vient pas du moteur rapide.
 
 ### Vérifier
 

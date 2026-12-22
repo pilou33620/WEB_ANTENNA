@@ -479,6 +479,17 @@ impl Poste {
         Ok(out)
     }
 
+    /// Allume (« cpu=1 ») ou eteint le moteur rapide d'openEMS, et le range.
+    fn oe_moteur(r: &Requete) -> Rendu {
+        let oui = match r.param("cpu").as_deref() {
+            Some("1") => true,
+            Some("0") => false,
+            _ => return Err(refus(400, "Moteur illisible : cpu=0 ou cpu=1.".to_string())),
+        };
+        projet::moteur_cpu_noter(oui);
+        Ok(antenne::regler_moteur_cpu(oui))
+    }
+
     /// Ouvre le dossier de calcul d'une simulation.
     ///
     /// LE SERVEUR LANCE UN PROGRAMME DU POSTE, et cela merite une borne :
@@ -828,6 +839,7 @@ impl Poste {
             "/api/openems/arreter" => Self::api(r, |r| Self::oe_arreter(r)),
             "/api/openems/effacer" => Self::api(r, |r| antenne::effacer(&Self::identifiant(r)?).map_err(de_modele(409))),
             "/api/openems/fils" => Self::api(r, |r| Self::oe_fils(r)),
+            "/api/openems/moteur" => Self::api(r, |r| Self::oe_moteur(r)),
             "/api/openems/banc/lancer" => Self::api(r, |_| antenne::lancer_banc(false).map_err(de_modele(409))),
             "/api/openems/dossier" => Self::api(r, |r| Self::oe_voir(r)),
             // En POST : ouvrir change le projet courant du serveur

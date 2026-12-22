@@ -1162,9 +1162,23 @@ pub fn fils_noter(n: i64) -> i64 {
     v
 }
 
+/// Le moteur rapide d'openEMS (--engine=cpu), demande ou non sur ce poste.
+pub fn moteur_cpu_lu() -> bool {
+    reglage("moteur_cpu").vrai()
+}
+
+pub fn moteur_cpu_noter(oui: bool) {
+    if oui != moteur_cpu_lu() {
+        _config_ecrire("moteur_cpu", oui.into());
+    }
+}
+
 /// La derniere table du banc de vitesse, {fils: MC/s}, ou {}.
+///
+/// Sous « banc_antenne » : l'ancienne cle, « banc_fils », gardait les mesures d'une boite vide,
+/// qui conseillaient trop de fils. Elle n'est plus lue.
 pub fn banc_lu() -> Json {
-    match reglage("banc_fils") {
+    match reglage("banc_antenne") {
         d @ Json::Objet(_) => d,
         _ => obj! {},
     }
@@ -1176,7 +1190,7 @@ pub fn banc_noter(table: &Json) -> Json {
         return banc_lu();
     }
     if *table != banc_lu() {
-        _config_ecrire("banc_fils", table.clone());
+        _config_ecrire("banc_antenne", table.clone());
     }
     table.clone()
 }

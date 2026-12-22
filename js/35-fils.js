@@ -4,7 +4,8 @@
    Les fils de calcul d'openEMS, et le banc de vitesse qui dit combien en mettre.
 
      POST /api/openems/fils?n=N      règle le poste (0 : auto — le meilleur au banc)
-     POST /api/openems/banc/lancer   la même boîte vide, un essai par nombre de fils
+     POST /api/openems/moteur?cpu=1  demande le moteur rapide d'openEMS (0 : l'habituel)
+     POST /api/openems/banc/lancer   la même antenne d'essai, un essai par nombre de fils
 
    POURQUOI CE RÉGLAGE EXISTE. Laissé à lui-même, openEMS part d'UN fil et en
    ajoute un tant que la vitesse monte ; le tâtonnement s'arrête souvent à deux
@@ -109,7 +110,7 @@ function antFilsHtml(){
     <span><select id="antFils">${opts}</select></span>
     <button class="tb" id="bBanc"${encours||calcul?" disabled":""}
       title="${calcul?"Un calcul tourne : le banc le mesurerait en même temps que le poste.":
-               "Une boîte vide de 2,9 millions de cellules, un essai par nombre de fils."}">
+               "Un patch 2,45 GHz de 600 000 cellules, un essai par nombre de fils."}">
       ${encours?"⏳ Banc en cours…":"⏱ Mesurer la vitesse du poste"}</button>
     ${best&&best!==(f.regle||f.effectif)&&!encours?'<button class="tb on" id="bFilsBest">Appliquer '+best+' fils</button>':""}
   </div>
@@ -117,14 +118,17 @@ function antFilsHtml(){
   ${t&&t.etat==="arrete"?'<p class="note">Banc interrompu : '+aEsc(t.detail||"arrêté")+'</p>':""}
   ${t&&t.etat==="echoue"?'<p class="note alerte">Le banc a échoué : '+aEsc(t.detail||"voir le journal du serveur")+'</p>':""}
   <p class="note">${antFilsNote(mes,best)}</p>
+  <label class="rd"><input type="checkbox" id="antMoteurCpu"${f.moteur_cpu?" checked":""}${f.moteur_cpu_dispo&&!encours?"":" disabled"}>
+    Moteur rapide d'openEMS (expérimental)
+    <small>${f.moteur_cpu_dispo
+      ? "Plusieurs fois plus rapide. Le banc repasse quand on le change : le bon nombre de fils n'est pas le même."
+      : "Votre openEMS ("+aEsc((e.solveur||{}).version||"?")+") ne le propose pas : il faut une version de développement."}</small></label>
 </div>`;
 }
 
-/* LA TABLE DIT LE RAPPORT, PAS SEULEMENT LA VITESSE. La boîte vide va bien
-   plus vite qu'une antenne — ni PML, ni matériaux, ni enregistrements : 182
-   MC/s contre 20 pour un patch, même poste, huit fils —, et son chiffre
-   absolu ne promet rien. Ce qui se
-   transporte d'une boîte vide à une vraie carte, c'est le gain d'un réglage
+/* LA TABLE DIT LE RAPPORT, PAS SEULEMENT LA VITESSE. Le banc est une vraie
+   antenne, mais pas la vôtre : une autre carte, un champ lointain, et le
+   chiffre absolu change. Ce qui se transporte, c'est le gain d'un réglage
    sur l'autre : c'est lui qu'on écrit en gros. */
 function antFilsTableHtml(mes,best,essais,regle){
   if(!mes.length&&!antFilsEnCours())return "";
@@ -145,7 +149,7 @@ function antFilsTableHtml(mes,best,essais,regle){
   }).join("");
   return '<div class="fils-banc">'+
     '<div class="fils-l tete"><span class="fils-n">fils</span><span class="fils-barre"></span>'+
-    '<span class="fils-v">boîte vide</span><span class="fils-g">vs 1 fil</span></div>'+
+    '<span class="fils-v">antenne d\'essai</span><span class="fils-g">vs 1 fil</span></div>'+
     lignes+'</div>';
 }
 
@@ -153,17 +157,17 @@ function antFilsNote(mes,best){
   const f=antFilsEtat()||{};
   if(antFilsEnCours())
     return ((ANT_FILS.tache.banc||{}).auto
-             ? "Le banc du démarrage tourne : une boîte vide, un nombre de fils "+
+             ? "Le banc du démarrage tourne : une antenne d'essai, un nombre de fils "+
                "différent à chaque essai, une à deux minutes. Lancer une simulation "+
                "l'interrompt — le banc précédent sert alors."
-             : "Le banc tourne : une boîte vide, le même nombre de pas, un nombre de fils "+
+             : "Le banc tourne : une antenne d'essai, le même nombre de pas, un nombre de fils "+
                "différent à chaque essai. Une à deux minutes ; ne lancez rien d'autre "+
                "entre-temps, cela fausserait les mesures.");
   if(!mes.length)
     return "Jamais mesuré sur ce poste. Le banc dure une à deux minutes et dit "+
            "quel nombre de fils va le plus vite <b>ici</b> — ce n'est pas le même "+
            "sur un portable et sur une station.";
-  let t="Les valeurs sont celles d'une boîte vide, plus rapide qu'une antenne : "+
+  let t="Les valeurs sont celles d'une antenne d'essai (patch 2,45 GHz, sans champ lointain) : "+
         "c'est le <b>rapport</b> entre deux réglages qui vaut pour vos calculs. "+
         "La durée annoncée plus haut est ramenée au réglage choisi.";
   if(f.regle===0&&f.effectif)
@@ -181,6 +185,22 @@ function antFilsLier(box){
   if(b&&!b.disabled)b.onclick=antFilsBanc;
   const a=box.querySelector("#bFilsBest");
   if(a)a.onclick=function(){ antFilsRegler(antFilsMeilleur(antFilsMesures())); };
+  const m=box.querySelector("#antMoteurCpu");
+  if(m)m.onchange=function(){ antMoteurRegler(this.checked); };
+}
+
+/* Le moteur change le bon nombre de fils : le banc repasse aussitôt. */
+async function antMoteurRegler(oui){
+  try{
+    const f=await oePost(OE_ROUTE+"/moteur?cpu="+(oui?1:0),{});
+    if(ANT.etatServeur)ANT.etatServeur.fils=f;
+  }catch(e){
+    typeof wsHint==="function"&&wsHint("Réglage refusé : "+(e.message||e));
+    antFilsRafraichir();
+    return;
+  }
+  await antFilsBanc();
+  antFilsRafraichir();
 }
 
 /* Le réglage part au serveur, qui le range ; le modèle est ensuite revérifié

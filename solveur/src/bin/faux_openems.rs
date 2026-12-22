@@ -7,6 +7,7 @@
 //!   plante        sort en erreur apres quelques lignes
 //!   lent          une ligne d'avancement toutes les 50 ms, pendant une minute
 //!   muet          sort sans ecrire aucune sonde
+//!   cpu           son usage liste le moteur « cpu », comme les openEMS recents
 //!   nf2ff=CHEMIN  le fichier HDF5 que le faux nf2ff recopie en nf2ff.h5
 
 use std::io::Write;
@@ -32,6 +33,9 @@ fn main() {
     println!(" ---------------------------------------------------------------------- ");
     let Some(xml) = args.get(1) else {
         println!(" Usage: openEMS <FDTD_XML_FILE> [<options>...]");
+        if consigne("cpu") {
+            println!("                                      cpu: CPU engine on cell runs, ");
+        }
         std::process::exit(255);
     };
     let texte = match std::fs::read_to_string(xml) {
@@ -42,7 +46,11 @@ fn main() {
         }
     };
     let fils = args.iter().find_map(|a| a.strip_prefix("--numThreads=")).unwrap_or("2");
-    println!("Multithreaded engine using {fils} threads. Utilization: (...)");
+    if args.iter().any(|a| a == "--engine=cpu") {
+        println!("openEMS - enabled the CPU engine (experimental)\nopenEMS - fixed number of threads: {fils}");
+    } else {
+        println!("Multithreaded engine using {fils} threads. Utilization: (...)");
+    }
     let attribut = |balise: &str, nom: &str| -> Vec<String> {
         texte.split(&format!("<{balise} ")).skip(1).filter_map(|m| {
             let m = m.split('>').next()?;

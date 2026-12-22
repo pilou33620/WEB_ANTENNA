@@ -373,14 +373,14 @@ fn fils_banc_et_export() {
     let lm = antenne::script(&d).unwrap();
     assert!(lm["lisez_moi"].as_str().unwrap().contains("openEMS patch-2450_openems.xml --numThreads=4 -vvv"));
     modele::regler_fils(0);
-    // le banc : une boite vide fermee en PEC, que l'energie n'arrete pas
-    let b = xml::generer_banc();
+    // le banc : une vraie antenne (bords absorbants, cuivre, substrat), 500 pas
+    let (b, cellules) = xml::generer_banc().unwrap();
     let x = roxmltree::Document::parse(&b).unwrap();
-    assert_eq!(b.matches("\"PEC\"").count(), 6);
-    assert_eq!((attributs(&b, "XLines", "Qty"), attributs(&b, "ZLines", "Qty")), (vec!["181".to_string()], vec!["91".to_string()]));
+    assert_eq!(b.matches("\"PML_8\"").count(), 6);
+    assert!(b.contains("<ConductingSheet ") && b.contains("<Material ") && !b.contains("<DumpBox "));
+    assert!((400_000..900_000).contains(&cellules), "{cellules}");
     let fdtd = x.descendants().find(|n| n.has_tag_name("FDTD")).unwrap();
-    assert_eq!(fdtd.attribute("NumberOfTimesteps"), Some("300"));
-    assert!(fdtd.attribute("endCriteria").unwrap().parse::<f64>().unwrap() > 0.0);
+    assert_eq!(fdtd.attribute("NumberOfTimesteps"), Some("500"));
     // un document que le modele refuse est refuse a l'export aussi
     assert!(antenne::script(&Json::Nul).is_err());
     // les chiffrages sans lancement

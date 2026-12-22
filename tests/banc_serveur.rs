@@ -166,6 +166,7 @@ fn banc() {
     b.verifier("état : préparer toujours, et le solveur dit ses exécutables", (etat["preparer"].clone(), solveur.contains_key("executable"), solveur.contains_key("nf2ff"), solveur.contains_key("python")), (Json::Bool(true), true, true, false));
     b.verifier("état : place libre sur le disque annoncée en octets", etat["disque_libre_octets"].as_i64().is_some_and(|n| n > 0), true);
     b.verifier("fils : un nombre, borné", (poster("/api/openems/fils?n=3", "{}").json()["regle"].as_i64(), poster("/api/openems/fils?n=abc", "{}").texte()), (Some(3), r#"{"detail": "Nombre de fils illisible : 'abc'"}"#.to_string()));
+    b.verifier("moteur rapide : 0 ou 1", (poster("/api/openems/moteur?cpu=0", "{}").json()["moteur_cpu"].clone(), poster("/api/openems/moteur?cpu=oui", "{}").code), (Json::Bool(false), 400));
     b.verifier("simulation inconnue : 404", (lire("/api/openems/journal?id=abc").code, lire("/api/openems/champs?id=..").code, lire("/api/openems/journal").code), (404, 404, 400));
     // 3. écrire sur le disque, et relire
     let r = poster("/api/projet/enregistrer", r#"{"nom": "Essai é", "titre": "été", "carte": {"nets": ["GND"]}}"#);

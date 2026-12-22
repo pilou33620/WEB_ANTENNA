@@ -437,6 +437,7 @@ fn principal(argv: &[String]) -> i32 {
     // LES FILS ET LE BANC AVANT LE DEBIT ANNONCE : c'est avec eux
     // que le debit se ramene au reglage du poste.
     antenne::regler_fils(projet::fils_lu());
+    antenne::regler_moteur_cpu(projet::moteur_cpu_lu());
     let table = projet::banc_lu();
     antenne::banc_noter(table.as_objet().into_iter().flatten().filter_map(|(k, v)| Some((k.trim().parse().ok()?, v.as_f64()?))));
 
