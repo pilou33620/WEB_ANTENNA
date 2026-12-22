@@ -48,8 +48,13 @@ installer() {
     brew install $ajoutes
   fi
   if [ ! -d "$SOURCES" ]; then
-    git clone --recursive https://github.com/thliebig/openEMS-Project.git "$SOURCES"
+    git clone https://github.com/thliebig/openEMS-Project.git "$SOURCES"
   fi
+  # La version essayee avec l'outil, moteur rapide compris : relancer « installer » y met a jour.
+  version=$(cat "$ICI/scripts/openems_version.txt")
+  git -C "$SOURCES" cat-file -e "$version" 2>/dev/null || git -C "$SOURCES" fetch origin
+  git -C "$SOURCES" checkout -q "$version"
+  git -C "$SOURCES" submodule update --init --recursive
   dire "Compilation d'openEMS (10 a 30 minutes)..."
   # Le bash de macOS (3.2) ne sait pas lancer le script d'openEMS : celui de Homebrew, si.
   (cd "$SOURCES" && "$(brew --prefix)/bin/bash" ./update_openEMS.sh "$PREFIXE" --disable-GUI)

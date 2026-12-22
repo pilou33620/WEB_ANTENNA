@@ -1,0 +1,111 @@
+name: openEMS (moteur rapide)
+
+# openEMS n'est pas publie avec son moteur --engine=cpu : on le compile a la version de
+# scripts/openems_version.txt. Windows : compile, essaye, publie dans la publication « openems », que
+# scripts/openems_windows.cmd installe. macOS : le poste compile lui-meme (scripts/openems_mac.sh),
+# et l'on verifie ici que ce script marche. Recette de Windows : windows-package.yml d'openEMS-Project,
+# sans les cartes graphiques, Qt ni Python.
+on:
+  push:
+    paths: [scripts/openems_*, .github/workflows/openems.yml, .github/essai_openems.sh]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    env:
+      CC: cl
+      CXX: cl
+      CFLAGS: /D_WIN32_WINNT=0x0601
+      CXXFLAGS: /D_WIN32_WINNT=0x0601
+      VCPKG_BINARY_SOURCES: clear;files,C:/vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: C:/vcpkg-cache
+          key: openems-windows-${{ hashFiles('scripts/openems_version.txt') }}
+
+      - name: Sources d'openEMS
+        shell: bash
+        run: |
+          mkdir -p /c/vcpkg-cache
+          git clone -q https://github.com/thliebig/openEMS-Project.git /c/o
+          cd /c/o && git checkout -q "$(cat "$GITHUB_WORKSPACE/scripts/openems_version.txt")"
+          git submodule -q update --init --recursive fparser CSXCAD openEMS
+
+      - name: Compilation
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          call "%VS%\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
+          set VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%
+          set COMMUN=-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=C:/opt -DFPARSER_ROOT_DIR=C:/opt -DCSXCAD_ROOT_DIR=C:/opt
+          set VCPKG=-DVCPKG_INSTALLED_DIR=C:/vi -DCMAKE_TOOLCHAIN_FILE=%VCPKG_INSTALLATION_ROOT:\=/%/scripts/buildsystems/vcpkg.cmake -DVCPKG_OVERLAY_TRIPLETS=C:/o/.github/vcpkg-triplets -DVCPKG_HOST_TRIPLET=x64-windows-openems -DVCPKG_TARGET_TRIPLET=x64-windows-openems
+          cmake -S C:/o/fparser -B C:/b/fparser %COMMUN% -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON || exit /b 1
+          cmake --build C:/b/fparser --target install || exit /b 1
+          cmake -S C:/o/CSXCAD -B C:/b/CSXCAD %COMMUN% %VCPKG% || exit /b 1
+          cmake --build C:/b/CSXCAD --target install || exit /b 1
+          cmake -S C:/o/openEMS -B C:/b/openEMS %COMMUN% %VCPKG% -DENABLE_HIP=OFF -DENABLE_SYCL=OFF || exit /b 1
+          cmake --build C:/b/openEMS --target install || exit /b 1
+          rem les executables, leurs bibliotheques, et celles de Visual C++ : le poste n'a rien a installer
+          mkdir paquet\openEMS
+          copy C:\opt\bin\*.exe paquet\openEMS || exit /b 1
+          copy C:\opt\bin\*.dll paquet\openEMS || exit /b 1
+          copy C:\vi\x64-windows-openems\bin\*.dll paquet\openEMS || exit /b 1
+          copy "%VCToolsRedistDir%x64\Microsoft.VC143.CRT\*.dll" paquet\openEMS || exit /b 1
+          copy C:\o\openEMS\COPYING paquet\openEMS || exit /b 1
+
+      - name: Archive
+        shell: bash
+        run: |
+          (cd paquet && 7z a ../openEMS-windows-x86_64.zip openEMS > /dev/null)
+          sha256sum openEMS-windows-x86_64.zip | cut -d" " -f1 > openEMS-windows-x86_64.zip.sha256
+          ls -la paquet/openEMS openEMS-windows-x86_64.zip
+
+      - name: Installation par le script, a la place d'un autre openEMS
+        shell: cmd
+        run: |
+          mkdir openEMS
+          echo temoin> openEMS\temoin.txt
+          call scripts\openems_windows.cmd "file:///%GITHUB_WORKSPACE:\=/%" || exit /b 1
+          if not exist openEMS-ancien-1\temoin.txt exit /b 1
+          if not exist openEMS\nf2ff.exe exit /b 1
+
+      - name: Essai, sans rien d'autre dans le PATH que Windows
+        shell: bash
+        run: |
+          cargo run -q --release --manifest-path solveur/Cargo.toml --bin antenne_xml -- solveur/src/banc.json > banc.xml
+          python=$(dirname "$(command -v python)")
+          PATH="/usr/bin:/c/Windows/System32:$python" bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openEMS-windows-x86_64
+          path: openEMS-windows-x86_64.zip*
+
+      - name: Publication
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(cat scripts/openems_version.txt)
+          note="openEMS pour Windows avec le moteur rapide (--engine=cpu), compile sans modification par .github/workflows/openems.yml. Installe par scripts/openems_windows.cmd. Logiciel libre (GPL v3), sources : https://github.com/thliebig/openEMS-Project/tree/$v"
+          if gh release view openems >/dev/null 2>&1; then gh release edit openems --notes "$note"
+          else gh release create openems --title "openEMS (moteur rapide)" --prerelease --notes "$note"; fi
+          gh release upload openems openEMS-windows-x86_64.zip openEMS-windows-x86_64.zip.sha256 --clobber
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilation par le script de l'outil
+        run: ./scripts/openems_mac.sh installer
+      - name: Essai
+        run: |
+          cargo run -q --release --manifest-path solveur/Cargo.toml --bin antenne_xml -- solveur/src/banc.json > banc.xml
+          bash .github/essai_openems.sh "$PWD/openEMS" banc.xml
