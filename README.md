@@ -177,6 +177,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 35-fils.js          les fils de calcul, et le banc de vitesse qui dit combien en mettre
 │   ├── 36-port-verdict.js  ce que touche chaque borne d'un port, avant le solveur
 │   ├── 37-port-auto.js     un clic sur l'antenne, et le port se pose là où il est juste
+│   ├── 55-port-points.js   le port en deux points (carte, coupe, 3D), le via isolé, le port coplanaire en un clic
 │   ├── 38-tuto.js          le mode tuto
 │   ├── 39-campagne.js      la campagne de mesures (provisoire)
 │   ├── 40-cahier.js        la recherche d'antenne : le cahier des charges et la zone d'antenne (2D, étirée en 3D)
@@ -220,6 +221,7 @@ données ») : une mise à jour n'y touche pas.
 │   │   banc-modeles.js, banc-reference.js  les modèles de la courbe et du choix, les antennes de référence et Richardson
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
+│   ├── banc-port-points.js  le port en deux points, le via isolé, la mesure et l'impédance d'une ligne coplanaire
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
 │   └── releve-lecture-antenna.json  le relevé auquel ce banc compare les lectures de la page
 ├── bin/                    l'exécutable compilé ou téléchargé (hors dépôt)
@@ -828,8 +830,40 @@ l'exemple : avec une empreinte de 1,56 × 3,11 mm, la résonance n'apparaît pas
 du tout ; avec la ligne, à géométrie et maillage identiques, elle revient.
 C'est aussi la forme qu'emploient tous les exemples d'openEMS.
 
-**Cliquer vaut mieux que saisir** : l'assistant place alors le port au point
-désigné et devine les deux couches.
+**On définit un port en piquant deux points** (`js/55-port-points.js`) : le
+premier sur l'antenne, le second sur la masse. Une flèche montre le sens, du
+point 1 au point 2 ; « Inverser le sens » la retourne. Les points se piquent :
+
+* sur la **carte 2D** : l'outil prend le cuivre d'antenne, puis la masse la plus
+  proche, et aimante le second point à l'aplomb du premier ;
+* dans la **Coupe** (bouton à côté de « 2D / 3D ») : une tranche de l'empilage à
+  l'échelle, où l'on choisit la couche en cliquant dessus ;
+* sur la **vue 3D** : cliquer une hélice, un brin ou une tôle désigne son pied.
+
+Les couches et les cotes de chaque point se retouchent à la main, et « ⌖ » en
+repique un seul. Ce que font les deux points :
+
+| Les deux points | Le port |
+|---|---|
+| au même endroit, deux couches voisines | vertical, de l'antenne à la masse |
+| au même endroit, d'autres masses entre les deux | un **via traversant isolé** |
+| sur la même couche | dans le plan ; les points sont ramenés aux bords de la fente |
+| en biais, dans le vide, sur le même conducteur | refusé, avec la raison ; le calcul ne part pas |
+
+**Le via traversant isolé** part de l'antenne, traverse toute la carte, et chaque
+autre couche est percée autour de lui. La source est dans cet isolement, sur la
+masse choisie, de la pastille vers la masse. Le choix « Masse : face arrière, par
+un via » le demande aussi quand une masse est juste dessous. Perçage, pastille
+et isolement se règlent (0,3 / 0,6 / 1,2 mm d'origine, 0,2 / 0,45 / 1,0 mm si le
+premier jeu ne tient pas). Sont refusés : une pastille qui touche la masse
+voisine, un autre via trop proche, une masse absente à côté du via.
+
+**Le port coplanaire (CPW)** se pose d'un clic sur le ruban : l'outil le centre,
+mesure la largeur du ruban et ses deux fentes, cherche un plan de masse dessous et
+donne l'impédance estimée de la ligne. Il prévient si un bout de ruban pend
+derrière le port, et sait le ramener au début du ruban.
+
+Les genres « localisé » (tout à la main) et « coaxial » restent disponibles.
 
 #### La ligne d'alimentation, et l'impédance au pied de l'antenne
 
@@ -2494,6 +2528,11 @@ court-circuitée à son bout. Le dégagement est depuis un polygone, comme les
 découpes de versement l'ont toujours été.
 
 ## Limites connues
+
+* **Le port à via isolé et le port coplanaire n'ont pas encore été recoupés sur
+  un vrai openEMS** : leur géométrie est vérifiée dans le fichier généré, pas
+  leur S₁₁. L'impédance affichée d'une ligne coplanaire vient de formules quasi
+  statiques, cuivre sans épaisseur. La source du via est toujours du côté +X.
 
 * **Une pièce importée est vue en marches d'escalier.** La grille FDTD est
   cartésienne : une paroi plane alignée sur un axe tombe juste (elle porte ses

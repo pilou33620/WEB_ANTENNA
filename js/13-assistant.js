@@ -319,6 +319,7 @@ function antAssistantRendre(forcer){
   }
   antBilanRendre();
   antBoutonsEtat();
+  if(typeof antCoupeDessiner==="function")antCoupeDessiner();
 }
 
 function antEtapeActualiser(etapeId,corps){
@@ -935,6 +936,7 @@ ANT_CORPS.port=function(){
   const coax=(p.type==="coaxial");
   const z0=antCoaxZ0(p);
   const ecart=p.R>0?100*Math.abs(z0-p.R)/p.R:0;
+  const saisie=antSaisie(p), pique=saisie==="points"||saisie==="cpw";   // 55-port-points.js
 
   /* LES ONGLETS DE PORTS. Un seul port : pas de liste — il n'y a rien à
      choisir, et un onglet unique laisserait croire le contraire. Deux : la
@@ -962,6 +964,52 @@ ANT_CORPS.port=function(){
   }).join(""):""}
   ${ANT.ports.length<9?'<button class="jeton plus" id="bPortPlus" title="Un second port donne le S₂₁ : le couplage entre deux antennes, qui ne se déduit d\'aucun S₁₁">+ port</button>':""}
 </div>`;
+
+  const ligne=coax||saisie==="cpw"?"":`<div class="champ">
+  <label>La ligne d'alimentation, jusqu'au pied de l'antenne
+    <small>L'impédance est lue <b>là où le port est posé</b> : au bord de la
+    carte quand l'antenne est alimentée par un ruban. Entre les deux il y a un
+    bout de ligne, et une ligne <b>fait tourner</b> l'impédance. La déclarer
+    ici la ramène au pied de l'antenne — le seul endroit où elle dise quoi
+    corriger <i>sur l'antenne</i>. Zéro : rien n'est ramené.</small>
+  </label>
+</div>
+<div class="champ ligne">
+  <span><label>Longueur de ruban</label><input type="text" inputmode="decimal" spellcheck="false"
+    id="antPlgd" value="${mdlNb(p.ligne_d||0)}"></span>
+  <span><label>Largeur du ruban</label><input type="text" inputmode="decimal" spellcheck="false"
+    id="antPlgw" value="${mdlNb(p.ligne_w||0)}"></span>
+  <span class="unite">${antUnite()}</span>
+</div>
+${(p.ligne_d>0&&p.ligne_w>0)?(function(){
+  const s=(typeof conSubstrat==="function"&&CON&&CON.actif)?conSubstrat():null;
+  const q=(ANT.modele&&ANT.modele.ports&&ANT.modele.ports[ANT.portActif]);
+  const lg=q&&q.ligne;
+  return `<div class="recap">
+  ${lg?'<span>Z₀ du ruban = <b>'+aNb(lg.z0,1)+' Ω</b></span>'+
+       '<span>ε<sub>r</sub> effectif = <b>'+aNb(lg.eeff,3)+'</b></span>'+
+       '<span>sur <b>'+antLongModele(lg.h)+'</b> de ε<sub>r</sub> = '+aNb(lg.er,2)+'</span>'
+      :'<span>le serveur calculera Z₀ et l’ε<sub>r</sub> effectif du ruban</span>'}
+</div>
+<label>Port <select id="antPmsl">
+  <option value=""${p.msl===true?"":" selected"}>localisé (ruban maillé fin)</option>
+  <option value="1"${p.msl===true?" selected":""}>microruban (MSLPort)</option>
+  </select>
+  Microruban (openEMS <code>MSLPort</code>), <b>expérimental</b> : le solveur
+  <b>mesure</b> le Z₀ et la propagation de la ligne maillée, et ramène lui-même
+  l'impédance au pied de l'antenne. Le port doit être au bord du plan de masse ;
+  la ligne part vers l'intérieur. Sur le patch d'essai, il a mesuré 47,5 Ω pour
+  50 calculés, et une résonance à 0,3 % de celle du port localisé, désormais
+  maillé aussi finement le long du ruban.</label>
+<p class="note"><b>Cela n'améliore aucune adaptation, et ne le prétend pas.</b>
+   Une ligne sans perte dont le Z₀ est celui de référence ne change pas |Γ| :
+   elle le fait <b>tourner</b>. Mesuré sur le patch du gabarit, la ligne
+   <b>doublée</b> : le S₁₁ passe de −0,64 à −1,20 dB — un demi-décibel, soit ce
+   que 6,4 mm de FR-4 dissipent, et rien de plus. Deux réserves&nbsp;: le Z₀ et
+   l'ε<sub>r</sub> effectif sont <b>analytiques</b> (Hammerstad), pas ceux de la
+   ligne telle qu'elle est maillée ; et la rotation est <b>sans perte</b>, si
+   bien que près du bord de l'abaque — une antenne mal adaptée — elle amplifie
+   toute erreur sur ces deux nombres.</p>`;})():""}`;
 
   return `
 <p class="intro">Le port est l'endroit où l'onde entre, et c'est lui qui donne
@@ -995,12 +1043,14 @@ ${ANT.ports.length>1?(function(){
 <div class="champ ligne">
   <span><label>Genre</label>
     <select id="antPtype">
-      <option value="localise"${coax?"":" selected"}>localisé — une résistance entre deux couches</option>
+      <option value="points"${saisie==="points"?" selected":""}>deux points — piqués sur la carte, la coupe ou la 3D</option>
+      <option value="cpw"${saisie==="cpw"?" selected":""}>coplanaire (CPW) — un clic sur le ruban</option>
+      <option value="localise"${saisie==="localise"?" selected":""}>localisé — saisi à la main, couche et cotes</option>
       <option value="coaxial"${coax?" selected":""}>coaxial — un connecteur, âme et gaine</option>
     </select></span>
 </div>
 
-<div class="champ">
+${pique?antPtsHtml(p,ligne):`<div class="champ">
   <button class="tb ${ANT.posePort?"on":""}" id="bPosePort">
     ${ANT.posePort?"◉ Cliquez le point d'alimentation sur la carte…":"⌖ Poser le port sur la carte"}
   </button>
@@ -1097,54 +1147,11 @@ ${p.dir==="x"||p.dir==="y"?`<p class="note">Dans le plan, le port enjambe la
    courant de déplacement du diélectrique qu'il couvre — et l'impédance
    d'entrée n'est alors plus celle de l'antenne.</p>
 
-<div class="champ">
-  <label>La ligne d'alimentation, jusqu'au pied de l'antenne
-    <small>L'impédance est lue <b>là où le port est posé</b> : au bord de la
-    carte quand l'antenne est alimentée par un ruban. Entre les deux il y a un
-    bout de ligne, et une ligne <b>fait tourner</b> l'impédance. La déclarer
-    ici la ramène au pied de l'antenne — le seul endroit où elle dise quoi
-    corriger <i>sur l'antenne</i>. Zéro : rien n'est ramené.</small>
-  </label>
-</div>
-<div class="champ ligne">
-  <span><label>Longueur de ruban</label><input type="text" inputmode="decimal" spellcheck="false"
-    id="antPlgd" value="${mdlNb(p.ligne_d||0)}"></span>
-  <span><label>Largeur du ruban</label><input type="text" inputmode="decimal" spellcheck="false"
-    id="antPlgw" value="${mdlNb(p.ligne_w||0)}"></span>
-  <span class="unite">${antUnite()}</span>
-</div>
-${(p.ligne_d>0&&p.ligne_w>0)?(function(){
-  const s=(typeof conSubstrat==="function"&&CON&&CON.actif)?conSubstrat():null;
-  const q=(ANT.modele&&ANT.modele.ports&&ANT.modele.ports[ANT.portActif]);
-  const lg=q&&q.ligne;
-  return `<div class="recap">
-  ${lg?'<span>Z₀ du ruban = <b>'+aNb(lg.z0,1)+' Ω</b></span>'+
-       '<span>ε<sub>r</sub> effectif = <b>'+aNb(lg.eeff,3)+'</b></span>'+
-       '<span>sur <b>'+antLongModele(lg.h)+'</b> de ε<sub>r</sub> = '+aNb(lg.er,2)+'</span>'
-      :'<span>le serveur calculera Z₀ et l’ε<sub>r</sub> effectif du ruban</span>'}
-</div>
-<label>Port <select id="antPmsl">
-  <option value=""${p.msl===true?"":" selected"}>localisé (ruban maillé fin)</option>
-  <option value="1"${p.msl===true?" selected":""}>microruban (MSLPort)</option>
-  </select>
-  Microruban (openEMS <code>MSLPort</code>), <b>expérimental</b> : le solveur
-  <b>mesure</b> le Z₀ et la propagation de la ligne maillée, et ramène lui-même
-  l'impédance au pied de l'antenne. Le port doit être au bord du plan de masse ;
-  la ligne part vers l'intérieur. Sur le patch d'essai, il a mesuré 47,5 Ω pour
-  50 calculés, et une résonance à 0,3 % de celle du port localisé, désormais
-  maillé aussi finement le long du ruban.</label>
-<p class="note"><b>Cela n'améliore aucune adaptation, et ne le prétend pas.</b>
-   Une ligne sans perte dont le Z₀ est celui de référence ne change pas |Γ| :
-   elle le fait <b>tourner</b>. Mesuré sur le patch du gabarit, la ligne
-   <b>doublée</b> : le S₁₁ passe de −0,64 à −1,20 dB — un demi-décibel, soit ce
-   que 6,4 mm de FR-4 dissipent, et rien de plus. Deux réserves&nbsp;: le Z₀ et
-   l'ε<sub>r</sub> effectif sont <b>analytiques</b> (Hammerstad), pas ceux de la
-   ligne telle qu'elle est maillée ; et la rotation est <b>sans perte</b>, si
-   bien que près du bord de l'abaque — une antenne mal adaptée — elle amplifie
-   toute erreur sur ces deux nombres.</p>`;})():""}`}
+${ligne}`}`}
 
 <div class="champ ligne">
   <span><label>Impédance de référence</label><input type="text" inputmode="numeric" spellcheck="false" id="antPR" value="${p.R}"> Ω</span>
+  <span class="raccourcis">${[50,75,100].map(v=>'<button class="tb mini'+(p.R===v?" on":"")+'" data-ohm="'+v+'">'+v+" Ω</button>").join("")}</span>
 </div>
 ${p.excite&&ANT.ports.filter(q=>q.excite).length>1?`
 <div class="champ ligne">
@@ -1223,7 +1230,12 @@ ANT_LIER.port=function(box){
   const pm=box.querySelector("#antPmode");
   if(pm)pm.onchange=function(){ antExcPoser(pm.value); antMaj(true); antAssistantRendre(true); };
 
-  box.querySelector("#bPosePort").onclick=function(){
+  box.querySelectorAll("[data-ohm]").forEach(function(e){
+    e.onclick=function(){ ANT.port.R=+e.dataset.ohm; antMaj(true); antAssistantRendre(true); };
+  });
+  const s0=antSaisie(ANT.port);
+  if(s0==="points"||s0==="cpw")antPtsLier(box);
+  else box.querySelector("#bPosePort").onclick=function(){
     ANT.posePort=!ANT.posePort;
     antAssistantRendre(true);
     document.body.classList.toggle("pose-port",!!ANT.posePort);
@@ -1238,7 +1250,7 @@ ANT_LIER.port=function(box){
   const n=function(id,cle,min){
     antLierNombre(box.querySelector(id), ANT.port, cle, {
       min: min!=null?min:-Infinity,
-      apres: ()=>{ ANT.port.pose=true; if(PLACE[cle])oublier(); }
+      apres: ()=>{ if(PLACE[cle]){ ANT.port.pose=true; oublier(); } }
     });
   };
   n("#antPx","x"); n("#antPy","y"); n("#antPecart","ecart",0.001);
@@ -1267,17 +1279,18 @@ ANT_LIER.port=function(box){
   if(forme)forme.onchange=function(){
     const v=this.value;
     ANT.port.nappe=v==="nx"?"x":v==="ny"?"y":"";
-    ANT.port.cpw=v==="cpw";
+    ANT.port.cpw=v==="cpw"; ANT.port.saisie="localise";
     this.blur(); antAssistantRendre(true); antMaj(true);
   };
   const t=box.querySelector("#antPtype");
   if(t)t.onchange=function(){
-    ANT.port.type=this.value;
+    antGenrePoser(ANT.port,this.value);
     oublier();
     /* Un coaxial est toujours vertical : sa source est radiale, et son axe
        est celui du perçage. Laisser « x » affiché sur un port coaxial ferait
        croire à un choix qui n'existe pas. */
     if(this.value==="coaxial")ANT.port.dir="z";
+    this.blur(); antAssistantRendre(true);
     antMaj(true);
   };
 };
@@ -1658,7 +1671,7 @@ function antRecaler(){
 }
 
 async function antLancer(){
-  if(ANT.envoi||(ANT.verif&&ANT.verif.encours))return;
+  if(ANT.envoi||(ANT.verif&&ANT.verif.encours)||antPortArrete())return;
   ANT.envoi=true; antBoutonsEtat();
   typeof wsHint==="function"&&wsHint("Lancement : le serveur prépare le maillage…");
   try{
@@ -1807,6 +1820,7 @@ async function antVerifPort(){
   const m=ANT.modele;
   if(ANT.envoi||(ANT.verif&&ANT.verif.encours))return;
   if(!m||!m.estimation||!m.arret){ antAssistantRendre(); return; }
+  if(antPortArrete())return;
   const avant={tache:ANT.tache, resultat:ANT.resultat}, age=ANT_AGE;
   /* L'ÉCRAN CHANGE AVANT L'APPEL : le serveur prépare tout le maillage
      avant de répondre, et sur une grande carte cela dure — un clic sans

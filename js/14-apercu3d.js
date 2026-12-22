@@ -290,7 +290,7 @@ function ant3dSouris(cv){
       const t=performance.now(), d=N.dernier;
       const double=d&&t-d.t<350&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6;
       N.dernier=double?null:{t:t, x:e.clientX, y:e.clientY};
-      if(!double)ant3dPlace("clic",e);
+      if(!double&&!(typeof antPtsClic3d==="function"&&antPtsClic3d(e)))ant3dPlace("clic",e);
     }
     else ant3dAnimer();                 // l'inertie prend le relais
   };
@@ -382,7 +382,7 @@ function ant3dClef(m){
           m.modele_cuivre, m.z_haut, !!ANT.vueMaillage,
           JSON.stringify(m.primitives), JSON.stringify(m.pieces||[]),
           m.boite.x1,m.boite.x2,m.boite.y1,m.boite.y2,m.boite.z1,m.boite.z2,
-          JSON.stringify(m.ports||[m.port]), JSON.stringify(ANT.carte3d||null),
+          JSON.stringify(m.ports||[m.port]), JSON.stringify(ANT.ports.map(p=>p.pts||null)), JSON.stringify(ANT.carte3d||null),
           ant3dLobeClef()
          ].join("|");
 }
@@ -660,6 +660,7 @@ function ant3dTube(a,b,r,mat,T){
    Les ports en charge sont plus pâles que celui qui excite : le S₁₁ est
    celui du vif. */
 function ant3dPorts(m,T){
+  if(typeof antPoints3d==="function")antPoints3d(m,T);
   (m.ports||[m.port]).forEach(function(p){
     const couleur=p.excite?0xf2c744:0x6e93b4;
     /* LE PORT LOCALISÉ EST UNE LIGNE DANS LE MODÈLE, et une ligne ne se voit
@@ -678,12 +679,29 @@ function ant3dPorts(m,T){
     ANT3D.racine.add(mesh);
 
     if(p.excite){
-      const sens=new THREE.Vector3(p.dir==="x"?1:0,p.dir==="y"?1:0,
-                                   p.dir==="z"?1:0);
+      const s=p.inverse?-1:1;            // du point 1 au point 2 (55-port-points.js)
+      const sens=new THREE.Vector3(p.dir==="x"?s:0,p.dir==="y"?s:0,
+                                   p.dir==="z"?s:0);
       const L=ANT3D.rayon*0.18;
       const fl=new THREE.ArrowHelper(sens,new THREE.Vector3(c[0],c[1],c[2]),
                                      L,0xffe680,L*0.3,L*0.16);
       ANT3D.racine.add(fl);
+      const q=p.bras2;                    // coplanaire : l'autre bras, dans l'autre sens
+      if(q){
+        const d=T((q.x1+q.x2)/2,(q.y1+q.y2)/2,(q.z1+q.z2)/2);
+        ANT3D.racine.add(new THREE.ArrowHelper(sens.clone().negate(),new THREE.Vector3(d[0],d[1],d[2]),
+                                               L,0xffe680,L*0.3,L*0.16));
+      }
+    }
+
+    /* Le via isolé : son fût, ses pastilles, et son isolement en transparence. */
+    const v=p.via;
+    if(v){
+      const metal=new THREE.MeshLambertMaterial({color:0xd5dae2});
+      ant3dTube([p.x,p.y,v.z0],[p.x,p.y,v.z1],v.r,metal,T);
+      for(const q of v.pastilles)ant3dTube([p.x,p.y,q.z0-0.005],[p.x,p.y,q.z1+0.005],v.rp,metal,T);
+      const vide=new THREE.MeshLambertMaterial({color:0x9aa6b2,transparent:true,opacity:0.25,depthWrite:false});
+      for(const q of v.degagements)ant3dTube([p.x,p.y,q.z0-0.003],[p.x,p.y,q.z1+0.003],v.ri,vide,T);
     }
 
     const k=p.coax;

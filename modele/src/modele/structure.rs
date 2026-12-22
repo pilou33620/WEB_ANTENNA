@@ -240,7 +240,7 @@ pub(super) fn _masse_cachee(doc: &Json, cuivre: &mut Vec<Bloc>, conducteurs: &[J
     // faut deux conducteurs distincts, et la page y met la couche voisine
     // (37-port-auto.js). La prendre pour le plan qui cache la masse
     // retirerait celle d'une antenne coplanaire sur la foi d'un remplissage.
-    if !port["coax"].vrai() && matches!(txt(&port["dir"]), "x" | "y") {
+    if !port["coax"].vrai() && !port["via"].vrai() && matches!(txt(&port["dir"]), "x" | "y") {
         return rien;
     }
     let z_de = |nom: &str| conducteurs.iter().rev().find(|c| txt(&c["nom"]) == nom).map(|c| f(&c["z0"]));
@@ -1099,12 +1099,13 @@ fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64
     if p["cpw"].vrai() {
         let demi = _nb_pos(&p["w"], 0.3) * k_mm / 2.0;
         let (a, b) = (demi, demi + ecart);
+        let b2 = demi + _nb_pos(&p["ecart2"], ecart / k_mm) * k_mm; // la fente du cote negatif
         if direction == "x" {
             return Ok(obj! {"x1" => x + a, "x2" => x + b, "y1" => y, "y2" => y, "z1" => z0, "z2" => z1,
-                            "bras2" => obj! {"x1" => x - a, "x2" => x - b, "y1" => y, "y2" => y, "z1" => z0, "z2" => z1}});
+                            "bras2" => obj! {"x1" => x - a, "x2" => x - b2, "y1" => y, "y2" => y, "z1" => z0, "z2" => z1}});
         }
         return Ok(obj! {"x1" => x, "x2" => x, "y1" => y + a, "y2" => y + b, "z1" => z0, "z2" => z1,
-                        "bras2" => obj! {"x1" => x, "x2" => x, "y1" => y - a, "y2" => y - b, "z1" => z0, "z2" => z1}});
+                        "bras2" => obj! {"x1" => x, "x2" => x, "y1" => y - a, "y2" => y - b2, "z1" => z0, "z2" => z1}});
     }
     if direction == "x" {
         return Ok(obj! {"x1" => x - ecart / 2.0, "x2" => x + ecart / 2.0,
@@ -1114,6 +1115,45 @@ fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64
     Ok(obj! {"x1" => x, "x2" => x,
              "y1" => y - ecart / 2.0, "y2" => y + ecart / 2.0,
              "z1" => z0, "z2" => z1})
+}
+
+/// Les degagements : un disque de rayon `r` perce dans chaque couche de cuivre
+/// que le metal du port traverse entre `zmin` et `zmax`, sauf `sauf`, celle
+/// qui le recoit.
+fn _degagements(conducteurs: &[Json], sauf: &str, zmin: f64, zmax: f64, r: f64) -> Json {
+    Json::Liste(conducteurs.iter()
+        .filter(|c| txt(&c["nom"]) != sauf && f(&c["z1"]) >= zmin - 1e-9 && f(&c["z0"]) <= zmax + 1e-9)
+        .map(|c| obj! {"couche" => c["nom"].clone(), "z0" => c["z0"].clone(), "z1" => c["z1"].clone(), "r" => r}).collect())
+}
+
+/// LE PORT A VIA TRAVERSANT ISOLE. La masse choisie n'est pas la voisine de
+/// l'antenne : un fil vertical serait court-circuite par la premiere masse
+/// croisee. Un via part donc de la couche de l'antenne (`ca`), traverse toute
+/// la carte, et chaque autre couche est percee autour de lui. La source est
+/// dans l'anneau d'isolement de la masse choisie (`cb`), de la pastille du via
+/// vers la masse, selon +x.
+fn _port_via(p: &Json, ca: &Json, cb: &Json, conducteurs: &[Json], x: f64, y: f64, k_mm: f64) -> Res<(Json, Json)> {
+    let v = &p["via"];
+    let cote = |cle: &str, defaut: f64| _nb(&v[cle], defaut / k_mm) * k_mm / 2.0;
+    let (r, rp, ri) = (cote("percage", 0.3), cote("pastille", 0.6), cote("isolement", 1.2));
+    if !(r > 0.0 && rp > r && ri > rp) {
+        return Err(refus(
+            format!("Cotes du via du port non valables : percage {:.3}, pastille {:.3}, isolement {:.3} mm.",
+                    2.0 * r, 2.0 * rp, 2.0 * ri),
+            "Il faut percage < pastille < isolement, par exemple 0,3 / 0,6 / 1,2 mm."));
+    }
+    let z0 = min_de(conducteurs.iter().map(|c| f(&c["z0"])));
+    let z1 = max_de(conducteurs.iter().map(|c| f(&c["z1"])));
+    // Une pastille sur la couche de l'antenne, sur la masse choisie, et sur
+    // les deux faces ou le via debouche.
+    let pastilles = Json::Liste(conducteurs.iter()
+        .filter(|c| [&ca["nom"], &cb["nom"]].contains(&&c["nom"]) || f(&c["z0"]) == z0 || f(&c["z1"]) == z1)
+        .map(|c| obj! {"couche" => c["nom"].clone(), "z0" => c["z0"].clone(), "z1" => c["z1"].clone()}).collect());
+    let via = obj! {"r" => r, "rp" => rp, "ri" => ri, "z0" => z0, "z1" => z1, "pastilles" => pastilles,
+                    "degagements" => _degagements(conducteurs, txt(&ca["nom"]), z0, z1, ri)};
+    let volume = obj! {"x1" => x + rp, "x2" => x + ri, "y1" => y, "y2" => y,
+                       "z1" => cb["z0"].clone(), "z2" => cb["z1"].clone()};
+    Ok((via, volume))
 }
 
 /// Le connecteur : ame, gaine, dielectrique, degagements, et la source.
@@ -1191,25 +1231,14 @@ fn _port_coaxial(p: &Json, ca: &Json, cb: &Json, conducteurs: &[Json], x: f64, y
     // percee, sauf celle qui la recoit. Celle de la gaine en fait partie : sans
     // son degagement l'ame touche le plan de masse, et le port est un
     // court-circuit.
-    let (zmin, zmax) = (mini(z_ame, z_bas), maxi(z_ame, z_bas));
-    let mut degagements = Vec::new();
-    for c in conducteurs {
-        if txt(&c["nom"]) == txt(&ca["nom"]) {
-            continue;
-        }
-        if f(&c["z1"]) < zmin - 1e-9 || f(&c["z0"]) > zmax + 1e-9 {
-            continue;
-        }
-        degagements.push(obj! {"couche" => c["nom"].clone(), "z0" => c["z0"].clone(), "z1" => c["z1"].clone(),
-                               "r" => rb});
-    }
+    let degagements = _degagements(conducteurs, txt(&ca["nom"]), mini(z_ame, z_bas), maxi(z_ame, z_bas), rb);
 
     let coax = obj! {
         "ra" => ra, "rb" => rb, "ep_gaine" => ep, "er" => er, "longueur" => lg,
         "sens" => sens, "z_gaine" => z_gaine, "z_bas" => z_bas, "z_ame" => z_ame,
         "z_feed" => z_feed, "z_mes" => z_mes, "rm" => rm,
         "z0_ligne" => _coax_z0(ra, rb, er),
-        "degagements" => Json::Liste(degagements),
+        "degagements" => degagements,
     };
     // Le « volume » declare du port : le bras +x de la croix. Il ne sert qu'a
     // ce qui regarde tous les ports sans distinction -- le maillage, l'emprise,
@@ -1446,12 +1475,18 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
     }
 
     let mut coax = None;
+    let mut via = None;
     let volume;
     if genre == "coaxial" {
         let (c, v) = _port_coaxial(p, ca, cb, conducteurs, x, y, k_mm)?;
         coax = Some(c);
         volume = v;
         direction = "x".into(); // la source est radiale, selon +x
+    } else if direction == "z" && p["via"].vrai() {
+        let (c, v) = _port_via(p, ca, cb, conducteurs, x, y, k_mm)?;
+        via = Some(c);
+        volume = v;
+        direction = "x".into(); // dans l'anneau, de la pastille vers la masse
     } else {
         volume = _port_volume_localise(p, ca, cb, &direction, x, y, k_mm)?;
     }
@@ -1483,8 +1518,16 @@ fn _un_port(p: &Json, rang: usize, conducteurs: &[Json], dielectriques: &[Json],
     if let (Json::Objet(o), Json::Objet(v)) = (&mut out, volume) {
         o.extend(v);
     }
+    // LE SENS DE L'EXCITATION : de la cote basse a la cote haute, ou l'inverse
+    // si le port a ete pique dans l'autre sens. Le S11 n'en depend pas ; le
+    // signe d'un S21 et la phase d'un reseau, si.
+    if p["inverse"].vrai() && coax.is_none() {
+        poser(&mut out, "inverse", true);
+    }
     if let Some(coax) = coax {
         poser(&mut out, "coax", coax);
+    } else if let Some(via) = via {
+        poser(&mut out, "via", via); // ni ligne declaree ni MSLPort : la source est sur l'autre face
     } else {
         // UN COAXIAL NE DECLARE PAS DE LIGNE : il porte deja son propre deport
         // de plan de reference, ramene a la surface de la carte, et empiler un
@@ -1620,6 +1663,11 @@ pub(super) fn _retards(ports: &mut [Json], bande: &Json) {
 /// c'est-a-dire hors du calcul, sans que rien ne le dise.
 pub(super) fn _emprise_port(p: &Json) -> [f64; 6] {
     let c = &p["coax"];
+    let v = &p["via"];
+    if v.vrai() {
+        let r = f(&v["ri"]);
+        return [f(&p["x"]) - r, f(&p["y"]) - r, f(&v["z0"]), f(&p["x"]) + r, f(&p["y"]) + r, f(&v["z1"])];
+    }
     if !c.vrai() {
         return [f(&p["x1"]), f(&p["y1"]), f(&p["z1"]), f(&p["x2"]), f(&p["y2"]), f(&p["z2"])];
     }

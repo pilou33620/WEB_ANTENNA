@@ -93,10 +93,10 @@ function antCuivreRetenuEn(nomCouche,x,y){
 function antPortBornesPlan(p){
   const k=1/antKmm(), d=0.01*k;
   const g=p.ecart>0?p.ecart:0.2*k;
-  /* coplanaire : les bornes extérieures sont au-delà des deux fentes */
-  const e=p.cpw===true?(p.w>0?p.w:0.3*k)/2+g:g/2;
   const ux=p.dir==="x"?1:0, uy=p.dir==="y"?1:0;
   return [-1,1].map(function(sg){
+    /* coplanaire : les bornes extérieures sont au-delà des deux fentes */
+    const e=p.cpw===true?(p.w>0?p.w:0.3*k)/2+(sg<0&&p.ecart2>0?p.ecart2:g):g/2;
     return {x:p.x+sg*ux*e, y:p.y+sg*uy*e,
             touche:antCuivreRetenuEn(p.de,p.x+sg*ux*(e+d),p.y+sg*uy*(e+d))};
   });
@@ -122,15 +122,17 @@ function antPortVerdict(p){
   const nom=function(n){ return n==="antenne"?"l'antenne":n==="masse"?"la masse":"rien"; };
 
   if(p.type==="coaxial")return antPortVerdictCoax(p,nom);
+  if(p.dir==="z"&&p.via)return antPortVerdictVia(p,nom);
 
   /* LE PORT COPLANAIRE SYMÉTRIQUE : le ruban au centre, une masse au bout de
      chaque bras, et rien dans les deux fentes. */
   if((p.dir==="x"||p.dir==="y")&&p.cpw===true){
-    const g=p.ecart>0?p.ecart:0.2*k, d=(p.w>0?p.w:0.3*k)/2+g/2;
+    const g=p.ecart>0?p.ecart:0.2*k;
+    const d=sg=>sg*((p.w>0?p.w:0.3*k)/2+(sg<0&&p.ecart2>0?p.ecart2:g)/2);
     const ux=p.dir==="x"?1:0, uy=p.dir==="y"?1:0;
     const centre=antCuivreRetenuEn(p.de,p.x,p.y);
     const [b1,b2]=antPortBornesPlan(p).map(b=>b.touche);
-    const fentes=[-1,1].map(sg=>antCuivreRetenuEn(p.de,p.x+sg*ux*d,p.y+sg*uy*d));
+    const fentes=[-1,1].map(sg=>antCuivreRetenuEn(p.de,p.x+ux*d(sg),p.y+uy*d(sg)));
     out.push({ok:centre==="antenne",t:centre==="antenne"
       ?"Le centre du port est sur le ruban de l'antenne."
       :"Le centre du port touche "+nom(centre)+" : un port coplanaire se pose au MILIEU du ruban."});
@@ -143,7 +145,7 @@ function antPortVerdict(p){
         "la Largeur est plus petite que le ruban, ou l'Écart plus grand que la fente."});
     out.push({ok:null,t:"Port coplanaire à deux bras : forme EXPÉRIMENTALE, pas encore "+
       "recoupée sur un vrai openEMS."});
-    return out;
+    return typeof antCpwAvis==="function"?out.concat(antCpwAvis(p)):out;
   }
 
   if(p.dir==="x"||p.dir==="y"){
@@ -240,6 +242,36 @@ function antPortVerdict(p){
     out.push({ok:null,t:"Un trou métallisé ("+aL(g.v.d)+", de « "+g.v.de+
       " » à « "+g.v.a+" ») passe à "+aL(g.jeu)+" du port, entre ses deux "+
       "couches : la grille peut les réunir."});
+  return out;
+}
+
+/* LE PORT À VIA TRAVERSANT ISOLÉ. Le via part de l'antenne et perce toutes les
+   autres couches ; la source est dans son isolement, sur la masse choisie,
+   vers +X. Même règle au serveur (`_avis_ports_via`, avis.rs), qui ne voit pas
+   la masse voisine sur la couche de l'antenne. */
+function antPortVerdictVia(p,nom){
+  const out=[], k=1/antKmm(), v=p.via;
+  if(!(v.percage>0&&v.pastille>v.percage&&v.isolement>v.pastille))
+    return [{ok:false,t:"Cotes du via non valables : il faut perçage < pastille < isolement, "+
+      "par exemple 0,3 / 0,6 / 1,2 mm."}];
+  const ici=antCuivreRetenuEn(p.de,p.x,p.y);
+  out.push({ok:ici==="antenne",t:ici==="antenne"?"Le via part de l'antenne, sur « "+p.de+" »."
+    :"Le via part "+(ici?"de la MASSE":"du vide")+" sur « "+p.de+" » : son point de départ se pique sur l'antenne."});
+  let mord=false;
+  for(let i=0;i<16;i++){
+    const t=i*Math.PI/8;
+    if(antCuivreRetenuEn(p.de,p.x+v.pastille/2*Math.cos(t),p.y+v.pastille/2*Math.sin(t))==="masse")mord=true;
+  }
+  if(mord)out.push({ok:false,t:"La pastille du via touche la masse voisine sur « "+p.de+
+    " » : réduisez la pastille, ou éloignez le port."});
+  const bout=antCuivreRetenuEn(p.a,p.x+v.isolement/2+0.05*k,p.y);
+  out.push({ok:bout==="masse",t:bout==="masse"
+    ?"La source va de la pastille à la masse de « "+p.a+" » ; les autres couches sont isolées."
+    :"Pas de masse à côté du via sur « "+p.a+" » : déplacez le port, ou réduisez l'isolement."});
+  const cu=antCuivreDuModele();
+  const g=((cu&&cu.vias)||[]).find(w=>Math.hypot(w.x-p.x,w.y-p.y)<v.isolement/2+(w.d||0)/2+0.1*k);
+  if(g)out.push({ok:false,t:"Un autre via, en X = "+aL(g.x)+" et Y = "+aL(g.y)+", est trop près : il faut "+
+    aL(v.isolement/2+(g.d||0)/2+0.1*k)+" entre les deux centres."});
   return out;
 }
 

@@ -122,9 +122,23 @@ function antPlaceModeleLocal(){
     return {id:p.id, nom:p.nom, matrice:antPieceMatriceCarte(p),
             corps:p.corps.map(q=>({nom:q.nom, materiau:antMatiere(q.matiere).m}))};
   });
+  /* Les fils et les formes aussi : c'est au pied d'une hélice qu'on vient poser
+     le port, et sans port il n'y a justement pas de modèle. */
+  const K=antKmm(), mm=q=>q.map(v=>(+v||0)*K), primitives=[];
+  for(const o of ANT.primitives){
+    const q={type:o.type, materiau:o.materiau, r:(+o.r||0)*K};
+    if(o.type==="fil"){ if((o.pts||[]).length<2)continue; q.pts=o.pts.map(mm); }
+    else if(o.type==="sphere")q.c=mm(o.c||[0,0,0]);
+    else{ if(!o.a||!o.b)continue; q.a=mm(o.a); q.b=mm(o.b); }
+    if(o.type==="boite")for(let a=0;a<3;a++)if(q.a[a]>q.b[a])[q.a[a],q.b[a]]=[q.b[a],q.a[a]];
+    primitives.push(q);
+    for(const t of q.pts||(q.c?[q.c]:[q.a,q.b]))for(let a=0;a<3;a++){
+      b[a]=Math.min(b[a],t[a]-q.r); b[a+3]=Math.max(b[a+3],t[a]+q.r);
+    }
+  }
   const marge=0.08*Math.max(b[3]-b[0],b[4]-b[1],b[5]-b[2]);
   return {local:true, cuivre:[], stats:{polygones:0}, vias:[], modele_cuivre:"",
-          z_haut:c.z2, primitives:[], pieces:pieces, ports:[],
+          z_haut:c.z2, primitives:primitives, pieces:pieces, ports:[],
           boite_cuivre:[c.x1,c.y1,c.x2,c.y2],
           dielectriques:PL.voirCarte?[]:[{z0:c.z1, z1:c.z2, ep:Math.max(1e-3,c.z2-c.z1)}],
           boite:{x1:b[0]-marge, y1:b[1]-marge, z1:b[2]-marge,

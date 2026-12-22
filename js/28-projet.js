@@ -367,7 +367,7 @@ function prjAntAppliquer(a){
      depuis l'enregistrement ait quand même sa valeur d'usine. Et au moins un
      port excité — deux excitations, ou aucune, et le serveur refuse tout. */
   if(Array.isArray(a.ports)&&a.ports.length){
-    ANT.ports=a.ports.slice(0,8).map(p=>Object.assign(antPortNeuf(false),p));
+    ANT.ports=a.ports.slice(0,9).map(p=>Object.assign(antPortNeuf(false),p));
     if(!ANT.ports.some(p=>p.excite))ANT.ports[0].excite=true;
     ANT.portActif=Math.min(Math.max(0,a.portActif|0),ANT.ports.length-1);
   }

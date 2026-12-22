@@ -23,7 +23,7 @@ body.client>#client{grid-column:1;grid-row:2;display:flex;flex-direction:column;
 
 /* Ce que le client ne voit pas */
 body.client>header .tools>:not(#bArreter):not(#simProgression):not(#bProjet):not(#bSaveGit):not(#bFit){display:none}
-body.client #bVueMaillage,body.client #maille3d,body.client #etapes,body.client #assistantBilan,
+body.client #bVueCoupe,body.client #bVueMaillage,body.client #maille3d,body.client #etapes,body.client #assistantBilan,
 body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){display:none}
 
 /* La colonne */

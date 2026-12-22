@@ -791,6 +791,21 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
             let affiner = if en_x { &mut x_aff } else { &mut y_aff };
             affiner.extend(_lignes(mini(debut, fin_q), maxi(debut, fin_q), pas));
         }
+        let v = &p["via"];
+        if v.vrai() {
+            // Rond dans une grille carree, comme le coaxial : une ligne sur
+            // chaque rayon et sur l'axe, deux dans l'anneau de la source.
+            let (px, py_, rp, ri) = (f(&p["x"]), f(&p["y"]), f(&v["rp"]), f(&v["ri"]));
+            for (obl, fond, c) in [(&mut x_obl, &mut x, px), (&mut y_obl, &mut y, py_)] {
+                obl.push(c);
+                for r in [f(&v["r"]), rp, ri] {
+                    obl.extend([c - r, c + r]);
+                }
+                for r in [rp + (ri - rp) / 3.0, rp + 2.0 * (ri - rp) / 3.0] {
+                    fond.extend([c - r, c + r]);
+                }
+            }
+        }
         let c = &p["coax"];
         if !c.vrai() {
             continue;
@@ -1196,7 +1211,7 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
         // une ligne : ce sont ses deux bornes, x1/x2 ou y1/y2, qui y tombent.
         // Le coller deplacait le centre d'une demi-fente et criait a la face
         // perdue -- 0,1075 mm sur le point de test de P01x274PCB-C.xml.
-        if !p["coax"].vrai() && matches!(txt(&p["dir"]), "x" | "y") {
+        if !p["coax"].vrai() && !p["via"].vrai() && matches!(txt(&p["dir"]), "x" | "y") {
             let dir = txt(&p["dir"]).to_string();
             cotes.retain(|cv| cv.0 != dir);
         }

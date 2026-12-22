@@ -258,8 +258,14 @@ function antPortNeuf(exc){
           /* Le port MICRORUBAN d'openEMS (MSLPort), posé sur cette même
              ligne : le solveur mesure alors son Z₀ et sa propagation au lieu
              de les calculer. Faux par défaut. */
-          msl:false};
+          msl:false,
+          /* La façon de le saisir (55-port-points.js), le sens de sa flèche,
+             la seconde fente d'un port coplanaire et le via isolé. `pts` : une
+             paire de points piquée que le port ne sait pas dire. */
+          saisie:"points", inverse:false, ecart2:0, via:null, pts:null};
 }
+/* Un port reposé autrement qu'en deux points : ni via, ni sens, ni attente. */
+function antPortSimple(p){ p.inverse=false; p.ecart2=0; p.via=null; p.pts=null; }
 
 Object.defineProperty(ANT,"port",{
   get:function(){ return ANT.ports[ANT.portActif]||ANT.ports[0]; },
@@ -312,7 +318,7 @@ function antPortAjouter(){
      punition. La POSITION, elle, n'est pas reprise — deux ports au même
      endroit sont un court-circuit, pas un couplage. */
   p.de=modele.de; p.a=modele.a; p.R=modele.R; p.dir=modele.dir;
-  p.w=modele.w; p.l=modele.l;
+  p.w=modele.w; p.l=modele.l; p.saisie=modele.saisie; p.cpw=modele.cpw;
   ANT.ports.push(p);
   ANT.portActif=ANT.ports.length-1;
   return true;
@@ -371,6 +377,9 @@ function antPortDoc(p,i){
   if(p.type==="coaxial"){
     d.ra=p.ra; d.rb=p.rb; d.er=p.er;
     d.ep_gaine=p.ep_gaine; d.longueur=p.longueur;
+  }else if(p.via&&p.dir==="z"){
+    /* pas de ligne déclarée : la source est au bout du via, sur une autre couche */
+    d.via={percage:p.via.percage, pastille:p.via.pastille, isolement:p.via.isolement};
   }else if(p.ligne_d>0&&p.ligne_w>0){
     /* UN COAXIAL N'EN DÉCLARE PAS : il porte déjà son propre déport de plan
        de référence, ramené à la surface de la carte, et en empiler un second
@@ -384,7 +393,8 @@ function antPortDoc(p,i){
      dépendent pas de la ligne déclarée. */
   if(p.type!=="coaxial"){
     if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
-    if(p.dir!=="z"&&p.cpw===true)d.cpw=true;
+    if(p.dir!=="z"&&p.cpw===true){ d.cpw=true; if(p.ecart2>0)d.ecart2=p.ecart2; }
+    if(p.inverse)d.inverse=true;
   }
   return d;
 }
@@ -439,7 +449,8 @@ function antRaz(){
   ANT.netMasse=-1;
   ANT.couches=new Set();
   ANT.ports=[antPortNeuf()]; ANT.portActif=0;
-  ANT.posePort=false; ANT.viasSupposes=0;
+  ANT.posePort=false; ANT.viasSupposes=0; ANT.viaCotes=null;
+  if(typeof antPtsRaz==="function")antPtsRaz();
   /* Les revêtements sont désignés par NOM de couche, et un nom ne veut rien
      dire d'une carte à l'autre : « Resist-A » peut être un vernis de 15 µm
      ici et un coverlay de 50 sur la suivante. */

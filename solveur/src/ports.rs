@@ -91,9 +91,25 @@ pub fn poser(csx: &mut Csx, m: &Json, subs: &[usize], lignes: &[Vec<f64>; 3]) ->
         if !p["coax"].vrai() {
             // -- element localise : une resistance repartie sur un petit volume, orientee
             // selon le sens du champ electrique a l'entree.
-            let a = [lit(f(&p["x1"]), DEC), lit(f(&p["y1"]), DEC), lit(f(&p["z1"]), DEC)];
-            let b = [lit(f(&p["x2"]), DEC), lit(f(&p["y2"]), DEC), lit(f(&p["z2"]), DEC)];
+            let mut a = [lit(f(&p["x1"]), DEC), lit(f(&p["y1"]), DEC), lit(f(&p["z1"]), DEC)];
+            let mut b = [lit(f(&p["x2"]), DEC), lit(f(&p["y2"]), DEC), lit(f(&p["z2"]), DEC)];
             let ny = axe(txt(&p["dir"]));
+            if p["inverse"].vrai() && !p["bras2"].vrai() {
+                std::mem::swap(&mut a[ny], &mut b[ny]);
+            }
+            let v = &p["via"];
+            if v.vrai() {
+                // le via, ses pastilles, et un trou dans chaque couche croisee
+                degager(csx, m, subs, &mut air, volume, p, &v["degagements"]);
+                let met = csx.metal(&format!("port_via_{n}"));
+                let (x, y) = (lit(f(&p["x"]), DEC), lit(f(&p["y"]), DEC));
+                csx.cylindre(met, 20, [x, y, lit(f(&v["z0"]), DEC)], [x, y, lit(f(&v["z1"]), DEC)], lit(f(&v["r"]), DEC));
+                let disque = _disque(f(&p["x"]), f(&p["y"]), f(&v["rp"]));
+                for d in liste(&v["pastilles"]) {
+                    let longueur = volume.then(|| lit(f(&d["z1"]) - f(&d["z0"]), DEC));
+                    csx.polygone(met, 20, &disque, lit(f(&d["z0"]), DEC), longueur);
+                }
+            }
             let q = &p["bras2"];
             if q.vrai() {
                 // PORT COPLANAIRE SYMETRIQUE : deux bras de 2R en parallele font R. La
@@ -145,20 +161,26 @@ pub fn poser(csx: &mut Csx, m: &Json, subs: &[usize], lignes: &[Vec<f64>; 3]) ->
         // un ordre que rien ne garantit. L'ame et la gaine, elles, restent
         // a 20 : le degagement creuse le cuivre, il ne creuse pas le
         // connecteur.
-        for d in liste(&c["degagements"]) {
-            let cible = match _die_contre(m, f(&d["z0"])).or_else(|| _die_contre(m, f(&d["z1"]))) {
-                Some(i) => subs[i],
-                None => *air.get_or_insert_with(|| csx.materiau("coax_air", 1.0, 0.0)),
-            };
-            // Le disque part des cotes du modele, et s'arrondit a l'ecriture.
-            let disque = _disque(f(&p["x"]), f(&p["y"]), f(&d["r"]));
-            // Une feuille conductrice est une SURFACE : ce qui la perce doit en etre une aussi.
-            let longueur = volume.then(|| lit(f(&d["z1"]) - f(&d["z0"]), DEC));
-            csx.polygone(cible, 15, &disque, lit(f(&d["z0"]), DEC), longueur);
-        }
+        degager(csx, m, subs, &mut air, volume, p, &c["degagements"]);
         out.push(coaxial(csx, p, n, x, y, excite, &lignes[2]));
     }
     Ok(out)
+}
+
+/// Perce les degagements d'un port : la matiere voisine redessinee par-dessus le cuivre,
+/// a la priorite 15.
+fn degager(csx: &mut Csx, m: &Json, subs: &[usize], air: &mut Option<usize>, volume: bool, p: &Json, degagements: &Json) {
+    for d in liste(degagements) {
+        let cible = match _die_contre(m, f(&d["z0"])).or_else(|| _die_contre(m, f(&d["z1"]))) {
+            Some(i) => subs[i],
+            None => *air.get_or_insert_with(|| csx.materiau("coax_air", 1.0, 0.0)),
+        };
+        // Le disque part des cotes du modele, et s'arrondit a l'ecriture.
+        let disque = _disque(f(&p["x"]), f(&p["y"]), f(&d["r"]));
+        // Une feuille conductrice est une SURFACE : ce qui la perce doit en etre une aussi.
+        let longueur = volume.then(|| lit(f(&d["z1"]) - f(&d["z0"]), DEC));
+        csx.polygone(cible, 15, &disque, lit(f(&d["z0"]), DEC), longueur);
+    }
 }
 
 /// `LumpedPort` : la resistance, la source, une sonde de tension le long de l'axe et une

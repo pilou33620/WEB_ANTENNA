@@ -430,3 +430,75 @@ fn fils_banc_et_export() {
     let ts = antenne::tableau_s(&doc("banc-0053")).unwrap();
     assert_eq!(ts["colonnes"].as_liste().unwrap().len(), 2);
 }
+
+/// Quatre couches : l'antenne sur L1, la masse pleine sur L2, L3 et L4.
+fn quatre_couches(port: &str) -> Json {
+    let texte = r#"{"nom":"via.xml","unite":"mm","modele_cuivre":"feuille","empilage":[
+        {"nom":"L1","cuivre":true,"ep":0.035,"seq":1},{"nom":"D1","cuivre":false,"ep":0.335,"er":4.3,"df":0.02,"seq":2},
+        {"nom":"L2","cuivre":true,"ep":0.035,"seq":3},{"nom":"D2","cuivre":false,"ep":0.675,"er":4.3,"df":0.02,"seq":4},
+        {"nom":"L3","cuivre":true,"ep":0.035,"seq":5},{"nom":"D3","cuivre":false,"ep":0.335,"er":4.3,"df":0.02,"seq":6},
+        {"nom":"L4","cuivre":true,"ep":0.035,"seq":7}],
+      "cuivre":[{"couche":"L1","polys":[{"o":[10,10,40,10,40,40,10,40]}]},
+        {"couche":"L2","polys":[{"m":1,"o":[0,0,50,0,50,50,0,50]}]},{"couche":"L3","polys":[{"m":1,"o":[0,0,50,0,50,50,0,50]}]},
+        {"couche":"L4","polys":[{"m":1,"o":[0,0,50,0,50,50,0,50]}]}],
+      "vias":VIAS,"bande":{"f1":2e9,"f2":3e9,"fcible":2.45e9},"nf2ff":{"actif":false},
+      "ports":[{"type":"localise","dir":"z","x":20,"y":25,"R":50,"de":"L1","excite":true,PORT}]}"#;
+    json_depuis_texte(&texte.replace("PORT", port).replace("VIAS", "[]")).unwrap()
+}
+
+#[test]
+fn port_a_via_traversant_isole() {
+    let graves = |m: &Json| m["avis"].as_liste().unwrap().iter().filter(|a| a["rang"] == "grave".into())
+        .map(|a| a["titre"].as_str().unwrap().to_string()).filter(|t| t.contains("port")).collect::<Vec<_>>();
+    let via = r#""via":{"percage":0.3,"pastille":0.6,"isolement":1.2}"#;
+    let (m, s) = generer(&quatre_couches(&format!(r#""a":"L4",{via}"#)));
+    let (p, c) = (&m["ports"][0], |q: &Json, k: &str| q[k].as_f64().unwrap());
+    // la source est dans l'anneau de L4, de la pastille (0,3) a la masse (0,6)
+    assert_eq!((p["dir"].as_str(), c(p, "x1"), c(p, "x2"), c(p, "z1")), (Some("x"), 20.3, 20.6, 0.0));
+    // toutes les couches sont percees sauf celle de l'antenne, et le via va d'une face a l'autre
+    let x = roxmltree::Document::parse(&s.xml).unwrap();
+    let perces: Vec<_> = x.descendants().filter(|n| n.has_tag_name("Polygon") && n.attribute("Priority") == Some("15"))
+        .map(|n| n.attribute("Elevation").unwrap().parse::<f64>().unwrap()).collect();
+    let mut attendu: Vec<f64> = m["conducteurs"].as_liste().unwrap().iter().filter(|k| k["nom"] != "L1".into()).map(|k| c(k, "z0")).collect();
+    attendu.sort_by(f64::total_cmp);
+    let mut tries = perces.clone();
+    tries.sort_by(f64::total_cmp);
+    assert_eq!(tries, attendu);
+    let met = x.descendants().find(|n| n.attribute("Name") == Some("port_via_1")).unwrap();
+    let cyl = met.descendants().find(|n| n.has_tag_name("Cylinder")).unwrap();
+    assert_eq!((cyl.attribute("Priority"), cyl.attribute("Radius")), (Some("20"), Some("0.15")));
+    assert_eq!(met.descendants().filter(|n| n.has_tag_name("Polygon")).count(), 2); // L1 et L4
+    // une ligne de maillage sur chaque rayon
+    let mx: Vec<f64> = m["maillage"]["x"].as_liste().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    for v in [19.4, 19.7, 19.85, 20.0, 20.15, 20.3, 20.6] {
+        assert!(mx.iter().any(|l| (l - v).abs() < 1e-6), "{v}");
+    }
+    assert_eq!(graves(&m), Vec::<String>::new());
+    // vers L3, le via debouche quand meme en face arriere : trois pastilles, L4 percee
+    let (_, s3) = generer(&quatre_couches(&format!(r#""a":"L3",{via}"#)));
+    let x3 = roxmltree::Document::parse(&s3.xml).unwrap();
+    let met = x3.descendants().find(|n| n.attribute("Name") == Some("port_via_1")).unwrap();
+    assert_eq!(met.descendants().filter(|n| n.has_tag_name("Polygon")).count(), 3);
+    // cotes refusees, autre via trop pres, port hors de l'antenne
+    let e = modele::normaliser(&quatre_couches(r#""a":"L4","via":{"percage":0.7,"pastille":0.6,"isolement":1.2}"#)).err().unwrap();
+    assert!(e.message.contains("Cotes du via"), "{}", e.message);
+    let vias = json_depuis_texte(r#"[{"x":20.7,"y":25,"d":0.3,"de":"L1","a":"L4"}]"#).unwrap();
+    let (m, _) = generer(&avec(quatre_couches(&format!(r#""a":"L4",{via}"#)), "vias", vias));
+    assert!(graves(&m).iter().any(|t| t.contains("trop pres")), "{:?}", graves(&m));
+    let (m, _) = generer(&quatre_couches(&format!(r#""a":"L4","x":45,{via}"#)));
+    assert!(graves(&m).iter().any(|t| t.contains("ne part pas de l'antenne")), "{:?}", graves(&m));
+}
+
+#[test]
+fn sens_du_port_et_fentes_inegales() {
+    // INVERSER LE SENS : la source et les deux sondes se retournent ensemble.
+    let (_, d) = generer(&quatre_couches(r#""a":"L2""#));
+    let (_, i) = generer(&quatre_couches(r#""a":"L2","inverse":true"#));
+    assert_eq!((attributs(&d.xml, "Excitation", "Excite"), attributs(&i.xml, "Excitation", "Excite")),
+               (vec!["0,0,-1".to_string()], vec!["0,0,1".to_string()]));
+    assert_eq!((&attributs(&d.xml, "ProbeBox", "Weight")[1], &attributs(&i.xml, "ProbeBox", "Weight")[1]), (&"1".to_string(), &"-1".to_string()));
+    // DEUX FENTES INEGALES : chaque bras du port coplanaire a la sienne.
+    let (m, _) = generer(&port_retouche("banc-0049", &[("dir", "x".into()), ("cpw", true.into()), ("ecart", 0.2.into()), ("ecart2", 0.5.into())]));
+    let (p, l) = (&m["ports"][0], |q: &Json| (q["x2"].as_f64().unwrap() - q["x1"].as_f64().unwrap()).abs());
+    assert!((l(p) - 0.2).abs() < 1e-6 && (l(&p["bras2"]) - 0.5).abs() < 1e-6, "{p:?}");
+}

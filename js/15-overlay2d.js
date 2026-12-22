@@ -303,7 +303,7 @@ function antPeindrePort(c,dpr){
   const pris=ANT.ports.filter(p=>p.pose).map(p=>{const q=w2s(p.x,p.y);return [q.x-13,q.y-13,26,26];});
   const largeur=c.canvas.width/dpr;
   ANT.ports.forEach(function(p,i){
-    if(!p.pose)return;
+    if(!p.pose){ if(p.pts&&typeof antPeindrePoints==="function")antPeindrePoints(c,p); return; }
     const s=w2s(p.x,p.y);
     c.save();
     const R=9;
@@ -390,7 +390,7 @@ function antPeindrePort(c,dpr){
          (plan
            ? p.de+", en travers de "+aL(p.ecart)+" ("+touche(bornes[0].touche)+
              " ↔ "+touche(bornes[1].touche)+")"
-           : p.de+" → "+p.a)+
+           : p.de+" → "+p.a+(p.via&&p.dir==="z"?" par un via":""))+
          (p.excite?"":" (en charge)"))
       : (nom+"(couches à choisir)");
     const x0=s.x+R*1.9, y0=s.y+4, h=13;
@@ -400,6 +400,7 @@ function antPeindrePort(c,dpr){
     const t=libre(c.measureText(txt).width)?txt:libre(c.measureText(court).width)?court:"";
     if(t){c.fillText(t,x0,y0);pris.push([x0,y0,c.measureText(t).width,h]);}
     c.restore();
+    if(p.type!=="coaxial"&&p.de&&p.a&&typeof antPeindrePoints==="function")antPeindrePoints(c,p);
   });
 }
 
@@ -422,7 +423,7 @@ function antPosePortInstaller(){
        et c'est ainsi que 04-interaction.js convertit ses propres clics. */
     const r=cv.getBoundingClientRect();
     const w=s2w(e.clientX-r.left, e.clientY-r.top);
-    antPortEn(w.x,w.y);
+    if(!antPtsClic(w.x,w.y,8/V.vue.scale))antPortEn(w.x,w.y);
   },true);
 }
 
@@ -442,6 +443,7 @@ function antPortEn(wx,wy){
     const a=antCoaxAccrocher(wx,wy);
     if(a){ wx=a.x; wy=a.y; }
   }
+  antPortSimple(ANT.port);
   ANT.port.x=+wx.toFixed(4);
   ANT.port.y=+wy.toFixed(4);
   ANT.port.pose=true;

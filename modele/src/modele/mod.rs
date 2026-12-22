@@ -968,8 +968,12 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     // fusionnee avec ses deux substrats, gardait le sien -- et le script
     // l'ecrivait en disque d'AIR au milieu du FR-4 fusionne, faute de face de
     // substrat a sa cote.
-    for p in ports.iter_mut().filter(|p| p["coax"].vrai()) {
-        liste_mut(champ(p, "coax"), "degagements").retain(|d| conducteurs.iter().any(|c| c["nom"] == d["couche"]));
+    for p in ports.iter_mut() {
+        for cle in ["coax", "via"] {
+            if p[cle].vrai() {
+                liste_mut(champ(p, cle), "degagements").retain(|d| conducteurs.iter().any(|c| c["nom"] == d["couche"]));
+            }
+        }
     }
 
     // L'EMPRISE EST L'UNION DE TOUT CE QUI EXISTE, et pas seulement du cuivre :

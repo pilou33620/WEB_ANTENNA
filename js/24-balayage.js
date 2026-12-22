@@ -621,6 +621,7 @@ async function antBalayageDevis(){
 }
 
 async function antLancerBalayage(){
+  if(antPortArrete())return;
   try{
     typeof wsHint==="function"&&wsHint("Vérification des points…");
     await antMaillageRegler();

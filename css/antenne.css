@@ -44,7 +44,8 @@
 
 /* Poser le port : le curseur le dit, sinon un clic ordinaire et un clic qui
    pose un port se ressemblent trop. */
-body.pose-port #carte{cursor:cell}
+body.pose-port #carte,body.pose-port #vue3d,body.pose-port #coupe{cursor:cell}
+#coupe{display:block;flex:1 1 0;min-height:0;width:100%;touch-action:none;cursor:grab}
 
 .vide .petit{font-size:11.5px;color:var(--txt-dim);line-height:1.6;
   border-left:2px solid var(--border2);padding-left:10px}
@@ -152,6 +153,14 @@ input.auto{color:var(--txt-dim)}
 .jeton b{color:var(--txt-dim)}
 .jetons .rien{padding:0;font-size:11px}
 
+.champ.pt{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) auto auto;gap:6px}
+.champ.pt>span:not(.unite){display:flex;flex-direction:column;gap:3px;min-width:0}
+.champ.pt input,.champ.pt select{width:100%;min-width:0}
+.champ.pt label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-dim)}
+.champ.pt button{align-self:end}
+#assistantCorps details{margin-bottom:12px}
+#assistantCorps details>summary{font-size:12px;color:var(--txt-dim);cursor:pointer;margin-bottom:8px}
+#assistantCorps .recap{margin-bottom:12px}
 .raccourcis{display:flex;gap:5px;flex-wrap:wrap}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 

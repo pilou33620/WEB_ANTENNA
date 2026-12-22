@@ -1684,6 +1684,8 @@ function conPoser(port,ligne,autres,fils){
   ANT.ports=[ANT.ports[0]];
   ANT.portActif=0;
   ANT.ports[0].excite=true;
+  antPortSimple(ANT.port);
+  ANT.port.cpw=false;
   ANT.port.pose=true;
   ANT.port.dir="z";
   ANT.port.x=+port.x.toFixed(4);

@@ -92,9 +92,8 @@ function antBrancherBarre(){
       antBasculerVueMaillage();
     }
     if(e.key==="Escape"&&ANT.posePort){
-      ANT.posePort=false;
-      document.body.classList.remove("pose-port");
-      antAssistantRendre();
+      antPtsFinir();
+      antAssistantRendre(true);
     }
   });
 }

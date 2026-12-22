@@ -234,6 +234,9 @@ fn _avis_ports_court_circuit(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
         // UN PORT DANS LE PLAN ENJAMBE UN ECART. Du cuivre en son milieu le
         // court-circuite, et la page n'est pas seule a devoir le dire : un
         // balayage deplace le cuivre sans repasser par son verdict.
+        if p["via"].vrai() {
+            continue; // voir `_avis_ports_via`
+        }
         if !p["coax"].vrai() && matches!(txt(&p["dir"]), "x" | "y") && p["de"].vrai() {
           // les deux bras d'un port coplanaire symetrique se jugent chacun
           for q in std::iter::once(p).chain(p["bras2"].vrai().then_some(&p["bras2"])) {
@@ -456,6 +459,37 @@ fn _avis_coax_contacts(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
                          une reserve passe sous le connecteur. Le retour de \
                          courant fait alors un detour que le vrai connecteur \
                          ne fait pas.", a, vides, vus.len(), r)));
+        }
+    }
+    out
+}
+
+// LE PORT A VIA A TROIS FACONS DE SE TAIRE : un via pose a cote de l'antenne,
+// une source qui n'arrive sur aucune masse, un trou metallise de la carte pris
+// dans l'anneau d'isolement. La page tient la meme regle (`antPortVerdictVia`).
+fn _avis_ports_via(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
+    let mut out = Vec::new();
+    let connue = cuivre.iter().flat_map(|b| &b.polys).any(|q| q.m || q.mixte);
+    for p in liste(&m["ports"]).iter().filter(|p| p["via"].vrai()) {
+        let (v, x, y, n) = (&p["via"], f(&p["x"]), f(&p["y"]), ent(&p["n"]));
+        let (de, a, ri) = (txt(&p["de"]), txt(&p["a"]), f(&v["ri"]));
+        let pied = _cuivre_sous(cuivre, de, x, y);
+        if pied == Vu::default() || (connue && pied == MASSE) {
+            out.push(avis("grave", format!("Le via du port {n} ne part pas de l'antenne"),
+                format!("En ({x:.3} ; {y:.3}) mm, sur « {de} », il n'y a pas de cuivre d'antenne : posez le \
+                         point 1 sur l'antenne.")));
+        }
+        let bout = _cuivre_sous(cuivre, a, x + ri + 0.05, y);
+        if bout == Vu::default() || (connue && bout == ANTENNE) {
+            out.push(avis("grave", format!("Pas de masse a cote du via du port {n}"),
+                format!("La source part de la pastille du via et doit arriver sur la masse de « {a} », en \
+                         ({:.3} ; {y:.3}) mm : il n'y en a pas. Deplacez le port, ou reduisez l'isolement \
+                         ({:.3} mm).", x + ri + 0.05, 2.0 * ri)));
+        }
+        if let Some(w) = liste(&m["vias"]).iter().find(|w| py::hypot(f(&w["x"]) - x, f(&w["y"]) - y) < ri + f(&w["r"]) + 0.1) {
+            out.push(avis("grave", format!("Un autre via est trop pres du via du port {n}"),
+                format!("Le trou metallise en ({:.3} ; {:.3}) mm est pris dans l'isolement du port : il faut \
+                         {:.3} mm entre les deux centres.", f(&w["x"]), f(&w["y"]), ri + f(&w["r"]) + 0.1)));
         }
     }
     out
@@ -850,6 +884,7 @@ pub(super) fn _avis(m: &Json) -> Vec<Json> {
 
     out.extend(_avis_ports_court_circuit(m, &cuivre));
     out.extend(_avis_coax_contacts(m, &cuivre));
+    out.extend(_avis_ports_via(m, &cuivre));
     out.extend(_avis_fils_antenne(m, &cuivre));
     out.extend(_avis_cuivre_axe(m));
     out.extend(_avis_ecarts_ouverts(m));

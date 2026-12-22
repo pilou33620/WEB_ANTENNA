@@ -36,7 +36,8 @@ const WS_CONFIG={
        champ, et cela suppose une case cochée avant de lancer. Le bouton
        « Voir les champs », à l'étape « Le calcul » et sous les résultats,
        le fait apparaître au moment exact où il a quelque chose à dire. */
-    hidden:["projet","conception","champs",
+    /* La coupe s'ouvre du bouton « Coupe » de la vue. */
+    hidden:["projet","conception","champs","coupe",
             "carte","nets","composants","detail"],
     panels:{
       assistant :{grow:2  ,collapsed:false,x:260,y:120,w:440,h:640,last:"dockR"},
@@ -49,6 +50,7 @@ const WS_CONFIG={
          bandeau de deux cents pixels au fond d'un dock ne se regarde pas.
          `last` reste le dock du bas pour celui qui l'y rattachera. */
       champs    :{grow:2  ,collapsed:false,x:180,y:90 ,w:720,h:620,last:"dockB"},
+      coupe     :{grow:2.4,collapsed:false,x:220,y:180,w:640,h:260,last:"dockB"},
       carte     :{grow:1  ,collapsed:false,x:150,y:140,w:340,h:420,last:"dockR"},
       detail    :{grow:1  ,collapsed:false,x:190,y:200,w:340,h:380,last:"dockR"},
       composants:{grow:1  ,collapsed:false,x:220,y:260,w:520,h:320,last:"dockB"},
