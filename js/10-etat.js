@@ -193,7 +193,8 @@ const ANT={
   resultat:null,               // S11, Z, ROE, champ lointain
   verif:null,                  // le calcul court du bouton « Vérifier le port » (13-assistant.js)
   vue:"2d",
-  vueMaillage:false
+  vueMaillage:false,
+  vueRayon:false              // la carte dans son diagramme de rayonnement (14-apercu3d.js)
 };
 
 /* ==========================================================================

@@ -3562,6 +3562,20 @@ const suite=["principaux","aucun","tous"].map(q=>{ antFfPlansChoisir(PHI,q); ret
 verifie("rayonnement : 0° et 90° seuls, aucun plan, tous les plans",
         suite.join("/")==="0,90//0,15,90,165",suite.join("/"));
 
+/* La vue Rayonnement tend une surface même avec deux coupes : estimée, et fidèle aux coupes. */
+extraire("14-apercu3d.js","ant3dLobeTour");
+{
+  const th=[-180,-90,0,90,180], deux={theta:th, phi:[0,90], e_norm:[[.1,.2,1,.3,.1],[.1,.6,1,.8,.1]]};
+  const t=ant3dLobeTour(deux,true), l=p=>t.e_norm[t.phi.indexOf(p)], pres=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<1e-9);
+  verifie("rayonnement 3D : la surface estimée passe par les deux coupes et par le même zénith partout",
+          t.estime&&pres(l(0),deux.e_norm[0])&&pres(l(90),deux.e_norm[1])&&t.e_norm.every(v=>Math.abs(v[2]-1)<1e-9));
+  verifie("rayonnement 3D : la surface estimée se referme de φ = 175° à 180°", (t.phi[1]-t.phi[0])*t.phi.length===180);
+  verifie("rayonnement 3D : hors de cette vue, deux coupes restent des contours", ant3dLobeTour(deux,false)===null);
+  const douze={theta:th, phi:Array.from({length:12},(_,i)=>15*i), e_norm:[]};
+  verifie("rayonnement 3D : un lobe complet n'est jamais estimé", ant3dLobeTour(douze,true)===douze);
+  verifie("rayonnement 3D : sans coupe à 90°, pas de surface inventée", ant3dLobeTour({theta:th, phi:[0,45], e_norm:deux.e_norm},true)===null);
+}
+
 /* LA PLEINE ÉCHELLE D'UNE CARTE : un point cent fois plus fort ne la rend pas noire. */
 extraire("32-visionneuse.js","chpGainAuto");
 const carte=Float32Array.from({length:400},(_,i)=>i===7?100:1);

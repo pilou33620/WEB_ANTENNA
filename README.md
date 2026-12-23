@@ -1031,7 +1031,12 @@ donne le **rapport axial** (0 dB = cercle parfait, 3 dB = limite d'usage
 GNSS) ; le sens droite / gauche est à recouper sur une mesure. La vue 3D
 dessine le **lobe** autour du produit (bouton « Lobe ») : deux contours avec
 les deux plans de coupe habituels, une surface complète si l'on coche « Lobe
-complet pour la vue 3D » à l'étape du calcul (douze plans). Au-dessus du diagramme,
+complet pour la vue 3D » à l'étape du calcul (douze plans). Le bouton
+**Rayonnement**, à côté de 2D et 3D, place la carte **à l'intérieur** de son
+diagramme, transparent et assez grand pour la contenir : on voit où est l'antenne
+et vers où elle rayonne. Avec deux coupes seulement, la surface y est **estimée**
+entre elles — l'aide de la vue le dit ; la taille du diagramme n'est pas à
+l'échelle. Au-dessus du diagramme,
 une case par **plan φ** choisit ceux qu'on affiche. Sous le **tableau
 S**, des curseurs de phase combinent les ports sans relancer : réflexion
 active de chaque port, part de puissance qui revient, pire couplage, modes

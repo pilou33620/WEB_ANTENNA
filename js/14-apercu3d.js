@@ -26,6 +26,7 @@ const ANT3D={
   pret:false, rendu:null, scene:null, cam:null, racine:null,
   centre:null, rayon:1,
   orbite:{theta:-0.9, phi:1.05, dist:3, cx:0, cy:0, cz:0},
+  cadreRayon:false,           // la dernière vue 3D cadrée était-elle « Rayonnement » ?
   clef:""                     // empreinte du dernier modèle dessiné
 };
 
@@ -343,12 +344,17 @@ function ant3dPoserCamera(){
     o.cz+R*Math.cos(o.phi));
   ANT3D.cam.up.set(0,0,1);            // z vers le haut, comme l'empilage
   ANT3D.cam.lookAt(o.cx,o.cy,o.cz);
+  /* Le plan proche suit la distance : fixe à 0,01 mm, la profondeur ne séparait plus le
+     cuivre de la face de la carte, à 0,02 mm, et l'antenne se couvrait de rayures. */
+  ANT3D.cam.near=R*0.01; ANT3D.cam.updateProjectionMatrix();
   ant3dDessiner();
 }
 
 function ant3dCadrer(){
-  ANT3D.orbite.cx=0; ANT3D.orbite.cy=0; ANT3D.orbite.cz=0;
-  ANT3D.orbite.dist=2.6; ANT3D.orbite.theta=-0.9; ANT3D.orbite.phi=1.05;
+  const o=ANT3D.orbite, l=ANT.vueRayon?ANT3D.lobe:null;
+  const c=l?l.c.clone().applyMatrix4(ANT3D.racine.matrix):{x:0,y:0,z:0};
+  o.cx=c.x; o.cy=c.y; o.cz=c.z;
+  o.dist=l?3.8*l.R/ANT3D.rayon:2.6; o.theta=-0.9; o.phi=1.05;
   ant3dPoserCamera();
 }
 
@@ -379,7 +385,7 @@ function ant3dDessiner(){
    frappe dans un champ de saisie rendrait la 3D inutilisable. */
 function ant3dClef(m){
   return [m.cuivre.length, m.stats.polygones, m.vias.length,
-          m.modele_cuivre, m.z_haut, !!ANT.vueMaillage,
+          m.modele_cuivre, m.z_haut, !!ANT.vueMaillage, !!ANT.vueRayon,
           JSON.stringify(m.primitives), JSON.stringify(m.pieces||[]),
           m.boite.x1,m.boite.x2,m.boite.y1,m.boite.y2,m.boite.z1,m.boite.z2,
           JSON.stringify(m.ports||[m.port]), JSON.stringify(ANT.ports.map(p=>p.pts||null)), JSON.stringify(ANT.carte3d||null),
@@ -431,8 +437,9 @@ function ant3dMaj(){
   ant3dCuivre(m,T);
   ant3dVias(m,T);
   ant3dObjets(m,T);
+  ANT3D.lobe=ANT.vueRayon?ant3dLobeCadre():null;     // avant les flèches et les cadres : la carte et ses antennes seules
   ant3dPorts(m,T);
-  if(!m.local)ant3dBoites(m,T);
+  if(!m.local&&!ANT.vueRayon)ant3dBoites(m,T);
   ant3dMaillage(m,T);
   ant3dRepere(m,T);
 
@@ -453,6 +460,7 @@ function ant3dMaj(){
   }
   if(typeof antPieces3d==="function")antPieces3d(m,ANT3D.monde,cx,cy,cz);
   if(typeof antPlaceApres==="function")antPlaceApres(m);
+  if(ANT.vueRayon)antVueAide();
 
   ant3dPoserCamera();
 }
@@ -945,11 +953,12 @@ window.addEventListener("DOMContentLoaded",function(){
 });
 
 /* Un trièdre, coin de la boîte : sans lui, une vue tournée ne dit plus où
-   est X et où est Y, et c'est justement ce qu'on vient vérifier. */
+   est X et où est Y, et c'est justement ce qu'on vient vérifier. En vue
+   Rayonnement, il part du centre du diagramme et le dépasse. */
 function ant3dRepere(m,T){
-  const L=ANT3D.rayon*0.22;
+  const l=ANT3D.lobe, L=l?l.R*1.25:ANT3D.rayon*0.22;
   const o=T(m.boite.x1,m.boite.y1,m.boite.z1);
-  const O=new THREE.Vector3(o[0],o[1],o[2]);
+  const O=l?l.c:new THREE.Vector3(o[0],o[1],o[2]);
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(1,0,0),O,L,0xe8443a,L*0.2,L*0.1));
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(0,1,0),O,L,0x4cc38a,L*0.2,L*0.1));
   ANT3D.racine.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,1),O,L,0x3fa0ea,L*0.2,L*0.1));
@@ -964,11 +973,16 @@ function ant3dRepere(m,T){
    centre au bord — une échelle linéaire écraserait tout sauf le maximum.
    Deux plans de coupe donnent deux contours ; le « lobe complet » (douze
    plans) donne une surface. Le lobe n'est PAS à l'échelle : un champ lointain
-   n'a pas de taille, seulement une forme. */
+   n'a pas de taille, seulement une forme.
+
+   LA VUE « RAYONNEMENT » (`ANT.vueRayon`) est la vue 3D sans ses cadres de
+   calcul : la carte au centre, le diagramme transparent autour d'elle. Elle
+   montre toujours une surface ; avec les deux coupes d'usage, cette surface
+   est ESTIMÉE entre elles, et l'aide de la vue le dit. */
 const ANT3D_LOBE_DB=30;
 function ant3dLobeNf(){
   const r=(typeof antRes==="function")?antRes():null, nf=(typeof antNfVu==="function")?antNfVu(r):r&&r.nf2ff;
-  return (ANT.vueLobe!==false&&nf&&Array.isArray(nf.e_norm)&&nf.e_norm.length&&nf.theta&&nf.phi)?nf:null;
+  return ((ANT.vueRayon||ANT.vueLobe!==false)&&nf&&Array.isArray(nf.e_norm)&&nf.e_norm.length&&nf.theta&&nf.phi)?nf:null;
 }
 function ant3dLobeClef(){ const nf=ant3dLobeNf(); return nf?"lobe"+nf.f+"/"+(nf.clef||nf.prad)+"/"+nf.phi.length:""; }
 /* Le niveau 0..1 d'un point du diagramme, et sa position sur la sphère. */
@@ -978,32 +992,66 @@ function ant3dLobePoint(nf,ip,i,R){
   const t=nf.theta[i]*Math.PI/180, p=nf.phi[ip]*Math.PI/180;
   return {u:u, x:r*Math.sin(t)*Math.cos(p), y:r*Math.sin(t)*Math.sin(p), z:r*Math.cos(t)};
 }
+/* Le diagramme sur tout le tour, de quoi tendre une surface : les plans doivent
+   être régulièrement espacés sur 180° — le plan φ + 180° est le plan φ parcouru
+   à l'envers, ce qui referme le dernier plan sur le premier. Sinon, `estimer`
+   remplit le tour depuis les coupes 0° et 90° : |E|² = |E₀|²·cos²φ + |E₉₀|²·sin²φ,
+   exact pour une polarisation rectiligne à un seul lobe (patch, dipôle court),
+   approché ailleurs. */
+function ant3dLobeTour(nf,estimer){
+  const nt=nf.theta.length, np=nf.phi.length;
+  if(Math.abs(nf.theta[0]+nf.theta[nt-1])>1e-6)return null;
+  if(np>=6&&Math.abs((nf.phi[1]-nf.phi[0])*np-180)<1e-6)return nf;
+  const a=nf.e_norm[nf.phi.indexOf(0)], b=nf.e_norm[nf.phi.indexOf(90)];
+  if(!estimer||!a||!b)return null;
+  const phi=Array.from({length:36},(_,i)=>5*i);
+  return {estime:true, theta:nf.theta, phi:phi, e_norm:phi.map(function(p){
+    const c=Math.cos(p*Math.PI/180), s=Math.sin(p*Math.PI/180);
+    return a.map((v,i)=>Math.hypot(v*c,b[i]*s));
+  })};
+}
+/* Vue Rayonnement : le centre du diagramme est celui de la carte, et son rayon
+   la contient jusque dans la direction la plus faible de l'horizon — bornée à
+   −18 dB, sans quoi un creux profond réduirait la carte à un point. */
+function ant3dLobeCadre(){
+  const b=new THREE.Box3().setFromObject(ANT3D.racine);
+  if(b.isEmpty())return null;
+  const nf=ant3dLobeNf(), t=nf&&(ant3dLobeTour(nf,true)||nf);
+  let u=1;
+  if(t)t.theta.forEach(function(th,i){
+    if(Math.abs(Math.abs(th)-90)<3)t.phi.forEach((_,ip)=>{ u=Math.min(u,ant3dLobePoint(t,ip,i,1).u); });
+  });
+  return {c:b.getCenter(new THREE.Vector3()), R:1.1*b.getSize(new THREE.Vector3()).length()/2/Math.max(0.4,u)};
+}
 function ant3dLobe(){
   const nf=ant3dLobeNf();
   if(!nf)return;
-  const R=ANT3D.rayon*0.75, nt=nf.theta.length, np=nf.phi.length;
-  const pos=[], col=[], c=new THREE.Color();
-  for(let ip=0;ip<np;ip++)for(let i=0;i<nt;i++){
-    const q=ant3dLobePoint(nf,ip,i,R);
-    pos.push(q.x,q.y,q.z);
-    c.setHSL(0.66*(1-q.u),0.9,0.5);          // bleu = faible, rouge = fort
-    col.push(c.r,c.g,c.b);
-  }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
-  g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
-  /* Les contours : un par plan de coupe. */
+  const cadre=ANT3D.lobe, R=cadre?cadre.R:ANT3D.rayon*0.75, nt=nf.theta.length;
+  const geometrie=function(d){
+    const pos=[], col=[], c=new THREE.Color();
+    for(let ip=0;ip<d.phi.length;ip++)for(let i=0;i<nt;i++){
+      const q=ant3dLobePoint(d,ip,i,R);
+      pos.push(q.x,q.y,q.z);
+      c.setHSL(0.66*(1-q.u),0.9,0.5);          // bleu = faible, rouge = fort
+      col.push(c.r,c.g,c.b);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+    return g;
+  };
+  const poser=function(o){
+    if(cadre)o.position.copy(cadre.c);
+    ANT3D.racine.add(o);
+  };
+  /* Les contours : un par plan de coupe CALCULÉ. */
   const seg=[];
-  for(let ip=0;ip<np;ip++)for(let i=0;i+1<nt;i++)seg.push(ip*nt+i,ip*nt+i+1);
-  const gl=g.clone(); gl.setIndex(seg);
-  ANT3D.racine.add(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({vertexColors:true})));
-  /* La surface : seulement si les plans couvrent le tour, c'est-à-dire
-     régulièrement espacés sur 180° — le plan φ + 180° est le plan φ parcouru
-     à l'envers, ce qui referme le dernier plan sur le premier. */
-  const pas=np>=6?nf.phi[1]-nf.phi[0]:0;
-  const tour=pas>0&&Math.abs(pas*np-180)<1e-6&&Math.abs(nf.theta[0]+nf.theta[nt-1])<1e-6;
+  for(let ip=0;ip<nf.phi.length;ip++)for(let i=0;i+1<nt;i++)seg.push(ip*nt+i,ip*nt+i+1);
+  const gl=geometrie(nf); gl.setIndex(seg);
+  poser(new THREE.LineSegments(gl,new THREE.LineBasicMaterial({vertexColors:true})));
+  const tour=ant3dLobeTour(nf,!!cadre);
   if(!tour)return;
-  const tri=[];
+  const tri=[], np=tour.phi.length, g=geometrie(tour);
   for(let ip=0;ip<np;ip++)for(let i=0;i+1<nt;i++){
     const a=ip*nt+i, b=a+1;
     const d=(ip+1<np)?(ip+1)*nt+i:(nt-1-i), e=(ip+1<np)?d+1:d-1;
@@ -1011,32 +1059,49 @@ function ant3dLobe(){
   }
   g.setIndex(tri);
   const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,
-    opacity:0.35,side:THREE.DoubleSide,depthWrite:false}));
+    opacity:cadre?0.3:0.35,side:THREE.DoubleSide,depthWrite:false}));
+  mesh.renderOrder=1;                         // après la carte, dont les faces sont elles aussi translucides
   mesh.raycast=function(){};                  // un clic le traverse
-  ANT3D.racine.add(mesh);
+  poser(mesh);
 }
 
 /* --------------------------------------------------------------------------
    Le passage d'une vue à l'autre
    -------------------------------------------------------------------------- */
+/* L'aide de la vue. En vue Rayonnement, elle dit d'où vient la surface — ou pourquoi il n'y en a pas. */
+function antVueAide(){
+  const h=document.getElementById("vueHint");
+  if(!h)return;
+  if(ANT.vue!=="3d"){ h.textContent="clic : désigner du cuivre · Ctrl+clic : en ajouter · molette : zoom"; return; }
+  if(!ANT.vueRayon){
+    h.textContent="clic droit (ou gauche) glissé : tourner · milieu, Ctrl+droit ou Maj+gauche : déplacer · molette : zoom vers le curseur · double-clic : centre de rotation";
+    return;
+  }
+  const nf=ant3dLobeNf(), t=nf&&ant3dLobeTour(nf,true);
+  h.textContent=!nf
+    ? "Pas de diagramme : lancez le calcul avec « Calculer le diagramme de rayonnement » coché"
+    : "rouge : fort · bleu : faible (30 dB) · "+(!t?"coupes seules"
+      :t.estime?"surface estimée entre les coupes φ = 0° et 90° (« Lobe complet » la calcule)":"surface calculée");
+}
+
+/* « 2d », « 3d », ou « rayon » : la vue 3D réduite à la carte dans son diagramme. */
 function antVuePoser(quoi){
-  ANT.vue=(quoi==="3d")?"3d":"2d";
+  ANT.vueRayon=(quoi==="rayon");
+  ANT.vue=(quoi==="3d"||ANT.vueRayon)?"3d":"2d";
   const c2=document.getElementById("carte"), c3=document.getElementById("vue3d");
-  const b2=document.getElementById("bVue2d"), b3=document.getElementById("bVue3d");
   if(!c2||!c3)return;
   c2.hidden=(ANT.vue==="3d");
   c3.hidden=(ANT.vue!=="3d");
-  b2.classList.toggle("on",ANT.vue==="2d");
-  b3.classList.toggle("on",ANT.vue==="3d");
-
-  const h=document.getElementById("vueHint");
-  if(h)h.textContent=(ANT.vue==="3d")
-    ? "clic droit (ou gauche) glissé : tourner · milieu, Ctrl+droit ou Maj+gauche : déplacer · molette : zoom vers le curseur · double-clic : centre de rotation"
-    : "clic : désigner du cuivre · Ctrl+clic : en ajouter · molette : zoom";
+  document.getElementById("bVue2d").classList.toggle("on",ANT.vue==="2d");
+  document.getElementById("bVue3d").classList.toggle("on",ANT.vue==="3d"&&!ANT.vueRayon);
+  document.getElementById("bVueRayon").classList.toggle("on",ANT.vueRayon);
+  document.getElementById("bVueLobe").disabled=ANT.vueRayon;      // le diagramme y est toujours montré
+  antVueAide();
 
   if(ANT.vue==="3d"){
-    if(ant3dInit()){ ant3dMaj(); ant3dTaille(); }
-    else if(h)h.textContent="Aperçu 3D indisponible : three.js n'a pas été chargé.";
+    if(ant3dInit()){ ant3dMaj(); ant3dTaille(); 
+      if(ANT3D.cadreRayon!==ANT.vueRayon){ ANT3D.cadreRayon=ANT.vueRayon; ant3dCadrer(); } }
+    else document.getElementById("vueHint").textContent="Aperçu 3D indisponible : three.js n'a pas été chargé.";
   }else{
     resize();
   }

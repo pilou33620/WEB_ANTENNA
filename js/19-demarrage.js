@@ -75,6 +75,7 @@ function antBrancherBarre(){
   b("bArreter",antArreter);
   b("bVue2d",function(){ antVuePoser("2d"); });
   b("bVue3d",function(){ antVuePoser("3d"); });
+  b("bVueRayon",function(){ antVuePoser("rayon"); });
   b("bVueLobe",function(){
     ANT.vueLobe=ANT.vueLobe===false;
     this.classList.toggle("on",ANT.vueLobe);

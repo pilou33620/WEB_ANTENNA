@@ -29,7 +29,7 @@
 .maille3d{display:flex;align-items:center;gap:4px;padding-left:6px;border-left:1px solid var(--border2);flex-wrap:wrap;min-width:0}
 .maille3d[hidden]{display:none}
 .maille3d .vb{padding:2px 7px;font-size:11px}
-.maille3d .vb[disabled]{opacity:.35;cursor:default}
+.vb[disabled]{opacity:.35;cursor:default}
 #bMaille_xy.on{background:rgba(63,160,234,.25);border-color:#3fa0ea}
 #bMaille_xz.on{background:rgba(76,195,138,.22);border-color:#4cc38a}
 #bMaille_yz.on{background:rgba(232,68,58,.22);border-color:#e8443a}
