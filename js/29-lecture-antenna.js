@@ -304,7 +304,7 @@ const LECTURE_ANTENNA = (function(){
     if(r){
       L.push("");
       L.push("=== DERNIER RESULTAT MESURE ===");
-      L.push("Resonance (minimum de S11) a " + fHz(r.f0) + ", S11 min = " +
+      L.push("Resonance (creux de S11 le plus proche de la cible) a " + fHz(r.f0) + ", S11 = " +
              nbp(r.s11_min_db, 2) + " dB.");
       L.push("Impedance d'entree a cette frequence : " + nbp(r.z0_re, 1) + " " +
              (r.z0_im >= 0 ? "+" : "-") + " " + nbp(Math.abs(r.z0_im), 1) +
@@ -499,7 +499,7 @@ const LECTURE_ANTENNA = (function(){
                  (fc > 0 && isFinite(r.f0) ? " (cible " + fHz(fc) + ", écart " + nbp((r.f0 - fc) / fc * 100, 2) + " %)" : "")
                : "Aucune résonance : le S11 ne descend jamais sous " +
                  (typeof ANT_SEUIL_RESONANCE_DB !== "undefined" ? ANT_SEUIL_RESONANCE_DB : -10) + " dB (creux à " + fHz(r.f0) + ")"),
-               "S11 minimal : " + nbp(r.s11_min_db, 2) + " dB" + (fc > 0 ? " ; à la cible : " + nbp(s11ALaCible(r, fc), 2) + " dB" : "")];
+               "S11 au creux : " + nbp(r.s11_min_db, 2) + " dB" + (fc > 0 ? " ; à la cible : " + nbp(s11ALaCible(r, fc), 2) + " dB" : "")];
     if(isFinite(r.z0_re))
       L.push("Impédance à f0 : " + nbp(r.z0_re, 1) + (r.z0_im < 0 ? " - j" : " + j") + nbp(Math.abs(r.z0_im), 1) + " ohms");
     if(r.ligne && isFinite(r.z0_pied_re))

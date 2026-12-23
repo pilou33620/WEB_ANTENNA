@@ -274,7 +274,7 @@ function uiResume(){
       antVerdictTexte(r,bp,nf)+
       '<button type="button" class="uiMini" data-ui-ong="s11" title="Ouvrir la courbe S₁₁"><span>S₁₁</span><canvas id="uiS11"></canvas></button>'+
       (vu&&vu.e_norm&&vu.e_norm.length?'<button type="button" class="uiMini" data-ui-ong="ff" title="Ouvrir le diagramme de rayonnement"><span>Rayonnement</span><canvas id="uiFf"></canvas></button>':"")+
-      '<div class="uiCles">'+l("S₁₁ minimal",aNb(r.s11_min_db,1)+" dB")+
+      '<div class="uiCles">'+l("S₁₁ au creux",aNb(r.s11_min_db,1)+" dB")+
         l("Bande à −10 dB",bp.existe?aNb(bp.largeur/1e6,0)+" MHz":"aucune")+
         l("Impédance",aNb(r.z0_re,0)+(r.z0_im>=0?" + ":" − ")+aNb(Math.abs(r.z0_im),0)+"j Ω")+
         (nf&&nf.dmax_dbi!=null?l("Directivité",aNb(nf.dmax_dbi,1)+" dBi"):"")+

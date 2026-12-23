@@ -344,6 +344,10 @@ va de 2,42 à 2,49 GHz, et la réflexion active à 2,45 GHz de −8,8 à −16,7
 et toujours quand plusieurs ports émettent. Il se lisait au creux le plus profond de la bande, qui sur un
 réseau peut tomber loin de la cible (2,70 GHz ici), où le faisceau est tout autre.
 
+**La résonance est le creux le plus proche de la cible (23/12/2026)**, parmi ceux sous −10 dB ; sans aucun,
+le point le plus bas. Le port 1 du réseau à huit ports descend à −20,6 dB à 2,19 GHz et à −13,8 dB à
+2,435 GHz : l'outil annonçait 2,19 GHz, bande et impédance comprises, pour une antenne visée à 2,45.
+
 **La largeur de bande est celle de la résonance (22/12/2026).** Elle allait du premier au dernier point
 sous −10 dB, creux étrangers compris : 419 MHz annoncés sur le réseau 4 × 4 pour 92 MHz utilisables
 (2,41 à 2,50 GHz). Une bande d'un seul tenant (patch, IFA) ne change pas.

@@ -117,7 +117,7 @@ function antResultatsRendre(){
           (reso.bord?' (au bord)':'')+'</span></div>'
         :'<div class="cle ko"><b>aucune</b><span>résonance — S₁₁ jamais sous '+
           "−"+aNb(-ANT_SEUIL_RESONANCE_DB,0)+' dB</span></div>')+
-      '<div class="cle"><b>'+aNb(r.s11_min_db,2)+' dB</b><span>S₁₁ minimal</span></div>'+
+      '<div class="cle"><b>'+aNb(r.s11_min_db,2)+' dB</b><span>S₁₁ au creux</span></div>'+
       '<div class="cle"><b>'+aNb(r.z0_re,1)+' '+(r.z0_im>=0?"+":"−")+
         aNb(Math.abs(r.z0_im),1)+'j Ω</b><span>impédance d\'entrée'+
         (r.ligne?' (au port)':'')+'</span></div>'+
@@ -284,7 +284,7 @@ function antBalTableau(bal){
   const cible=ANT.bande.fcible;
   return '<table class="bal-table"><thead><tr>'+
     '<th>'+aEsc(bal.nom)+(bal.unite?" ("+aEsc(bal.unite)+")":"")+'</th>'+
-    '<th>résonance</th><th>écart à la cible</th><th>S₁₁ min</th>'+
+    '<th>résonance</th><th>écart à la cible</th><th>S₁₁ au creux</th>'+
     '<th>impédance</th><th>bande −10 dB</th></tr></thead><tbody>'+
     bal.points.map(function(p,i){
       const r=p.resultat;

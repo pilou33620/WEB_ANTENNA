@@ -761,7 +761,7 @@ function rapGenererHtml(d, diags){
   h += '      <span class="rap-kpi-detail">' + (sansReso ? "S₁₁ jamais sous −3 dB" : res && res.ecart_cible_pct != null ? (res.ecart_cible_pct >= 0 ? "+" : "") + rapNb(res.ecart_cible_pct, 2) + " % vs cible" : "Cible : " + rapFmtHz(d.solver.fcible)) + '</span>';
   h += '    </div>';
   h += '    <div class="rap-kpi ' + (res && res.s11_min_db < -10 ? "ok" : (res ? "warn" : "")) + '">';
-  h += '      <span class="rap-kpi-lbl">S₁₁ minimal</span>';
+  h += '      <span class="rap-kpi-lbl">S₁₁ au creux</span>';
   h += '      <span class="rap-kpi-val">' + (res ? rapNb(res.s11_min_db, 2) + " dB" : "—") + '</span>';
   h += '      <span class="rap-kpi-detail">' + (res && bp && bp.existe ? "Bande : " + rapNb(bp.largeur / 1e6, 1) + " MHz (" + rapNb(bp.relative, 1) + " %)" : "Seuil : −10 dB") + '</span>';
   h += '    </div>';
@@ -1001,7 +1001,7 @@ function rapGenererHtml(d, diags){
     h += '      <table class="rap-table">';
     h += '        <tbody>';
     h += '          <tr><td>Fréquence de résonance f₀</td><td class="highlight mono">' + (sansReso ? "aucune — minimum de S₁₁ à " + rapFmtHz(res.f0) : rapFmtHz(res.f0)) + '</td></tr>';
-    h += '          <tr><td>Coefficient de réflexion |S₁₁| min</td><td class="highlight mono">' + rapNb(res.s11_min_db, 2) + ' dB</td></tr>';
+    h += '          <tr><td>Coefficient de réflexion |S₁₁| au creux</td><td class="highlight mono">' + rapNb(res.s11_min_db, 2) + ' dB</td></tr>';
     h += '          <tr><td>Impédance au port Z₀</td><td class="mono">' + rapNb(res.z0_re, 2) + ' ' + (res.z0_im >= 0 ? "+" : "−") + rapNb(Math.abs(res.z0_im), 2) + 'j Ω</td></tr>';
     if(res.z0_pied_re != null){
       h += '        <tr><td>Impédance désenchâssée (pied)</td><td class="mono">' + rapNb(res.z0_pied_re, 2) + ' ' + (res.z0_pied_im >= 0 ? "+" : "−") + rapNb(Math.abs(res.z0_pied_im), 2) + 'j Ω</td></tr>';
@@ -1082,7 +1082,7 @@ function rapGenererMarkdown(d, diags){
       L.push("- Fréquence de résonance f0 : aucune — le S11 ne descend jamais sous -3 dB (minimum à " + rapFmtHz(res.f0) + ")");
     else
       L.push("- Fréquence de résonance f0 : " + rapFmtHz(res.f0) + (res.ecart_cible_pct != null ? " (" + (res.ecart_cible_pct >= 0 ? "+" : "") + rapNb(res.ecart_cible_pct, 2) + " % vs cible)" : ""));
-    L.push("- " + (res.reseau ? "Γ actif minimal du port 1 (« S11 »)" : "S11 minimal") + " : " + rapNb(res.s11_min_db, 2) + " dB");
+    L.push("- " + (res.reseau ? "Γ actif au creux du port 1 (« S11 »)" : "S11 au creux") + " : " + rapNb(res.s11_min_db, 2) + " dB");
     if(res.reseau && res.couplages)
       L.push("- Γ actifs des autres ports à f0 : " + Object.keys(res.couplages).map(function(k){
         return "port " + k + " " + rapNb(res.couplages[k].db_f0, 1) + " dB";

@@ -384,9 +384,29 @@ fn bande_autour(s11_db: &[f64], i0: usize) -> (usize, usize) {
     (a, z)
 }
 
+/// LA RESONANCE EST LE CREUX SOUS -10 dB LE PLUS PROCHE DE LA FREQUENCE VISEE, et non le plus
+/// profond : le port 1 du reseau 4 x 4 a huit ports, vise a 2,45 GHz, descend a -20,6 dB a 2,19 GHz
+/// et a -13,8 dB a 2,435 GHz, ou il travaille. Aucun creux sous -10 dB : le point le plus bas.
+fn creux_vise(freq: &[f64], s11: &[f64], vise: f64) -> usize {
+    let s: Vec<f64> = s11.iter().map(|a| db(*a)).collect();
+    let mut i0 = argmin(s11);
+    if s[i0] < -10.0 && vise > 0.0 {
+        let mut k = 0;
+        while k < s.len() {
+            let z = bande_autour(&s, k).1;
+            let m = k + argmin(&s11[k..=z]);
+            if s[m] < -10.0 && (freq[m] - vise).abs() < (freq[i0] - vise).abs() {
+                i0 = m;
+            }
+            k = z + 1;
+        }
+    }
+    i0
+}
+
 /// LE CHAMP LOINTAIN SE LIT A LA FREQUENCE VISEE des que l'antenne y est adaptee (-10 dB), et
-/// toujours quand plusieurs ports emettent ; sinon a la resonance. Le creux le plus profond peut
-/// tomber ailleurs dans la bande (2,70 GHz pour un reseau 4 x 4 vise a 2,45), et le faisceau y est
+/// toujours quand plusieurs ports emettent ; sinon a la resonance, qui peut
+/// tomber ailleurs dans la bande (2,70 GHz pour un reseau 4 x 4 vise a 2,45) : le faisceau y est
 /// tout autre.
 pub fn indice_champ_lointain(freq: &[f64], s11: &[f64], vise: f64, reseau: bool, i0: usize) -> usize {
     let iv = argmin(&freq.iter().map(|x| (x - vise).abs()).collect::<Vec<_>>());
@@ -437,7 +457,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
         journal.push(format!("{:9.4} GHz   S11 {:7.2} dB   Z {:7.2} {}j   VSWR {:5.2}", freq[k] / 1e9, 20.0 * s11[k].abs().log10(),
                              zin[k].re, signe1(zin[k].im, 2, 7), roe(s11[k])));
     }
-    let i0 = argmin(&s11.iter().map(|s| s.abs()).collect::<Vec<_>>());
+    let i0 = creux_vise(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&b["fcible"]));
     journal.push(String::new());
     journal.push(format!("Resonance : {:.4} GHz, S11 = {:.2} dB, Z = {:.1} {}j ohms", freq[i0] / 1e9, 20.0 * s11[i0].abs().log10(),
                          zin[i0].re, signe1(zin[i0].im, 1, 0)));
@@ -645,7 +665,7 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
 
 #[cfg(test)]
 mod essais {
-    use super::{bande_autour, indice_champ_lointain};
+    use super::{bande_autour, creux_vise, indice_champ_lointain};
 
     #[test]
     fn la_bande_est_celle_de_la_resonance() {
@@ -653,6 +673,19 @@ mod essais {
         assert_eq!(bande_autour(&s, 4), (3, 5)); // ni le creux de gauche, ni celui de droite
         assert_eq!(bande_autour(&s, 1), (0, 1));
         assert_eq!(bande_autour(&s, 7), (7, 7));
+    }
+
+    #[test]
+    fn la_resonance_est_le_creux_proche_de_la_cible() {
+        let freq = [2.1e9, 2.19e9, 2.3e9, 2.42e9, 2.435e9, 2.6e9, 2.8e9];
+        let s = [0.5, 0.093, 0.6, 0.3, 0.2, 0.7, 0.099]; // -20,6 dB a 2,19 ; -14 a 2,435 ; -20,1 au bord
+        assert_eq!(creux_vise(&freq, &s, 2.45e9), 4);
+        assert_eq!(creux_vise(&freq, &s, 2.2e9), 1);
+        assert_eq!(creux_vise(&freq, &s, 2.9e9), 6);
+        assert_eq!(creux_vise(&freq, &s, 2.41e9), 4); // le fond du creux, pas son flanc a 2,42
+        assert_eq!(creux_vise(&freq, &s, 0.0), 1); // pas de cible : le plus profond
+        assert_eq!(creux_vise(&freq, &[0.9, 0.5, 0.9, 0.9, 0.6, 0.9, 0.9], 2.45e9), 1); // rien sous -10 dB
+        assert_eq!(creux_vise(&freq, &[0.1, 0.9, f64::NAN, 0.9, 0.1, 0.9, 0.9], 2.45e9), 2); // non fini : il se voit
     }
 
     #[test]

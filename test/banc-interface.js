@@ -2357,7 +2357,7 @@ verifie("résonance trop haute : allonger", /^retouchez.*allongez-la d'environ 8
 const htmlRapport = rapGenererHtml(donneesConv, diagsConv);
 verifie("le rapport HTML contient les sections clés",
         htmlRapport.includes("Résonance f₀") &&
-        htmlRapport.includes("S₁₁ minimal") &&
+        htmlRapport.includes("S₁₁ au creux") &&
         htmlRapport.includes("Empilage PCB") &&
         htmlRapport.includes("Maillage FDTD"));
 
@@ -3179,7 +3179,7 @@ console.log("10. Le canal de pilotage");
       verifie("antenna_lire conception : le contexte de l'assistant, sous l'en-tete", conc===LECTURE_ANTENNA.contexte()&&conc.indexOf("===")>=0, conc.slice(0,80));
       const res=await lire({quoi:"resultats"});
       verifie("antenna_lire resultats : f0, S11, Z, bande, Dmax, couplage",
-              /^Résonance f0 : 2\.45 GHz \(cible 2\.45 GHz, écart 0 %\)/.test(res)&&/S11 minimal : -23 dB/.test(res)&&
+              /^Résonance f0 : 2\.45 GHz \(cible 2\.45 GHz, écart 0 %\)/.test(res)&&/S11 au creux : -23 dB/.test(res)&&
               /Impédance à f0 : 48\.2 - j3\.1 ohms/.test(res)&&/Dmax 5\.25 dBi/.test(res)&&/Couplage 21 : -25 dB/.test(res), res);
       const c=(await lire({quoi:"courbe", grandeur:"s11"})).split("\n");
       verifie("antenna_lire courbe : 200 points au plus, sous-echantillonnee au-dela",

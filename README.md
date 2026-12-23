@@ -2339,6 +2339,10 @@ cuivre et le diélectrique — une charge de 50 ohms très coûteuse. C'est pour
 le **rendement**, quand la boîte de champ lointain a tourné, est affiché à côté
 du S₁₁ et non dans un onglet où personne n'irait le chercher.
 
+La résonance affichée est le creux sous −10 dB **le plus proche de la fréquence
+visée**, pas forcément le plus profond ; sans creux sous −10 dB, c'est le point
+le plus bas de la courbe.
+
 La bande à −10 dB porte trois mentions qui la rendent honnête : elle peut être
 **coupée** par le bord de la bande simulée, elle peut être en **plusieurs
 morceaux** (deux résonances : la largeur est alors celle du morceau où tombe la
@@ -2346,7 +2350,7 @@ résonance), et elle peut **ne pas exister**.
 
 Le **couplage** est affiché à côté du S₁₁ dès qu'il y a deux ports, avec sa
 valeur à la résonance et sa pire valeur sur la bande. Sur un balayage, un
-tableau donne une ligne par point — résonance, écart à la cible, S₁₁ minimal,
+tableau donne une ligne par point — résonance, écart à la cible, S₁₁ au creux,
 impédance, bande — et cliquer une ligne montre les courbes de ce point-là :
 l'impédance et le diagramme d'une cote valent autant que son S₁₁.
 
