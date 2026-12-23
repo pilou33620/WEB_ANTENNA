@@ -1826,7 +1826,9 @@ projet, comme les pièces.
 
 Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
 gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle
-quand elle a tourné, sinon la simulation complète sur la carte équivalente, et il le dit.
+quand elle a tourné, sinon la simulation complète sur la carte équivalente, et il le dit. Sous « Jugée
+sur la carte réelle », il rappelle, comme le rapport, que seuls
+l'antenne, la masse et les pièces déclarées (boîtier, piles) sont simulés.
 La disposition des panneaux du mode client n'est pas enregistrée : celle de l'expert revient
 intacte.
 

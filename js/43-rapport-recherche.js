@@ -89,6 +89,8 @@ function rrRes(x){
   return r&&Array.isArray(r.f)&&Array.isArray(r.s11_db)&&r.f.length?r:null;
 }
 function rrResultat(fin){ return rrRes(fin&&fin.complet); }
+/* Ce que « sur la carte réelle » ne dit pas : écrit sous le verdict, ici et en mode client (46-client.js). */
+const RR_REELLE_LIMITE="Simulés : l'antenne, la masse de la carte et les pièces déclarées (boîtier, piles). Ses autres pistes, ses alimentations et ses composants ne le sont pas.";
 /* La vérification sur la carte réelle, quand elle a abouti. */
 function rrReelle(etat){
   const r=etat&&etat.reelle;
@@ -686,7 +688,7 @@ function rechRapportHtml(etat,spec,carte){
       :(comp.conforme?'Le motif retenu tient tous les critères du cahier des charges en simulation complète sur la carte équivalente. '
         :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné. ')+
        '<b>Non vérifié sur la carte réelle</b> : '+esc(reelRaison)+'.';
-    v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+
+    v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+(reel?'<br>'+RR_REELLE_LIMITE:'')+
       (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.retouche?'<br>Retouche mesurée : '+esc(qj.retouche)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
       (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+

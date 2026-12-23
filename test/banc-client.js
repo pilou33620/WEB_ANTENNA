@@ -63,6 +63,11 @@ ok([v.nom, v.conforme, v.reelle], ["IFA", false, false], "jugé sur la carte éq
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}],
               reelle:{conforme:true, ecarts:[ecart(-10, -12, true, 2)]}});
 ok([v.nom, v.conforme, v.reelle, v.lignes.length], ["ifa", true, true, 1], "la carte réelle l'emporte");
+global.rechEsc=x=>String(x); global.RR_REELLE_LIMITE="LIMITE";
+CLI.etape=8; RECH.etat={phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{conforme:true, ecarts:[]}};
+ok(/Jugée sur la carte réelle<.*LIMITE/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : ce qui n'est pas simulé est dit");
+RECH.etat.reelle=null;
+ok(/LIMITE/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien à dire sur la carte équivalente");
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{erreur:"solveur", ecarts:[]}});
 ok(v.reelle, false, "une vérification en erreur ne juge pas");
 ok([v.compacte, cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"m", cotes:{cc:4.6, wb:0.5}}, complet:complet}]}).compacte], [0, 0.5], "méandres serrés d'une petite zone : signalés, avec leur largeur de piste");

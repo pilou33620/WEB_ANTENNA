@@ -251,6 +251,7 @@ const plat=h=>texte(h).replace(/\s+/g," ").replace(/ ([.,])/g,"$1");
 const RC=avec(e=>{ e.reelle=reelle(-11.8,true); });
 h=SORTIES.reelle_conforme=rend("vérification réelle conforme",RC,SPEC2,CARTE);
 let t=plat(h);
+verifie("jugé sur la carte réelle : le verdict dit ce qui n'est pas simulé, et seulement alors", t.includes(RR_REELLE_LIMITE)&&!T.includes(RR_REELLE_LIMITE));
 verifie("« Conforme sur la carte réelle », en vert", /class="verdict ok"><b class="t">Conforme sur la carte réelle</.test(h), h.match(/<b class="t">[^<]*/));
 verifie("les deux cartes côte à côte, critère par critère", /<th class="n">Carte équivalente<\/th><th>Tenu<\/th><th class="n">Carte réelle<\/th><th>Tenu<\/th>/.test(h)&&
         t.includes("−13,2")&&t.includes("−11,8")&&t.includes("la résonance se déplace de 12,0 MHz"));

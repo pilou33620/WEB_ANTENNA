@@ -192,7 +192,8 @@ function cliCorps(et, faire){
     "agrandissez la zone ou permettez d'autres technologies.</span></div>";
   return '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
-      "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small></div>"+
+      "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small>"+
+      (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
     (v.compacte?"<p>Zone petite pour cette fréquence : l'antenne est repliée en piste fine de "+rechNb(v.compacte)+" mm. "+
       "Sa bande et son efficacité sont plus faibles que celles d'une antenne plus grande, et la gravure doit être précise ; une zone plus grande donnerait de la marge.</p>":"")+
