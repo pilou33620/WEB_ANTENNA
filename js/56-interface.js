@@ -110,7 +110,8 @@ function uiMonter(){
   uiDeplacer(document.querySelector(".vues"),barre);
   const ch=document.createElement("button");
   ch.type="button"; ch.className="vb"; ch.id="uiChamps"; ch.textContent="Champs E / H";
-  ch.title="Champ électrique, champ magnétique et courant du dernier calcul, animés"; ch.onclick=()=>chpOuvrir(true);
+  ch.title="Champ électrique, champ magnétique et courant du dernier calcul, animés"; 
+  ch.onclick=()=>wsPlaceOf("champs")==="hidden"?chpOuvrir(true):wsClose("champs");
   aE("bVueMaillage").after(ch);
   uiMenu("Affichage",UI_AFFICHAGE,barre);
   barre.insertAdjacentHTML("beforeend",'<div id="uiLancer"><span id="uiDuree"></span></div>');

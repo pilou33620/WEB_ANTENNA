@@ -234,7 +234,7 @@ function choisirComp(ref,centrer,ajouter){
   }else if(s){
     selPoser(s,mdlMevTout(),!!ajouter);
     if(centrer){
-      const b=c.boite, W=cv.clientWidth||1, H=cv.clientHeight||1;
+      const b=c.boite, W=TAILLE.w||1, H=TAILLE.h||1;
       const k=Math.min(W/((b.x2-b.x1)*6+1),H/((b.y2-b.y1)*6+1));
       centrerSur((b.x1+b.x2)/2,(b.y1+b.y2)/2,
                  Math.max(V.vue.scale,Math.min(k,400)));
@@ -449,8 +449,8 @@ document.addEventListener("keydown",function(e){
     if(typeof simBasculerJsurf==="function")simBasculerJsurf();
   }
   else if(k==="escape"){choisirRien();}
-  else if(k==="+"||k==="="){zoomer(1.25,cv.clientWidth/2,cv.clientHeight/2);}
-  else if(k==="-"){zoomer(0.8,cv.clientWidth/2,cv.clientHeight/2);}
+  else if(k==="+"||k==="="){zoomer(1.25,TAILLE.w/2,TAILLE.h/2);}
+  else if(k==="-"){zoomer(0.8,TAILLE.w/2,TAILLE.h/2);}
   else if(k==="o"&&!e.shiftKey){document.getElementById("fichier").click();}
   else return;
   e.preventDefault();

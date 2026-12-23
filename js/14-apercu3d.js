@@ -1104,6 +1104,7 @@ function antVuePoser(quoi){
     else document.getElementById("vueHint").textContent="Aperçu 3D indisponible : three.js n'a pas été chargé.";
   }else{
     resize();
+    dessiner();                      // le port et l'antenne ne se peignent pas tant que la 3D est montrée
   }
   ant3dMailleUI();
   if(typeof antPlaceBarre==="function")antPlaceBarre();

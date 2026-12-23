@@ -3564,6 +3564,17 @@ const suite=["principaux","aucun","tous"].map(q=>{ antFfPlansChoisir(PHI,q); ret
 verifie("rayonnement : 0° et 90° seuls, aucun plan, tous les plans",
         suite.join("/")==="0,90//0,15,90,165",suite.join("/"));
 
+/* EN 3D, LE CANEVAS 2D EST CACHÉ ET MESURE ZÉRO : une carte posée à ce moment-là se cadre quand même. */
+{
+  const G={cv:global.cv, fit:global.fit, vue:V.vue, bbox:V.bbox, modele:V.modele, mirX:global.mirX, TAILLE:global.TAILLE};
+  extraire("03-rendu.js","fit");
+  Object.assign(global,{cv:{clientWidth:0,clientHeight:0}, TAILLE:{w:800,h:600,dpr:1}, mirX:x=>x});
+  V.vue={scale:1,ox:0,oy:0}; V.bbox={x1:0,y1:0,x2:50,y2:50}; V.modele={};
+  fit();
+  verifie("2D : une carte posee pendant la vue 3D remplit la vue au retour", 50*V.vue.scale>400, V.vue.scale);
+  V.vue=G.vue; V.bbox=G.bbox; V.modele=G.modele;
+  Object.assign(global,{cv:G.cv, fit:G.fit, mirX:G.mirX, TAILLE:G.TAILLE});
+}
 /* La vue Rayonnement tend une surface même avec deux coupes : estimée, et fidèle aux coupes. */
 extraire("14-apercu3d.js","ant3dLobeTour");
 {

@@ -191,7 +191,7 @@ function exportJson(){
 
 function exportPng(){
   if(!V.modele)return;
-  const k=2, W=cv.clientWidth, H=cv.clientHeight;
+  const k=2, W=TAILLE.w, H=TAILLE.h;
   const o=document.createElement("canvas");
   o.width=Math.round(W*k); o.height=Math.round(H*k);
   peindre(o.getContext("2d"),k,o.width,o.height);

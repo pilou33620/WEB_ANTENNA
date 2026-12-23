@@ -47,7 +47,7 @@ function poserMonde(c,dpr){
 /* Le rectangle du monde actuellement visible : ce qui tombe en dehors n'a pas
    à être calculé, et c'est ce qui garde le survol fluide sur une grande carte. */
 function fenetre(marge){
-  const a=s2w(0,0), b=s2w(cv.clientWidth,cv.clientHeight), m=marge||0;
+  const a=s2w(0,0), b=s2w(TAILLE.w,TAILLE.h), m=marge||0;
   return {x1:Math.min(a.x,b.x)-m, y1:Math.min(a.y,b.y)-m,
           x2:Math.max(a.x,b.x)+m, y2:Math.max(a.y,b.y)+m};
 }
@@ -58,6 +58,8 @@ function dansFenetre(f,x1,y1,x2,y2){
 /* ==========================================================================
    Cadrage
    ========================================================================== */
+/* C'est elle qu'on lit, jamais `cv.clientWidth` : en vue 3D ce canevas est caché et
+   mesure zéro — une carte posée à ce moment-là se cadrait sur un pixel, et la 2D restait vide. */
 let TAILLE={w:0,h:0,dpr:0};
 function resize(){
   const r=cv.parentElement.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
@@ -93,7 +95,7 @@ document.addEventListener("visibilitychange",function(){
 function fit(){
   if(!V.modele)return;
   const b=V.bbox, marge=(b.x2-b.x1+b.y2-b.y1)*0.03+0.5;
-  const W=cv.clientWidth||1, H=cv.clientHeight||1;
+  const W=TAILLE.w||1, H=TAILLE.h||1;
   V.vue.scale=Math.min(W/(b.x2-b.x1+marge*2), H/(b.y2-b.y1+marge*2));
   if(!isFinite(V.vue.scale)||V.vue.scale<=0)V.vue.scale=1;
   const cx=(b.x1+b.x2)/2, cy=(b.y1+b.y2)/2;
@@ -105,8 +107,8 @@ function fit(){
    centre de l'écran — sans quoi on perd de vue ce qu'on regardait. */
 function zoomer(k,px,py){
   if(!V.modele)return;
-  if(px==null) px=(typeof cv!=="undefined"&&cv&&cv.clientWidth)?cv.clientWidth/2:0;
-  if(py==null) py=(typeof cv!=="undefined"&&cv&&cv.clientHeight)?cv.clientHeight/2:0;
+  if(px==null) px=TAILLE.w/2;
+  if(py==null) py=TAILLE.h/2;
   const vise=s2w(px,py);
   V.vue.scale=Math.max(0.02,Math.min(4000,V.vue.scale*k));
   /* On replace la vue pour que le point vise retombe sous le curseur : c'est
@@ -117,8 +119,8 @@ function zoomer(k,px,py){
 }
 function centrerSur(x,y,echelle){
   if(echelle)V.vue.scale=Math.max(0.02,Math.min(4000,echelle));
-  V.vue.ox=cv.clientWidth/2-mirX(x)*V.vue.scale;
-  V.vue.oy=cv.clientHeight/2+y*V.vue.scale;
+  V.vue.ox=TAILLE.w/2-mirX(x)*V.vue.scale;
+  V.vue.oy=TAILLE.h/2+y*V.vue.scale;
   dessiner();
 }
 

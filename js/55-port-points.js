@@ -666,6 +666,15 @@ function antCoupeInstaller(){
   b("bCoupeX",()=>{ COUPE.axe="x"; antCoupeDessiner(); });
   b("bCoupeY",()=>{ COUPE.axe="y"; antCoupeDessiner(); });
   b("bVueCoupe",function(){ if(wsPlaceOf("coupe")==="hidden")wsReveler("coupe"); else wsClose("coupe"); });
+  /* « Coupe » et « Champs E / H » ouvrent un panneau : allumés tant qu'il est là, d'où qu'on le ferme. */
+  const base=wsApply;
+  wsApply=function(save){
+    base(save);
+    [["bVueCoupe","coupe"],["uiChamps","champs"]].forEach(function(q){
+      const e=document.getElementById(q[0]);
+      if(e)e.classList.toggle("on",wsPlaceOf(q[1])!=="hidden");
+    });
+  };
   const lieu=function(e){
     const r=cv.getBoundingClientRect(), g=antCoupeEchelle(cv), o=antCoupeCentre(), x=e.clientX-r.left, y=e.clientY-r.top;
     const t=(COUPE.axe==="x"?o.x:o.y)+(x-(g.x0+g.W)/2)/g.Ex;
