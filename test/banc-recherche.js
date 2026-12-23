@@ -511,6 +511,20 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("minimum au bord de bande : pas une résonance, et c'est dit", bord.sans_resonance===true&&bord.panne===""&&/au bord de la bande/.test(bord.alerte), bord.alerte);
     const bon=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5}, SPEC);
     verifie("résonance vraie : aucune alerte", bon.alerte===undefined&&!bon.sans_resonance);
+    /* LE CREUX SUIVI : deux creux, le plus profond loin de la bande — celui qu'on peut amener est lu */
+    { const F=[], S=[], creux=(f, f0, p)=>-p/(1+Math.pow((f-f0)/40e6, 2)), Z=[];
+      for(let f=1.8e9; f<=3.2e9; f+=1e7){ F.push(f); S.push(creux(f, 2.3e9, 11)+creux(f, 3.1e9, 30)-0.1); Z.push(f/1e8); }
+      const brut={f:F, s11_db:S, z_re:Z, z_im:Z.map(z=>-z), f0:3.1e9, s11_min_db:Math.min(...S), z0_re:31, z0_im:-31};
+      const q=rechResume(brut, SPEC), d=rechDiag(null, rechSuivre(brut, SPEC));
+      verifie("deux creux : celui de 2,3 GHz est suivi, pas le plus profond à 3,1 ; profondeur, bande et impédance avec lui",
+              proche(q.f0, 2.3e9, 1e6)&&q.s11_min_db>-12&&q.bp_f1<=2.3e9&&q.bp_f2<2.4e9&&proche(d.z_re, 23, 0.1)&&brut.f0===3.1e9, JSON.stringify([q.f0, q.s11_min_db, q.bp_f1, q.bp_f2, d.z_re]));
+      const faible=p=>rechSuivre(Object.assign({}, brut, {s11_db:F.map(f=>creux(f, 2.3e9, p)+creux(f, 3.1e9, 30))}), SPEC).f0;
+      verifie("un creux de 1 ou 4 dB près de la bande ne détrône pas une vraie résonance", proche(faible(1), 3.1e9, 1e6)&&proche(faible(4), 3.1e9, 1e6), faible(4));
+      const bord=F.map((f, i)=>-20*Math.pow(i/(F.length-1), 8)+creux(f, 2.2e9, 5));
+      verifie("le minimum au bord de la bande cède à un vrai creux", proche(rechSuivre(Object.assign({}, brut, {s11_db:bord, f0:F[F.length-1]}), SPEC).f0, 2.2e9, 1e6));
+      const seul={f:F, s11_db:F.map(f=>creux(f, 2.9e9, 15)), f0:2.9e9, s11_min_db:-15};
+      verifie("un seul creux : le résultat du serveur, tel quel", rechSuivre(seul, SPEC)===seul);
+    }
     const troue=rechResume({f:fb, s11_db:[-1, -3, -15, -3, -1], f0:867e6, s11_min_db:-15, z0_re:45, z0_im:5, cuivre_ignore:26}, SPEC);
     verifie("cuivre ignoré par openEMS : dit, et pas de réaccord", /ignoré 26/.test(troue.alerte)&&troue.sans_resonance===true);
     delete global.antResonance;

@@ -252,10 +252,45 @@ function rechMieux(f, avant){
   return !!f&&!!f.resultat&&(d>0||(d===0&&f.note>avant.note));
 }
 
+/* LE CREUX SUIVI. Une antenne et sa carte résonnent souvent à deux fréquences, et le serveur rend
+   le creux le plus PROFOND de la bande simulée : l'essai rapide lisait l'un, le calcul complet
+   l'autre, et la cote se corrigeait d'après le mauvais (mesuré : 7 finalistes sur 170 lus à
+   20 % ou plus à côté, F inversés et MIFA). On suit partout celui qu'on peut amener sur la bande : 1 dB
+   perdu pour 4 % d'écart au centre, comme rechJugerCreux, et plus rien à gagner sous −10 dB : au-delà,
+   l'antenne est adaptée. Au-dessus de −3 dB, ce n'est pas une résonance. Un bord de bande ne concourt
+   que s'il est le plus bas.
+   → `r`, ou sa copie relue à ce creux. */
+const RECH_CREUX_PROM=0.5, RECH_CREUX_MIN=-3, RECH_CREUX_ASSEZ=-10;      // dB : sous les deux côtés de la courbe ; au moins ; au plus
+function rechSuivre(r, spec){
+  const f=r&&r.f, s=r&&r.s11_db;
+  if(!Array.isArray(f)||!Array.isArray(s)||f.length<3||!(r.f0>0))return r;
+  const fc=(spec.f1+spec.f2)/2, n=f.length, note=i=>Math.max(s[i], RECH_CREUX_ASSEZ)+RECH_POIDS_F0/4*Math.abs(f[i]-fc)/fc;
+  const profond=s.reduce((m, v, i)=>v<s[m]?i:m, 0);
+  let k=profond;
+  for(let i=1; i<n-1; i++){
+    if(!(s[i]<=RECH_CREUX_MIN&&s[i]<s[i-1]&&s[i]<=s[i+1]))continue;
+    let g=s[i], d=s[i];                              // les deux épaules, jusqu'à plus profond que lui
+    for(let j=i-1; j>=0&&s[j]>=s[i]; j--)g=Math.max(g, s[j]);
+    for(let j=i+1; j<n&&s[j]>=s[i]; j++)d=Math.max(d, s[j]);
+    if(Math.min(g, d)-s[i]>=RECH_CREUX_PROM&&note(i)<note(k))k=i;
+  }
+  if(k===profond)return r;
+  const q=Object.assign({}, r, {f0:f[k], s11_min_db:s[k], bp_f1:null, bp_f2:null});
+  if(r.z_re&&r.z_im){ q.z0_re=r.z_re[k]; q.z0_im=r.z_im[k]; }
+  if(s[k]<-10){
+    let a=k, b=k;
+    while(a>0&&s[a-1]<-10)a--;
+    while(b<n-1&&s[b+1]<-10)b++;
+    q.bp_f1=f[a]; q.bp_f2=f[b];
+  }
+  return q;
+}
+
 /* `adapte` (cand.adapte) : le pire S11 est celui derrière le réseau d'adaptation,
    et `reseau` le dit avec le pire S11 brut. f0, s11_min_db et la bande passante
    restent ceux de l'antenne NUE : le réaccord en a besoin. */
 function rechResume(r, spec, adapte){
+  r=rechSuivre(r, spec);
   const nf=(r&&r.nf2ff)||{}, n=v=>(typeof v==="number"&&isFinite(v))?v:null;
   const q={f0:n(r&&r.f0), s11_min_db:n(r&&r.s11_min_db),
            s11_pire_db:r?rechPireS11(r, spec.f1, spec.f2):null,
@@ -1100,7 +1135,7 @@ async function rechCalcul(poser, phase, adapte, cand){
       if(complet)fiche.resultat=ANT.resultat;
       if(fiche.note<=RECH_NOTE_NULLE)fiche.erreur="pas de résonance lisible sur la bande simulée";
       if(controle)fiche.resume.controle=controle;
-      fiche.resume.diag=rechDiag(t, ANT.resultat);
+      fiche.resume.diag=rechDiag(t, rechSuivre(ANT.resultat, RECH.spec));
       if(!complet){      // ce que l'optimisation bayésienne et le modèle de la courbe liront (54-bayes.js, 53-poles.js)
         if(typeof rechPotentiel==="function")fiche.resume.potentiel_db=rechPotentiel(ANT.resultat, RECH.spec);
         if(typeof polNoeuds==="function"&&!fiche.resume.sans_resonance)fiche.resume.noeuds=polNoeuds(ANT.resultat, fiche.resume.f0);
