@@ -27,8 +27,8 @@ obtenir_binaires() {
     cp target/release/web_antenna "bin/.neuf" && mv -f "bin/.neuf" bin/web_antenna
     return 0
   fi
-  ici=$(git rev-parse HEAD 2>/dev/null)
-  if [ -x bin/web_antenna ] && [ -n "$ici" ] && [ "$(cat bin/commit 2>/dev/null)" = "$ici" ]; then
+  # exécutable de cette version, ou plus récent qu'elle : rien à télécharger tant que « Mettre à jour » n'a pas été cliqué
+  if [ -x bin/web_antenna ] && git merge-base --is-ancestor HEAD "$(cat bin/commit 2>/dev/null)" 2>/dev/null; then
     return 0
   fi
   case "$(uname -s)" in Linux) os=linux ;; Darwin) os=macos ;; *) os=inconnu ;; esac

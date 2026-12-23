@@ -166,48 +166,6 @@ fn ouvrir_socket(reseau: bool, port: u16) -> Result<Arc<Serveur>, Vec<String>> {
         .map_err(|_| vec![format!("IPv4, {}:{} -- {}", if reseau { "toutes" } else { "127.0.0.1" }, port, pourquoi(reseau, port))])
 }
 
-#[cfg(windows)]
-unsafe extern "system" fn ctrl_c_ignore(evenement: u32) -> i32 {
-    (evenement == windows_sys::Win32::System::Console::CTRL_C_EVENT) as i32
-}
-
-/// Relance l'outil avec les memes arguments apres une mise a jour.
-fn redemarrer_application() {
-    let _ = std::io::stdout().flush();
-    if std::env::var("WEB_ANTENNA_RELANCEUR").as_deref() == Ok("1") {
-        // Le script demarrer_* reboucle : il récupère le nouvel exécutable et le relance
-        // (ce binaire-ci ne peut pas se recompiler).
-        std::process::exit(75);
-    }
-    let lancer = || -> std::io::Result<i32> {
-        let mut cmd = std::process::Command::new(std::env::current_exe()?);
-        cmd.args(std::env::args_os().skip(1)).env("WEB_ANTENNA_DEJA_MAJ", "1");
-        #[cfg(unix)]
-        {
-            // Sous Unix / macOS, exec remplace l'image du processus courant
-            Err(std::os::unix::process::CommandExt::exec(&mut cmd))
-        }
-        #[cfg(not(unix))]
-        {
-            // Sous Windows, attendre l'enfant permet de conserver la fenetre console
-            // ouverte (en particulier lors d'un lancement par double-clic).
-            // Ctrl+C atteint aussi l'enfant, qui s'arrête proprement : on l'attend.
-            #[cfg(windows)]
-            unsafe {
-                windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(ctrl_c_ignore), 1);
-            }
-            Ok(cmd.status()?.code().unwrap_or(1))
-        }
-    };
-    match lancer() {
-        Ok(code) => std::process::exit(code),
-        Err(exc) => {
-            println!("[!] Erreur lors du redemarrage automatique : {}", exc);
-            println!("[*] Poursuite avec le processus actuel...");
-        }
-    }
-}
-
 /// Mesure la vitesse du poste des le demarrage, et range le resultat.
 ///
 /// LES BONS FILS SANS AVOIR A LES DEMANDER. Le reglage « Auto » vaut le
@@ -351,12 +309,8 @@ fn principal(argv: &[String]) -> i32 {
     }
     let racine = depot();
 
-    // LA MISE A JOUR AVANT TOUT LE RESTE.
-    // Le code telecharge ne sert a rien tant que c'est l'ancien qui tourne :
-    // on relance donc l'outil tel quel, avec ses arguments. Le temoin
-    // d'environnement evite la boucle si la nouvelle version trouve encore a tirer.
-    if verifier_maj && std::env::var("WEB_ANTENNA_DEJA_MAJ").as_deref() != Ok("1") && maj::verifier_et_appliquer_maj(&racine) {
-        redemarrer_application();
+    if verifier_maj {
+        maj::annoncer_maj(&racine);
     }
     // Le dossier « openEMS » du depot : c'est la que le lancement cherche les executables.
     lancement::definir_racine_depot(&racine);

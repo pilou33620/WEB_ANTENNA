@@ -110,25 +110,12 @@ et `nf2ff`. `nf2ff` ne sert qu'au champ lointain.
 ### Les mises à jour
 
 Au démarrage, sauf avec `--sans-maj`, le serveur regarde si le dépôt a avancé sur
-GitHub, avant toute autre chose :
+GitHub (`git fetch`, 10 s au plus, sans jamais demander de mot de passe) et l'annonce
+dans le terminal. Il n'installe rien : c'est le bouton « Mettre à jour » de WEB·SUITE,
+ou `git pull`, qui le fait. Sans `git`, hors d'un dépôt ou hors ligne, il démarre normalement.
 
-1. sans `git`, ou hors d'un dépôt, il démarre sans rien dire ;
-2. `git fetch --quiet origin`, 10 s au plus et sans jamais demander de mot de
-   passe : si GitHub ne répond pas, il le dit et démarre normalement ;
-3. s'il y a de nouveaux commits (branche amont, à défaut `origin/main`),
-   `git pull --ff-only`, 120 s au plus. Un historique réécrit ou divergent est
-   refusé, et l'outil garde sa version. Les fichiers suivis modifiés sont mis en
-   réserve (`git stash`) puis réappliqués ; en cas de conflit, le terminal le dit
-   et ils restent dans la réserve (`git stash list`) ;
-4. après une mise à jour, il se relance avec les mêmes arguments
-   (`WEB_ANTENNA_DEJA_MAJ=1` évite la boucle) : lancé par `demarrer_WEB_ANTENNA`
-   (`WEB_ANTENNA_RELANCEUR=1`), il sort avec le code 75 et le script reprend l'exécutable de la
-   nouvelle version avant de le relancer ; lancé seul, il se relance lui-même (pages à jour,
-   exécutable inchangé jusqu'au prochain `demarrer_WEB_ANTENNA`).
-
-Lancé par WEB·SUITE, c'est le lanceur qui vérifie, et il passe `--sans-maj` quand
-il vient de le faire. Les projets sont hors du dépôt (voir « Où vivent les
-données ») : une mise à jour n'y touche pas.
+Lancé par WEB·SUITE, c'est le lanceur qui vérifie, et il passe `--sans-maj`. Les projets
+sont hors du dépôt (voir « Où vivent les données ») : une mise à jour n'y touche pas.
 
 ## Arborescence
 
