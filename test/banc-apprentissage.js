@@ -115,6 +115,14 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
             apprBord(l("complet", 2e9, v(8, 0)))===-1&&apprBord(l("complet", 2.8e9, v(8, 8)))===1&&apprBord(l("complet", 2.4e9, v(8, 4)))===0&&
             ex([l("complet", 2e9, v(8, 0), {sans_resonance:false}), l("complet", 2.4e9, v(8, 4), {sans_resonance:false, bande_large:true})]).length===1);
   }
+  {
+    const garde=JOURNAL, l=(motif, plus)=>Object.assign({}, sim, {motif:motif}, plus);
+    JOURNAL=[l("ifa", {v:2, id:"a"}), l("ifa", {v:3, id:"b"}), l("ifa", {v:3, id:"c", vias_perdus:1}), l("brin", {v:2, id:"d"})];
+    await apprCharger();
+    verifie("une antenne à qui il manquait un via n'apprend rien : ligne d'avant le contrôle (v 2) ou via perdu ; un type sans via garde les siennes",
+            APPR.lignes.map(q=>q.id).join()==="b,d", APPR.lignes.map(q=>q.id).join());
+    JOURNAL=garde; await apprCharger();
+  }
   console.log("3 ter bis. La page de suivi");
   {
     const page=fs.readFileSync(path.join(__dirname, "..", "suivi.html"), "utf8");
@@ -176,7 +184,8 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
           !m.actif&&/pas 20 % de moins que l'essai rapide seul/.test(m.raison), JSON.stringify([m.erreur, m.base, m.raison]));
   verifie("l'état, pour le panneau : le compte du journal, la règle, et chaque type d'antenne — même sans donnée",
           /^Modèle appris : 90 simulation\(s\) au journal\. Un type d'antenne s'active à 60 finalistes simulés de 20 cartes, s'il corrige l'essai rapide\. ifa : inactif — corrigé, il reste.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; patch : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
-  verifie("le type de la prochaine carte : à tour de rôle parmi ceux à qui il manque des données (ici le F inversé a les siennes), le moins servi d'abord",
+  m.actif=true;                                          // un F inversé qui a réussi son examen
+  verifie("le type de la prochaine carte : à tour de rôle parmi ceux dont le modèle n'est pas actif (ici le F inversé l'est), le moins servi d'abord",
           apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:1})==="monopole"&&apprTypeSuivant({mifa:1, monopole:1, fente:1, brin:1, helice:1, patch:1})==="mifa"&&
           apprTypeSuivant({mifa:2, monopole:2, fente:1, brin:2, helice:2, patch:2})==="fente", apprTypeSuivant({mifa:1}));
   verifie("… un type qui a 12 cartes d'avance sans s'activer cède son tour ; quand plus rien ne manque, le moins servi de tous",
@@ -310,6 +319,12 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     /* apprTypeSuivant restreint à une liste de types */
     verifie("apprTypeSuivant avec sous-ensemble de types : ne sort pas de la liste",
             apprTypeSuivant({}, ["fente", "patch"])==="fente"&&apprTypeSuivant({fente:1}, ["fente", "patch"])==="patch");
+
+    { const garde=APPR.modeles, plein={n:99, cartes:99};
+      APPR.modeles={ifa:Object.assign({actif:false}, plein), mifa:Object.assign({actif:true}, plein)};
+      verifie("un type qui a assez d'exemples mais rate l'examen reçoit encore des cartes ; un type actif saute son tour",
+              apprTypeSuivant({}, ["mifa", "ifa"])==="ifa"&&apprTypeSuivant({ifa:3}, ["mifa", "ifa"])==="ifa");
+      APPR.modeles=garde; }
 
     /* Garde-fou disque */
     global.OE_ROUTE="/api/openems";

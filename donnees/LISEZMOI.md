@@ -92,6 +92,33 @@ sur le disque). Vérifié le 20 décembre sur le MIFA Cypress de 0,8 mm : avec o
 rayonnement, le même S11 au dixième près (2,466 GHz, bande 188 MHz, −23,4 dB), en 6,7 minutes au
 lieu d'une dizaine.
 
+## Journal réparé (23 décembre 2026)
+
+Le F inversé apprenait mal parce que ses exemples étaient faux : openEMS ignore sans le dire un via
+qui passe entre les lignes du maillage, et l'antenne était simulée **sans son court-circuit**. En
+reconstruisant le maillage de chaque ligne : 45 % des essais rapides du F inversé, 87 % de ceux du
+patch, 13 % de ceux de la fente et du F inversé à méandres (et 39 des 47 simulations complètes du
+patch). Monopôle, brin et hélice n'ont pas de via : rien à refaire.
+
+Les 233 lignes fausses ont été resimulées à la même place, et 56 finalistes ont reçu un essai rapide
+à leur propre forme, qui mesure le biais directement. Les lignes contrôlées ou refaites portent
+`v: 3` ; pour ces quatre types, l'apprentissage ignore les autres. **Mettre l'outil à jour avant de
+relancer la fabrique** : une version plus ancienne écrit des lignes `v` 1 ou 2, qui ne servent pas.
+
+| Type | Exemples / cartes | Essai rapide seul : avant → après | Meilleur modèle : avant → après |
+|---|---|---|---|
+| F inversé | 72 / 25 | 15,6 → 13,0 % | 14,3 → 11,6 % |
+| F inversé à méandres | 44 / 19 | 12,3 → 9,5 % | 6,5 → 8,3 % |
+| Fente | 51 / 18 | 19,8 → 19,9 % | 21,9 → 20,5 % |
+| Patch¹ | 40 / 15 | 8,6 → 4,0 % | 10,1 → 4,6 % |
+
+¹ « Avant » mesuré sur 22 exemples seulement, le côté du pavé manquant aux autres ; il a été retrouvé
+par le nombre de cellules de chaque ligne.
+
+Aucun modèle n'est encore actif : le F inversé corrige 10 % de l'écart, il en faut 20 ; aux autres il
+manque des cartes. La fabrique continue donc de servir un type qui a ses 60 exemples mais rate
+l'examen (avant, elle le sautait).
+
 ## Antennes de référence (20 décembre 2026)
 
 Deux antennes publiées **et mesurées** par Cypress (Infineon, note AN91445), simulées par l'outil à

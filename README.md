@@ -1959,6 +1959,11 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   empreinte que chaque ligne cite. Depuis le 21/12/2026 (`v: 2`), chaque ligne porte aussi le
   **S11 complexe** (`s` : amplitude et phase, 201 points), et relie un finaliste à son essai
   rapide (`recherche`, `id` : `c03r` vient de `c03`).
+  Depuis le 23/12/2026 (`v: 3`), **aucun via n'est oublié en silence** : openEMS ignore un via qui
+  passe entre les lignes du maillage, et un F inversé perd alors son court-circuit. Avant chaque
+  calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
+  au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
+  (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées sont ignorées.
   **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)
   et celui du poste. C'est ainsi que ce que la fabrique apprend sert en mode client, où qu'elle
   ait tourné ; les recherches du client, elles, ne s'écrivent que chez lui.
@@ -2046,7 +2051,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   (`apprDemandeHasard`) : boîtier plastique une fois sur trois (une sur six à 5 GHz), usage (main, corps, métal) 45 %, puce
   hors 50 Ω une sur quatre, pile du catalogue ou blindage métallique à 3–18 mm de la zone (dessus ou
   dessous) trois sur dix, largeur de piste imposée une antenne imprimée sur trois. Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
-  servis **à tour de rôle**, ceux qui ont déjà de quoi s'activer sautant leur tour : une fabrique
+  servis **à tour de rôle**, ceux dont le modèle est actif sautant leur tour : une fabrique
   interrompue tôt laisse des données pour chacun. Un type qui ne s'active pas (ses cartes ne
   résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
   d'enrichir le journal. Elle saute la vérification sur carte réelle : une carte tirée au hasard

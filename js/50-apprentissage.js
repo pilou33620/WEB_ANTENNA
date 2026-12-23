@@ -463,12 +463,17 @@ function apprSansDoublons(lignes){
     return vus.has(k)?false:(vus.add(k), true);
   });
 }
+/* LES LIGNES D'UNE ANTENNE À QUI IL MANQUAIT UN VIA n'apprennent rien : un F inversé sans son
+   court-circuit résonne ailleurs. Avant `v` 3, le journal ne le disait pas ; pour ces quatre types,
+   seules comptent les lignes contrôlées ou refaites depuis (donnees/LISEZMOI.md). */
+const APPR_A_VIAS=["ifa", "mifa", "fente", "patch"];
+function apprEntiere(l){ return !(l.vias_perdus>0||l.v<3&&APPR_A_VIAS.indexOf(l.motif)>=0); }
 async function apprCharger(){
   if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};
   try{
     const r=await prjAppel(PRJ_ROUTE+"/journal");
-    APPR.lignes=apprSansDoublons((r&&r.lignes)||[]);
+    APPR.lignes=apprSansDoublons(((r&&r.lignes)||[]).filter(apprEntiere));
   }catch(_){ return APPR; }
   APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
   apprPaves(APPR.lignes);
@@ -682,9 +687,9 @@ function apprCarteXml(nom, L, W, ep, er, masse, trous){
 }
 
 /* LE TYPE D'ANTENNE DE LA PROCHAINE CARTE : À TOUR DE RÔLE, pour que chaque type ait des données
-   même si la fabrique s'arrête tôt — parmi ceux à qui il manque encore des simulations ou des
-   cartes pour s'activer, le moins servi dans ce lancement (`faits` : cartes essayées par type),
-   l'ordre de APPR_FABRIQUE départageant. Un type qui a essayé APPR_PAR_TYPE cartes de plus que
+   même si la fabrique s'arrête tôt — parmi ceux dont le modèle n'est pas actif (trop peu de
+   simulations ou de cartes, ou examen raté : le F inversé, 72 exemples de 25 cartes), le moins servi dans ce lancement
+   (`faits` : cartes essayées par type), l'ordre de APPR_FABRIQUE départageant. Un type qui a essayé APPR_PAR_TYPE cartes de plus que
    le moins servi cède son tour (ses cartes ne résonnent pas, ou ne logent rien). Quand plus rien
    ne manque : le moins servi de tous, et la fabrique continue d'enrichir le journal. */
 function apprTypeSuivant(faits, types){
@@ -694,7 +699,7 @@ function apprTypeSuivant(faits, types){
     .reduce((s, q)=>({n:Math.min(s.n, q.n), cartes:Math.min(s.cartes, q.cartes)}), APPR.modeles[k]||{n:0, cartes:0}), vu=k=>faits[k]||0;
   const moins=l=>l.slice().sort((a, b)=>vu(a)-vu(b)||liste.indexOf(a)-liste.indexOf(b))[0];
   const min=Math.min.apply(null, liste.map(vu));
-  const manque=liste.filter(k=>(m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
+  const manque=liste.filter(k=>(!(APPR.modeles[k]||{}).actif||m(k).n<APPR_MIN_LIGNES||m(k).cartes<APPR_MIN_CARTES)&&vu(k)-min<APPR_PAR_TYPE);
   return moins(manque.length?manque:liste);
 }
 

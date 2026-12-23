@@ -71,7 +71,7 @@ function journal(nCartes, loi, main){
       /* réaccordé au centre : la même antenne, glissée de k, plus la correction du maillage fin */
       const base=resultat(fr, circuit(fr, x0*1.0, Q, R, 25)), r0=base.f0/x0;
       const plein=resultat(fs_, circuit(fs_, fc/r0*(1+dec), Q*qk, R, 25));
-      const commun={type:"simulation", v:2, recherche:"r"+i, carte:"k"+i, motif:"ifa", techno:"pcb", f1:f1, f2:f2, cotes:q, place:{pos:"debut"}, sans_resonance:false,
+      const commun={type:"simulation", v:3, recherche:"r"+i, carte:"k"+i, motif:"ifa", techno:"pcb", f1:f1, f2:f2, cotes:q, place:{pos:"debut"}, sans_resonance:false,
                     client:tenue?{usage:{ignore:false, ou:"main", dist:3}}:undefined};
       l.push(Object.assign({}, commun, {phase:"rapide", id:"c0"+(j+1), date:i+"a"+j, pas:null, f0:fast.f0, s:rechJournalS(fast),
         s11_pire_db:rechPireS11(fast, f1, f2), courbe:fast.f.filter((_, u)=>u%10===0).map((v, u)=>[v/1e6, fast.s11_db[u*10]])}));
@@ -124,7 +124,7 @@ console.log("3. Le modèle de la courbe");
   JOURNAL=journal(28, true).map(l=>l.type==="simulation"?Object.assign({}, l, {s:undefined, recherche:undefined, id:undefined}):l); await apprCharger();
   verifie("les anciennes lignes, sans phase, ne servent pas à ce modèle — et ne le cassent pas", APPR.modeles.ifa.courbe.manque&&APPR.modeles.ifa.courbe.n===0&&APPR.modeles.ifa.n===84);
   verifie("la fabrique continue tant qu'un seul des trois modèles manque de données",
-          (JOURNAL.length>0)&&(APPR.modeles.mifa={n:99, cartes:99, courbe:{n:99, cartes:99}, choix:{n:99, cartes:99}}, apprTypeSuivant({}, ["mifa", "ifa"])==="ifa"));
+          (JOURNAL.length>0)&&(APPR.modeles.mifa={actif:true, n:99, cartes:99, courbe:{n:99, cartes:99}, choix:{n:99, cartes:99}}, apprTypeSuivant({}, ["mifa", "ifa"])==="ifa"));
 }
 console.log("4. Le choix des essais");
 {

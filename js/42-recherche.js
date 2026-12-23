@@ -941,6 +941,18 @@ function rechConclure(){
    par le dessin, âme en l'air, maillage hors de portée…) sont gardés pour être dits.
    Rend le texte à joindre au résultat, "" quand tout est net. Ne lève pas : un contrôle
    impossible n'empêche pas le calcul, qui dira lui-même ce qui ne va pas. */
+/* LES VIAS QUE LE MAILLAGE NE VOIT PAS. openEMS ignore sans un mot un via dont le cercle ne contient
+   aucun nœud ; le solveur l'élargit jusqu'au nœud voisin, dans la limite de deux rayons (`rayon_vu`,
+   solveur/src/xml.rs). Au-delà il manque : un F inversé perd son court-circuit. Mesuré au journal
+   de la fabrique : 45 % de ses essais rapides, lus 8 à 50 % à côté. */
+function rechViasPerdus(m){
+  const g=(m&&m.maillage)||{}, ecart=(l, v)=>l.reduce((s, u)=>Math.min(s, Math.abs(u-v)), Infinity);
+  if(!Array.isArray(g.x)||!Array.isArray(g.y))return 0;
+  return (m.vias||[]).filter(v=>Math.hypot(ecart(g.x, v.x), ecart(g.y, v.y))>2*v.r).length;
+}
+/* shortcut: au-delà de 40 vias (une vraie carte et ses coutures) on n'affine pas pour quelques vias de
+   masse ; ne viser que ceux de l'antenne si une carte réelle en souffre. */
+const RECH_VIAS_MAX=40;
 async function rechControler(){
   const dits=[];
   try{
@@ -954,6 +966,14 @@ async function rechControler(){
     const reste=((m&&m.ponts_maille)||[]).length;
     if(fin)dits.push("maille du diélectrique affinée à "+String(+fin.toFixed(3)).replace(".", ",")+" mm avant le calcul, le maillage soudant l'antenne à la masse"+
                      (reste?" — "+reste+" endroit(s) restent soudés":""));
+    /* un via oublié : la maille se resserre de 10 % en 10 % jusqu'à ce qu'une ligne tombe assez près */
+    if(m&&m.resolution&&(m.vias||[]).length<=RECH_VIAS_MAX&&rechViasPerdus(m)){
+      const die=m.resolution.die;
+      for(let f=0.9; f>0.45&&rechViasPerdus(m); f-=0.1){ ANT.maillage.res_die=+(die*f/k).toFixed(4); m=await oePreparer(); }
+      const perdus=rechViasPerdus(m);
+      dits.push("maille du diélectrique resserrée à "+String(+(ANT.maillage.res_die*k).toFixed(3)).replace(".", ",")+" mm avant le calcul, un via passant entre ses lignes"+
+                (perdus?" — "+perdus+" via(s) restent ignorés":""));
+    }
     const graves=((m&&m.avis)||[]).filter(a=>a.rang==="grave").map(a=>a.titre);
     if(graves.length)dits.push("avant le calcul, le modèle signalait : "+graves.join(" ; "));
   }catch(_){}
@@ -1000,7 +1020,8 @@ function rechJournalEcrire(lignes){
 function rechJournalLigne(phase, cand, fiche, r){
   const s=RECH.spec, q=fiche.resume, d=q.diag||{}, f=(r&&r.f)||[], pas=Math.max(1, Math.ceil(f.length/RECH_JOURNAL_PTS));
   /* `recherche` et `id` relient un finaliste (c03r) à son essai rapide (c03) : ce que l'un devient à l'autre */
-  const ligne={type:"simulation", v:2, date:new Date().toISOString(), recherche:RECH.etat&&RECH.etat.debut||null, id:cand.id||null, carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
+  /* v 3 : chaque via vu par le maillage, ou compté dans `vias_perdus` ; avant, ils manquaient sans le dire */
+  const ligne={type:"simulation", v:3, date:new Date().toISOString(), recherche:RECH.etat&&RECH.etat.debut||null, id:cand.id||null, carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
     techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null, vise:cand.vise||null,
     f0:q.f0, s11_min_db:q.s11_min_db, s11_pire_db:q.reseau?q.reseau.s11_pire_db_brut:q.s11_pire_db,      // l'antenne NUE
     z:[d.z_re, d.z_im], sans_resonance:!!q.sans_resonance, bp:[q.bp_f1, q.bp_f2], rendement:q.rendement, gain_realise_dbi:q.gain_realise_dbi,
@@ -1009,6 +1030,8 @@ function rechJournalLigne(phase, cand, fiche, r){
     s:rechJournalS(r)};
   if(cand.bande_large)ligne.bande_large=true;                    // reprise d'une résonance sortie de la bande (apprReprendreBord)
   if(cand.motif==="patch"&&s.patch)ligne.patch=Object.assign({}, s.patch);      // le pavé céramique : sans lui, rien ne se repose
+  const perdus=typeof ANT!=="undefined"?rechViasPerdus(ANT.modele):0;
+  if(perdus)ligne.vias_perdus=perdus;                            // antenne incomplète aussi
   if(q.cuivre_ignore>0)ligne.cuivre_ignore=q.cuivre_ignore;      // l'antenne n'est pas entière : apprCreux l'écarte
   /* ce que le client a répondu et qui change la physique (apprTraitsDemande) : l'usage, la sortie de la puce */
   ["usage", "reseau"].forEach(function(k){ const b=typeof rechClient==="function"?rechClient(s, k):null; if(b)(ligne.client=ligne.client||{})[k]=Object.assign({}, b); });

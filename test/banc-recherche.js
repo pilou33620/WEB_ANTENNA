@@ -353,6 +353,22 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("contrôle avant calcul : maille affinée deux fois (0,8 → 0,2 mm), un seul calcul lancé, avis grave gardé",
             LANCES.length===1&&LANCES[0].reglages.m.res_die===0.2&&/affinée à 0,2 mm/.test(fc.resume.controle)&&
             !/restent soudés/.test(fc.resume.controle)&&/court-circuite par le cuivre/.test(fc.resume.controle), fc.resume.controle);
+    /* Un via à 0,9 mm de la ligne la plus proche (rayon 0,3) : la maille se resserre jusqu'à ce qu'une ligne tombe à moins de deux rayons. */
+    const grille=pas=>({x:[0, 1, 2, 3, 4].map(i=>i*pas), y:[0, 1]}), via={x:3.9, y:0, r:0.3};
+    let dessin=[via];
+    global.oePreparer=async()=>(ANT.modele={estimation:{duree_s:30}, resolution:{die:ANT.maillage.res_die||3}, maillage:grille(ANT.maillage.res_die||3), vias:dessin});
+    ANT.maillage.res_die=0;
+    const cv=await rechControler();
+    verifie("contrôle avant calcul : un via oublié entre deux lignes resserre la maille, par pas de 10 %, et c'est dit",
+            ANT.maillage.res_die===2.1&&rechViasPerdus(ANT.modele)===0&&/resserrée à 2,1 mm/.test(cv)&&!/restent ignorés/.test(cv), [ANT.maillage.res_die, cv]);
+    dessin=[Object.assign({}, via, {x:50})]; ANT.maillage.res_die=0;
+    const cw=await rechControler();
+    RECH.carte=RECH.carte||{}; const lv=rechJournalLigne("rapide", {id:"c", motif:"ifa"}, {resume:{}}, {f:[], s11_db:[]});
+    verifie("… un via qui résiste est dit, et la ligne du journal le porte", /1 via\(s\) restent ignorés/.test(cw)&&lv.vias_perdus===1&&lv.v===3, [cw, lv.vias_perdus]);
+    dessin=Array(41).fill(Object.assign({}, via, {x:50})); ANT.maillage.res_die=0;
+    await rechControler();
+    verifie("… et une carte aux nombreux vias garde sa maille", ANT.maillage.res_die===0);
+    delete ANT.modele;
     global.oeSuivre=suivre; global.oePreparer=preparer; delete global.antResonance; LANCES=[];
   }
   RECH.spec.s11_db=-12;                                  // le cahier des charges a changé depuis l'arrêt
