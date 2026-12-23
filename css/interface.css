@@ -39,7 +39,7 @@ body.simple #vueHint{position:absolute;top:8px;left:10px;z-index:4;max-width:cal
 
 /* ---------- les réglages ---------- */
 body.simple #etapes{display:none}
-#uiReglages{padding:0 0 10px;flex:1 1 60%;min-height:160px}
+#uiReglages{padding:0 0 10px;flex:1 1 60%;min-height:160px;scrollbar-color:#31343a transparent}
 #uiReglages .uiAide{padding:9px 14px;color:var(--txt-dim)}
 .uiSec{border-top:1px solid var(--border)}
 .uiSec[hidden],.uiFond[hidden],#uiDessin[hidden],#assistantCorps[hidden]{display:none}

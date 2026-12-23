@@ -175,6 +175,7 @@ function antResultatsRendre(){
            'p</button>'
           :'<button class="tb mini" id="bS1p">⤓ .s1p</button>')+
     '</div>'+
+    (ANT_ONGLET==="ff"?'<div class="legende" id="ffPlans"></div>':"")+
     '<div class="courbe-cadre">'+
       '<canvas id="courbe" tabindex="0" title="Survol : sonder · Clic : poser M1/M2 · Molette : zoomer · Glisser : défiler · Flèches : pas à pas"></canvas>'+
       '<div class="courbe-barre" id="courbeBarre"></div>'+
@@ -1158,6 +1159,39 @@ function antFfFixer(v){
 }
 function antFfChamp(nf){ return nf[ANT_COURBE_ETAT.ffPol]||nf.e_norm; }
 
+const ANT_FF_COULEURS=["#3fa0ea","#4cc38a","#c07cf0","#f2c744","#ff7a59","#3fd6d0",
+                       "#f07ab8","#a8d44a","#8a94ff","#d99a5b","#ff5c6c","#9fb4c7"];
+/* Les plans φ à montrer : une case par plan, au-dessus du diagramme. Refaites seulement quand
+   leur état change : pendant un balayage du faisceau, une case recréée à chaque image perdrait le clic. */
+function antFfPlansRendre(phi){
+  const box=aE("ffPlans");
+  if(!box)return;
+  const caches=ANT_COURBE_ETAT.ffCaches, clef=phi.map(p=>p+(caches[p]?"-":"+")).join();
+  if(box.dataset.clef===clef)return;
+  box.dataset.clef=clef;
+  box.innerHTML='<b>Plans φ affichés</b>'+phi.map((p,i)=>
+      '<label class="bascule'+(caches[p]?' off':'')+'"><input type="checkbox" data-ffplan="'+p+'"'+(caches[p]?'':' checked')+'>'+
+      '<i style="background:'+ANT_FF_COULEURS[i%ANT_FF_COULEURS.length]+'"></i>'+aNb(p,0)+'°</label>').join("")+
+    (phi.length>2?'<button type="button" class="tb mini" data-ffplans="tous">Tous</button>'+
+      '<button type="button" class="tb mini" data-ffplans="aucun">Aucun</button>'+
+      '<button type="button" class="tb mini" data-ffplans="principaux">0° et 90° seuls</button>':"");
+  box.querySelectorAll("[data-ffplan]").forEach(function(c){
+    c.onchange=function(){
+      const p=c.dataset.ffplan;
+      caches[p]=!c.checked; antCourbeDessiner();
+      const neuf=box.querySelector('[data-ffplan="'+p+'"]'); if(neuf)neuf.focus();
+    };
+  });
+  box.querySelectorAll("[data-ffplans]").forEach(function(b){
+    b.onclick=function(){ antFfPlansChoisir(phi,b.dataset.ffplans); antCourbeDessiner(); };
+  });
+}
+function antFfPlansChoisir(phi,quoi){
+  phi.forEach(function(p){
+    ANT_COURBE_ETAT.ffCaches[p]=quoi==="aucun"||(quoi==="principaux"&&p!==0&&p!==90);
+  });
+}
+
 function antFfDessiner(c,W,H,nf){
   if(!nf||!nf.e_norm||!nf.e_norm.length){
     c.fillStyle="#8b919c"; c.font='12px system-ui';
@@ -1182,7 +1216,7 @@ function antFfDessiner(c,W,H,nf){
     c.fillText(a+"°",cx+(R+13)*Math.sin(t),cy-(R+13)*Math.cos(t));
   }
 
-  const couleurs=["#3fa0ea","#4cc38a","#c07cf0","#f2c744"];
+  const couleurs=ANT_FF_COULEURS;
   const th=nf.theta;
   const tracer=(champ,pointille)=>nf.phi.forEach(function(phi,ip){
     const ligne=champ[ip];
@@ -1281,13 +1315,10 @@ function antFfDessiner(c,W,H,nf){
     c.restore();
   }
 
+  if(ANT_COURBE_ETAT.vignette)return;          // la vignette n'écrit pas la légende de la vue complète
+  antFfPlansRendre(nf.phi);
   const lg=aE("legende");
-  if(lg)lg.innerHTML=nf.phi.map((p,i)=>
-      '<span class="bascule'+(ANT_COURBE_ETAT.ffCaches[p]?' off':'')+'" '+
-      'title="Cliquer pour afficher / masquer" onclick="ANT_COURBE_ETAT.ffCaches['+p+
-      ']=!ANT_COURBE_ETAT.ffCaches['+p+'];antCourbeDessiner()">'+
-      '<i style="background:'+couleurs[i%couleurs.length]+'"></i>'+
-      'plan φ = '+aNb(p,0)+'°</span>').join("")+
+  if(lg)lg.innerHTML=
     (function(){
       /* le rapport axial là où l'antenne rayonne le plus */
       let m=null;

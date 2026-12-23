@@ -3554,6 +3554,13 @@ global.antCourbeDessiner=global.antCourbeBarreMettreAJour=()=>{};
 const sonde=antFfTheta(); antFfFixer(-90); const regle=antFfTheta(); antFfFixer(NaN);
 verifie("rayonnement : la souris sonde, le réglage reste, une saisie vide ne change rien",
         sonde===123&&regle===270&&antFfTheta()===270);
+/* Les plans φ se cochent : douze d'un coup quand on demande le lobe complet. */
+extraire("16-resultats.js","antFfPlansChoisir");
+const PHI=[0,15,90,165], vus=()=>PHI.filter(p=>!ANT_COURBE_ETAT.ffCaches[p]).join();
+ANT_COURBE_ETAT.ffCaches={};
+const suite=["principaux","aucun","tous"].map(q=>{ antFfPlansChoisir(PHI,q); return vus(); });
+verifie("rayonnement : 0° et 90° seuls, aucun plan, tous les plans",
+        suite.join("/")==="0,90//0,15,90,165",suite.join("/"));
 
 /* LA PLEINE ÉCHELLE D'UNE CARTE : un point cent fois plus fort ne la rend pas noire. */
 extraire("32-visionneuse.js","chpGainAuto");

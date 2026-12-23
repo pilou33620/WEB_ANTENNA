@@ -409,6 +409,10 @@ table.bal-table td.ok{color:var(--green)}
 .legende .bascule{cursor:pointer;user-select:none}
 .legende .bascule.off{opacity:.35;text-decoration:line-through}
 
+#ffPlans{gap:4px 12px;margin:0 0 7px;font-size:12px}
+#ffPlans label{display:inline-flex;align-items:center;gap:5px}
+#ffPlans .bascule.off{text-decoration:none}
+
 /* ---------- pied de page ---------- */
 footer #fSolveur.ok b,footer #fSolveur.ok{color:var(--green)}
 footer #fSolveur.ko{color:var(--red)}

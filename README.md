@@ -165,7 +165,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 20 … 23            le mode conception : dessiner au lieu d'importer
 │   ├── 24-balayage.js      une ou deux cotes, une plage, une famille de courbes
 │   ├── 25-polygones.js     l'intersection exacte de deux polygones
-│   ├── 26-exemple.js       les boutons « Patch », « IFA » et « Réseau 4×4 » : trois cas connus, d'un clic
+│   ├── 26-exemple.js       les boutons « Patch », « IFA », « Réseau 4×4 » et « Réseau 8 ports » : des cas connus, d'un clic
 │   ├── 27-apercu-motif.js  le dessin coté d'un motif d'antenne, avant de le poser
 │   ├── 28-projet.js        capturer la séance, et la reprendre
 │   ├── 29-tableau-s.js     le tableau S complet, et son fichier Touchstone
@@ -1008,7 +1008,9 @@ bande.
 | pour quoi | la carte à fabriquer | un réseau à déphaseurs, ou étudier les éléments avant de tracer les lignes |
 
 Le motif **Réseau 4 × 4 de patchs** fait les deux : la case « répartiteur gravé » passe de l'un à
-l'autre, et Δφx / Δφy posent les phases des huit ports (Δφy = 60° incline le faisceau de 16°). Sur un
+l'autre, et Δφx / Δφy posent les phases des huit ports (Δφy = 60° incline le faisceau de 16°).
+**Exemples › Réseau 8 ports** pose le second d'un clic : « Lancer les 8 calculs » alimente les ports un
+par un, puis « Viser θ » et les curseurs de phase orientent le faisceau sans relancer. Sur un
 dessin à vous : ajoutez les ports à l'étape « Les ports », puis choisissez l'excitation « Réseau
 déphasé ». Neuf ports au plus.
 
@@ -1042,7 +1044,8 @@ donne le **rapport axial** (0 dB = cercle parfait, 3 dB = limite d'usage
 GNSS) ; le sens droite / gauche est à recouper sur une mesure. La vue 3D
 dessine le **lobe** autour du produit (bouton « Lobe ») : deux contours avec
 les deux plans de coupe habituels, une surface complète si l'on coche « Lobe
-complet pour la vue 3D » à l'étape du calcul (douze plans). Sous le **tableau
+complet pour la vue 3D » à l'étape du calcul (douze plans). Au-dessus du diagramme,
+une case par **plan φ** choisit ceux qu'on affiche. Sous le **tableau
 S**, des curseurs de phase combinent les ports sans relancer : réflexion
 active de chaque port, part de puissance qui revient, pire couplage, modes
 différentiel et commun.

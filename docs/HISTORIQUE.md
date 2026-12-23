@@ -335,7 +335,10 @@ patchs × 0,85, pas entre rangées × 1,037, quart d'onde × 1,062). Résultat, 
 (70 305 pas, 3,4 M cellules) : −35 dB à 2,45 GHz, faisceau à 1,4° de l'axe, 16,7 dBi, rendement 31 %.
 Agrandir aussi les patchs (× 1,02) adaptait encore mieux mais déséquilibrait les rangées : 15,2 dBi.
 Le même cuivre à huit ports (répartiteur décoché) : 17,2 dBi, 38 % ; avec Δφy = 60°, le faisceau
-part à −15,8° pour −16,1° calculés. L'ancien réseau 3 × 3 de dipôles reste dans la liste des motifs.
+part à −15,8° pour −16,1° calculés. **En exemple d'un clic (23/12/2026)**, huit simulations de 2,6 M
+cellules, 17 minutes : 13,0 dBi réalisés dans l'axe, 11,8 dBi à 28° en visant 30°, −16° pour Δφy = 60°,
+réciprocité à 1,9 %. Les rangées, symétriques sur le dessin, ne le sont pas dans la grille : leur creux
+va de 2,42 à 2,49 GHz, et la réflexion active à 2,45 GHz de −8,8 à −16,7 dB. L'ancien réseau 3 × 3 de dipôles reste dans la liste des motifs.
 
 **Le champ lointain se lit à la fréquence visée (22/12/2026)** dès que l'antenne y est adaptée (−10 dB),
 et toujours quand plusieurs ports émettent. Il se lisait au creux le plus profond de la bande, qui sur un

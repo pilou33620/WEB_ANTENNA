@@ -25,7 +25,7 @@
     {sel:"#depot",titre:"Partir d'une carte",
      texte:"Déposez l'IPC-2581 livré par le fabricant (.xml, .cvg, .zip) ou un .json déjà exporté d'ici. La lecture se fait sur le serveur."},
     {sel:"#accueil .ou:not(.reprendre)",titre:"Ou dessiner",
-     texte:"<b>Concevoir</b> : empilage, matériaux, et un gabarit donne le premier dessin à la fréquence visée. Les <b>exemples</b> posent un cas déjà réglé : patch, IFA, réseau 4×4."},
+     texte:"<b>Concevoir</b> : empilage, matériaux, et un gabarit donne le premier dessin à la fréquence visée. Les <b>exemples</b> posent un cas déjà réglé : patch, IFA, réseau 4×4 à un ou à huit ports."},
     {sel:"#carte",titre:"L'exemple patch",
      texte:"On pose le patch 2,45 GHz sur FR-4 : le cuivre, couche par couche. <kbd>F</kbd> ajuste, <kbd>B</kbd> retourne la carte, <kbd>P</kbd> montre les plans.",
      faire:()=>typeof exPoser==="function"&&exPoser("patch")},
@@ -87,6 +87,15 @@
     b.style.top=Math.max(m,Math.min(y,H-bh-m))+"px";
   }
 
+  /* Dans la colonne des réglages, qui défile : le cadre s'arrête à ce qu'on en voit. */
+  function cadre(e){
+    const zone=e.closest("#uiReglages");
+    if(!zone)return e.getBoundingClientRect();
+    e.scrollIntoView({block:"nearest"});
+    const r=e.getBoundingClientRect(), z=zone.getBoundingClientRect(), haut=Math.max(r.top,z.top);
+    return new DOMRect(r.left,haut,r.width,Math.min(r.bottom,z.bottom)-haut);
+  }
+
   /* ---------------- visite guidée ---------------- */
   function montrer(n){
     i=n;const e=etapes[i];
@@ -96,7 +105,7 @@
   function afficher(){
     const e=etapes[i], dernier=i===etapes.length-1;
     const cible=e.sel&&trouver(e.sel);
-    const r=visible(cible)?cible.getBoundingClientRect():null;
+    const r=visible(cible)?cadre(cible):null;
     calque.hidden=!!r; spot.hidden=!r;
     if(r)Object.assign(spot.style,{left:r.left-4+"px",top:r.top-4+"px",width:r.width+8+"px",height:r.height+8+"px"});
     const points=etapes.map((_,k)=>'<i class="'+(k===i?"on":k<i?"fait":"")+'"></i>').join("");

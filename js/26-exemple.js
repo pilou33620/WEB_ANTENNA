@@ -204,10 +204,28 @@ const EX_RESEAU={
   }
 };
 
+/* LE QUATRIÈME CAS : LE MÊME RÉSEAU, HUIT PORTS.
+
+   Le même cuivre sans son répartiteur, un port par rangée : ce sont les phases des ports qui
+   orientent le faisceau, et non plus la longueur des lignes. « Lancer les 8 calculs » alimente
+   les ports un par un ; phases et direction se règlent ensuite sans relancer (29-tableau-s.js).
+   Mesuré : 13,0 dBi de gain réalisé dans l'axe, 11,8 dBi à 28° en visant 30° (HISTORIQUE.md). */
+const EX_RESEAU_PORTS=Object.assign({},EX_RESEAU,{
+  cotes:{repart:0},
+  section:"reseau",      // l'interface simple s'ouvre sur les ports ensemble
+  confirme:"L'exemple remplace le dessin en cours par un réseau 4 × 4 de "+
+           "patchs à huit ports. Continuer ?",
+  mot:function(){
+    return "Exemple posé : réseau 4 × 4 de patchs 2,45 GHz, huit ports (un par rangée de deux patchs). "+
+      "Lancez les 8 calculs du tableau S (huit fois la durée affichée) : les déphasages et la direction du faisceau se "+
+      "règlent ensuite sans relancer.";
+  }
+});
+
 /* Les cas, par leur clé. C'est ce que les boutons désignent, et c'est aussi
    ce qui garde `exPoser` indifférent au nombre d'exemples : en ajouter un
    ne demande qu'une entrée ici et un bouton. */
-const EX_CAS={patch:EX, ifa:EX_IFA, reseau:EX_RESEAU};
+const EX_CAS={patch:EX, ifa:EX_IFA, reseau:EX_RESEAU, reseauPorts:EX_RESEAU_PORTS};
 
 /* Poser un exemple. Rien de plus que la suite des gestes qu'on ferait à la
    main, dans l'ordre où le panneau les propose.
@@ -263,6 +281,7 @@ function exPoser(cle){
   if(typeof wsShow==="function")wsShow("assistant");
   antMaj(true);
   antAssistantRendre();
+  if(ex.section&&typeof UI!=="undefined"&&UI.on)uiOuvrir(ex.section);
 
   hint(ex.mot());
 }
@@ -279,7 +298,8 @@ window.addEventListener("DOMContentLoaded",function(){
   const branchements={
     bExemple:"patch",  bExemple2:"patch",
     bExempleIfa:"ifa", bExempleIfa2:"ifa",
-    bExempleReseau:"reseau", bExempleReseau2:"reseau"
+    bExempleReseau:"reseau", bExempleReseau2:"reseau",
+    bExemplePorts:"reseauPorts", bExemplePorts2:"reseauPorts"
   };
   Object.keys(branchements).forEach(function(id){
     const b=document.getElementById(id);

@@ -22,7 +22,7 @@
   border-bottom-width:2px;border-radius:3px;padding:0 4px;color:#fff}
 .tuto-num{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--yellow);margin-bottom:4px}
 .tuto-fin{margin-top:8px!important;font-size:12px;color:var(--txt-dim)!important}
-.tuto-pied{display:flex;align-items:center;gap:8px;margin-top:12px}
+.tuto-pied{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .tuto-pied .tb:first-of-type{margin-left:auto}
 .tuto-points{display:flex;gap:4px}
 .tuto-points i{width:6px;height:6px;border-radius:50%;background:var(--border2)}
