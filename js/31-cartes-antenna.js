@@ -565,13 +565,16 @@ const CARTES_ANTENNA = (function(){
   return { CHAMPS, resoudre, controles };
 })();
 
-/* Les contrôles dans la page : le texte même d'antenna_lire audit, ce que Claude lit, l'utilisateur le voit. */
-function antAuditAfficher(){
+/* Les contrôles dans la page : le texte même d'antenna_lire audit, ce que Claude lit, l'utilisateur le voit.
+   Un second clic les referme ; les rouvrir les relit. */
+function antAuditBasculer(){
   const sortie = document.getElementById("auditResultat");
-  sortie.textContent = LECTURE_ANTENNA.audit().join("\n");   // textContent : des noms viennent du fichier
-  sortie.hidden = false;
+  if(sortie.hidden) sortie.textContent = LECTURE_ANTENNA.audit().join("\n");   // textContent : des noms viennent du fichier
+  sortie.hidden = !sortie.hidden;
+  const b = document.getElementById("bAudit");
+  if(b){ b.classList.toggle("on", !sortie.hidden); b.setAttribute("aria-expanded", String(!sortie.hidden)); }
 }
 window.addEventListener("DOMContentLoaded", function(){
   const b = document.getElementById("bAudit");
-  if(b) b.onclick = antAuditAfficher;
+  if(b) b.onclick = antAuditBasculer;
 });

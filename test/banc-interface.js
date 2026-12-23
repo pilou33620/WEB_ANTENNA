@@ -3307,7 +3307,9 @@ console.log("10. Le canal de pilotage");
       {
         const sortie={hidden:true, textContent:""}, docG=global.document;
         global.document=Object.assign({},docG,{getElementById:id=>id==="auditResultat"?sortie:null});
-        try{ antAuditAfficher(); }finally{ global.document=docG; }
+        let referme=false;
+        try{ antAuditBasculer(); antAuditBasculer(); referme=sortie.hidden; antAuditBasculer(); }finally{ global.document=docG; }
+        verifie("#bAudit : un second clic referme les controles", referme);
         verifie("#bAudit montre ce que lit antenna_lire audit", !sortie.hidden&&(await lire({quoi:"audit"})).endsWith(sortie.textContent)&&sortie.textContent.length>0);
         verifie("#bAudit est dans la page", /id="bAudit"/.test(fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8")));
       }
