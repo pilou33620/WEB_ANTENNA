@@ -152,6 +152,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── workspace.css       les panneaux détachables
 │   ├── antenne.css         ce que cet outil ajoute
 │   ├── rapport.css         le rapport d'ingénierie
+│   ├── interface.css       l'interface simple du mode expert
 │   ├── tuto.css            le mode tuto
 │   ├── telephone.css       la disposition sur petit écran (copie de WEB_CAO)
 │   └── pilote.css          le panneau « Claude » (copie de web_suite/lanceur)
@@ -195,6 +196,7 @@ données ») : une mise à jour n'y touche pas.
 │   ├── 47-smith.js         l'abaque de Smith et le réseau d'adaptation (L, Pi, T ; valeurs E24 ; curseurs en direct)
 │   ├── 48-radar.js         le repérage des points d'alimentation : connecteurs RF, points de test, passifs en bout de ligne
 │   ├── 49-progression.js   la progression à deux niveaux : l'ensemble (recherche, balayage, tableau S, campagne) et la simulation en cours
+│   ├── 56-interface.js     l'interface simple du mode expert : les mêmes commandes, rangées autrement (menus, sections, résumé)
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
 │   ├── pilote.js, pilote-antenna.js  le canal de pilotage côté page (copie de web_suite), et son branchement ici
@@ -220,6 +222,7 @@ données ») : une mise à jour n'y touche pas.
 │   │   banc-salve.js, banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique et ses salves, fichier par fichier
 │   │   banc-modeles.js, banc-reference.js  les modèles de la courbe et du choix, les antennes de référence et Richardson
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
+│   │   banc-interface-simple.js  rien de l'interface classique ne manque dans la simple
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
 │   ├── banc-port-points.js  le port en deux points, le via isolé, la mesure et l'impédance d'une ligne coplanaire
 │   ├── banc-interface.js   ports, balayage, unités, liste des réglages, audit, classification nets, robustesse
@@ -1768,6 +1771,24 @@ Une décision explicite l'emporte sur une supposition.
 
 Ouvrir un fichier fait sortir du mode : un dessin et une carte réelle ne
 cohabitent pas, et le premier coup de crayon effacerait la seconde.
+
+## L'interface du mode expert — simple ou classique
+
+Le mode expert s'ouvre sur l'interface **simple** :
+
+- **en haut**, trois menus : Fichier, Exemples, Outils ;
+- **à gauche**, les réglages en sections, dans l'ordre : Antenne, Réseau d'antennes (dès deux
+  ports), Fréquence et port, Carte et boîtier, Calcul. Les réglages rares sont derrière
+  « Réglages avancés », les textes d'aide derrière « Afficher les explications » ;
+- **au centre**, les vues (2D, 3D, Lobe, Coupe, Maillage, Champs E / H) et « Lancer le calcul » ;
+- **à droite**, l'essentiel du résultat. « Toutes les courbes » ouvre la vue complète.
+
+**Rien n'est supprimé** : ce sont les mêmes boutons et les mêmes panneaux, déplacés. Ceux qu'on ne
+voit pas (couches, nets, composants, journal…) s'ouvrent par « Espace de travail ».
+**Outils › Interface classique** remet la page comme avant ; le choix est retenu, et chaque
+interface garde sa propre disposition. Sur téléphone, c'est toujours la classique.
+`node test/banc-interface-simple.js` vérifie que chaque bouton, chaque étape et chaque panneau
+garde une place : un bouton ajouté à la barre sans être rangé fait échouer ce test.
 
 ## La recherche automatique — un cahier des charges, une zone, vingt essais
 

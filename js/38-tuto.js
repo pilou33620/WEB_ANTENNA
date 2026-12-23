@@ -31,11 +31,11 @@
      faire:()=>typeof exPoser==="function"&&exPoser("patch")},
     {sel:".vues",titre:"2D, 3D, maillage",
      texte:"La 2D pour désigner le cuivre, la <b>3D</b> pour voir le modèle qui part au solveur, <b>Maillage</b> pour les lignes FDTD et leurs coupes."},
-    {sel:'[data-pnl="assistant"]',titre:"L'assistant",
-     texte:"Sept étapes, de la carte au modèle : le cuivre, l'empilage, ce qui l'entoure, la bande, les ports, la boîte d'air, le calcul. Tout ce qu'il complète est écrit et chiffré."},
+    {sel:'[data-pnl="assistant"]',titre:"Les réglages",
+     texte:"De la carte au modèle, dans l'ordre : le cuivre, l'empilage, ce qui l'entoure, la bande, les ports, la boîte d'air, le calcul. Tout ce qu'il complète est écrit et chiffré."},
     {sel:"#assistantCorps",titre:"Le calcul",
      texte:"L'exemple s'arrête sur la dernière étape : arrêt, champ lointain, et ce que la simulation va coûter — cellules, mémoire, durée attendue."},
-    {sel:'[data-pnl="conception"]',titre:"Conception",
+    {sel:"#conceptionCorps",titre:"Conception",
      texte:"Retoucher le dessin, changer de gabarit ou de fréquence cible : le modèle suit."},
     {sel:"#bLancer",titre:"Lancer",
      texte:"openEMS calcule sur le serveur ; la progression s'affiche dans la barre, <b>Stop</b> arrête sans fermer l'outil."},
@@ -66,6 +66,12 @@
 
   const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0;};
 
+  /* Rangé dans un menu ou une section fermés (56-interface.js) : on montre ce qui les ouvre. */
+  const trouver=sel=>{
+    const e=document.querySelector(sel), r=e&&!visible(e)&&e.closest(".uiMenu,.uiSec");
+    return r?r.querySelector("button"):e;
+  };
+
   /* Pose la bulle près du rectangle r : dessous, dessus, à droite, à gauche,
      sinon dedans (canevas, grands panneaux). */
   function placer(b,r){
@@ -89,7 +95,7 @@
   }
   function afficher(){
     const e=etapes[i], dernier=i===etapes.length-1;
-    const cible=e.sel&&document.querySelector(e.sel);
+    const cible=e.sel&&trouver(e.sel);
     const r=visible(cible)?cible.getBoundingClientRect():null;
     calque.hidden=!!r; spot.hidden=!r;
     if(r)Object.assign(spot.style,{left:r.left-4+"px",top:r.top-4+"px",width:r.width+8+"px",height:r.height+8+"px"});
@@ -141,7 +147,7 @@
   // ponytail: sondage toutes les 0,5 s (panneaux qui bougent, accueil qui disparaît) ; observer le DOM si ça coûte
   function reposer(){
     for(const {p,e} of pastilles){
-      const c=document.querySelector(e.sel);
+      const c=trouver(e.sel);
       p.hidden=!actif||i>=0||!visible(c);
       if(p.hidden)continue;
       const r=c.getBoundingClientRect();

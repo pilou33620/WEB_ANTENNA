@@ -1203,8 +1203,8 @@ function antFfDessiner(c,W,H,nf){
   tracer(antFfChamp(nf));
   if(nf.compare)tracer(nf.compare,true);     // la simulation avec retards (29-tableau-s.js)
 
-  // Le rayon de lecture : sous la souris, sinon à l'angle réglé
-  {
+  // Le rayon de lecture : sous la souris, sinon à l'angle réglé (sans objet sur la vignette de 56-interface.js)
+  if(!ANT_COURBE_ETAT.vignette){
     const angleDeg=antFfTheta();
     const tRad=angleDeg*Math.PI/180;
 

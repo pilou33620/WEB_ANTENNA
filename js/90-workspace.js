@@ -44,7 +44,7 @@ if(typeof WS_CONFIG!=="object"||!WS_CONFIG||!WS_CONFIG.key||!WS_CONFIG.layout)
   throw new Error("workspace.js : WS_CONFIG manquant ou incomplet "+
                   "(clés attendues : key, layout).");
 
-const WS_KEY=WS_CONFIG.key;
+let WS_KEY=WS_CONFIG.key;                     /* js/56-interface.js en a une par interface */
 const WS_DOCKS=["dockL","dockR","dockB"];
 const WS_MIN_DOCK=150, WS_MIN_PNL=64, WS_MIN_FW=210, WS_MIN_FH=130, WS_EDGE=74;
 
@@ -77,18 +77,17 @@ let WS=wsDefault();
    l'utilisateur courant (commun/profils.js), sous une section nommée d'après
    la clé de l'éditeur. Sans ce module — page ouverte seule, essai isolé — on
    retombe sur le stockage local nu, comme avant les profils. */
-const WS_SECTION="espace:"+WS_KEY;
 function wsSave(){
   // le mode client (js/46-client.js) a sa disposition à lui, tenue en mémoire : celle de l'expert n'est pas écrasée
   if(document.body.classList.contains("client"))return;
   // un panneau que Claude a seulement montré (pilote-antenna.js) s'enregistre tel qu'il était
   const d=typeof piloteAntennaDisposition==="function"?piloteAntennaDisposition(WS):WS;
-  if(typeof profEcrire==="function"){profEcrire(WS_SECTION,d);return;}
+  if(typeof profEcrire==="function"){profEcrire("espace:"+WS_KEY,d);return;}
   try{localStorage.setItem(WS_KEY,JSON.stringify(d));}catch(e){}
 }
 function wsLoad(){
   let d=null;
-  if(typeof profLire==="function")d=profLire(WS_SECTION);
+  if(typeof profLire==="function")d=profLire("espace:"+WS_KEY);
   if(!d){
     /* Héritage : la disposition d'avant les profils. Elle sert une dernière
        fois — au premier enregistrement, elle sera écrite dans le profil. */

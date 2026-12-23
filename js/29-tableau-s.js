@@ -472,9 +472,10 @@ function antTsLectureNom(){ return ANT_TS_LECTURE?"⏸ Arrêter":"▶ Balayer le
 function antTsCombiLier(box){
   const ts=antTs(), txt=box.querySelectorAll("#tsCombiTxt")[0];
   if(!ts||!txt){ ANT_TS_LECTURE=false; return; }
-  const ch=antTsChamps(ts), q=s=>box.querySelector(s);
+  /* le bloc lui-même, et non `box` : l'interface simple (56-interface.js) le range ailleurs */
+  const ch=antTsChamps(ts), bloc=(txt.closest&&txt.closest(".tsCombi"))||box, q=s=>bloc.querySelector(s);
   const maj=function(){
-    box.querySelectorAll("[data-tsphase]").forEach(function(r){
+    bloc.querySelectorAll("[data-tsphase]").forEach(function(r){
       const i=+r.dataset.tsphase;
       r.value=+ANT_TS_PHASES[i]||0;
       q('[data-tsphasetxt="'+i+'"]').textContent=r.value+"°";
@@ -483,7 +484,7 @@ function antTsCombiLier(box){
     if(ch.manque)return;
     q("#tsVise").value=ANT_TS_VISE.theta; q("#tsViseTxt").textContent=ANT_TS_VISE.theta+"°";
     q("#bTsLecture").textContent=antTsLectureNom();
-    if(ANT_ONGLET==="ff")antCourbeDessiner();
+    if(ANT_ONGLET==="ff"||(typeof UI!=="undefined"&&UI.on))antCourbeDessiner();      // l'interface simple montre toujours le diagramme
   };
   /* La vue 3D reconstruit toute sa scène : au relâchement, pas à chaque pas. */
   const pose=function(){
@@ -501,11 +502,11 @@ function antTsCombiLier(box){
     }
     maj();
   };
-  box.querySelectorAll("[data-tsphase]").forEach(function(r){
+  bloc.querySelectorAll("[data-tsphase]").forEach(function(r){
     r.oninput=function(){ ANT_TS_PHASES[+r.dataset.tsphase]=+r.value; phases(); };
     r.onchange=pose;
   });
-  box.querySelectorAll("[data-tspreset]").forEach(function(b){
+  bloc.querySelectorAll("[data-tspreset]").forEach(function(b){
     b.onclick=function(){ ANT_TS_PHASES=ts.ports.map((p,i)=>i*(+b.dataset.tspreset)); phases(); pose(); };
   });
   if(ch.manque)return;

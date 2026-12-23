@@ -1,0 +1,104 @@
+/* =============================================================================
+   Antenne openEMS — l'interface simple (js/56-interface.js)
+   Tout est sous `body.simple` : l'interface classique n'en voit rien.
+   ============================================================================= */
+body.tel #bInterface{display:none}
+
+/* ---------- le haut ---------- */
+body.simple>header .tools{flex:1}
+body.simple>header .tools>.sep,body.simple>header .brand span{display:none}
+body.simple #uiHaut{display:flex;gap:6px}
+body.simple #bWs{margin-left:auto;margin-right:26px}
+body.simple button.tb:not(.mini){min-height:34px;font-size:13px}
+.uiMenu{position:relative}
+.uiListe{position:absolute;top:calc(100% + 5px);left:0;z-index:60;display:flex;flex-direction:column;gap:2px;min-width:230px;
+  padding:6px;background:var(--panel2);border:1px solid var(--border2);border-radius:7px;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.uiListe[hidden]{display:none}
+.uiListe button.tb{width:100%;background:transparent;border-color:transparent}
+.uiListe button.tb:hover:not(:disabled){background:#26292f}
+.uiListe button.tb.on{background:var(--blue-deep)}
+.uiListe kbd{margin-left:auto}
+
+/* ---------- la barre de la vue ---------- */
+#uiBarre{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none;padding:7px 10px;background:var(--panel);
+  border-bottom:1px solid var(--border)}
+#uiBarre .vues{position:static;background:none;border:0;padding:0;max-width:100%}
+#uiBarre .vues>.vb{font-family:var(--ui);font-size:13px;letter-spacing:0;min-height:32px;padding:4px 10px;border-color:var(--border2)}
+#uiBarre .vues>.vsep{display:none}
+#uiLancer{display:flex;align-items:center;gap:8px;margin-left:auto}
+#uiBarre .sim-prog-track{width:56px}
+#uiBarre .sim-header-prog{padding:4px 8px}
+#uiDuree{font-size:13px;color:var(--txt-dim);white-space:nowrap}
+#uiDuree.ko{color:var(--red)}
+body.simple #bLancer:not(:disabled){background:var(--blue-deep);border-color:var(--blue);color:#fff}
+body.simple #bLancer{font-weight:600;padding:6px 18px}
+/* pendant un calcul, la progression et « Stop » prennent la place du bouton */
+#uiBarre #bArreter[style*="inline-flex"]~#bLancer{display:none}
+body.simple #vueHint{position:absolute;top:8px;left:10px;z-index:4;max-width:calc(100% - 20px);pointer-events:none;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- les réglages ---------- */
+body.simple #etapes{display:none}
+#uiReglages{padding:0 0 10px;flex:1 1 60%;min-height:160px}
+#uiReglages .uiAide{padding:9px 14px;color:var(--txt-dim)}
+.uiSec{border-top:1px solid var(--border)}
+.uiSec[hidden],.uiFond[hidden],#uiDessin[hidden],#assistantCorps[hidden]{display:none}
+.uiTete{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;width:100%;min-height:52px;padding:9px 14px;background:none;border:0;
+  color:var(--txt);font-family:var(--ui);text-align:left;cursor:pointer}
+.uiTete:hover{background:var(--panel2)}
+.uiTete b{flex:1;font-size:14px;font-weight:600}
+.uiTete::after{content:"+";order:1;color:var(--txt-dim);font-size:17px;line-height:1}
+.uiSec.on .uiTete::after{content:"−"}
+.uiDit{order:2;flex:0 0 100%;font-size:12.5px;color:var(--txt-dim)}
+.uiSec.aFaire .uiTete b::after{content:" · à compléter";color:var(--yellow);font-weight:400;font-size:12.5px}
+.uiFond{padding:0 14px 14px}
+.uiOnglets{display:flex;gap:6px;margin-bottom:12px}
+.uiOnglets .tb{flex:1;justify-content:center;padding:6px 4px;font-size:12.5px!important}
+.uiPlus{width:100%;white-space:normal!important;text-align:left}
+#uiReglages #assistantCorps,#uiReglages #conceptionCorps{display:flex;flex-direction:column;padding:0;min-height:0;overflow:visible}
+#uiReglages #assistantCorps[hidden]{display:none}
+#uiReglages :is(#assistantCorps,#conceptionCorps)>*{flex:none;min-width:0;max-width:100%}
+/* les réglages avancés viennent après les autres, là où est leur bouton */
+#uiReglages .uiAv{order:1}
+#uiReglages :is(#assistantCorps,#conceptionCorps):not(.avOuvert)>.uiAv{display:none}
+#uiReglages #conceptionBarre{padding:8px 0;background:none;border:0}
+#uiReglages .ligne{padding-left:0;padding-right:0}
+#uiReglages :is(.champ>label,.champ.pt label,.champ .ligne label,.cotes-motif label,.objet .ligne label){text-transform:none;letter-spacing:0;font-size:12.5px;color:#b3b8c1}
+#uiReglages :is(input[type=text],input[type=number],select){font-size:13px;min-height:32px}
+#uiReglages :is(.ck,.rd){font-size:13px}
+#uiReglages table.empilage select[data-lt-role]{min-width:0;padding:3px 2px}
+#uiReglages table.empilage td{padding-left:2px;padding-right:2px}
+#uiReglages table.empilage.coupe td,#uiReglages table.empilage.coupe th{white-space:normal;letter-spacing:0}
+#uiReglages :has(>table.empilage){overflow-x:auto}      /* un tableau trop large défile seul, pas la colonne */
+#uiReseau #uiReseauDit{margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--txt-dim)}
+#uiCombi .tsCombi label{display:flex;align-items:center;gap:8px;width:100%;font-size:13px}
+#uiCombi .tsCombi input[type=range]{flex:1;width:auto;min-width:0}
+#uiCombi .tsCombi .tb{min-height:32px;font-size:12.5px;white-space:normal}
+
+/* Sans « Afficher les explications » : le texte d'aide se cache, il reste au survol des champs. Ce qui
+   guide un geste (poser le port, enregistrer les champs) et ce qui dépend du modèle restent. */
+.sansAide #uiReglages :is(.intro,.motif-fiche>.note:not(.alerte),#assistantCorps>.note:not(.alerte)),
+.sansAide #uiReglages label:not(:has(#antDump))>small,
+.sansAide #uiReglages #assistantCorps>.champ:not(:has(#bPosePort))>.note:not([id]):not(.alerte){display:none}
+
+/* ---------- les résultats ---------- */
+body.simple :is(#dockL,#dockR)>.pnl #resultats,
+body.simple :is(#dockB,#floatLayer) #uiResume{display:none}
+#uiResume{padding:14px}
+#uiRetour{display:none;align-self:flex-start;flex:none;margin:10px 12px 0}
+body.simple .pnl.maximized #uiRetour{display:inline-flex}
+.uiGros{font-size:30px;font-weight:600;line-height:1.15}
+.uiGros.ko{color:var(--red);font-size:22px}
+.uiNote{margin:4px 0 12px;font-size:13px;line-height:1.5;color:var(--txt-dim)}
+#uiResume .avis{margin-bottom:12px}
+#uiResume .av.info{display:none}                 /* lus dans « Toutes les courbes » */
+.uiMini{display:block;width:100%;margin:0 0 12px;padding:0;background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  color:var(--txt-dim);font-family:var(--ui);font-size:12.5px;text-align:left;cursor:pointer;overflow:hidden}
+.uiMini:hover{border-color:var(--blue)}
+.uiMini span{display:block;padding:6px 10px 2px}
+.uiMini canvas{display:block}
+.uiCles{margin-bottom:12px}
+.uiCles div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:13px}
+.uiCles span{color:var(--txt-dim)}
+.uiActes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.uiActes .tb{justify-content:center;white-space:normal}
