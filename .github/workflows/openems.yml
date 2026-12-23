@@ -1,8 +1,8 @@
 name: openEMS (moteur rapide)
 
 # openEMS n'est pas publie avec son moteur --engine=cpu : on le compile a la version de
-# scripts/openems_version.txt, on l'essaye, on le publie dans la publication « openems ». L'outil l'y
-# prend a son demarrage (scripts/openems_windows.cmd, scripts/openems_mac.sh maj). Recette de Windows :
+# scripts/openems_version.txt, on l'essaye, on le publie dans la publication « openems ». L'y prennent
+# scripts/openems_mac.sh maj (au demarrage) et scripts/openems_windows.cmd (a la demande). Recette de Windows :
 # windows-package.yml d'openEMS-Project, sans les cartes graphiques, Qt ni Python.
 on:
   push:

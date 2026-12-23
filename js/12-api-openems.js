@@ -84,8 +84,8 @@ async function oeEtat(){
   return ANT.etatServeur;
 }
 
-/* Les mises à jour faites au démarrage, dites une fois : l'outil (git pull) et openEMS
-   (scripts/openems_windows.cmd, openems_mac.sh), dont on retient la dernière version vue. */
+/* Les mises à jour faites, dites une fois : l'outil (git pull) et openEMS (scripts/openems_mac.sh au
+   démarrage, openems_windows.cmd à la demande), dont on retient la dernière version vue. */
 function oeAnnoncerMaj(e){
   const dit=[], v=(e.solveur||{}).version;
   try{

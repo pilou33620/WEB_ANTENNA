@@ -2773,8 +2773,10 @@ Les versions de développement d'openEMS (après la 0.37.0) ont un moteur `--eng
 plus rapide. L'outil le reconnaît au démarrage : la case « Moteur rapide d'openEMS », sous les fils de
 calcul, devient cochable. Elle est décochée par défaut et reste grisée avec un openEMS qui ne l'a pas.
 
-**L'outil l'installe tout seul** sous Windows et sur Mac Apple Silicon : à chaque démarrage par
-`demarrer_WEB_ANTENNA`, il compare `openEMS/version.txt` à `scripts/openems_version.txt`, annonce la
+**Sur Mac Apple Silicon, l'outil l'installe tout seul** à chaque démarrage par `demarrer_WEB_ANTENNA`.
+**Sous Windows, c'est à la demande** : fermer l'outil et double-cliquer sur `scripts\openems_windows.cmd`
+(sur un poste d'entreprise, avec l'accord du service informatique : sa sécurité peut prendre ce
+téléchargement pour une attaque). Dans les deux cas, le script compare `openEMS/version.txt` à `scripts/openems_version.txt`, annonce la
 mise à jour, télécharge l'openEMS compilé par GitHub (publication « openems »,
 `.github/workflows/openems.yml`), vérifie qu'il démarre et le met dans `openEMS/`. Hors ligne ou en cas
 d'échec, celui du poste reste en place. L'ancien est gardé dans `openEMS-ancien-1/` ; pour y revenir,

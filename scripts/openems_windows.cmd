@@ -1,6 +1,7 @@
 @echo off
-rem L'openEMS de WEB_ANTENNA sous Windows, moteur rapide compris. binaires.cmd l'appelle a chaque
-rem demarrage ("auto") ; il se double-clique aussi, outil ferme.
+rem L'openEMS de WEB_ANTENNA sous Windows, moteur rapide compris. A double-cliquer, outil ferme :
+rem le demarrage ne l'appelle pas ("auto" = sans pause, pour la verification de GitHub).
+rem Poste d'entreprise : demander d'abord l'accord du service informatique.
 rem Si openEMS\version.txt n'est pas la version de scripts\openems_version.txt, il telecharge celle que
 rem GitHub a compilee (publication "openems", .github/workflows/openems.yml) et la met dans openEMS\.
 rem L'openEMS deja la n'est pas efface : il devient openEMS-ancien-1. Pour y revenir : supprimer
