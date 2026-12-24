@@ -1150,7 +1150,7 @@ Une piste isolée est donc résolue **pour rien** — c'est le cas courant, celu
 d'une ligne d'alimentation ou d'un brin d'IFA. Vingt pistes éparpillées se
 paient, et le budget décide : il est exprimé en **cellules × pas de temps**
 (la seule grandeur qui mesure vraiment le prix d'un maillage, et la seule qui
-ne dépende pas de la machine), plafonné à quatre fois le maillage de fond et à
+ne dépende pas de la machine), plafonné à cinq fois le maillage de fond et à
 un plafond absolu. Quand il mord, le pas fin **recule d'un cran à la fois** —
 trois cellules en travers au lieu de quatre — au lieu de renoncer, et
 l'assistant écrit ce qu'il a obtenu et ce qu'il aurait fallu.
@@ -1173,6 +1173,12 @@ plus fine du plan pèse quatre contre deux — un facteur 1,4 au plus, pour les
 trois cellules qui décrivent le champ sous le ruban. En dessous de ce plancher,
 c'est le z qui commanderait le pas de temps de tout le domaine : c'est
 exactement ce que faisait le vernis de 15 µm.
+
+**Au contact d'un brin étroit, la cellule verticale ne dépasse pas la moitié de
+sa largeur**, dans le substrat comme dans l'air au-dessus et au-dessous. Trois
+cellules dans 1,5 mm de FR-4 puis 1 mm d'air suffisent à un patch ; sous un
+méandre de 0,5 mm, elles décalaient la résonance de 2 % (2152 MHz, contre 2110
+avec des cellules de 0,25 mm). Un cuivre large ne reçoit aucune ligne de plus.
 
 ### Zéro est un bon état, et un mauvais affichage
 

@@ -1134,11 +1134,23 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
     // faisait le vernis de 15 microns.
     let plan = mini(_plus_petit(&mx), _plus_petit(&my));
     let plancher_z = if plan > 0.0 { plan / 2.0 } else { 0.0 };
+    // ET UNE CELLULE AU CONTACT DU CUIVRE PAS PLUS HAUTE QUE LA MOITIE DU BRIN, dessous comme
+    // dessus : le champ d'un ruban de 0,5 mm s'eteint a peu pres sur sa largeur, et l'air commencait
+    // par une cellule de 1,05 mm. Mesure sur un meandre de 0,5 mm, z seul change : 2152 MHz avec
+    // cette grille-la, 2110 a 0,25 mm. Deux pas du plan, c'est la moitie du brin quand le budget
+    // l'accorde ; un cuivre large (un patch) n'y gagne aucune ligne.
+    let contact = 2.0 * if fin > 0.0 { fin } else { res_die };
     let mut z_aff = Vec::new();
+    let (mut h, mut v) = (contact, 0.0);
+    while h < res_die {
+        v += h;
+        z_aff.extend([-v, z_haut + v]);
+        h *= GRADIENT_MAX;
+    }
     let sous_piste = ((CELLULES_PAR_SUBSTRAT as f64 / ou(f(&modele["resolution"]["detail"]["facteur"]), 1.0)).round() as i64).max(1);
     for d in liste(&modele["dielectriques"]) {
         let (ep, z0) = (f(&d["ep"]), f(&d["z0"]));
-        let mut n = ((ep / res_die).ceil() as i64).max(1);
+        let mut n = ((ep / mini(res_die, contact)).ceil() as i64).max(1);
         if plancher_z > 0.0 {
             n = n.max(sous_piste.min((ep / plancher_z) as i64));
         }
@@ -1811,6 +1823,7 @@ pub fn _estimation(mx: &[f64], my: &[f64], mz: &[f64], res_die: f64) -> Json {
 #[cfg(test)]
 mod essais_axe {
     use super::*;
+    use crate::json_depuis_texte;
 
     /// Un meandre de pistes de 0,4 mm sous une maille de plusieurs millimetres (essai rapide
     /// d'une recherche a 868 MHz) : chaque brin recoit sa ligne, un cuivre deja traverse non.
@@ -1896,5 +1909,21 @@ mod essais_axe {
         assert_eq!(_voir_vias(&cuivre, &[via(0.25, 0.45), via(30.0, -30.0)], &mut mx, &mut my), (1, 1));
         assert!(rayon_vu(&mx, &my, 0.25, 0.45, 0.15).is_some());
         assert!(mx.windows(2).chain(my.windows(2)).all(|w| w[0] < w[1]) && _plus_petit(&mx) > 0.2 && _plus_petit(&my) > 0.2);
+    }
+
+    /// Au contact d'un brin de 0,5 mm, des cellules de 0,25 mm en z ; sous un cuivre large, rien de plus.
+    #[test]
+    fn la_cellule_au_contact_du_cuivre_suit_sa_largeur() {
+        let cas = |n: &str| json_depuis_texte(&std::fs::read_to_string(format!("essais/cas/{n}.json")).unwrap()).unwrap();
+        let contact = |n: &str| {
+            let m = normaliser(&cas(n)).unwrap_or_else(|e| panic!("{}", e.message)).m;
+            let (z, h) = (reels(&m["maillage"]["z"]), f(&m["z_haut"]));
+            let i = _place(&z, h - 1e-6);
+            (z[i] - z[i - 1], z[i + 1] - z[i], f(&m["resolution"]["detail"]["fin"]))
+        };
+        let (sous, sur, fin) = contact("banc-0016"); // vingt pistes de 0,5 mm
+        assert!(fin > 0.0 && sous <= 2.0 * fin + 1e-9 && sur <= 2.0 * fin + 1e-9, "{sous} {sur} {fin}");
+        let (sous, sur, _) = contact("banc-0001"); // le patch : trois cellules, puis l'air
+        assert!(sous > 0.5 && sur > 0.5, "{sous} {sur}");
     }
 }

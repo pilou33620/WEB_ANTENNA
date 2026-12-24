@@ -184,11 +184,13 @@ pub const PROCHE_ANTENNE_MM: f64 = 2.0;
 // « multiplier la duree par cent » sans que personne l'ait demande.
 //
 // 5e11 cellules-pas, c'est environ six heures au debit suppose de 25 Mcps, et
-// quatre fois le fond. MESURE sur la carte d'essai qui reprend l'empilage
+// cinq fois le fond. MESURE sur la carte d'essai qui reprend l'empilage
 // d'antenna4c (quatre couches, 120 x 55 mm, 868 MHz) : le fond seul coute
 // 2,3e11 ; le budget laisse donc l'affinage doubler le prix, pas davantage.
+// Le relatif est passe de quatre a cinq le 24/12/2026, avec les cellules en z au contact du
+// cuivre : a quatre, elles faisaient reculer le plan de quatre a deux cellules par brin.
 pub const CELLULES_PAS_MAX: f64 = 5.0e11;
-pub const AFFINAGE_COUT_MAX: f64 = 4.0;
+pub const AFFINAGE_COUT_MAX: f64 = 5.0;
 // COMBIEN DE CELLULES EN Z DANS UN DIELECTRIQUE. Une seule ne represente pas le
 // champ qui se courbe sous une piste — et c'est ce champ-la qui fait
 // l'impedance de la ligne. Trois le font. C'est le nombre que ce module visait
