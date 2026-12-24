@@ -719,6 +719,12 @@ function rechBatir(box){
       '<button class="tb" data-rech-fermer>Fermer</button></div>';
 
   box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechClientAppliquer(); rechGarder(); rechRendre(); rechEffortSaisi(c.dataset.rech); });
+  // au clavier, sans attendre Entrée ; le délai laisse finir le nombre
+  let frappe=0;
+  box.querySelectorAll('[data-rech="essais"],[data-rech="finalistes"],[data-rech="budget_min"]').forEach(c=>c.oninput=()=>{
+    clearTimeout(frappe);
+    frappe=setTimeout(()=>{ if(c.value!==""&&!c.disabled)c.onchange(); }, 500);
+  });
   box.querySelectorAll("[data-rech-ignore]").forEach(c=>c.onchange=()=>{
     RECH.spec.client[c.dataset.rechIgnore].ignore=c.checked; rechClientAppliquer(); rechGarder(); rechRendre();
   });
@@ -759,9 +765,10 @@ function rechBatir(box){
   box.querySelector("[data-rech-fermer]").onclick=()=>{ rechZoneTraceFin(); box.hidden=true; rechZonePlacer(); rechZone3d(); };
 }
 
-/* Essais, finalistes ou temps changés : les deux autres suivent (rechEffortSuivre, 42-recherche.js). */
+/* Essais, finalistes ou temps changés : les deux autres suivent (rechEffortSuivre, 42-recherche.js).
+   Sans `cle` : l'étape s'ouvre (46-client.js). */
 function rechEffortSaisi(cle){
-  if(!/^(essais|finalistes|budget_min)$/.test(cle)||typeof rechEffortSuivre!=="function")return;
+  if((cle&&!/^(essais|finalistes|budget_min)$/.test(cle))||typeof rechEffortSuivre!=="function")return;
   RECH_UI.plan={cle:rechSignature(), texte:"Calcul du temps…"}; rechRendre();
   rechEffortSuivre(cle).then(t=>{
     if(t==null)return;
@@ -834,7 +841,7 @@ function rechRendre(){
   box.querySelector("[data-rech-cms]").hidden=!s.technos.includes("cms");
   box.querySelector("[data-rech-patch]").hidden=!s.technos.includes("patch");
   // ce que le budget a laissé (42-recherche.js l'écrit dans RECH.etat.plan)
-  box.querySelector("[data-rech-plan]").textContent=!court&&RECH_UI.plan&&RECH_UI.plan.cle===rechSignature()?RECH_UI.plan.texte:RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
+  box.querySelector("[data-rech-plan]").textContent=!court&&RECH_UI.plan&&RECH_UI.plan.cle===rechSignature()&&RECH_UI.plan.texte||RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
   box.querySelector("[data-rech-appr]").textContent=typeof apprEtat==="function"?apprEtat():"";
   box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
   box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";

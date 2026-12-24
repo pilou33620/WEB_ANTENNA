@@ -516,19 +516,22 @@ function rechDessinPose(){
 /* LA PART DU DEVIS QU'UN CALCUL CONSOMME VRAIMENT. Le devis du serveur est un plafond (tous les
    pas de `nmax`) ; l'énergie arrête presque toujours avant — mesuré : 20 à 70 % du devis. Chaque
    calcul fini de la recherche note sa part (durée/devis), gardée sur ce poste par phase ; elle
-   monte d'un coup et ne redescend que lentement : un plan trop optimiste dépasse le temps maxi.
-   rechPart(phase) la lit (1 tant que rien n'est mesuré), rechPart(phase, r) la met à jour.
+   monte plus vite qu'elle ne redescend : un plan trop optimiste dépasse le temps maxi. Elle ne monte
+   que de moitié : un seul calcul qui n'a pas convergé doublait la durée annoncée de tous les suivants.
+   rechPart(phase) la lit (RECH_PART tant que rien n'est mesuré : le haut de ce qui l'a été ailleurs),
+   rechPart(phase, r) la met à jour.
    LA CARTE RÉELLE A LA SIENNE (« reelle »). Elle était comptée à tout son devis : mesuré sur dix
    recherches, elle en consomme 18 à 33 %, comme une simulation complète (18 à 39 %) — et c'est
    elle qui faisait dire 19 min pour 7 et ne laissait qu'un finaliste. Tant qu'aucune
    vérification n'a tourné sur ce poste, elle prend la part des simulations complètes. */
-const RECH_CLE_PART="antenne.recherche.part";
+const RECH_CLE_PART="antenne.recherche.part", RECH_PART={rapide:0.7, complet:0.4, reelle:0.4};
 function rechPart(phase, r){
   let p={};
   try{ p=JSON.parse(localStorage.getItem(RECH_CLE_PART)||"{}")||{}; }catch(_){}
-  const vu=p[phase]>0&&p[phase]<=1, k=vu?p[phase]:1;
-  if(!(r>0))return !vu&&phase==="reelle"&&p.complet>0&&p.complet<=1?p.complet:k;
-  p[phase]=+Math.min(1, vu?Math.max(r, 0.7*k+0.3*r):r).toFixed(3);
+  const lu=x=>p[x]>0&&p[x]<=1?p[x]:0, k=lu(phase)||(phase==="reelle"&&lu("complet"))||RECH_PART[phase];
+  if(!(r>0))return k;
+  const q=Math.min(1, r);
+  p[phase]=+(q>k?(k+q)/2:0.7*k+0.3*q).toFixed(3);
   try{ localStorage.setItem(RECH_CLE_PART, JSON.stringify(p)); }catch(_){}
   return p[phase];
 }
@@ -601,7 +604,7 @@ function rechPlan(spec, n, moyR, moyC, reelle){
     p.reduit?"Temps maxi de "+rechDuree(budget)+" : le plan demandé ("+dit(n0, f0)+") prendrait ≈ "+rechDuree(cout(n0, f0))+
       " ; il est réduit à "+dit(n, nf)+duree+".":
     "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
-    (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés.":"");
+    (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"");
   return p;
 }
 
@@ -624,15 +627,17 @@ async function rechEffortDevis(){
   finally{ rechReelleRevenir(); }
   return RECH_C.devis;
 }
-/* `cle` : le champ changé. → le texte du plan, null si une saisie plus récente a pris le relais. */
+/* `cle` : le champ changé ; absent, à l'ouverture de l'étape : les réglages ne bougent que s'ils ne vont pas
+   ensemble, d'après le dernier changé. → le texte du plan, null si une saisie plus récente a pris le relais. */
 function rechEffortSuivre(cle){
   const n=RECH_C.nEffort=(RECH_C.nEffort||0)+1;
   return RECH_C.temps=(RECH_C.temps||Promise.resolve()).then(()=>n===RECH_C.nEffort?rechEffortCalculer(cle, n):null)
     .catch(e=>"Temps non calculé — "+String(e&&e.message||e).split("\n")[0]);
 }
 async function rechEffortCalculer(cle, n){
-  const s=RECH.spec;
-  if(RECH_C.enCours)return null;
+  const s=RECH.spec, ouverture=!cle;
+  if(RECH_C.enCours)return "";
+  if(ouverture)cle=RECH_C.menant||"essais"; else RECH_C.menant=cle;
   // les finalistes voulus, retrouvés quand le temps ou les essais remontent
   if(!RECH_C.finalistes||RECH_C.finalistes.pose!==s.finalistes)RECH_C.finalistes={voulus:s.finalistes};
   const voulus=RECH_C.finalistes.voulus;
@@ -640,12 +645,16 @@ async function rechEffortCalculer(cle, n){
   if(rechSpecErreurs().length)return "";
   const d=await rechEffortDevis();
   if(n!==RECH_C.nEffort)return null;
-  if(!d||!Object.keys(d.durees).length)return "Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
+  if(!d||!Object.keys(d.durees).length)return ouverture?"":"Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
   const plan=spec=>{
     const c=rechCandidats(d.carte, spec), m=rechMoyennes(c, d.durees);
     return rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true));
   };
-  if(!(s.budget_s>0))return plan(s).texte;
+  // le détail : un essai rapide dure des secondes, le total en minutes bouge à peine quand on en ajoute
+  const dire=p=>p.texte+" Détail : essais rapides ≈ "+rechDuree(p.rapide_s)+", finalistes ≈ "+rechDuree(p.complet_s)+
+    (p.reelle_s?", carte réelle ≈ "+rechDuree(p.reelle_s):"")+".";
+  const p0=plan(s);
+  if(!(s.budget_s>0)||(ouverture&&!p0.reduit&&!p0.depasse))return dire(p0);
   if(cle==="budget_min"){
     // les finalistes qui tiennent, puis les essais qui remplissent le temps restant ; le dernier tour
     // revérifie : moins d'essais, c'est un autre mélange de technos, donc une autre durée moyenne
@@ -657,7 +666,7 @@ async function rechEffortCalculer(cle, n){
     const p=plan(Object.assign({}, s, {budget_s:0}));
     if(p.total_s>0)s.budget_s=Math.ceil(p.total_s/60)*60;
   }
-  return plan(s).texte;
+  return dire(plan(s));
 }
 
 /* Le devis : le chiffrage et le plan qu'une recherche lancée maintenant suivrait. */
@@ -679,7 +688,7 @@ async function rechChiffrer(){
   const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
           texte:est.lignes.concat(plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
-                                  "technologie"+(rechPart("complet")<1?", corrigée de ce que les calculs précédents de ce poste ont réellement duré.":" au débit supposé du poste.")).join("\n")};
+                                  "technologie, corrigée de la part que ces calculs consomment d'ordinaire.").join("\n")};
 }
 
 /* campDuree arrondit à la minute : un essai rapide dure moins. */

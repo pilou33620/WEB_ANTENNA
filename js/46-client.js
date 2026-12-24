@@ -210,6 +210,9 @@ function cliRendre(){
   if(fini&&!CLI.fini&&CLI.etape===7){ CLI.etape=8; cliPanneaux(); }
   CLI.fini=fini;
   document.body.dataset.cli=CLI.etape;
+  // à l'étape 7, les essais, les finalistes et le temps affichés vont déjà ensemble ; ceux d'une
+  // recherche arrêtée restent les siens, sans quoi « Lancer » ne la reprendrait pas
+  if(CLI.etape===7&&!rechEnCours()&&!RECH_C.enCours&&et[5]==="faite"&&(!RECH_UI.plan||RECH_UI.plan.cle!==rechSignature())&&!rechInachevee())rechEffortSaisi();
   // la carte équivalente d'un essai rouvre le panneau de dessin : pas ici
   cliPanneau("conception", false);
   const haut='<div class="cliTete"><b>Recherche d\'antenne</b><button class="tb mini" data-cli-act="expert" '+

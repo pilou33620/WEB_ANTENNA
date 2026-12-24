@@ -32,7 +32,8 @@ global.window={addEventListener(t,f){ (ECOUTE[t]=ECOUTE[t]||[]).push(f); },
                confirm(){ nConfirm++; return CONFIRME; }};
 const SUIVI={innerHTML:""};
 global.document={getElementById(id){ return id==="rechSuivi"?SUIVI:null; }};
-const STOCK={}; let QUOTA=Infinity;
+const PART1=JSON.stringify({rapide:1, complet:1, reelle:1});      // tout le devis : les durées des plans se comptent de tête
+const STOCK={"antenne.recherche.part":PART1}; let QUOTA=Infinity;
 global.localStorage={getItem(k){ return k in STOCK?STOCK[k]:null; },
                      setItem(k,v){ if(v.length>QUOTA)throw new Error("QuotaExceededError"); STOCK[k]=String(v); }};
 global.V={unite:"mm", modele:null, fichier:"client.xml"};
@@ -400,7 +401,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   { /* ESSAIS, FINALISTES, TEMPS : 30 s l'essai rapide, 60 s le complet, chiffrés juste au-dessus */
     const s=RECH.spec, n0=nPrepare, vu=()=>[s.essais, s.finalistes, s.budget_s].join();
     s.budget_s=900; s.essais=10; let t=await rechEffortSuivre("essais");
-    verifie("20 → 10 essais : le temps descend à 10 min, rien n'est réduit", vu()==="10,5,600"&&/suffit : 10 essai/.test(t), vu()+" "+t);
+    verifie("20 → 10 essais : le temps descend à 10 min, rien n'est réduit", vu()==="10,5,600"&&/suffit : 10 essai/.test(t)&&/essais rapides ≈ 5 min, finalistes ≈ 5 min\.$/.test(t), vu()+" "+t);
     s.finalistes=8; await rechEffortSuivre("finalistes");
     verifie("5 → 8 finalistes : 13 min", vu()==="10,8,780", vu());
     s.budget_s=1800; await rechEffortSuivre("budget_min");
@@ -419,6 +420,10 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("deux saisies de suite : la dernière décide", await a===null&&vu()==="44,8,1800", vu());
     s.f1-=1e6; t=await rechEffortSuivre("essais"); s.f1+=1e6;
     verifie("bande changée, écran à perdre : rien n'est posé d'office, « Chiffrer » est demandé", /Chiffrer/.test(t)&&nPrepare===n0&&vu()==="44,8,1800", t);
+    Object.assign(s, {essais:20, finalistes:5, budget_s:300}); RECH_C.menant=null; await rechEffortSuivre();
+    verifie("ouverture, 20 essais en 5 min : ils ne vont pas ensemble, le temps suit (15 min)", vu()==="20,5,900", vu());
+    s.budget_s=3600; await rechEffortSuivre();
+    verifie("ouverture, temps large : rien ne bouge", vu()==="20,5,3600", vu());
     Object.assign(s, {essais:20, finalistes:5, budget_s:0});
   }
   global.rechSpecErreurs=()=>["la zone ne touche aucun bord"];
@@ -709,12 +714,13 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   p=rechPlan(B(900),20,30,60,240);
   verifie("la vérification réelle donnée en secondes (devis complet non corrigé) : 240 s → 12 essais, 900 s", p.essais===12&&p.finalistes===5&&p.reelle_s===240&&p.total_s===900, p.texte);
   delete STOCK["antenne.recherche.part"];
-  verifie("part du devis consommée : 1 tant que rien n'est mesuré, puis la première mesure", rechPart("complet")===1&&rechPart("complet",0.3)===0.3&&rechPart("complet")===0.3&&rechPart("rapide")===1);
-  verifie("… elle monte d'un coup (0,6), redescend lentement (0,7·0,6 + 0,3·0,2 = 0,48) et ne dépasse pas 1", rechPart("complet",0.6)===0.6&&rechPart("complet",0.2)===0.48&&rechPart("complet",3)===1);
-  delete STOCK["antenne.recherche.part"];
-  verifie("la carte réelle a sa part : celle des simulations complètes tant qu'aucune vérification n'a tourné, puis la sienne",
-          rechPart("reelle")===1&&rechPart("complet",0.3)===0.3&&rechPart("reelle")===0.3&&rechPart("reelle",0.2)===0.2&&rechPart("reelle")===0.2&&rechPart("complet")===0.3);
-  delete STOCK["antenne.recherche.part"];
+  verifie("part du devis consommée, rien de mesuré : 0,7 l'essai rapide, 0,4 le complet et la carte réelle",
+          rechPart("rapide")===0.7&&rechPart("complet")===0.4&&rechPart("reelle")===0.4);
+  verifie("… elle redescend lentement (0,7·0,4 + 0,3·0,2 = 0,34), monte de moitié (0,34 → 0,6 : 0,47), et un calcul hors norme compte pour 1 (0,735)",
+          rechPart("complet",0.2)===0.34&&rechPart("complet",0.6)===0.47&&rechPart("complet",3)===0.735&&rechPart("rapide")===0.7);
+  verifie("la carte réelle prend la part des simulations complètes tant qu'aucune vérification n'a tourné, puis la sienne",
+          rechPart("reelle")===0.735&&rechPart("reelle",0.2)===0.575&&rechPart("reelle")===0.575&&rechPart("complet")===0.735);
+  STOCK["antenne.recherche.part"]=PART1;
   p=rechPlan(B(900),20,30,60,false);
   verifie("900 s tout juste : rien n'est réduit, et c'est dit", p.essais===20&&p.finalistes===5&&p.reduit===false&&/suffit/.test(p.texte));
   p=rechPlan(B(400),20,30,200,false);
