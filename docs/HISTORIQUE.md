@@ -323,7 +323,7 @@ seul bord, les deux plans de l'exemple (50 × 50 mm) résonnaient entre eux : se
 2,61 GHz, arrêt au garde-fou. Le tour cousu l'efface : un seul creux, −21,4 dB à 2,45 GHz, sous −10 dB
 de 2,23 à 2,70 GHz, −40 dB atteints en 44 763 pas au lieu de 59 133. Il a fallu corriger aussi un défaut
 général : un via sans nœud de maillage dans son cercle était ignoré par openEMS sans un mot (9 sur 34
-ici, d'où un creux parasite à 2,65 GHz) ; `rayon_vu` (solveur/src/xml.rs) l'élargit jusqu'au nœud voisin,
+ici, d'où un creux parasite à 2,65 GHz) ; `rayon_vu` (modele/src/modele/maillage.rs) l'élargit jusqu'au nœud voisin,
 dans la limite de deux rayons. Le gabarit seul (carte de 30 mm) ne bouge pas : −11,7 dB à 2,49 GHz contre
 −11,9 dB à 2,50.
 

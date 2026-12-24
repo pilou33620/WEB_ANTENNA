@@ -74,18 +74,83 @@ fn etendue(poly: &Poly) -> Option<[f64; 4]> {
     Some([x0, x1, y0, y1])
 }
 
-/// Le plus petit cote du plus petit polygone de cuivre, dans le plan.
+/// Les largeurs de cuivre a juger, en x et en y : la boite du polygone, et celle de ses BRINS.
+/// Chacune en (largeur, etendue le long de l'autre axe).
 ///
-/// C'EST UNE APPROXIMATION, ET ELLE SE TROMPE TOUJOURS DU BON COTE. On prend
-/// le petit cote de la BOITE ENGLOBANTE de chaque polygone : pour un troncon
-/// de piste droit -- le cas courant, et celui qui compte -- c'est exactement
-/// sa largeur. Pour une piste coudee, la boite est plus grosse que la piste :
-/// la regle raffine alors MOINS qu'il ne faudrait, jamais plus. Une regle qui
-/// se tromperait dans l'autre sens ferait exploser le maillage sur une carte
-/// reelle sans que personne ne l'ait demande.
-fn _largeur_cuivre_min(cuivre: &[Bloc]) -> Option<f64> {
+/// UNE ANTENNE IMPORTEE ARRIVE SOUVENT EN UN SEUL POLYGONE -- un meandre, un F inverse --, et sa
+/// boite de 15 mm ne dit rien de ses brins de 0,5 mm : jugee sur la boite, elle ne recevait pas
+/// une bande fine, et chaque brin tenait sur UNE ligne. Mesure sur l'antenne d'une note
+/// d'application : resonance a 1852 MHz, contre 2152 pour le meme cuivre decoupe en rectangles.
+///
+/// Un brin est ce que coupe une droite entre deux aretes a peu pres perpendiculaires a elle, sur
+/// au moins la moitie de sa largeur (les barres d'un meandre serre ne sont pas plus longues que
+/// larges). Un rectangle rend sa boite, rien d'autre. LE CUIVRE DE MASSE SEULE N'EST JUGE QUE SUR
+/// SA BOITE : les etranglements d'un versement ne rayonnent pas, et il y en a des centaines.
+/// shortcut: les brins obliques d'un polygone mixte (droit et biais) ne sont pas vus ;
+/// `_affiner_biais` ne prend que les formes en biais pour plus de moitie.
+fn _largeurs(poly: &Poly) -> [Vec<(P, P)>; 2] {
+    let Some([x0, x1, y0, y1]) = etendue(poly) else { return Default::default() };
+    let mut out = [vec![((x0, x1), (y0, y1))], vec![((y0, y1), (x0, x1))]];
+    if poly.m && !poly.mixte {
+        return out;
+    }
+    for (axe, larges) in out.iter_mut().enumerate() {
+        // chaque point en (en travers, le long)
+        let c = |p: P| if axe == 0 { p } else { (p.1, p.0) };
+        let aretes: Vec<(P, P)> = std::iter::once(&poly.o).chain(&poly.t)
+            .flat_map(|r| (0..r.len()).map(move |k| (c(r[k]), c(r[(k + 1) % r.len()])))).collect();
+        let coupes = ensemble_trie(aretes.iter().map(|(p, _)| py::round(p.1, 6)));
+        let mut brins: Vec<(P, P)> = Vec::new();
+        for t in coupes.windows(2) {
+            let v = (t[0] + t[1]) / 2.0;
+            let mut bords: Vec<(f64, bool)> = aretes.iter().filter(|(p, q)| (p.1 > v) != (q.1 > v)).map(|(p, q)| {
+                let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+                (p.0 + (v - p.1) * dx / dy, dx.abs() <= 0.1 * dy.abs())
+            }).collect();
+            bords.sort_by(|p, q| croissant(&p.0, &q.0));
+            for b in bords.chunks_exact(2).filter(|b| b[0].1 && b[1].1 && b[1].0 - b[0].0 >= AXE_LARGEUR_MIN_MM) {
+                let l = (b[0].0, b[1].0);
+                match brins.iter_mut().rev().find(|(m, e)| e.1 == t[0] && (m.0 - l.0).abs() + (m.1 - l.1).abs() < 1e-6) {
+                    Some((_, e)) => e.1 = t[1],
+                    None => brins.push((l, (t[0], t[1]))),
+                }
+            }
+        }
+        larges.extend(brins.into_iter().filter(|(l, e)| e.1 - e.0 >= (l.1 - l.0) / 2.0));
+    }
+    out
+}
+
+/// Cette boite (en x, en y) est-elle a moins de PROCHE_ANTENNE_MM du cuivre d'antenne ? Toujours
+/// oui quand rien ne distingue l'antenne de la masse.
+fn _pres_antenne(cuivre: &[Bloc]) -> impl Fn(P, P) -> bool {
+    let antenne: Vec<[f64; 4]> = cuivre.iter().flat_map(|b| &b.polys).filter(|p| !p.m && !p.mixte).map(|p| _boite_pts(&p.o)).collect();
+    let d = PROCHE_ANTENNE_MM;
+    move |x, y| antenne.is_empty()
+        || antenne.iter().any(|v| x.0 <= v[2] + d && x.1 >= v[0] - d && y.0 <= v[3] + d && y.1 >= v[1] - d)
+}
+
+/// Les largeurs qui commandent la maille, polygone par polygone, en x et en y : celles de
+/// l'antenne, et celles de la masse a moins de PROCHE_ANTENNE_MM d'elle.
+///
+/// UN COPEAU DE MASSE A L'AUTRE BOUT DE LA CARTE NE DOIT PAS DECIDER DE LA MAILLE DE L'ANTENNE.
+/// Mesure sur une carte reelle : un fragment de 0,15 mm, a 15 mm de l'antenne, fixait le pas fin ;
+/// le budget reculait jusqu'a 0,24 mm, soit deux cellules sur des brins de 0,5. Ce cuivre-la reste
+/// dans le calcul (`_axer_cuivre` lui garde sa ligne). JUGE BRIN PAR BRIN : une masse qui a avale
+/// un morceau d'antenne couvre toute la carte. Sans cuivre d'antenne distinct, tout compte.
+fn _a_resoudre(cuivre: &[Bloc]) -> Vec<[Vec<P>; 2]> {
+    let proche = _pres_antenne(cuivre);
+    cuivre.iter().flat_map(|b| &b.polys).map(|p| {
+        let [lx, ly] = _largeurs(p);
+        [lx.into_iter().filter(|(x, y)| proche(*x, *y)).map(|(x, _)| x).collect(),
+         ly.into_iter().filter(|(y, x)| proche(*x, *y)).map(|(y, _)| y).collect()]
+    }).collect()
+}
+
+/// La plus petite largeur de cuivre, dans le plan (voir `_largeurs`).
+fn _largeur_cuivre_min(cuivre: &[[Vec<P>; 2]]) -> Option<f64> {
     let mut petit: Option<f64> = None;
-    for poly in cuivre.iter().flat_map(|b| &b.polys) {
+    for poly in cuivre {
         // LE CONTOUR SEUL, ET PAS LES DECOUPES. Compter aussi les fentes
         // serait defendable — une encoche etroite porte du champ — mais
         // mesure faite sur l'exemple, cela divise encore le pas par 1,25
@@ -94,10 +159,13 @@ fn _largeur_cuivre_min(cuivre: &[Bloc]) -> Option<f64> {
         // rayonnant (antenne a fente, patch a fente couplee) demande donc
         // encore un pas saisi a la main ; c'est dit ici plutot que
         // decouvert apres coup.
-        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
-        let cote = mini(x1 - x0, y1 - y0);
-        if cote > 1e-9 && petit.is_none_or(|m| cote < m) {
-            petit = Some(cote);
+        let [lx, ly] = poly;
+        // un cuivre aplati n'a pas de largeur
+        if lx.iter().chain(ly).any(|(a, b)| b - a <= 1e-9) {
+            continue;
+        }
+        for (a, b) in lx.iter().chain(ly) {
+            petit = Some(petit.map_or(b - a, |m| mini(m, b - a)));
         }
     }
     petit
@@ -125,7 +193,7 @@ pub(super) fn _resolution(bande: &Json, er_max: f64, cuivre: &[Bloc], boite_cu: 
     let res_lam = lam_air / (CELLULES_PAR_LAMBDA * maxi(1.0, er_max).sqrt());
 
     let mut res_die = res_lam;
-    let largeur = _largeur_cuivre_min(cuivre);
+    let largeur = _largeur_cuivre_min(&_a_resoudre(cuivre));
     // Le fond suit le cuivre, mais pas plus bas que `fond_min` : au-dela, ce
     // sont les bandes fines de `_mailler` qui resolvent la piste, en travers
     // d'elle seule. Voir FOND_DIVISEUR_MAX.
@@ -449,16 +517,12 @@ pub(super) struct Bandes {
 /// donne deux bandes. C'est correct et c'est rarement ce qu'on veut payer : le
 /// budget s'en charge, et une bande plus mince que le pas fin retenu est
 /// abandonnee (voir `_maillage`).
-fn _bandes_fines(cuivre: &[Bloc], seuil: f64) -> Bandes {
+fn _bandes_fines(cuivre: &[[Vec<P>; 2]], seuil: f64) -> Bandes {
     let (mut bx, mut by) = (Vec::new(), Vec::new());
-    for poly in cuivre.iter().flat_map(|b| &b.polys) {
-        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
-        if 1e-9 < x1 - x0 && x1 - x0 < seuil {
-            bx.push((x0, x1));
-        }
-        if 1e-9 < y1 - y0 && y1 - y0 < seuil {
-            by.push((y0, y1));
-        }
+    for poly in cuivre {
+        let etroit = |l: &P| 1e-9 < l.1 - l.0 && l.1 - l.0 < seuil;
+        bx.extend(poly[0].iter().copied().filter(etroit));
+        by.extend(poly[1].iter().copied().filter(etroit));
     }
     Bandes { x: _souder(bx), y: _souder(by) }
 }
@@ -479,9 +543,20 @@ fn _lignes_bandes(bandes: &[P], pas: f64) -> f64 {
 /// grille ne resout PAS -- c'est exactement la condition qu'openEMS se donne
 /// lui aussi dans `mesh_hint_from_box` : au-dela de `metal_edge_res` il
 /// decale, en deca il pose les lignes sur les aretes.
-fn _bande_lignes(a: f64, b: f64, pas: f64) -> Vec<f64> {
-    let mut out = _lignes(a, b, pas);
-    let h = (b - a) / (out.len() - 1).max(1) as f64;
+///
+/// ET SUR LES LIGNES OBLIGATOIRES QUI LE TRAVERSENT -- le port, au milieu du brin d'alimentation.
+/// Posees apres coup, elles tombaient entre deux lignes de la bande et y laissaient une cellule
+/// moitie moindre, qui commande le pas de temps : le budget refusait alors la bande elle-meme.
+fn _bande_lignes(a: f64, b: f64, pas: f64, obligatoires: &[f64]) -> Vec<f64> {
+    let mut coupes = vec![a];
+    for v in ensemble_trie(obligatoires.iter().copied().filter(|v| a + pas / 2.0 < *v && *v < b - pas / 2.0)) {
+        if v - coupes[coupes.len() - 1] > pas / 2.0 {
+            coupes.push(v);
+        }
+    }
+    coupes.push(b);
+    let mut out: Vec<f64> = coupes.windows(2).flat_map(|c| _lignes(c[0], c[1], pas)).collect();
+    let h = (b - a) / ((b - a) / pas).ceil().max(1.0);
     for i in 1..=MARGE_BANDE {
         out.push(a - i as f64 * h);
         out.push(b + i as f64 * h);
@@ -506,9 +581,7 @@ fn _bande_lignes(a: f64, b: f64, pas: f64) -> Vec<f64> {
 // le ruban est la, a sa longueur : la resonance se lit. Les cellules creees
 // font au moins la moitie de sa largeur ; en dessous de AXE_LARGEUR_MIN_MM le
 // cuivre reste ignore (un copeau ne doit pas commander le pas de temps).
-// shortcut: jugé sur la boite englobante, comme `_largeur_cuivre_min` ; une
-// piste en biais plus large que sa boite n'est pas vue, a reprendre en rejouant
-// la regle des aretes (comme `ponts`) si de telles cartes arrivent.
+// Les pistes en biais ont leur propre regle : voir `_affiner_biais`.
 pub const AXE_LARGEUR_MIN_MM: f64 = 0.1;
 pub const AXE_LIGNES_MAX: usize = 2000;
 
@@ -556,8 +629,12 @@ const BIAIS_PAS: f64 = 0.5;
 /// moitie du contour est oblique. Rend (pistes affinees, pistes laissees faute de budget).
 pub(super) fn _affiner_biais(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
     let (mut faits, mut laisses, mut budget) = (0, 0, [BIAIS_LIGNES_MAX; 2]);
+    let proche = _pres_antenne(cuivre);
     for poly in cuivre.iter().flat_map(|b| &b.polys).filter(|p| p.t.is_empty()) {
         let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
+        if !proche((x0, x1), (y0, y1)) {
+            continue; // une piste de masse lointaine : ses marches coutaient le pas de temps de toute la carte
+        }
         let n = poly.o.len();
         let (mut aire, mut tour, mut oblique) = (0.0, 0.0, 0.0);
         for k in 0..n {
@@ -600,22 +677,70 @@ pub(super) fn _affiner_biais(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f6
 pub(super) fn _axer_cuivre(cuivre: &[Bloc], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
     let mut n = (0, 0);
     for poly in cuivre.iter().flat_map(|b| &b.polys) {
-        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
-        for (a, b, t, k) in [(x0, x1, &mut *mx, &mut n.0), (y0, y1, &mut *my, &mut n.1)] {
-            let l = b - a;
-            if l < AXE_LARGEUR_MIN_MM || *k >= AXE_LIGNES_MAX {
-                continue;
+        let [lx, ly] = _largeurs(poly);
+        for (larges, t, k) in [(lx, &mut *mx, &mut n.0), (ly, &mut *my, &mut n.1)] {
+            for ((a, b), _) in larges {
+                let l = b - a;
+                if l < AXE_LARGEUR_MIN_MM || *k >= AXE_LIGNES_MAX {
+                    continue;
+                }
+                // une ligne compte si elle est franchement dedans, pas posee sur un bord
+                let i = _place(t, a + l * 0.1);
+                if i < t.len() && t[i] <= b - l * 0.1 {
+                    continue;
+                }
+                t.insert(_place(t, (a + b) / 2.0), (a + b) / 2.0);
+                *k += 1;
             }
-            // une ligne compte si elle est franchement dedans, pas posee sur un bord
-            let i = _place(t, a + l * 0.1);
-            if i < t.len() && t[i] <= b - l * 0.1 {
-                continue;
-            }
-            t.insert(_place(t, (a + b) / 2.0), (a + b) / 2.0);
-            *k += 1;
         }
     }
     n
+}
+
+/// Le rayon d'un via, juste assez grand pour que le maillage le voie ; None s'il restera absent.
+///
+/// UN VIA SANS NOEUD DE MAILLAGE DANS SON CERCLE N'EXISTE PAS pour openEMS, qui n'en dit rien : un
+/// via de 0,6 mm entre des lignes a 0,64 mm disparait une fois sur quatre (9 sur 34 sur l'IFA cousu).
+/// On l'elargit jusqu'au noeud le plus proche, ou il compte pour un fil, sans une cellule de plus --
+/// dans la limite de deux rayons, l'emprise d'une pastille : au-dela on toucherait peut-etre un autre
+/// cuivre.
+pub fn rayon_vu(mx: &[f64], my: &[f64], x: f64, y: f64, r: f64) -> Option<f64> {
+    let d = _ecart(mx, x).hypot(_ecart(my, y));
+    if d < r { Some(r) } else if d <= 2.0 * r { Some(d + 1e-3) } else { None }
+}
+
+/// La distance de v a la ligne la plus proche.
+fn _ecart(lignes: &[f64], v: f64) -> f64 {
+    lignes.iter().map(|u| (u - v).abs()).fold(f64::INFINITY, f64::min)
+}
+
+/// Les lignes que les vias de l'antenne peuvent ajouter, les deux axes ensemble.
+const VIAS_LIGNES_MAX: usize = 40;
+
+/// LE VIA QUI COURT-CIRCUITE UN F INVERSE FAIT PARTIE DE L'ANTENNE : quand meme elargi il tombe
+/// entre les lignes, on en pose une sur son axe, du cote ou la grille est la plus loin. La cellule
+/// creee fait plus de 1,4 rayon : elle ne commande pas le pas de temps. Les vias de masse loin de
+/// l'antenne, eux, restent a la maille du fond. Rend (vias rattrapes, vias absents du calcul).
+pub(super) fn _voir_vias(cuivre: &[Bloc], vias: &[Json], mx: &mut Vec<f64>, my: &mut Vec<f64>) -> (usize, usize) {
+    let proche = _pres_antenne(cuivre);
+    let (mut faits, mut absents, mut lignes) = (0, 0, 0);
+    for v in vias {
+        let (x, y, r) = (f(&v["x"]), f(&v["y"]), f(&v["r"]));
+        if rayon_vu(mx, my, x, y, r).is_some() {
+            continue;
+        }
+        if !proche((x, x), (y, y)) || lignes + 2 > VIAS_LIGNES_MAX {
+            absents += 1;
+            continue;
+        }
+        while rayon_vu(mx, my, x, y, r).is_none() {
+            let (t, c) = if _ecart(mx, x) >= _ecart(my, y) { (&mut *mx, x) } else { (&mut *my, y) };
+            t.insert(_place(t, c), c);
+            lignes += 1;
+        }
+        faits += 1;
+    }
+    (faits, absents)
 }
 
 /// Au-dela de tant de lignes sur un axe, le maillage n'est pas construit (voir `_maillage`).
@@ -736,12 +861,7 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
     // d'abord, ce sont les lignes du fond qui s'ecartent -- ce qu'elles doivent
     // faire, puisqu'il n'y a rien a decrire la ou la bande decrit deja.
     let (mut x_aff, mut y_aff) = (Vec::new(), Vec::new());
-    for (a, b) in &bx {
-        x_aff.extend(_bande_lignes(*a, *b, fin));
-    }
-    for (a, b) in &by {
-        y_aff.extend(_bande_lignes(*a, *b, fin));
-    }
+    // (posees plus bas, une fois connues les lignes obligatoires)
 
     // -- z : chaque interface de l'empilage porte une ligne ------------------
     // Elles sont OBLIGATOIRES : une interface de substrat qui glisse parce
@@ -837,6 +957,13 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         z_obl.extend([e[2], e[5]]);
     }
 
+    for (a, b) in &bx {
+        x_aff.extend(_bande_lignes(*a, *b, fin, &x_obl));
+    }
+    for (a, b) in &by {
+        y_aff.extend(_bande_lignes(*a, *b, fin, &y_obl));
+    }
+
     // -- les faces des pieces importees --------------------------------------
     // DE L'AFFINAGE, ET NON DES LIGNES OBLIGATOIRES, a la difference des
     // primitives juste au-dessus. Une primitive a six faces ; une piece
@@ -898,14 +1025,16 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         // decrirait rien de plus et poserait une cellule au tiers du pas FIN --
         // laquelle commanderait le pas de temps de tout le domaine. Ce serait
         // payer le raffinement une deuxieme fois, et sur tout le calcul.
+        // NI DANS SES MARGES : le bord d'une masse voisine y posait une cellule de 0,04 mm entre
+        // deux lignes a 0,13, et doublait le nombre de pas d'une carte entiere.
         for v in ax {
             if !_dans(&bx, v) {
-                x_aff.extend([v - d, v + 2.0 * d]);
+                x_aff.extend([v - d, v + 2.0 * d].iter().filter(|w| !_dans(&large_x, **w)));
             }
         }
         for v in ay {
             if !_dans(&by, v) {
-                y_aff.extend([v - d, v + 2.0 * d]);
+                y_aff.extend([v - d, v + 2.0 * d].iter().filter(|w| !_dans(&large_y, **w)));
             }
         }
     }
@@ -1259,13 +1388,13 @@ pub fn _cout(est: &Json, bande: &Json) -> f64 {
 ///
 /// Rend le pire cas (largeur, cellules en travers) et le compte de ceux qu'
 /// openEMS laissera tomber faute d'une cellule entiere.
-fn _bilan_pistes(cuivre: &[Bloc], res_die: f64, fin: f64, bx: &[P], by: &[P]) -> Json {
+fn _bilan_pistes(cuivre: &[[Vec<P>; 2]], res_die: f64, fin: f64, bx: &[P], by: &[P]) -> Json {
     let mut pire: Option<(f64, f64)> = None;
     let (mut ignores, mut plus_petit) = (0i64, None::<f64>);
-    for poly in cuivre.iter().flat_map(|b| &b.polys) {
-        let Some([x0, x1, y0, y1]) = etendue(poly) else { continue };
+    for poly in cuivre {
         let mut cas: Option<(f64, f64)> = None;
-        for (larg, deb, bandes) in [(x1 - x0, x0, bx), (y1 - y0, y0, by)] {
+        for (&(deb, bout), bandes) in poly[0].iter().map(|l| (l, bx)).chain(poly[1].iter().map(|l| (l, by))) {
+            let larg = bout - deb;
             if larg <= 1e-9 {
                 continue;
             }
@@ -1316,6 +1445,7 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
         }
         d
     }
+    let resolu = _a_resoudre(cuivre);
     let largeur = f(&det(modele)["largeur_cuivre"]);
     let facteur = ou(f(&det(modele)["facteur"]), 1.0);
     let voulu = if largeur > 0.0 { largeur * facteur / CELLULES_PAR_PISTE } else { 0.0 };
@@ -1332,13 +1462,13 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
     if voulu <= 0.0 || voulu >= res_die {
         // Le fond resout deja le cuivre le plus etroit : il n'y a rien a
         // affiner, et le chemin reste celui d'avant, ligne pour ligne.
-        poser(det(modele), "pistes", _bilan_pistes(cuivre, res_die, 0.0, &[], &[]));
+        poser(det(modele), "pistes", _bilan_pistes(&resolu, res_die, 0.0, &[], &[]));
         return Ok(fond);
     }
 
-    let bandes = _bandes_fines(cuivre, CELLULES_PAR_PISTE * res_die / facteur);
+    let bandes = _bandes_fines(&resolu, CELLULES_PAR_PISTE * res_die / facteur);
     if bandes.x.is_empty() && bandes.y.is_empty() {
-        poser(det(modele), "pistes", _bilan_pistes(cuivre, res_die, 0.0, &[], &[]));
+        poser(det(modele), "pistes", _bilan_pistes(&resolu, res_die, 0.0, &[], &[]));
         return Ok(fond);
     }
 
@@ -1376,7 +1506,7 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
             poser(det(modele), "fin", fin);
             poser(det(modele), "fin_borne", fin > voulu * 1.001);
             poser(det(modele), "cout", cout);
-            poser(det(modele), "pistes", _bilan_pistes(cuivre, res_die, fin, &bx, &by));
+            poser(det(modele), "pistes", _bilan_pistes(&resolu, res_die, fin, &bx, &by));
             return Ok(essai);
         }
         fin *= AFFINAGE_RECUL;
@@ -1387,7 +1517,7 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
     // SES bandes. Rendre le fond en laissant parler d'un affinage qui n'a pas
     // eu lieu, c'est le genre de chiffre qu'on croit et qu'on ne verifie pas.
     poser(det(modele), "fin_borne", true);
-    poser(det(modele), "pistes", _bilan_pistes(cuivre, res_die, 0.0, &[], &[]));
+    poser(det(modele), "pistes", _bilan_pistes(&resolu, res_die, 0.0, &[], &[]));
     _maillage(modele, cuivre, pieces, res_air, res_die, 0.0, None)
 }
 
@@ -1711,5 +1841,60 @@ mod essais_axe {
         assert_eq!(_cuivres_absents(&coin, &mx, &my), 0);
         // le copeau de 0,05 mm reste ignore ; un second passage ne pose plus rien
         assert_eq!(_axer_cuivre(&cuivre, &mut mx, &mut my), (0, 0));
+    }
+
+    fn bloc(polys: Vec<Poly>) -> [Bloc; 1] {
+        [Bloc { couche: "Top".into(), z0: 0.0, z1: 0.035, ep: 0.035, ep_geo: 0.0, sigma: 5.8e7, role: String::new(), polys }]
+    }
+
+    fn poly(o: &[P], m: bool) -> Poly {
+        Poly { o: o.to_vec(), t: vec![], m, mixte: false }
+    }
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64, m: bool) -> Poly {
+        poly(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], m)
+    }
+
+    /// Un U de 0,5 mm : en un seul polygone ou en trois rectangles, la meme maille.
+    #[test]
+    fn un_polygone_unique_se_maille_comme_ses_brins() {
+        let u = [(0.0, 0.0), (0.5, 0.0), (0.5, 5.0), (2.5, 5.0), (2.5, 0.0), (3.0, 0.0), (3.0, 5.5), (0.0, 5.5)];
+        let bandes = |polys| { let b = _bandes_fines(&_a_resoudre(&bloc(polys)), 1.5); (b.x, b.y) };
+        let un = bandes(vec![poly(&u, false)]);
+        assert_eq!(un, (vec![(0.0, 0.5), (2.5, 3.0)], vec![(5.0, 5.5)]));
+        assert_eq!(un, bandes(vec![rect(0.0, 0.0, 0.5, 5.5, false), rect(2.5, 0.0, 3.0, 5.5, false), rect(0.0, 5.0, 3.0, 5.5, false)]));
+        assert_eq!(_largeur_cuivre_min(&_a_resoudre(&bloc(vec![poly(&u, false)]))), Some(0.5));
+        // une decoupe fait des brins aussi : un cadre de 0,5 mm autour d'un trou
+        let cadre = Poly { t: vec![vec![(0.5, 0.5), (9.5, 0.5), (9.5, 9.5), (0.5, 9.5)]], ..rect(0.0, 0.0, 10.0, 10.0, false) };
+        assert_eq!(bandes(vec![cadre]).0, vec![(0.0, 0.5), (9.5, 10.0)]);
+        // les etranglements d'un versement de masse, eux, ne commandent rien
+        assert_eq!(bandes(vec![poly(&u, true)]), (vec![], vec![]));
+    }
+
+    /// Un copeau de masse loin de l'antenne ne fixe pas la maille ; le meme a cote d'elle, si.
+    #[test]
+    fn la_masse_lointaine_ne_commande_pas_la_maille() {
+        let min = |x: f64| _largeur_cuivre_min(&_a_resoudre(&bloc(vec![rect(0.0, 0.0, 0.5, 9.0, false), rect(x, 0.0, x + 0.15, 1.0, true)])));
+        assert_eq!(min(20.0), Some(0.5));
+        assert!((min(1.0).unwrap() - 0.15).abs() < 1e-9);
+    }
+
+    /// La ligne du port, au milieu du brin, tombe SUR la bande : pas de demi-cellule.
+    #[test]
+    fn une_bande_se_coupe_aux_lignes_obligatoires() {
+        let t = ensemble_trie(_bande_lignes(0.0, 0.5, 0.17, &[0.25, 7.0]).into_iter().map(|v| py::round(v, 9)));
+        assert!(t.contains(&0.25) && t.contains(&0.0) && t.contains(&0.5));
+        assert!(_plus_petit(&t) > 0.12, "{t:?}");
+    }
+
+    /// Le via de l'antenne recoit sa ligne ; celui de la masse lointaine est compte absent.
+    #[test]
+    fn le_via_de_l_antenne_n_est_pas_perdu() {
+        let via = |x: f64, y: f64| obj! {"x" => x, "y" => y, "r" => 0.15};
+        let cuivre = bloc(vec![rect(0.0, 0.0, 0.5, 9.0, false), rect(-50.0, -50.0, 50.0, -1.0, true)]);
+        let (mut mx, mut my) = (vec![-50.0, -0.3, 0.8, 50.0], vec![-50.0, 0.0, 0.9, 50.0]);
+        assert_eq!(_voir_vias(&cuivre, &[via(0.25, 0.45), via(30.0, -30.0)], &mut mx, &mut my), (1, 1));
+        assert!(rayon_vu(&mx, &my, 0.25, 0.45, 0.15).is_some());
+        assert!(mx.windows(2).chain(my.windows(2)).all(|w| w[0] < w[1]) && _plus_petit(&mx) > 0.2 && _plus_petit(&my) > 0.2);
     }
 }

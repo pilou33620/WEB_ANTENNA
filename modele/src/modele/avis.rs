@@ -444,6 +444,18 @@ fn _avis_cuivre_axe(m: &Json) -> Vec<Json> {
     v
 }
 
+fn _avis_vias_absents(m: &Json) -> Vec<Json> {
+    match ent(&m["vias_maille"]["absents"]) {
+        0 => Vec::new(),
+        n => vec![avis(
+            "info",
+            format!("{n} via(s) absent(s) du calcul"),
+            "Ils tombent entre deux lignes de maillage, et openEMS ignore un via qu'aucun noeud ne touche. Les \
+             vias de l'antenne sont servis d'abord ; ceux-ci sont le plus souvent de la couture de masse loin \
+             d'elle, ou leurs voisins suffisent. Un pas du dielectrique plus petit les ferait entrer.")],
+    }
+}
+
 fn _avis_ecarts_ouverts(m: &Json) -> Vec<Json> {
     let b = &m["ecarts_ouverts"];
     let n = ent(&b["x"]) + ent(&b["y"]);
@@ -763,6 +775,7 @@ pub(super) fn _avis(m: &Json) -> Vec<Json> {
     out.extend(_avis_ports_via(m, &cuivre));
     out.extend(_avis_fils_antenne(m, &cuivre));
     out.extend(_avis_cuivre_axe(m));
+    out.extend(_avis_vias_absents(m));
     out.extend(_avis_ecarts_ouverts(m));
     out.extend(_avis_ponts_de_maille(m));
 

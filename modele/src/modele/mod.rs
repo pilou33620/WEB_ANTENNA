@@ -49,7 +49,7 @@ use ipc2581::py::{self, Json, Objet};
 use std::sync::Mutex;
 
 pub use avis::{_cause_cellule, _coupable_cellule};
-pub use maillage::{_cout, _estimation, DUMP_REGIONS, DUMP_TYPES};
+pub use maillage::{_cout, _estimation, rayon_vu, DUMP_REGIONS, DUMP_TYPES};
 pub use ponts::_ponts_de_maille;
 pub use structure::{_emprise_primitive, microruban_eeff, microruban_z0};
 
@@ -1163,6 +1163,10 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     let axes = maillage::_axer_cuivre(&cuivre, &mut mx, &mut my);
     if axes != (0, 0) {
         poser(&mut modele, "cuivre_axe", obj! {"x" => axes.0, "y" => axes.1});
+    }
+    let vus = maillage::_voir_vias(&cuivre, &vias, &mut mx, &mut my);
+    if vus != (0, 0) {
+        poser(&mut modele, "vias_maille", obj! {"rattrapes" => vus.0, "absents" => vus.1});
     }
     poser(&mut modele, "maillage", obj! {"x" => nombres(mx), "y" => nombres(my), "z" => nombres(mz.iter().copied())});
     // LES ECARTS QUE CETTE GRILLE SOUDERAIT, ouverts avant tout le reste : le

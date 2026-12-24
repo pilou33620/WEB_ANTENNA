@@ -1054,7 +1054,7 @@ function rechConclure(){
    impossible n'empêche pas le calcul, qui dira lui-même ce qui ne va pas. */
 /* LES VIAS QUE LE MAILLAGE NE VOIT PAS. openEMS ignore sans un mot un via dont le cercle ne contient
    aucun nœud ; le solveur l'élargit jusqu'au nœud voisin, dans la limite de deux rayons (`rayon_vu`,
-   solveur/src/xml.rs). Au-delà il manque : un F inversé perd son court-circuit. Mesuré au journal
+   modele/src/modele/maillage.rs). Au-delà il manque : un F inversé perd son court-circuit. Mesuré au journal
    de la fabrique : 45 % de ses essais rapides, lus 8 à 50 % à côté. */
 function rechViasPerdus(m){
   const g=(m&&m.maillage)||{}, ecart=(l, v)=>l.reduce((s, u)=>Math.min(s, Math.abs(u-v)), Infinity);

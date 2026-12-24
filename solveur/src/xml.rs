@@ -328,19 +328,6 @@ pub(crate) fn refus(message: impl Into<String>, conseil: &str) -> ErreurModele {
     ErreurModele { message: message.into(), conseil: conseil.to_string() }
 }
 
-/// Le rayon d'un via, juste assez grand pour que le maillage le voie.
-///
-/// UN VIA SANS NOEUD DE MAILLAGE DANS SON CERCLE N'EXISTE PAS pour openEMS, qui n'en dit rien : un
-/// via de 0,6 mm entre des lignes a 0,64 mm disparait une fois sur quatre (9 sur 34 sur l'IFA cousu).
-/// On l'elargit jusqu'au noeud le plus proche, ou il compte pour un fil, sans une cellule de plus.
-/// shortcut: borne a deux rayons, l'emprise d'une pastille ; au-dela on toucherait peut-etre un autre
-/// cuivre. Un petit via dans une maille large reste donc absent : resserrer le maillage la.
-fn rayon_vu(lignes: &[Vec<f64>; 3], x: f64, y: f64, r: f64) -> f64 {
-    let ecart = |l: &[f64], v: f64| l.iter().map(|u| (u - v).abs()).fold(f64::INFINITY, f64::min);
-    let d = ecart(&lignes[0], x).hypot(ecart(&lignes[1], y));
-    if d < r || d > 2.0 * r { r } else { d + 1e-3 }
-}
-
 /// Les lignes de maillage telles que le solveur les relira : a la precision du fichier.
 pub fn lignes_ecrites(m: &Json) -> [Vec<f64>; 3] {
     ["x", "y", "z"].map(|a| liste(&m["maillage"][a]).iter().map(|v| lit(f(v), DEC)).collect())
@@ -480,7 +467,8 @@ pub fn generer(m: &Json, pieces: &[Piece]) -> Result<Simulation, ErreurModele> {
         let vias = csx.metal("vias");
         for v in liste(&m["vias"]) {
             let (x, y) = (lit(f(&v["x"]), DEC), lit(f(&v["y"]), DEC));
-            let r = rayon_vu(&lignes, x, y, f(&v["r"]));
+            let r = f(&v["r"]);
+            let r = modele::rayon_vu(&lignes[0], &lignes[1], x, y, r).unwrap_or(r);
             csx.cylindre(vias, 13, [x, y, lit(f(&v["z0"]), DEC)], [x, y, lit(f(&v["z1"]), DEC)], lit(r, DEC));
         }
     }

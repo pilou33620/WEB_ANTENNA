@@ -1120,6 +1120,23 @@ que la grille ne résout **pas**, et une paire de lignes au tiers du pas fin ne
 ferait qu'une cellule-copeau de plus — c'est exactement la condition
 qu'openEMS se donne lui aussi dans `mesh_hint_from_box`.
 
+**La largeur est celle des brins, pas de la boîte.** Une antenne importée arrive
+souvent en **un seul polygone** : un méandre dont la boîte fait 15 mm et les
+brins 0,5. Chaque brin droit, horizontal ou vertical, est mesuré entre ses deux
+bords (`_largeurs`, `modele/src/modele/maillage.rs`) et reçoit sa bande, comme
+s'il avait été dessiné à part.
+
+**Et c'est l'antenne qui commande.** Seuls comptent son cuivre et la masse à
+moins de 2 mm d'elle : un copeau de masse de 0,15 mm à l'autre bout d'une carte
+réelle fixait le pas fin, et le budget reculait jusqu'à deux cellules sur les
+brins de l'antenne. La même carte en a maintenant six, pour 43 % de calcul en
+moins. Le cuivre lointain reste dans le calcul, tenu par une ligne au moins.
+
+**Les vias de l'antenne ont leur ligne.** openEMS ignore sans un mot un via
+qu'aucun nœud de la grille ne touche ; celui qui court-circuite un F inversé en
+est un. S'il tombe entre deux lignes, une ligne est posée sur son axe. Les vias
+de masse lointains restent à la maille du fond, et un avis dit combien manquent.
+
 **Ce que cela coûte, et le budget qui le borne.** Mesures sur la carte d'essai
 du banc (patch 2,45 GHz, plan de masse de 70 mm, fond plafonné à 0,35 mm) :
 
