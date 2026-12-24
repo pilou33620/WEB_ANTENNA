@@ -116,7 +116,7 @@ function rechClientAppliquer(){
   else if(s.gain_portee!=null){ if(s.gain_min_dbi===s.gain_portee)s.gain_min_dbi=null; s.gain_portee=null; }
 }
 /* Ce qui ne concerne que le panneau : le tracé en cours, le devis, le dernier message. */
-const RECH_UI={trace:null, devis:"", msg:"", utile:{cle:"", z:null}};
+const RECH_UI={trace:null, devis:"", msg:"", utile:{cle:"", z:null}, plan:null};   // plan : {cle, texte}, le plan recalculé à la saisie
 
 function rechGarder(){
   try{ localStorage.setItem(RECH_CLE, JSON.stringify({spec:RECH.spec, zone:RECH.zone})); }catch(_){}
@@ -679,7 +679,7 @@ function rechBatir(box){
         rechChamp("patch.L", "L", "mm", "Longueur du pavé céramique", ' min="0"')+rechChamp("patch.W", "W", "mm", "Largeur du pavé", ' min="0"')+
         rechChamp("patch.H", "H", "mm", "Hauteur du pavé : il doit tenir sous la hauteur de la zone", ' min="0"')+rechChamp("patch.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+
     "</div></div></fieldset>"+
-    '<fieldset data-rech-bloc="client"><legend>Le produit (facultatif)</legend>'+
+    '<details data-rech-bloc="client" open><summary>Client expert : options du produit (facultatif)<b data-rech-actives></b></summary>'+
       '<p class="rechNote">Cinq questions de plus sur le produit. Chacune peut être ignorée : la recherche fait alors comme avant.</p>'+
       rechQuestion("regles", "Les règles du fabricant de circuits",
         rechChamp("client.regles.ecart", "Écart mini", "mm", "Écart minimal entre deux cuivres que le fabricant grave", ' min="0" step="0.05"')+
@@ -701,7 +701,7 @@ function rechBatir(box){
       rechQuestion("voisines", "Les autres antennes de la carte",
         '<label class="rechChamp large"><span>Lesquelles</span><input type="text" data-rech="client.voisines.quoi" placeholder="Wi-Fi 2,4 GHz, GPS…"></label>'+
         rechChamp("client.voisines.isol_db", "Isolation voulue", "dB", "Isolation voulue entre les antennes", ' min="0"'))+
-    "</fieldset>"+
+    "</details>"+
     '<fieldset data-rech-bloc="effort"><legend>L\'effort</legend><div class="rechLigne">'+
       rechChamp("essais", "Essais rapides", "", "Nombre de motifs essayés en simulation rapide", ' min="1" step="1"')+
       rechChamp("finalistes", "Finalistes", "", "Nombre de motifs resimulés en complet", ' min="1" step="1"')+
@@ -718,7 +718,7 @@ function rechBatir(box){
       '<button class="tb" data-rech-fabriquer title="Des cartes tirées au hasard, chacune taillée pour un type d\'antenne, une recherche entière sur chacune : chaque simulation rejoint le journal dont le modèle appris se nourrit. À lancer la nuit.">Fabriquer des données…</button>'+
       '<button class="tb" data-rech-fermer>Fermer</button></div>';
 
-  box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechClientAppliquer(); rechGarder(); rechRendre(); });
+  box.querySelectorAll("[data-rech]").forEach(c=>c.onchange=()=>{ rechChampLire(c.dataset.rech, c.value); rechClientAppliquer(); rechGarder(); rechRendre(); rechEffortSaisi(c.dataset.rech); });
   box.querySelectorAll("[data-rech-ignore]").forEach(c=>c.onchange=()=>{
     RECH.spec.client[c.dataset.rechIgnore].ignore=c.checked; rechClientAppliquer(); rechGarder(); rechRendre();
   });
@@ -757,6 +757,16 @@ function rechBatir(box){
   /* ce que le journal contient et ce que le modèle vaut : relu à l'ouverture du panneau */
   if(typeof apprCharger==="function"&&!APPR.lignes)apprCharger().then(()=>rechRendre(), ()=>{});
   box.querySelector("[data-rech-fermer]").onclick=()=>{ rechZoneTraceFin(); box.hidden=true; rechZonePlacer(); rechZone3d(); };
+}
+
+/* Essais, finalistes ou temps changés : les deux autres suivent (rechEffortSuivre, 42-recherche.js). */
+function rechEffortSaisi(cle){
+  if(!/^(essais|finalistes|budget_min)$/.test(cle)||typeof rechEffortSuivre!=="function")return;
+  RECH_UI.plan={cle:rechSignature(), texte:"Calcul du temps…"}; rechRendre();
+  rechEffortSuivre(cle).then(t=>{
+    if(t==null)return;
+    RECH_UI.plan={cle:rechSignature(), texte:t}; rechGarder(); rechRendre();
+  });
 }
 
 /* Une saisie rejoint RECH. Un champ illisible ne change rien : le rendu remet la valeur tenue. */
@@ -814,6 +824,9 @@ function rechRendre(){
     c.checked=ig; c.disabled=court;
     q.querySelectorAll("[data-rech]").forEach(i=>{ i.disabled=court||ig; });
   });
+  // replié, le bloc dit quand même ce qui compte dans la recherche
+  const actives=box.querySelectorAll("[data-rech-ignore]:not(:checked)").length;
+  box.querySelector("[data-rech-actives]").textContent=actives?" — "+actives+(actives>1?" options actives":" option active"):"";
   const gp=rechGainPortee(s);
   box.querySelector("[data-rech-portee]").textContent=gp==null?"":"Gain réalisé mini qu'il faut : "+String(gp).replace(".", ",")+" dBi (Friis, espace libre, au centre de la bande) — reporté dans « Ce que l'antenne doit tenir ».";
   const st=box.querySelector("[data-rech-case]");
@@ -821,7 +834,7 @@ function rechRendre(){
   box.querySelector("[data-rech-cms]").hidden=!s.technos.includes("cms");
   box.querySelector("[data-rech-patch]").hidden=!s.technos.includes("patch");
   // ce que le budget a laissé (42-recherche.js l'écrit dans RECH.etat.plan)
-  box.querySelector("[data-rech-plan]").textContent=RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
+  box.querySelector("[data-rech-plan]").textContent=!court&&RECH_UI.plan&&RECH_UI.plan.cle===rechSignature()?RECH_UI.plan.texte:RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
   box.querySelector("[data-rech-appr]").textContent=typeof apprEtat==="function"?apprEtat():"";
   box.querySelector("[data-rech-pct]").textContent=Number.isFinite(s.rendement_db)?"= "+rechPct(s.rendement_db).toFixed(0)+" %":"";
   box.querySelector("[data-rech-carte]").textContent=b?"carte : "+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+rechArr(b.y1)+" … "+rechArr(b.y2)+" mm":"pas de carte";

@@ -534,22 +534,32 @@ function rechPart(phase, r){
 }
 
 async function rechEstimer(cands){
-  const lignes=[];
-  let rapide=0, nRapide=0, sommeC=0, brutC=0, nC=0;
+  const lignes=[], durees={}, devis={cle:rechEffortCle(), carte:RECH.carte, empreinte:rechEmpreinte(RECH.carte), durees:durees};
   for(const techno of [...new Set(cands.map(c=>c.techno))]){
     const groupe=cands.filter(c=>c.techno===techno);
     try{
       rechPoserEssai(groupe[0], "rapide");
-      const r=(await oePreparer()).estimation.duree_s*rechPart("rapide");
+      const brutR=(await oePreparer()).estimation.duree_s, r=brutR*rechPart("rapide");
       rechReglages("complet");
       const brut=(await oePreparer()).estimation.duree_s, c=brut*rechPart("complet");
       if(!(r>0)||!(c>0))throw new Error("le serveur n'a pas rendu de durée");
-      rapide+=r*groupe.length; nRapide+=groupe.length; sommeC+=c; brutC+=brut; nC++;
+      durees[techno]={rapide:brutR, complet:brut};
       lignes.push(techno+" ("+groupe.length+" essai(s)) : ≈ "+rechDuree(r)+" l'essai rapide, ≈ "+
                   rechDuree(c)+" la simulation complète");
     }catch(e){ lignes.push(techno+" : REFUSÉ — "+String(e.message||e).split("\n")[0]); }
   }
-  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, brutC:nC?brutC/nC:0, lignes:lignes};
+  RECH_C.devis=devis;                              // ce que rechEffortSuivre relit sans rien reposer
+  return Object.assign(rechMoyennes(cands, durees), {lignes:lignes});
+}
+/* Les durées moyennes de ces candidats, d'après le devis de chaque techno (celles qu'il a chiffrées). */
+function rechMoyennes(cands, durees){
+  let rapide=0, nRapide=0, sommeC=0, brutC=0, nC=0;
+  for(const techno of new Set(cands.map(c=>c.techno))){
+    const d=durees[techno], n=cands.filter(c=>c.techno===techno).length;
+    if(!d)continue;
+    rapide+=d.rapide*rechPart("rapide")*n; nRapide+=n; sommeC+=d.complet*rechPart("complet"); brutC+=d.complet; nC++;
+  }
+  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, brutC:nC?brutC/nC:0};
 }
 
 /* CE QUE LE BUDGET LAISSE. `n` candidats trouvés, `moyR`/`moyC` les durées
@@ -595,9 +605,65 @@ function rechPlan(spec, n, moyR, moyC, reelle){
   return p;
 }
 
+/* ESSAIS, FINALISTES ET TEMPS SE SUIVENT. Changer les essais ou les finalistes donne le temps qu'il
+   faut ; changer le temps donne les essais (et, s'il le faut, moins de finalistes) qui y tiennent.
+   Temps à 0 : sans limite, il le reste. Le devis de chaque techno est gardé : la suite n'est qu'un calcul. */
+const RECH_EFFORT_ESSAIS=100;                      // au plus, quand c'est le temps qui les donne
+function rechEffortCle(){
+  return JSON.stringify([RECH.zone, Object.assign({}, RECH.spec, {essais:0, finalistes:0, budget_s:0})]);
+}
+/* Le devis de cette carte et de ce cahier des charges, ou null. Il n'est chiffré d'office qu'en mode
+   client, sur la carte importée et sans résultat affiché : le chiffrage pose des essais à l'écran. */
+async function rechEffortDevis(){
+  const carte=!CON.actif&&typeof V!=="undefined"&&!!(V&&V.modele)&&(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)<0;
+  const essai=CON.actif?RECH_C.nous!=null&&RECH_C.nous===conEtatDessin():!carte;
+  const d=RECH_C.devis;
+  if(d&&d.cle===rechEffortCle()&&(carte?d.empreinte===rechEmpreinte(rechCarteCapturer()):essai))return d;
+  if(!carte||ANT.resultat||typeof cliActif!=="function"||!cliActif())return null;
+  try{ await rechEstimer(rechCandidats(rechCarte(), Object.assign({}, RECH.spec, {essais:Math.max(20, RECH.spec.essais)}))); }
+  finally{ rechReelleRevenir(); }
+  return RECH_C.devis;
+}
+/* `cle` : le champ changé. → le texte du plan, null si une saisie plus récente a pris le relais. */
+function rechEffortSuivre(cle){
+  const n=RECH_C.nEffort=(RECH_C.nEffort||0)+1;
+  return RECH_C.temps=(RECH_C.temps||Promise.resolve()).then(()=>n===RECH_C.nEffort?rechEffortCalculer(cle, n):null)
+    .catch(e=>"Temps non calculé — "+String(e&&e.message||e).split("\n")[0]);
+}
+async function rechEffortCalculer(cle, n){
+  const s=RECH.spec;
+  if(RECH_C.enCours)return null;
+  // les finalistes voulus, retrouvés quand le temps ou les essais remontent
+  if(!RECH_C.finalistes||RECH_C.finalistes.pose!==s.finalistes)RECH_C.finalistes={voulus:s.finalistes};
+  const voulus=RECH_C.finalistes.voulus;
+  if(cle==="essais"&&s.essais>=1)RECH_C.finalistes.pose=s.finalistes=Math.min(voulus, s.essais);
+  if(rechSpecErreurs().length)return "";
+  const d=await rechEffortDevis();
+  if(n!==RECH_C.nEffort)return null;
+  if(!d||!Object.keys(d.durees).length)return "Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
+  const plan=spec=>{
+    const c=rechCandidats(d.carte, spec), m=rechMoyennes(c, d.durees);
+    return rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true));
+  };
+  if(!(s.budget_s>0))return plan(s).texte;
+  if(cle==="budget_min"){
+    // les finalistes qui tiennent, puis les essais qui remplissent le temps restant ; le dernier tour
+    // revérifie : moins d'essais, c'est un autre mélange de technos, donc une autre durée moyenne
+    let p={finalistes:voulus};
+    for(const max of [RECH_EFFORT_ESSAIS, RECH_EFFORT_ESSAIS, 0])
+      p=plan(Object.assign({}, s, {essais:max||p.essais, finalistes:p.finalistes}));
+    if(p.essais>0){ s.essais=p.essais; RECH_C.finalistes.pose=s.finalistes=p.finalistes; }
+  }else{
+    const p=plan(Object.assign({}, s, {budget_s:0}));
+    if(p.total_s>0)s.budget_s=Math.ceil(p.total_s/60)*60;
+  }
+  return plan(s).texte;
+}
+
 /* Le devis : le chiffrage et le plan qu'une recherche lancée maintenant suivrait. */
 async function rechChiffrer(){
   const rien=t=>({rapide_s:0, complet_s:0, reelle_s:0, total_s:0, texte:t, plan:null});
+  if(RECH_C.temps)await RECH_C.temps;
   if(RECH_C.enCours)return rien("Une recherche est en cours.");
   const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];
   if(err.length)return rien("Cahier des charges incomplet : "+err.join(" ; "));
@@ -640,6 +706,7 @@ function rechInachevee(){
    Un refus (cahier des charges, zone, aucun candidat) est une Error : le
    panneau l'affiche. */
 async function rechLancer(neuve){
+  if(RECH_C.temps)await RECH_C.temps;              // un chiffrage d'office pose ses essais : pas deux à la fois
   if(RECH_C.enCours)return;
   if(!neuve&&rechInachevee()){
     if(RECH.etat.phase==="arrete"){ RECH.etat.phase=RECH.etat.reprise||"rapide"; RECH.etat.reprise=null; }

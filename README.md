@@ -1910,7 +1910,9 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
 
 3. **Le temps maxi.** « Chiffrer » estime la durée sur le poste. Si elle dépasse le temps donné,
    l'outil réduit de lui-même les essais, puis les finalistes (jamais moins de 3 et 1), et l'écrit.
-   Zéro : sans limite. Le devis du serveur est un plafond : chaque calcul fini note la part qu'il
+   Zéro : sans limite. **Les trois réglages se suivent** : changer les essais ou les finalistes donne
+   le temps qu'il faut, changer le temps donne les essais et les finalistes qui y tiennent. En mode
+   client le premier chiffrage se fait seul ; en mode expert, il faut avoir cliqué « Chiffrer ». Le devis du serveur est un plafond : chaque calcul fini note la part qu'il
    en a réellement consommée (18 à 39 % mesurés), par phase — essais rapides, simulations
    complètes, carte réelle —, et le chiffrage suivant s'en sert. Les retouches n'y sont pas
    comptées : on ne sait pas d'avance quels finalistes en auront besoin.
@@ -2135,8 +2137,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   le MIFA 2,485, 2,466 puis 2,440 GHz, sans loi nette. La bande ne s'élargit pas en affinant
   (IFA 142, 123, 125 MHz ; MIFA 188, 188, 173) : la maille n'explique pas l'écart à la note. La
   maille d'usine n'a pas été changée.
-* **Les cinq questions sur le produit** (bloc « Le produit (facultatif) » du cahier des charges, étape
-  « Les exigences » du mode client ; chacune a sa case **Ignorer**, cochée tant qu'on n'y répond
+* **Les cinq questions sur le produit** (bloc « Client expert : options du produit » du cahier des charges, étape
+  « Les exigences » du mode client, où il est replié ; son titre dit combien d'options sont actives ; chacune a sa case **Ignorer**, cochée tant qu'on n'y répond
   pas, et la recherche fait alors comme avant). Ce que la simulation en fait :
   - **règles du fabricant** : les vias de l'antenne sont percés au diamètre minimal ; un motif dont
     deux cuivres sont plus proches que l'écart minimal est refusé (`rechEcartMin`) ;

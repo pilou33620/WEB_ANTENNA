@@ -5,8 +5,11 @@
 #recherche[hidden]{display:none}
 #recherche h3{margin:0 0 6px;font-size:14px}
 #recherche .rechNote{font-size:12px;opacity:.8;margin:0 0 8px}
-#recherche fieldset{border:1px solid var(--border2);border-radius:6px;margin:0 0 8px;padding:6px 8px 8px;min-width:0}
+#recherche fieldset,#recherche details{border:1px solid var(--border2);border-radius:6px;margin:0 0 8px;padding:6px 8px 8px;min-width:0}
 #recherche legend{font-size:11px;opacity:.8;padding:0 4px}
+#recherche summary{font-size:12px;cursor:pointer}
+#recherche summary b{color:var(--cyan)}
+#recherche details[open]>summary{margin-bottom:6px}
 #recherche .rechLigne{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
 #recherche .rechLigne[hidden]{display:none}
 #recherche .rechChamp{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}

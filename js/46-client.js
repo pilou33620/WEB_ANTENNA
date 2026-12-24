@@ -56,8 +56,7 @@ function cliFaire(){
      ["Zone de la ligne d'excitation dessinée, si le routage l'impose", !!z&&!!z.ligne, true]],
     [["Bande donnée : f1 < f2, en MHz", sans(CLI_RE.bande)]],
     [["Limites valides : S11, efficacité, directivité, gain", sans(CLI_RE.lim)],
-     ["Au moins une technologie permise, avec ses cotes", sans(CLI_RE.tech)],
-     ["Les cinq questions sur le produit : répondues ou ignorées", true, true]],
+     ["Au moins une technologie permise, avec ses cotes", sans(CLI_RE.tech)]],
     [["Effort réglé : essais, finalistes, temps maxi", sans(CLI_RE.effort)],
      ["Recherche lancée", cours||fini], ["Recherche finie", fini]],
     [["Résultat disponible", fini]]
@@ -179,8 +178,7 @@ function cliCorps(et, faire){
   if(n===5)return "<p>Choisissez le protocole : la bande se remplit seule. Sinon, donnez f1 et f2.</p>"+
     cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger;
   if(n===6)return "<p>Dites ce que l'antenne doit tenir, et les technologies permises dans le produit. "+
-    "Plus bas, cinq questions sur le produit — règles du fabricant, réseau d'adaptation, usage, portée, antennes voisines : "+
-    "répondez à celles que vous connaissez, cochez « Ignorer » pour les autres.</p>"+
+    "Pour aller plus loin, dépliez <b>Client expert</b> en bas : rien n'y est obligatoire.</p>"+
     cliAide("<b>Exemple</b> : S11 ≤ −10 dB sur toute la bande, efficacité ≥ −3 dB (50 %), sans limite de directivité ; "+
       "technologies : piste imprimée et antenne CMS ; pistes de 0,2 à 1 mm (0 : libre) — une piste fine se replie mieux dans une petite zone.")+l+corriger;
   if(n===7)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
@@ -338,6 +336,7 @@ function cliMode(m){
       document.body.appendChild(r);
       r.querySelector("[data-rech-fermer]").click();
     }
+    document.querySelector('#recherche [data-rech-bloc="client"]').open=!c;      // replié pour le client, ouvert pour l'expert
     wsApply(false);
   }
   const u=new URLSearchParams(location.search);
