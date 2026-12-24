@@ -16,6 +16,13 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et les longueurs de
   départ de la fente, du patch, du FPC et du LDS, qui sont des formules d'usage non recalées.
 
+- [ ] **Recaler les gabarits à brins étroits sur la maille du 24/12/2026** : la cellule verticale
+  suit désormais la largeur du brin, et une antenne importée est jugée sur ses brins. Mesuré : un
+  méandre TI en un seul polygone passe de 1852 à 2080 MHz (2082 avec une grille affinée à la main),
+  un MIFA de 0,4 mm dessiné par l'outil de 2472 à 2395 MHz (−3 %). Les longueurs de départ du MIFA
+  et de l'IFA, et les modèles appris sur d'anciens calculs, datent de l'ancienne grille ; le patch,
+  large, garde la sienne.
+
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les
 décisions du 23/10/2026 : ruban maillé fin par défaut, une petite campagne pour recaler le
