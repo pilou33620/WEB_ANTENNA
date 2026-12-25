@@ -38,7 +38,7 @@ const CON_C0=2.99792458e11;
    la part du champ dans le diélectrique suit g = 1 − exp(−(h / (λ₀/4)) / 0,046). Les facteurs
    des gabarits imprimés ont été calés à 2,45 GHz sur 1,6 mm : conMince rend ce qu'il faut
    multiplier leur longueur pour une autre fréquence ou une autre épaisseur, à la puissance p
-   mesurée par motif (monopôle et dipôle 0,16 : +12 % à 868 MHz ; IFA 0,25, à ±4 %).
+   mesurée par motif (monopôle et dipôle 0,16 : +12 % à 868 MHz ; l'IFA, voir conIfaMince).
    shortcut: deux points par motif, un seul substrat ; borné à ±30 %, à recaler sur d'autres
    mesures (433 MHz, substrats minces) — la recherche du mode client, elle, mesure et retouche. */
 /* L'épaisseur qui charge une ANTENNE est celle de toute la carte (hAnt) : sous elle, le cuivre de
@@ -592,10 +592,15 @@ const CON_MOTIF_MONOPOLE={
    longueur du bras, `tracer` pour annoncer la résonance de ce bras-là. Deux
    copies du nombre, et l'aperçu annoncerait autre chose qu'il ne dessine. */
 const CON_IFA_EEFF=1.20;
-/* l'exposant de conMince pour l'IFA, mesuré : sans correction +24 % à 868 MHz ; 0,30 donne
-   −8,7 % à 868 MHz et +2,1 % à 1 575 MHz ; 0,21 donne −0,2 % à 868 MHz. Aucun exposant n'annule
-   les deux : 0,25 les tient à ±4 % (le bras s'allonge plus que le développé). */
-const CON_IFA_P_MINCE=0.25;
+/* L'ALLONGEMENT DE L'IFA SUR SUBSTRAT MINCE, mesuré sur la maille calée sur les arêtes (25/12/2026) :
+   0,87 à 5,5 GHz, 1 à 2,45 GHz, 1,09 à 1 575 MHz, 1,15 à 868 MHz (1,53 mm). Il monte vite puis
+   ralentit : deux puissances de conMince, la plus petite des deux.
+   Une piste plus fine que λ₀/100 est plus selfique, donc résonne plus bas à longueur égale : à 0,4 mm
+   au lieu de 1,22, 2244 MHz simulés pour 2450 visés.
+   shortcut: un seul stratifié (FR-4), à recaler si un autre s'en écarte. */
+function conIfaMince(c, wb){
+  return Math.min(conMince(c,0.45),1.06*conMince(c,0.11))*(1-0.055*Math.max(0,Math.log(CON_C0/c.f/100/wb)));
+}
 
 /* Les proportions classiques du F inversé imprimé, pour une fréquence et un
    substrat donnés. UNE SEULE FONCTION POUR LES DEUX USAGES — ce que la fiche
@@ -617,7 +622,7 @@ function conIfaClassique(c){
   const ha=+(lam/20).toFixed(2);
   /* Le développé visé, puis le bras qui reste à loger pour y arriver —
      compté sur l'axe du cuivre, d'où le demi-brin rendu. */
-  const dev=lam/(4*Math.sqrt(CON_IFA_EEFF))*conMince(c,CON_IFA_P_MINCE);
+  const dev=lam/(4*Math.sqrt(CON_IFA_EEFF))*conIfaMince(c,wb);
   return {
     lam:lam, dev:dev,
     La:+(dev-sc-ha+wb/2).toFixed(2),
@@ -630,8 +635,9 @@ function conIfaClassique(c){
     sc:sc, dVia:dVia,
     /* Le décroché : quelques épaisseurs de substrat suffisent à isoler le
        brin d'alimentation de la masse, et cette profondeur sert aussi de
-       ligne à dé-embarquer au port. */
-    ed:Math.max(3.0,+(4*c.h).toFixed(2)),
+       ligne à dé-embarquer au port. Jamais plus de λ₀/20 : à 5,5 GHz, 6 mm de
+       ligne ramenaient au port une tout autre impédance (−5 dB à la cible). */
+    ed:+Math.min(lam/20,Math.max(3.0,4*c.h)).toFixed(2),
     gd:0.6,
     Lg:+Math.max(lam/4,25).toFixed(2),
     Lb:30.0,
@@ -660,12 +666,25 @@ const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
    1,6 mm) : le creux du S11 tombe au quart d'onde de Le = sc + ha + Lx + 0,24 × dents.
    - Les dents serrées se neutralisent (courants opposés) : elles comptent pour un quart.
    - Le substrat charge d'autant moins qu'il est mince devant l'onde : εe = 1 + (εr−1)/2 × g,
-     g = 1 − exp(−(h/λ₀/4)/0,046) — 0,33 à 868 MHz, 0,68 à 2,45 GHz, 0,92 à 5,5 GHz (±1 %).
+     g = 1 − exp(−((h/(λ₀/4))/0,050)^0,62). Recalé le 24/12/2026 sur la maille calée sur les arêtes :
+     six cas à ±1,2 %, 868 MHz à 5,5 GHz sur 1,53 mm, 868 MHz et 2,45 GHz sur 0,73 mm. L'ancienne
+     loi (exponentielle simple, commune au monopôle) mettait 868 MHz à 811.
    Le creux d'adaptation (≈ 50 Ω) est 20 à 40 % AU-DESSUS de la résonance parallèle (≈ 1 kΩ).
    shortcut: loi calée sur un seul empilage, à recaler si un autre substrat s'en écarte. */
 const CON_MIFA_KD=100, CON_MIFA_DENT=0.24;
-function conMifaQuart(c){
-  return CON_C0/(4*c.f*Math.sqrt(1+(c.eeffAir-1)*conChargeSubstrat(c)));
+/* La part des dents : 0,24 à la largeur du gabarit (quart/20), davantage en piste plus fine, dont les
+   brins s'annulent moins. À 0,4 mm au lieu de 0,94, 2237 MHz simulés pour 2450 visés, soit 0,278 ; la
+   même loi met ensuite 868 MHz en 0,8 mm à +1,1 %.
+   shortcut: l'écartement des brins est ignoré ; une empreinte 1,6 fois plus longue résonne 5 % trop
+   haut à 2,45 GHz, à modéliser si les retouches de la recherche ne suffisent pas.
+   Le court-circuit couché garde 0,24 : RECH_KD_COUCHE est mesuré avec. */
+function conMifaDent(c,p){
+  const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
+  return CON_MIFA_DENT+(+p.cc>0?0:0.0445*Math.max(0,Math.log(large/p.wb)));
+}
+function conMifaQuart(c,charge){
+  const g=charge!=null?charge:1-Math.exp(-Math.pow((c.hAnt||c.h)*4*c.f/CON_C0/0.050,0.62));
+  return CON_C0/(4*c.f*Math.sqrt(1+(c.eeffAir-1)*g));
 }
 /* Les proportions classiques, bras et écart corrigés de la mesure : ce que
    proposent les défauts, et ce que le tracé prend pour un champ non fourni. */
@@ -764,7 +783,7 @@ const CON_MOTIF_IFA={
        mesurée du bras (× CON_IFA_K_BRAS, voir `conIfaCorrige`) : avec l'écart
        d porté à CON_IFA_K_ECART fois λ₀/40, c'est ce développé-là qui résonne
        à la cible. */
-    const festim=conMince(c,CON_IFA_P_MINCE)*CON_C0/(4*(dev-La*(1-1/CON_IFA_K_BRAS))*Math.sqrt(CON_IFA_EEFF));
+    const festim=conIfaMince(c,wb)*CON_C0/(4*(dev-La*(1-1/CON_IFA_K_BRAS))*Math.sqrt(CON_IFA_EEFF));
 
     const formes=[
       /* Plan de masse inférieur (continu sous toute la zone de masse) */
@@ -980,7 +999,7 @@ const CON_MOTIF_MIFA={
     /* La hauteur des dents est ce qui reste à loger : elle peut tomber à zéro
        (l'empreinte suffit déjà) mais jamais en dessous — un méandre négatif
        n'existe pas, et la fiche dit alors que le développé est trop court. */
-    const hm=Math.max(0,(quart-p.ha-p.sc-p.Lx)/(2*n*CON_MIFA_DENT));
+    const hm=Math.max(0,(quart-p.ha-p.sc-p.Lx)/(2*n*conMifaDent(c,p)));
 
     const x0=p.marge, yg=p.Lg, yb=yg+p.ha, ys=yg-p.sc;
     const ed=Math.max(p.ed!=null?+p.ed:p.sc,0.2);
@@ -1026,7 +1045,7 @@ const CON_MOTIF_MIFA={
     const Lb=p.Lx+2*p.marge+p.wb;
     const Wb=p.Lg+p.ha+hm+p.wb+p.marge;
     const dev=p.sc+p.ha+p.Lx+2*n*hm;
-    const elec=p.sc+p.ha+p.Lx+CON_MIFA_DENT*2*n*hm;
+    const elec=p.sc+p.ha+p.Lx+conMifaDent(c,p)*2*n*hm;
     const festim=c.f*conMifaQuart(c)/elec;
     /* L'écartement entre deux brins voisins : c'est le demi-pas moins la
        largeur du bras, et c'est le nombre qui dit si le méandre est sain. */

@@ -60,10 +60,12 @@ const RECH_MOTIFS={
   patch:["patch"]
 };
 const RECH_PISTES_FINES=[0.5, 0.3, 0.2];   // mm : les largeurs des méandres d'une petite zone
-/* La longueur visée d'un méandre à court-circuit couché, en % : SIMULÉ en phase complète, 2,44 GHz (zone de
-   11,5 × 7,5 mm) 2106 MHz à 83,6 et 2748 à 72,2 ; 868 MHz (50 × 15 mm) 739 MHz à 88,1 et 923 à 75,1 — la
-   bande visée tombe à 77 et 78,5. */
-const RECH_KD_COUCHE=78;
+/* La longueur visée d'un méandre à court-circuit couché, en % du quart d'onde à la charge du substrat
+   d'un brin droit (conChargeSubstrat) : ces pistes fines la suivent, pas la loi du MIFA large. SIMULÉ en
+   phase complète, maille calée sur les arêtes (24/12/2026) : 2,44 GHz (zone de 11,5 × 7,5 mm) 2485 MHz à
+   78 et 2193 à 83,6 ; 868 MHz (50 × 15 mm) 907 MHz à 78 — puis, à 79, 2421 pour 2440 et 895 pour 868. 79,6 partage l'écart (attendu à ±2 %).
+   shortcut: à 868 MHz, 1,4 cellule seulement par piste de 0,5 mm (budget), à revoir si ce budget monte. */
+const RECH_KD_COUCHE=79.6;
 const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA que cela tiennent
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
                  brin:"Brin coudé (fil)", helice:"Hélice (fil)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
@@ -360,7 +362,7 @@ function rechRegles(cand, g, c, spec){
     if(q.ha<q.wb)throw new Error("hauteur de "+rechNb(q.ha)+" mm : le bras toucherait la masse");
   }else if(cand.motif==="mifa"){
     const quart=conMifaQuart(c)*(q.kd||100)/100;
-    const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n*CON_MIFA_DENT);
+    const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n*conMifaDent(c,q));
     if(hm<0.3)throw new Error("empreinte de "+rechNb(q.Lx)+" mm : plus de méandre, c'est un IFA droit");
     if(q.Lx/q.n/2-q.wb<q.wb/2)throw new Error(q.n+" replis sur "+rechNb(q.Lx)+" mm : brins trop serrés");
     if(q.cc>0&&(q.cc>q.Lx||q.ha<q.hc+2*q.wb))throw new Error("court-circuit couché de "+rechNb(q.cc)+" mm : il toucherait le méandre");
@@ -844,7 +846,7 @@ function rechJeux(motif, carte, spec, c){
        replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
        gardent deux largeurs de piste entre eux. Plus bas sur la masse = plus de place pour
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
-    const Q=conMifaQuart(c);
+    const Q=conMifaQuart(c), kdCouche=+(RECH_KD_COUCHE*conMifaQuart(c, conChargeSubstrat(c))/Q).toFixed(1);
     /* PISTES FINES : la largeur du gabarit (quart/20 : 0,94 mm à 2,44 GHz, 2,65 mm à 868 MHz) ne laisse
        pas de place aux replis d'une petite zone — à 868 MHz, 50 × 15 mm était refusé. Ensuite donc
        0,5 (celle de la note AN91445), 0,3 et 0,2 mm, marquées `fin` : rechCandidats ne les prend
@@ -871,11 +873,11 @@ function rechJeux(motif, carte, spec, c){
     if(wz<0.6*d.wb)empreintes.forEach(([Lp])=>[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]].forEach(function([k, kc]){
       const Lx2=+Math.min(Lp, Q*0.55).toFixed(3);          // au-delà, il ne reste plus de longueur pour les dents
       const ha=+(d.ha*k).toFixed(3), hc=+Math.max(ha/3, 1.5*wz).toFixed(3), cc=+Math.max(lambda4*kc, wz/2+d.gd+d.dVia/2+0.3).toFixed(3);   // hors du décroché de l'alimentation
-      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q*RECH_KD_COUCHE/100-ha-d.sc-Lx2)/CON_MIFA_DENT;
+      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q*kdCouche/100-ha-d.sc-Lx2)/CON_MIFA_DENT;
       if(!(haut>0.3)||!(dents>0))return;
       const n=Math.max(2, Math.ceil(dents/(2*haut)));
       if(Lx2/n/2-wz<2*wz)return;
-      jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:RECH_KD_COUCHE, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
+      jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:kdCouche, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste fine de "+rechNb(wz)+" mm", null, iw>0);
     }));
     if(!iw)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){

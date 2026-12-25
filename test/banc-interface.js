@@ -424,7 +424,7 @@ verifie("le bras dessine de l'IFA mesure sc + ha + La - wb/2",
    cotes pres. C'est ce que les proportions classiques promettent : `La` est
    choisie pour boucler le compte, et si la formule de `conIfaClassique` et
    celle de `tracer` cessaient de s'accorder, c'est ici que ca se verrait. */
-const quartIfa=CON_C0/(4*cx.f*Math.sqrt(CON_IFA_EEFF))*conMince(cx,CON_IFA_P_MINCE);   // substrat mince : voir conMince
+const quartIfa=CON_C0/(4*cx.f*Math.sqrt(CON_IFA_EEFF))*conIfaMince(cx,pIfa.wb);
 /* SAUF LA CORRECTION MESUREE DU BRAS (x 1,018, octobre 2026) : le
    developpe dessine depasse le quart d'onde de ce que le bras a gagne. */
 verifie("le developpe de l'IFA vaut le quart d'onde du motif, plus la correction du bras",
@@ -481,13 +481,20 @@ verifie("le MIFA d'usine vise son quart d'onde mesure, dents comptees pour 0,24"
 verifie("substrat mince : identite au point de calage (2,45 GHz, 1,53 mm), +12 % a 868 MHz pour un monopole, borne a 1,3",
         Math.abs(conMince({f:2.45e9,h:1.53},0.16)-1)<1e-9&&Math.abs(conMince({f:868e6,h:1.53},0.16)-1.12)<0.01&&
         conMince({f:50e6,h:0.1},0.30)===1.3);
+verifie("IFA : l'allongement mesure, 0,87 a 5,5 GHz, 1 a 2,45 GHz, 1,09 a 1 575 MHz, 1,15 a 868 MHz",
+        [[5.5e9,0.87],[2.45e9,1],[1.575e9,1.093],[868e6,1.148]].every(([f,a])=>Math.abs(conIfaMince({f:f,h:1.53},9)-a)<0.01));
+verifie("IFA en piste de 0,4 mm a 2,45 GHz : 6 % plus court",
+        Math.abs(conIfaMince({f:2.45e9,h:1.53},0.4)/conIfaMince({f:2.45e9,h:1.53},1.23)-0.938)<0.002);
+verifie("les dents d'un MIFA : 0,24 pour le gabarit large, 0,278 pour une piste de 0,4 mm a 2,45 GHz, 0,24 couche",
+        conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.95})===0.24&&Math.abs(conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4})-0.278)<0.001&&
+        conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4,cc:3})===0.24);
 { const g=f=>{ const q=conMifaQuart({f:f, h:1.6, eeffAir:2.65}); return Math.pow(CON_C0/(4*f*q),2); };
-  verifie("permittivite effective mesuree : 1,51 a 868 MHz, 2,15 a 2,45 GHz, 2,52 a 5,5 GHz (a 3 %)",
-          Math.abs(g(868e6)/1.51-1)<0.03&&Math.abs(g(2.45e9)/2.15-1)<0.03&&Math.abs(g(5.5e9)/2.52-1)<0.03,
+  verifie("permittivite effective mesuree : 1,69 a 868 MHz, 2,09 a 2,45 GHz, 2,36 a 5,5 GHz (a 3 %)",
+          Math.abs(g(868e6)/1.69-1)<0.03&&Math.abs(g(2.45e9)/2.09-1)<0.03&&Math.abs(g(5.5e9)/2.36-1)<0.03,
           [g(868e6),g(2.45e9),g(5.5e9)].map(v=>v.toFixed(3)).join(" ")); }
 const pMifa=Object.assign(conGabaritDefauts(CON_MOTIF_MIFA,cx),{kd:100});
 const tMifa=CON_MOTIF_MIFA.tracer(cx,pMifa);
-const elecMifa=function(t,p){ const b=p.sc+p.ha+p.Lx; return b+CON_MIFA_DENT*(mesure(t)-b); };
+const elecMifa=function(t,p){ const b=p.sc+p.ha+p.Lx; return b+conMifaDent(cx,p)*(mesure(t)-b); };
 verifie("la longueur electrique du meandre vaut le quart d'onde",
         Math.abs(elecMifa(tMifa,pMifa)-quartMifa)<0.01,
         elecMifa(tMifa,pMifa).toFixed(4)+" pour "+quartMifa.toFixed(4)+" mm");
