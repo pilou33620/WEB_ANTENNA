@@ -2153,8 +2153,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   à 2,159 (−11,5 %), 2,355 (−3,5 %), 2,326 (−4,7 %) et 2,436 GHz (−0,2 %), IFA à 2,408 (−1,3 %). Le
   0,8 mm semblait meilleur avant, à +1,1 %, mais ce chiffre n'était pas convergé : l'ancienne maille
   donnait 2,485, 2,466 puis 2,440 GHz en s'affinant, la nouvelle 2,312, 2,355 et 2,313 (pas × 1,4,
-  × 1 et × 0,7). Avec l'AN043 de Texas Instruments (−3,9 %), les F inversés **à méandres** sortent
-  donc souvent 3 à 5 % sous la mesure, les F droits non. La cause n'est pas établie.
+  × 1 et × 0,7). Un port à plat le remonte de 0,6 % (et le 1,6 mm de 1,5 %), le cuivre en volume de
+  0,3 %. Le reste n'est pas expliqué : la note ne dit ni sa carte, ni son FR-4, ni son banc.
 
   Relevé du 20/12 : fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
   note dit approché. La bande sort 18 à 47 % plus étroite : la note ne donne ni sa carte ni son
@@ -2571,17 +2571,26 @@ Relevé du 25/12/2026, réglages d'usine, aucun réglage propre à une carte :
 
 | carte | mesuré (centre) | simulé (centre) | écart |
 |---|---|---|---|
-| DN007, F inversé 2,4 GHz | 2342–2623 (2482) | 2401–2532 (2467) | −0,6 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 (2479) | 2464–2595 (2530) | +2,0 % |
 | DN034, Yagi 2,4 GHz | 2126–2623 (2374) | 2196–2610 (2403) | +1,2 % |
-| DN024, monopôle replié, bande haute | 2386–2740 (2564) | 2442–2632 (2537) | −1,0 % |
+| DN024, monopôle replié, bande haute | 2404–2720 (2562) | 2539–2610 (2574) | +0,5 % |
 | DN023, F inversé replié 868 MHz | 836–888 (862) | creux à 876 | +1,6 % |
-| AN043, F inversé replié 2,4 GHz | 2382–2483 (2433) | 2292–2386 (2339) | **−3,9 %** |
-| DN024, bande basse | 820–893 (856) | 865–916 (890) | **+4,0 %** |
+| AN043, F inversé replié 2,4 GHz | 2386–2479 (2433) | 2340–2431 (2386) | −1,9 % |
+| DN024, bande basse | 820–893 (856) | 867–917 (892) | **+4,2 %** |
 
-La tolérance visée est ±3 %. Les deux cas qui la dépassent le font **en sens contraire** : aucun
-réglage commun ne les rapprocherait tous deux. Ni la maille (0,7 fois le pas : −4,2 % sur l'AN043)
-ni un câble de mesure de 200 mm (+3,5 % sur la DN024) ne les expliquent. Restent, non vérifiés, le vernis,
-la permittivité réelle et la platine sur laquelle la carte était mesurée. **Le niveau du S11 est moins
+La tolérance visée est ±3 % ; seule la bande basse de la DN024 la dépasse.
+
+**Où l'on pose le port compte autant que le reste.** Les trois cartes du kit DN031 (DN007, AN043, DN024)
+sont alimentées à plat, entre la pastille d'adaptation et la masse du dessus, là où le composant est
+soudé. Un port vertical, à travers 1,5 mm de FR-4, met son inductance entre l'antenne et ce composant :
+il donnait −0,5, −3,8 et −1,0 / +4,0 %. Entre les deux ports, la fréquence bouge de 2 à 2,5 % à 2,4 GHz :
+c'est l'incertitude à garder en tête quand la puce n'est pas dessinée.
+
+Pistes écartées (AN043 sauf mention, port vertical) : la platine de 120 × 120 mm sous la carte, vue comme
+un plan (−5,6 % ; +9,1 % sur la DN024), la tolérance du condensateur (12 MHz au plus), la maille
+(0,7 fois le pas : −4,2 %), une εr 10 % plus basse (+1,1 % seulement). Le calcul des méandres n'est pas en
+cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC2 (méthode des moments,
+±1 % selon le rayon équivalent), un dipôle droit à 2598 et 2629. **Le niveau du S11 est moins
 sûr que sa fréquence** : la DN023 est mesurée à −31 dB et simulée à −4,7 (13 Ω au creux ; 17 Ω avec
 le câble).
 

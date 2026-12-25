@@ -19,10 +19,9 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant ne sert
   plus, aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
-- [ ] **Validation fabricant : les F inversés à méandres sortent trop bas** (AN043 −3,9 %, Cypress 0,8 mm
-  −3,5 % et 1,2 mm −4,7 %, mais 1,6 mm −0,2 %), la DN024 trop haut en bande basse (+4,0 %), et
-  l'adaptation de la DN023. À essayer : le vernis, une εr de 4,2 et l'alimentation par la vraie ligne
-  50 Ω au lieu du port vertical. Les cinq cartes viennent d'un seul fabricant.
+- [ ] **Validation fabricant, ce qui reste** : la DN024 trop haut en bande basse (+4,2 %), l'adaptation de la
+  DN023, le MIFA Cypress de 0,8 mm (−3 à −4 %). Le calcul des méandres est hors de cause, et la moitié
+  de l'écart de l'AN043 venait du port (README, « La simulation contre des cartes mesurées »).
 
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les
