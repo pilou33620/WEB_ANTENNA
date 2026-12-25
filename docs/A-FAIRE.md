@@ -16,12 +16,14 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et les longueurs de
   départ de la fente, du patch, du FPC et du LDS, qui sont des formules d'usage non recalées.
 
-- [ ] **Recaler les gabarits à brins étroits sur la maille du 24/12/2026** : la cellule verticale
-  suit désormais la largeur du brin, et une antenne importée est jugée sur ses brins. Mesuré : un
-  méandre TI en un seul polygone passe de 1852 à 2080 MHz (2082 avec une grille affinée à la main),
-  un MIFA de 0,4 mm dessiné par l'outil de 2472 à 2395 MHz (−3 %). Les longueurs de départ du MIFA
-  et de l'IFA, et les modèles appris sur d'anciens calculs, datent de l'ancienne grille ; le patch,
-  large, garde la sienne.
+- [ ] **Réentraîner les modèles appris sur la maille du 24/12/2026** : leurs calculs datent de
+  l'ancienne grille, qui plaçait trop bas les antennes à brins étroits (un méandre TI passe de 1852 à
+  2073 MHz). Les longueurs de l'IFA et du MIFA sont recalées ([HISTORIQUE.md](HISTORIQUE.md),
+  « Campagne du 25/12/2026 »).
+
+- [ ] **Validation fabricant : deux écarts inexpliqués** (AN043 −3,9 %, DN024 bande basse +4,0 %) et
+  l'adaptation de la DN023. À essayer : le vernis, une εr de 4,2 et l'alimentation par la vraie ligne
+  50 Ω au lieu du port vertical. Les cinq cartes viennent d'un seul fabricant.
 
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les

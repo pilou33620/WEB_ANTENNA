@@ -1112,13 +1112,15 @@ pas sur sa longueur. C'est la largeur qui fixe l'impédance.
 Le maillage a donc **deux pas dans le plan**. Le *fond* reste ce que le budget
 de lignes permet ; des *bandes fines* sont posées en travers de chaque
 polygone trop étroit pour lui, **et seulement sur l'axe où il est étroit**.
-Les lignes d'une bande tombent exactement sur les deux bords du cuivre, qui a
-ainsi un nombre entier de cellules en travers, plus deux cellules de marge de
-chaque côté pour que le lissage rattrape le fond sans marche brutale. La règle
-du tiers ne s'y applique pas : elle corrige la densité de courant d'un bord
-que la grille ne résout **pas**, et une paire de lignes au tiers du pas fin ne
-ferait qu'une cellule-copeau de plus — c'est exactement la condition
-qu'openEMS se donne lui aussi dans `mesh_hint_from_box`.
+**Chaque arête du cuivre y suit la règle du tiers** : une ligne à un tiers de
+cellule dans le métal, la suivante à deux tiers dehors, et le reste en parts
+égales, plus deux cellules de marge de chaque côté pour que le lissage rattrape
+le fond sans marche brutale. Quand les brins d'un méandre sont si serrés que
+leurs bandes se touchent, elles n'en font plus qu'une ; coupée en parts égales
+sans regarder les arêtes, elle les laissait tomber n'importe où entre deux
+lignes, et la résonance d'un MIFA passait de 2399 à 2305 MHz en affinant la
+grille. Calée sur les arêtes, elle donne 2460, 2467 et 2435 MHz pour des pas
+multipliés par 1, 0,7 et 0,5.
 
 **La largeur est celle des brins, pas de la boîte.** Une antenne importée arrive
 souvent en **un seul polygone** : un méandre dont la boîte fait 15 mm et les
@@ -1129,8 +1131,8 @@ s'il avait été dessiné à part.
 **Et c'est l'antenne qui commande.** Seuls comptent son cuivre et la masse à
 moins de 2 mm d'elle : un copeau de masse de 0,15 mm à l'autre bout d'une carte
 réelle fixait le pas fin, et le budget reculait jusqu'à deux cellules sur les
-brins de l'antenne. La même carte en a maintenant six, pour 43 % de calcul en
-moins. Le cuivre lointain reste dans le calcul, tenu par une ligne au moins.
+brins de l'antenne. La même carte coûte maintenant 26 % de calcul en moins, avec
+des brins mieux résolus. Le cuivre lointain reste dans le calcul, tenu par une ligne au moins.
 
 **Les vias de l'antenne ont leur ligne.** openEMS ignore sans un mot un via
 qu'aucun nœud de la grille ne touche ; celui qui court-circuite un F inversé en
@@ -1917,7 +1919,7 @@ Un finaliste non conforme après sa simulation complète est retouché jusqu'à 
 
 Une antenne imprimée qui ne tient toujours pas le S11 est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
 
-Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Les simulations complètes, carte réelle comprise, couvrent 0,75 à 1,15 fois la bande : à 0,85, un F inversé sur six (2,4 GHz) résonnait en dessous, le bord passait pour sa résonance et la retouche visait à côté (+ 15 % de calcul, mesuré). Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Les gabarits imprimés sans masse dessous tiennent compte de ce qu'un substrat mince devant l'onde charge moins (mesuré sur openEMS, FR-4 1,6 mm, de 868 MHz à 5,5 GHz) : à 868 MHz un monopôle ou un dipôle est 12 % plus long qu'avec la seule formule (εr + 1) / 2, un IFA 24 %. Le MIFA se dimensionne sur sa longueur électrique mesurée : la partie droite compte en entier, les dents serrées du méandre pour un quart. Hors de cette plage ou sur un autre substrat, la loi n'est pas vérifiée : la recherche du mode client mesure et retouche, un gabarit posé à la main se recale d'après sa simulation. Le script `scripts/verif_gabarits.py` simule les gabarits d'usine à 868 MHz et 2,45 GHz et dit ceux qui s'écartent.
+Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Les simulations complètes, carte réelle comprise, couvrent 0,75 à 1,15 fois la bande : à 0,85, un F inversé sur six (2,4 GHz) résonnait en dessous, le bord passait pour sa résonance et la retouche visait à côté (+ 15 % de calcul, mesuré). Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Les gabarits imprimés sans masse dessous tiennent compte de ce qu'un substrat mince devant l'onde charge moins (mesuré sur openEMS, FR-4 1,6 mm, de 868 MHz à 5,5 GHz) : à 868 MHz un monopôle ou un dipôle est 12 % plus long qu'avec la seule formule (εr + 1) / 2, un IFA 15 %. Le MIFA se dimensionne sur sa longueur électrique mesurée : la partie droite compte en entier, les dents serrées du méandre pour un quart. Hors de cette plage ou sur un autre substrat, la loi n'est pas vérifiée : la recherche du mode client mesure et retouche, un gabarit posé à la main se recale d'après sa simulation. Le script `scripts/verif_gabarits.py` simule les gabarits d'usine à 868 MHz et 2,45 GHz et dit ceux qui s'écartent.
 
 Une piste en biais plus fine que la maille est dessinée en escalier par openEMS : le serveur resserre la grille à la moitié de sa largeur sur son étendue (300 lignes par axe au plus ; au-delà un avis le dit). En mode expert, un calcul dont le résultat montre un port en court-circuit ou du cuivre ignoré par openEMS est refait une fois avec une maille du diélectrique deux fois plus fine, comme le fait la recherche automatique.
 
@@ -2550,6 +2552,29 @@ Z = 0,0 + 5,0j Ω — exactement l'impédance d'une ligne de 1,5 mm
 court-circuitée à son bout. Le dégagement est depuis un polygone, comme les
 découpes de versement l'ont toujours été.
 
+### La simulation contre des cartes mesurées par leur fabricant
+
+`python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas
+Instruments (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compare la bande sous
+−10 dB à celle que la note d'application publie. Plusieurs heures ; un nom de cas n'en fait qu'un.
+Relevé du 25/12/2026, réglages d'usine, aucun réglage propre à une carte :
+
+| carte | mesuré (centre) | simulé (centre) | écart |
+|---|---|---|---|
+| DN007, F inversé 2,4 GHz | 2342–2623 (2482) | 2401–2532 (2467) | −0,6 % |
+| DN034, Yagi 2,4 GHz | 2126–2623 (2374) | 2196–2610 (2403) | +1,2 % |
+| DN024, monopôle replié, bande haute | 2386–2740 (2564) | 2442–2632 (2537) | −1,0 % |
+| DN023, F inversé replié 868 MHz | 836–888 (862) | creux à 876 | +1,6 % |
+| AN043, F inversé replié 2,4 GHz | 2382–2483 (2433) | 2292–2386 (2339) | **−3,9 %** |
+| DN024, bande basse | 820–893 (856) | 865–916 (890) | **+4,0 %** |
+
+La tolérance visée est ±3 %. Les deux cas qui la dépassent le font **en sens contraire** : aucun
+réglage commun ne les rapprocherait tous deux. Ni la maille (0,7 fois le pas : −4,2 % sur l'AN043)
+ni un câble de mesure de 200 mm (+3,5 % sur la DN024) ne les expliquent. Restent, non vérifiés, le vernis,
+la permittivité réelle et la platine sur laquelle la carte était mesurée. **Le niveau du S11 est moins
+sûr que sa fréquence** : la DN023 est mesurée à −31 dB et simulée à −4,7 (13 Ω au creux ; 17 Ω avec
+le câble).
+
 ## Limites connues
 
 * **Le port à via isolé et le port coplanaire n'ont pas encore été recoupés sur
@@ -2638,16 +2663,11 @@ découpes de versement l'ont toujours été.
   hypothèse, pas une mesure : l'aide de la cote dit de balayer `y₀`. Ces lois
   restent à recaler sur le maillage fin du ruban ([A-FAIRE.md](docs/A-FAIRE.md)) :
   d'ici là, un patch y tombe environ 0,7 % au-dessus de sa cible.
-* **Un méandre serré sort du modèle** : le MIFA pose le développé du quart
-  d'onde, mais deux brins repliés plus proches que deux largeurs de piste se
-  couplent, et la résonance remonte au-dessus du calcul — mesuré : au-dessus
-  de 3,5 GHz pour 2,45 visés. La cote `kd` (développé visé, en % du quart
-  d'onde, 100 par défaut) allonge les dents à empreinte fixe. Le croisement
-  `kd` × `n` du 22/10/2026 (`croisement-mifa-kd-n.json`, bilan dans
-  [HISTORIQUE.md](docs/HISTORIQUE.md)) : avec un repli, `kd` ≈ 137 % donne 2,45 GHz,
-  mal adapté (−5 dB) ; avec deux ou trois, rien ne résonne sous 2,82 GHz jusqu'à
-  160 %. Aucune seconde campagne n'a été lancée : `kd` vaut toujours 100, et le
-  décalage reste.
+* **Un méandre serré est dimensionné par une mesure, pas par une théorie** : ses
+  dents comptent pour un quart de leur longueur, et la charge du substrat suit une
+  loi ajustée sur openEMS (`conMifaQuart`, js/22-antennes.js), du 868 MHz au
+  5,5 GHz sur un seul FR-4. Sur un autre stratifié, c'est une hypothèse : simulez,
+  puis retouchez `kd`.
 * **La résonance annoncée par une fiche de motif n'est pas une mesure** : elle
   sort de la même formule que les cotes, relue à l'envers. Elle dit dans quel
   sens une cote retouchée déplace l'antenne, pas où l'antenne résonne.

@@ -449,6 +449,36 @@ Décisions du 23/10/2026 à la fin de chaque point.
    du patch » (L de 0 à +2 % × `y₀` ± 20 %, quatre strates à 2,45 GHz et le FR-4 à
    5,8 GHz).*
 
+### Campagne du 25/12/2026 — la maille calée sur les arêtes, l'IFA et le MIFA recalés, cinq cartes mesurées
+
+Creux du S₁₁ simulé, FR-4 1,53 mm sauf mention, phase complète (−40 dB) :
+
+| gabarit | avant | après | écart |
+|---|---|---|---|
+| IFA 868 MHz | 819 | 869 | +0,1 % |
+| IFA 868 MHz, piste 0,8 mm | — | 875 | +0,8 % |
+| IFA 868 MHz, 0,73 mm | — | 842 | −3,0 % |
+| IFA 1575 MHz | 1624 | 1589 | +0,9 % |
+| IFA 2450 MHz | 2435 | 2451 | +0,1 % |
+| IFA 2450 MHz, piste 0,4 mm | 2244 | 2398 | −2,1 % |
+| IFA 2450 MHz, 0,73 mm | 2376 | 2409 | −1,7 % |
+| IFA 5500 MHz | 5007 | 5388 | −2,0 % |
+| MIFA 868 MHz | 811 | 858 | −1,2 % |
+| MIFA 868 MHz, piste 0,8 mm | — | 878 | +1,1 % |
+| MIFA 868 MHz, 0,73 mm | 791 | 859 | −1,0 % |
+| MIFA 1575 MHz | 1540 | 1564 | −0,7 % |
+| MIFA 1900 MHz, 1 mm (jamais ajusté) | — | 1902 | +0,1 % |
+| MIFA 2450 MHz | 2460 | 2426 | −1,0 % |
+| MIFA 2450 MHz, piste 0,4 mm | 2237 | 2435 | −0,6 % |
+| MIFA 5500 MHz | 5643 | 5383 | −2,1 % |
+| méandre couché 868 MHz | 895 | 882 | +1,7 % |
+| méandre couché 2440 MHz | 2421 | 2391 | −2,1 % |
+
+« Avant » : les longueurs d'avant le recalage, sur la nouvelle maille ; pour les pistes fines et les
+méandres couchés, celles de la première passe. Un MIFA étalé (empreinte 1,6 fois celle du
+gabarit, 2450 MHz) reste à 2575 (+5,1 %). Les cartes de Texas Instruments : tableau du README, « La
+simulation contre des cartes mesurées par leur fabricant ».
+
 ## 2. Les limites connues, et ce qu'on en fait
 
 La liste complète, telle que le README l'établit — mais triée ici par la seule

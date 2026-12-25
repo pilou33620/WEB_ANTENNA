@@ -4,6 +4,7 @@
     python3 scripts/verif_gabarits.py              les 7 gabarits à 2,45 GHz (le plus court)
     python3 scripts/verif_gabarits.py --tout       les mêmes à 868 MHz aussi (plusieurs heures)
     python3 scripts/verif_gabarits.py mifa-868 ifa-2450     seulement ceux-là
+    python3 scripts/verif_gabarits.py --fabricants   des cartes dont le fabricant a publié la mesure (heures)
 
 Ne touche ni au serveur déjà ouvert ni à vos projets : le script lance SA copie du serveur sur un
 autre port (8733), avec un dossier de projets temporaire, et l'arrête à la fin. Les documents
@@ -13,11 +14,12 @@ Le rapport est écrit à côté : scripts/verif_gabarits/rapport.txt — c'est l
 
 Un seul calcul à la fois : ne lancez pas de recherche pendant ce temps, elle fausserait les durées.
 """
-import json, os, subprocess, sys, tempfile, time, urllib.request
+import json, math, os, subprocess, sys, tempfile, time, urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 CAS = os.path.join(ICI, "verif_gabarits")
+FABRICANTS = os.path.join(ICI, "validation_fabricants")
 PORT = int(os.environ.get("VERIF_PORT", "8733"))
 BASE = f"http://127.0.0.1:{PORT}/api/openems"
 # Qui résonne en parallèle au port (pied de court-circuit) : la résonance est là où la réactance
@@ -64,9 +66,49 @@ def lire(nom, cible, r):
             + (f" | cuivre absent {r['cuivre_ignore']}" if r.get("cuivre_ignore") else ""))
 
 
-def simuler(nom):
-    doc = json.load(open(os.path.join(CAS, nom + ".json"), encoding="utf-8"))
-    cible = float(nom.split("-")[1])
+def bandes(f, s, seuil=-10.0):
+    """Les plages où s passe sous le seuil : [(début, fin)], bords pris sur les points."""
+    plages, debut = [], None
+    for i, v in enumerate(list(s) + [0.0]):
+        if v < seuil and debut is None:
+            debut = f[i]
+        elif v >= seuil and debut is not None:
+            plages.append((debut, f[i - 1]))
+            debut = None
+    return plages
+
+
+def comparer(nom, mesure, r):
+    """Une ligne par bande mesurée sous -10 dB : son centre mesuré contre le creux ou la bande simulés
+    les plus proches. L'adaptation du fabricant (un condensateur) est ajoutée à l'impédance simulée."""
+    f = [v / 1e6 for v in r.get("f") or []]
+    if len(f) < 3 or len(r.get("z_im") or []) != len(f):
+        return f"{nom:10s} PAS DE COURBE ({r.get('diagnostic') or 'résultat vide'})"
+    s, c = [], mesure.get("condensateur")
+    for v, a, b in zip(f, r["z_re"], r["z_im"]):
+        z = complex(a, b)
+        if c:
+            y = 2j * math.pi * v * 1e6 * c[1]
+            z = z + 1 / y if c[0] == "serie" else 1 / (1 / z + y)
+        s.append(20 * math.log10(max(abs((z - 50) / (z + 50)), 1e-6)))
+    simulees = [((a + b) / 2, f"{a:.0f}-{b:.0f}") for a, b in bandes(f, s)]
+    simulees += [(f[i], f"creux {s[i]:.1f} dB") for i in range(1, len(f) - 1) if -10 <= s[i] < -4 and s[i - 1] > s[i] <= s[i + 1]]
+    lignes = []
+    for a, b in bandes(mesure["f_mhz"], mesure["s11_db"]):
+        centre = (a + b) / 2
+        if not simulees:
+            lignes.append(f"{nom:10s} mesuré {a:.0f}-{b:.0f} MHz | RIEN de simulé sous -4 dB")
+            continue
+        v, quoi = min(simulees, key=lambda x: abs(x[0] - centre))
+        ecart = (v / centre - 1) * 100
+        lignes.append(f"{nom:10s} mesuré {a:.0f}-{b:.0f} MHz (centre {centre:.0f}) | simulé {quoi} (centre {v:.0f}) "
+                      f"| écart {ecart:+5.1f} % {'OK' if abs(ecart) <= 3 else 'HORS TOLÉRANCE'}")
+    return "\n".join(lignes)
+
+
+def simuler(nom, mesure=None):
+    doc = json.load(open(os.path.join(FABRICANTS if mesure else CAS, nom + ".json"), encoding="utf-8"))
+    cible = 0.0 if mesure else float(nom.split("-")[1])
     tache = appel("/lancer", doc)
     ident, n, debut = tache["id"], 0, time.time()
     while True:
@@ -79,7 +121,8 @@ def simuler(nom):
             print()
             if t["etat"] != "fini":
                 return f"{nom:15s} {t['etat'].upper()} : {str(t.get('detail') or '').splitlines()[0] if t.get('detail') else 'voir le journal'}"
-            return lire(nom, cible, t.get("resultat") or {}) + f" | {time.time()-debut:.0f} s"
+            resultat = t.get("resultat") or {}
+            return (comparer(nom, mesure, resultat) if mesure else lire(nom, cible, resultat)) + f" | {time.time()-debut:.0f} s"
 
 
 def essai():
@@ -98,6 +141,13 @@ def essai():
         ligne = lire(nom, 2450.0, r)
         assert attendu in ligne.replace(".0 MHz (", " (").replace(".1 MHz (", " ("), ligne
     assert "MAL ADAPTÉ" in lire("mifa-2450", 2450.0, r) and "R à la résonance" in ligne
+    # une série RLC à 2,6 GHz contre une « mesure » 1 % plus haut, puis cachée derrière 2 pF en série
+    rlc = {"f": f, "z_re": [45.0] * len(f), "z_im": [q[1] for q in serie]}
+    faux = {"f_mhz": [2500, 2606, 2626, 2646, 2752], "s11_db": [-5, -11, -20, -11, -5]}
+    assert "écart  -1.0 % OK" in comparer("x", faux, rlc), comparer("x", faux, rlc)
+    derriere = dict(rlc, z_im=[x + 1 / (2 * math.pi * v * 2e-12) for x, v in zip(rlc["z_im"], f)])
+    assert "écart  -1.0 % OK" in comparer("x", dict(faux, condensateur=["serie", 2e-12]), derriere)
+    assert "HORS TOLÉRANCE" in comparer("x", dict(faux, f_mhz=[v * 1.1 for v in faux["f_mhz"]]), rlc)
     print("auto-contrôle : OK")
 
 
@@ -105,8 +155,10 @@ def main():
     if "--essai" in sys.argv:
         return essai()
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    tous = sorted(n[:-5] for n in os.listdir(CAS) if n.endswith(".json"))
-    noms = args or [n for n in tous if "--tout" in sys.argv or n.endswith("-2450")]
+    mesures = json.load(open(os.path.join(FABRICANTS, "mesures.json"), encoding="utf-8")) if "--fabricants" in sys.argv else {}
+    dossier = FABRICANTS if mesures else CAS
+    tous = sorted(mesures) or sorted(n[:-5] for n in os.listdir(CAS) if n.endswith(".json"))
+    noms = args or [n for n in tous if mesures or "--tout" in sys.argv or n.endswith("-2450")]
     inconnus = [n for n in noms if n not in tous]
     if inconnus:
         sys.exit(f"Cas inconnu(s) : {' '.join(inconnus)}. Disponibles : {' '.join(tous)}")
@@ -128,7 +180,7 @@ def main():
             sys.exit(f"Le serveur de vérification ne répond pas sur le port {PORT} (déjà pris ? VERIF_PORT=8734 pour en changer).")
         for nom in noms:
             try:
-                ligne = simuler(nom)
+                ligne = simuler(nom, mesures.get(nom))
             except Exception as e:               # un cas qui échoue n'arrête pas les autres
                 ligne = f"{nom:15s} ERREUR : {e}"
             print(ligne)
@@ -137,7 +189,7 @@ def main():
         lignes.append("Interrompu.")
     finally:
         serveur.terminate()
-        rapport = os.path.join(CAS, "rapport.txt")
+        rapport = os.path.join(dossier, "rapport.txt")
         open(rapport, "w", encoding="utf-8").write("\n".join(lignes) + "\n")
         print(f"\nRapport écrit : {rapport}")
 
