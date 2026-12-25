@@ -42,6 +42,14 @@ pres(q.max.theta, 30, "−90° par demi-onde : le faisceau part à +30°, du cô
 const vise=antTsViser(ch, 0, 30);
 assert.deepStrictEqual(vise.map(d=>(d+360)%360), [0, 270, 180, 90]); n++;
 pres(antTsSommer(ch, antTsViser(ch, 0, -40)).max.theta, -40, "viser −40° met le faisceau à −40°");
+// le maximum se cherche tout autour : un plan de plus, hors des coupes tracées, deux fois plus fort en champ
+const tour=JSON.parse(JSON.stringify(t4));
+tour.colonnes.forEach(k=>{ const c=k.resultat.nf2ff.champ; c.phi=[0, 90, 45];
+  ["et_re", "et_im", "ep_re", "ep_im"].forEach(x=>c[x].push(c[x][1].map(v=>2*v))); });
+q=antTsSommer(antTsChamps(tour), [0, 0, 0, 0]);
+pres(q.max.dbi, 10*Math.log10(16), "le lobe hors des coupes est vu");
+pres(q.max.phi, 45, "et sa direction");
+assert.strictEqual(q.e_norm.length, 2); pres(q.e_norm[0][90], 0.5, "les coupes restent relatives à ce maximum"); n++;
 // une simulation qui rend exactement la somme : écart nul ; 1 dB plus fort : 1 dB
 const somme=(deg, k)=>{ const e={et_re:zeros(), et_im:zeros(), ep_re:zeros(), ep_im:zeros()};
   phi.forEach((p, ip)=>theta.forEach((t, i)=>ch.e.forEach((x, j)=>{ const d=deg[j]*Math.PI/180;

@@ -320,15 +320,17 @@ function antTsChamps(ts){
     return {manque:"ce tableau date d'avant l'enregistrement de la phase des champs : relancez-le."};
   if(nf.some(x=>x.f!==nf[0].f))
     return {manque:"les ports n'ont pas leur champ à la même fréquence : la fréquence visée est hors de la bande."};
-  return {f:nf[0].f, theta:nf[0].theta, phi:nf[0].phi, e:nf.map(x=>x.champ)};
+  /* le champ couvre tout le tour (`tour`) : les plans affichés d'abord ; un vieux tableau n'a qu'eux */
+  return {f:nf[0].f, theta:nf[0].theta, phi:nf[0].phi, tour:nf[0].champ.phi||nf[0].phi, e:nf.map(x=>x.champ)};
 }
 /* La somme, pour des amplitudes égales et des phases `deg`. Rend ce que le tracé
-   d'un diagramme attend, plus `max` : le gain réalisé (dBi) et sa direction. */
+   d'un diagramme attend, plus `max` : le gain réalisé (dBi) et sa direction, cherchés tout
+   autour, plans affichés ou non. */
 function antTsSommer(ch,deg){
   const n=ch.e.length, a=deg.map(d=>[Math.cos(d*Math.PI/180)/Math.sqrt(n),Math.sin(d*Math.PI/180)/Math.sqrt(n)]);
-  const t=()=>ch.phi.map(()=>new Array(ch.theta.length)), e=t(), dr=t(), ga=t();
+  const t=()=>ch.tour.map(()=>new Array(ch.theta.length)), e=t(), dr=t(), ga=t();
   let m={g:-1, ip:0, i:0};
-  ch.phi.forEach(function(_,ip){
+  ch.tour.forEach(function(_,ip){
     for(let i=0;i<ch.theta.length;i++){
       let tr=0, ti=0, pr=0, pi=0;
       for(let k=0;k<n;k++){
@@ -343,9 +345,9 @@ function antTsSommer(ch,deg){
       ga[ip][i]=Math.hypot(tr+pi,ti-pr)/Math.SQRT2;
     }
   });
-  const d=Math.sqrt(m.g)||1, norme=l=>l.map(v=>v.map(x=>x/d));
+  const d=Math.sqrt(m.g)||1, norme=l=>l.slice(0,ch.phi.length).map(v=>v.map(x=>x/d));
   return {f:ch.f, theta:ch.theta, phi:ch.phi, e_norm:norme(e), rhcp:norme(dr), lhcp:norme(ga), clef:deg.join(),
-          max:{dbi:10*Math.log10(Math.max(m.g,1e-12)), theta:ch.theta[m.i], phi:ch.phi[m.ip], ip:m.ip}};
+          max:{dbi:10*Math.log10(Math.max(m.g,1e-12)), theta:ch.theta[m.i], phi:ch.tour[m.ip], ip:m.ip}};
 }
 /* Les phases qui mettent tous les ports d'accord dans une direction : l'opposé de la
    phase de chaque champ, là-bas, dans la polarisation qui y domine. Rien à savoir de
@@ -372,18 +374,18 @@ function antTsSim(ts,deg){
 /* Le champ d'une simulation, en amplitude relative à un gain de référence (dBi). */
 function antTsRelatif(nf,dbi){
   const c=nf.champ, d=Math.pow(10,dbi/20);
-  return nf.phi.map((_,ip)=>nf.theta.map((_,i)=>
+  return c.et_re.map((_,ip)=>nf.theta.map((_,i)=>
     Math.hypot(c.et_re[ip][i],c.et_im[ip][i],c.ep_re[ip][i],c.ep_im[ip][i])/d));
 }
 /* L'écart entre la somme et la simulation, là où l'antenne rayonne (à moins de 15 dB du
    maximum) : au fond d'un creux, un écart en dB ne veut rien dire. */
 function antTsEcart(somme,sim){
   const s=antTsRelatif(sim,somme.max.dbi); let pire=0, m={v:0, ip:0, i:0};
+  s.forEach((l,ip)=>l.forEach(function(v,i){ if(v>m.v)m={v:v, ip:ip, i:i}; }));
   somme.e_norm.forEach((l,ip)=>l.forEach(function(v,i){
-    if(s[ip][i]>m.v)m={v:s[ip][i], ip:ip, i:i};
     if(v>0.178)pire=Math.max(pire,Math.abs(20*Math.log10(Math.max(s[ip][i],1e-6)/v)));
   }));
-  return {db:pire, dbi:somme.max.dbi+20*Math.log10(Math.max(m.v,1e-6)), theta:sim.theta[m.i], phi:sim.phi[m.ip]};
+  return {db:pire, dbi:somme.max.dbi+20*Math.log10(Math.max(m.v,1e-6)), theta:sim.theta[m.i], phi:(sim.champ.phi||sim.phi)[m.ip]};
 }
 function antTsPhases(ts){
   return ts.ports.map((p,i)=>+ANT_TS_PHASES[i]||0);

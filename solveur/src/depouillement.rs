@@ -244,10 +244,13 @@ pub struct ChampLointain {
     /// Les deux composantes circulaires, |E_droite| et |E_gauche|, memes indices.
     pub rhcp: Vec<Vec<f64>>,
     pub lhcp: Vec<Vec<f64>>,
-    /// E_theta et E_phi COMPLEXES, memes indices : sans leur phase, les champs de deux ports ne
+    /// E_theta et E_phi COMPLEXES : sans leur phase, les champs de deux ports ne
     /// se somment pas.
     pub e_theta: Vec<Vec<C>>,
     pub e_phi: Vec<Vec<C>>,
+    /// Les plans phi, en degres, de e_theta et e_phi : TOUT LE TOUR, les plans demandes d'abord.
+    /// Les autres tableaux n'ont que ces derniers.
+    pub phi: Vec<f64>,
 }
 
 /// Les angles et le centre de phase que le script donnait a CalcNF2FF.
@@ -268,7 +271,7 @@ pub fn xml_nf2ff(m: &Json, frequence: f64, plans: &[(String, String)]) -> String
     let rad = |v: Vec<f64>| liste_nb(v.into_iter().map(f64::to_radians));
     // nf2ff ne cherche Dmax QUE dans les directions demandees : avec les deux coupes de la page,
     // un lobe entre les deux etait manque (jusqu'a 1,5 dB de gain). On complete donc le tour,
-    // un plan tous les 15 degres, APRES les plans demandes : `lire_nf2ff` ne garde que ceux-la.
+    // un plan tous les 15 degres, APRES les plans demandes : la page ne trace que ceux-la.
     let mut phi = angles("phi");
     for p in (0..12).map(|i| 15.0 * i as f64) {
         if !phi.contains(&p) {
@@ -297,13 +300,11 @@ pub fn lire_nf2ff(chemin: &Path, n_theta: usize, n_phi: usize) -> Result<ChampLo
         return Err(format!("{} : {} x {} angles, {} x {} attendus", chemin.display(), theta.v.len(), phi.v.len(), n_theta, n_phi));
     }
     let lire = |nom: &str| -> Result<Vec<f64>, String> {
-        let mut j = h.jeu(nom)?;
+        let j = h.jeu(nom)?;
         // [phi][theta] dans le fichier : c'est deja la transposee que la page veut
         if j.dims != [phi.v.len(), n_theta] {
             return Err(format!("{nom} : dimensions {:?} inattendues", j.dims));
         }
-        // les plans suivants ne servaient qu'a trouver Dmax (voir xml_nf2ff)
-        j.v.truncate(n_phi * n_theta);
         Ok(j.v)
     };
     let (tr, ti) = (lire("/nf2ff/E_theta/FD/f0_real")?, lire("/nf2ff/E_theta/FD/f0_imag")?);
@@ -317,13 +318,13 @@ pub fn lire_nf2ff(chemin: &Path, n_theta: usize, n_phi: usize) -> Result<ChampLo
     let r2 = std::f64::consts::SQRT_2;
     let droite: Vec<f64> = (0..tr.len()).map(|k| (tr[k] - pi[k]).hypot(ti[k] + pr[k]) / r2).collect();
     let gauche: Vec<f64> = (0..tr.len()).map(|k| (tr[k] + pi[k]).hypot(ti[k] - pr[k]) / r2).collect();
-    let plans = |v: &[f64]| v.chunks(n_theta).map(|l| l.to_vec()).collect::<Vec<_>>();
+    let plans = |v: &[f64]| v.chunks(n_theta).take(n_phi).map(|l| l.to_vec()).collect::<Vec<_>>();
     let complexes = |re: &[f64], im: &[f64]| {
         let v: Vec<C> = re.iter().zip(im).map(|(re, im)| C { re: *re, im: *im }).collect();
         v.chunks(n_theta).map(|l| l.to_vec()).collect::<Vec<_>>()
     };
     Ok(ChampLointain { dmax: premier("Dmax")?, prad: premier("Prad")?, e_norm: plans(&norme), rhcp: plans(&droite), lhcp: plans(&gauche),
-                       e_theta: complexes(&tr, &ti), e_phi: complexes(&pr, &pi) })
+                       e_theta: complexes(&tr, &ti), e_phi: complexes(&pr, &pi), phi: phi.v.iter().map(|v| lit(v.to_degrees(), 2)).collect() })
 }
 
 // ==========================================================================
@@ -416,12 +417,16 @@ fn creux_vise(freq: &[f64], s11: &[f64], vise: f64) -> usize {
     i0
 }
 
+pub fn indice_proche(freq: &[f64], vise: f64) -> usize {
+    argmin(&freq.iter().map(|x| (x - vise).abs()).collect::<Vec<_>>())
+}
+
 /// LE CHAMP LOINTAIN SE LIT A LA FREQUENCE VISEE des que l'antenne y est adaptee (-10 dB), et
 /// toujours quand plusieurs ports emettent ; sinon a la resonance, qui peut
 /// tomber ailleurs dans la bande (2,70 GHz pour un reseau 4 x 4 vise a 2,45) : le faisceau y est
 /// tout autre.
 pub fn indice_champ_lointain(freq: &[f64], s11: &[f64], vise: f64, reseau: bool, i0: usize) -> usize {
-    let iv = argmin(&freq.iter().map(|x| (x - vise).abs()).collect::<Vec<_>>());
+    let iv = indice_proche(freq, vise);
     let dedans = vise >= freq[0] && vise <= freq[freq.len() - 1];
     if dedans && (reseau || db(s11[iv]) <= -10.0) { iv } else { i0 }
 }
@@ -667,7 +672,7 @@ pub fn resultats(m: &Json, mesures: &[PortMesure], p: &Ports, nf: Option<&ChampL
                 let z = *e * inc.conj() * k;
                 lit(if re { z.re } else { z.im }, 6)
             }))).collect());
-            o.insert("champ".into(), obj! {"et_re" => partie(&nf.e_theta, true), "et_im" => partie(&nf.e_theta, false),
+            o.insert("champ".into(), obj! {"phi" => nombres(nf.phi.iter().copied()), "et_re" => partie(&nf.e_theta, true), "et_im" => partie(&nf.e_theta, false),
                                            "ep_re" => partie(&nf.e_phi, true), "ep_im" => partie(&nf.e_phi, false)});
         }
         pose("nf2ff", Json::Objet(o));

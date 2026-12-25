@@ -121,10 +121,9 @@ def comparer(nom, mesure, r):
     return "\n".join(lignes)
 
 
-def comparer_gain(nom, mesure, g, r):
+def comparer_gain(nom, mesure, g, r, nf):
     """Gain réalisé et puissance rayonnée (rendement, désadaptation comprise) à la fréquence de la mesure."""
-    nf = r.get("nf2ff") or {}
-    if nf.get("gain_dbi") is None or not r.get("f"):
+    if not nf or nf.get("gain_dbi") is None or not r.get("f"):
         return f"{nom:10s} {g['mhz']} MHz | PAS DE CHAMP LOINTAIN"
     i = min(range(len(r["f"])), key=lambda k: abs(r["f"][k] - nf["f"]))
     perte = 10 * math.log10(max(1 - 10 ** (adapter(r, mesure.get("condensateur"))[i] / 10), 1e-6))
@@ -141,12 +140,15 @@ def simuler(nom, mesure=None):
     debut = time.time()
     r = calculer(nom, doc)
     lignes = [comparer(nom, mesure, r) if mesure else lire(nom, cible, r)]
-    for g in (mesure or {}).get("gain", []):     # un câble qui sort fausse le champ lointain : le gain se calcule sans lui
-        seul = dict(doc, nf2ff={"actif": True, "f": [g["mhz"] * 1e6]}, primitives=[p for p in doc["primitives"] if not p.get("sort")])
+    gains = (mesure or {}).get("gain")
+    if gains:                                    # un câble qui sort fausse le champ lointain : le gain se calcule sans lui
+        seul = dict(doc, nf2ff={"actif": True, "f": [g["mhz"] * 1e6 for g in gains]}, primitives=[p for p in doc["primitives"] if not p.get("sort")])
         try:
-            lignes.append(comparer_gain(nom, mesure, g, calculer(nom, seul)))
+            r = calculer(nom, seul)
+            champs = [r.get("nf2ff")] + (r.get("nf2ff_autres") or [None] * len(gains))
+            lignes += [comparer_gain(nom, mesure, g, r, nf) for g, nf in zip(gains, champs)]
         except Exception as e:                   # la fréquence, déjà calculée, se garde
-            lignes.append(f"{nom:10s} {g['mhz']} MHz | gain, ERREUR : {e}")
+            lignes.append(f"{nom:10s} gain, ERREUR : {e}")
     return "\n".join(lignes) + f" | {time.time()-debut:.0f} s"
 
 
@@ -195,10 +197,10 @@ def essai():
     assert "-100 % HORS TOLÉRANCE" in comparer("x", propre, dict(rlc, z_re=[14.0] * len(f)))
     # 3 dBi de gain, 5 de directivité, adapté : 3 dBi et -2 dB rayonnés ; 1,5 dB de moins que la mesure est « acceptable »
     champ = {"f": [2.6e9], "z_re": [50.0], "z_im": [0.0], "nf2ff": {"f": 2.6e9, "gain_dbi": 3.0, "dmax_dbi": 5.0}}
-    ligne = comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, champ)
+    ligne = comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, champ, champ["nf2ff"])
     assert "-1.5 dB acceptable" in ligne and "-2.0 pour -2.0 dB" in ligne and ligne.endswith("OK"), ligne
     # trois fois 50 ohms : un quart de la puissance est renvoyé, 1,25 dB de moins
-    assert "gain 1.8 pour" in comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, dict(champ, z_re=[150.0]))
+    assert "gain 1.8 pour" in comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, dict(champ, z_re=[150.0]), champ["nf2ff"])
     print("auto-contrôle : OK")
 
 

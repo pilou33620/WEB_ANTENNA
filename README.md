@@ -1059,10 +1059,9 @@ l'ensemble, couplages compris. Sous le diagramme, dès deux ports :
   l'écart en dB.
 
 Le niveau affiché est le **gain réalisé** (ce qui revient aux ports est
-compté), cherché dans les plans calculés : avec les deux coupes d'usage, un
-maximum situé entre les deux ne se voit pas ; cochez « Lobe complet » pour
-douze plans. Un tableau enregistré avant cette fonction n'a pas la phase des
-champs : il faut le relancer.
+compté), cherché tout autour de l'antenne, un plan tous les 15°, même quand
+seules les deux coupes d'usage sont tracées. Un tableau enregistré avant le
+25/12/2026 n'a que ses coupes : relancez-le pour un maximum sûr.
 
 ### 6. La boîte — l'air, la PML, le maillage
 

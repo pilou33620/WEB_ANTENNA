@@ -1324,14 +1324,14 @@ function antFfDessiner(c,W,H,nf){
       let m=null;
       nf.e_norm.forEach((l,ip)=>(l||[]).forEach((v,i)=>{ if(!m||v>m.v)m={v:v,ip:ip,i:i}; }));
       const ra=m&&antFfRa(nf,m.ip,m.i);
-      return ra?'<span class="note"><b>Polarisation</b> dans la direction du maximum (θ = '+
+      return ra?'<span class="note"><b>Polarisation</b> dans la direction la plus forte des coupes (θ = '+
         aNb(nf.theta[m.i],0)+'°, φ = '+aNb(nf.phi[m.ip],0)+'°) : rapport axial <b>'+aNb(ra.db,1)+
         ' dB</b>, '+(ra.db<=3?'circulaire '+ra.sens:ra.db<=10?'elliptique, plutôt '+ra.sens:'rectiligne')+
         '. Sens à recouper sur une mesure.</span>':'';
     })()+
     (nf.compare?'<span class="note">pointillés blancs : la simulation avec retards (polarisation totale).</span>':'')+
     '<span class="note">'+(nf.max?'tous les ports ensemble, maximum '+aNb(nf.max.dbi,1)+' dBi de gain réalisé ; ':'')+
-    'niveau relatif au maximum des coupes calculées, '+ANT_COURBE_ETAT.ffPas+
+    'niveau relatif au maximum'+(nf.max?'':' des coupes calculées')+', '+ANT_COURBE_ETAT.ffPas+
     ' dB par division ('+PLAGE+' dB au total) ; '+
     'angle θ mesuré depuis le zénith (0° = au-dessus de la carte).</span>';
 }

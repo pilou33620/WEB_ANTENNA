@@ -996,7 +996,7 @@ impl Tache {
     }
 
     fn depouiller(&self, m: &Json, ports: &[PortMesure], plans: &[(String, String)], dossier: &Path) -> Result<Json, String> {
-        let p = depouillement::depouiller_ports(m, ports, dossier)
+        let mut p = depouillement::depouiller_ports(m, ports, dossier)
             .map_err(|e| format!("Le calcul s'est termine sans resultats exploitables : {e}"))?;
         for l in &p.journal {
             // une ligne vide separait le tableau de la resonance ; le journal ne garde pas les vides
@@ -1017,7 +1017,23 @@ impl Tache {
                 Err(e) => self.ajouter(&format!("Champ lointain indisponible : {e}")),
             }
         }
-        Ok(depouillement::resultats(m, ports, &p, nf.as_ref()))
+        let mut r = depouillement::resultats(m, ports, &p, nf.as_ref());
+        // Les autres frequences demandees (`nf2ff.f`) : le meme calcul les contient toutes.
+        let mut autres = Vec::new();
+        for f in liste(&m["nf2ff"]["f"]).iter().skip(1).filter_map(|f| f.as_f64()).filter(|_| nf.is_some()) {
+            p.i_nf = depouillement::indice_proche(&p.freq, f);
+            autres.push(match self.champ_lointain(m, p.freq[p.i_nf], plans, dossier) {
+                Ok(c) => depouillement::resultats(m, ports, &p, Some(&c))["nf2ff"].clone(),
+                Err(e) => {
+                    self.ajouter(&format!("Champ lointain indisponible a {:.0} MHz : {e}", f / 1e6));
+                    Json::Nul
+                }
+            });
+        }
+        if let (false, Json::Objet(o)) = (autres.is_empty(), &mut r) {
+            o.insert("nf2ff_autres".into(), Json::Liste(autres));
+        }
+        Ok(r)
     }
 
     /// Le champ lointain a la resonance : le XML de nf2ff, son lancement, la lecture de son HDF5.
