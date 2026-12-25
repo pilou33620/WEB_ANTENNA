@@ -505,7 +505,16 @@ pub fn generer(m: &Json, pieces: &[Piece]) -> Result<Simulation, ErreurModele> {
                 csx.props[v].prims.push(e);
             }
             "cylindre" => csx.cylindre(v, pr, p3(&o["a"]), p3(&o["b"]), lit(f(&o["r"]), DEC)),
-            "boite" => csx.boite(v, pr, p3(&o["a"]), p3(&o["b"])),
+            "boite" => {
+                let (mut a, mut b) = (p3(&o["a"]), p3(&o["b"]));
+                // un cable qui sort : jusqu'a la derniere ligne de la grille, PML comprise
+                if let [axe, sens] = txt(&o["sort"]).as_bytes() {
+                    let k = (axe - b'x') as usize;
+                    let lignes = &lignes_ecrites(m)[k];
+                    if *sens == b'-' { a[k] = lignes[0] } else { b[k] = lignes[lignes.len() - 1] }
+                }
+                csx.boite(v, pr, a, b)
+            }
             _ => csx.sphere(v, pr, p3(&o["c"]), lit(f(&o["r"]), DEC)),
         }
     }

@@ -78,6 +78,14 @@ def bandes(f, s, seuil=-10.0):
     return plages
 
 
+# Les objectifs face aux fabricants : (visé, maximum accepté), en %
+TOL_F0, TOL_BANDE = (2, 3), (25, 40)
+
+
+def note(ecart, tol):
+    return "OK" if abs(ecart) <= tol[0] else ("acceptable" if abs(ecart) <= tol[1] else "HORS TOLÉRANCE")
+
+
 def comparer(nom, mesure, r):
     """Une ligne par bande mesurée sous -10 dB : son centre mesuré contre le creux ou la bande simulés
     les plus proches. L'adaptation du fabricant (un condensateur) est ajoutée à l'impédance simulée."""
@@ -91,18 +99,19 @@ def comparer(nom, mesure, r):
             y = 2j * math.pi * v * 1e6 * c[1]
             z = z + 1 / y if c[0] == "serie" else 1 / (1 / z + y)
         s.append(20 * math.log10(max(abs((z - 50) / (z + 50)), 1e-6)))
-    simulees = [((a + b) / 2, f"{a:.0f}-{b:.0f}") for a, b in bandes(f, s)]
-    simulees += [(f[i], f"creux {s[i]:.1f} dB") for i in range(1, len(f) - 1) if -10 <= s[i] < -4 and s[i - 1] > s[i] <= s[i + 1]]
+    simulees = [((a + b) / 2, f"{a:.0f}-{b:.0f}", b - a) for a, b in bandes(f, s)]
+    simulees += [(f[i], f"creux {s[i]:.1f} dB", 0) for i in range(1, len(f) - 1) if -10 <= s[i] < -4 and s[i - 1] > s[i] <= s[i + 1]]
     lignes = []
     for a, b in bandes(mesure["f_mhz"], mesure["s11_db"]):
         centre = (a + b) / 2
         if not simulees:
             lignes.append(f"{nom:10s} mesuré {a:.0f}-{b:.0f} MHz | RIEN de simulé sous -4 dB")
             continue
-        v, quoi = min(simulees, key=lambda x: abs(x[0] - centre))
+        v, quoi, large = min(simulees, key=lambda x: abs(x[0] - centre))
         ecart = (v / centre - 1) * 100
         lignes.append(f"{nom:10s} mesuré {a:.0f}-{b:.0f} MHz (centre {centre:.0f}) | simulé {quoi} (centre {v:.0f}) "
-                      f"| écart {ecart:+5.1f} % {'OK' if abs(ecart) <= 3 else 'HORS TOLÉRANCE'}")
+                      f"| écart {ecart:+5.1f} % {note(ecart, TOL_F0)} "
+                      f"| bande {large:.0f} pour {b - a:.0f} MHz, {(large / (b - a) - 1) * 100:+.0f} % {note((large / (b - a) - 1) * 100, TOL_BANDE)}")
     return "\n".join(lignes)
 
 
@@ -148,6 +157,10 @@ def essai():
     derriere = dict(rlc, z_im=[x + 1 / (2 * math.pi * v * 2e-12) for x, v in zip(rlc["z_im"], f)])
     assert "écart  -1.0 % OK" in comparer("x", dict(faux, condensateur=["serie", 2e-12]), derriere)
     assert "HORS TOLÉRANCE" in comparer("x", dict(faux, f_mhz=[v * 1.1 for v in faux["f_mhz"]]), rlc)
+    # la même courbe des deux côtés : bande juste ; un creux simulé qui n'atteint pas -10 dB : bande nulle
+    propre = {"f_mhz": [v / 1e6 for v in f], "s11_db": [s11(*q) for q in serie]}
+    assert "+0 % OK" in comparer("x", propre, rlc), comparer("x", propre, rlc)
+    assert "-100 % HORS TOLÉRANCE" in comparer("x", propre, dict(rlc, z_re=[14.0] * len(f)))
     print("auto-contrôle : OK")
 
 

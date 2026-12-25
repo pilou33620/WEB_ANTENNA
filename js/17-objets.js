@@ -57,6 +57,17 @@ function antObjetNeuf(type){
   return Object.assign(base,{c:[cx,cy,+(z+h).toFixed(3)], r:+(r*4).toFixed(3)});
 }
 
+/* LE CÂBLE DE MESURE : 3,6 mm de large, sous la carte, et qui sort de la simulation. Une petite carte
+   se mesure au bout d'un câble qui rayonne avec elle : sans lui, la DN023 de Texas Instruments
+   s'adapte à −5 dB au lieu des −31 mesurés, avec lui à −21. */
+function antCableNeuf(){
+  const b=V.bbox||{x1:0,y1:0,x2:10,y2:10}, k=1/antKmm(), d=1.8*k;
+  const x=(b.x1+b.x2)/2, y=(b.y1+b.y2)/2, n=v=>+v.toFixed(3);
+  return {nom:"câble de mesure", type:"boite", materiau:"metal", er:4.3, df:0.02, priorite:20, sort:"z-",
+          a:[n(x-d),n(y-d),n(-k)], b:[n(x+d),n(y+d),0]};
+}
+const ANT_SORTIES={"":"non", "z-":"par le bas", "z+":"par le haut", "x-":"vers −x", "x+":"vers +x", "y-":"vers −y", "y+":"vers +y"};
+
 /* ==========================================================================
    Les fils d'antenne : brin coudé, brin droit, hélice
    --------------------------------------------------------------------------
@@ -168,7 +179,10 @@ function antObjetFiche(o,i){
     geo=antXYZ(i,"d'un bout","a",o.a)+antXYZ(i,"à l'autre","b",o.b)+
         antChampNb(i,"rayon","r",o.r,0.05,0.01);
   }else if(o.type==="boite"){
-    geo=antXYZ(i,"coin","a",o.a)+antXYZ(i,"coin opposé","b",o.b);
+    geo=antXYZ(i,"coin","a",o.a)+antXYZ(i,"coin opposé","b",o.b)+
+      '<div class="xyz"><label title="La boîte traverse ce bord de la simulation : un câble bien plus long qu\'elle">sort de la simulation</label>'+
+      '<select data-obj="'+i+'" data-ou="sort">'+Object.keys(ANT_SORTIES).map(s=>
+        '<option value="'+s+'"'+((o.sort||"")===s?" selected":"")+'>'+ANT_SORTIES[s]+'</option>').join("")+'</select></div>';
   }else{
     geo=antXYZ(i,"centre","c",o.c)+antChampNb(i,"rayon","r",o.r,0.05,0.01);
   }
@@ -232,7 +246,9 @@ ANT_CORPS.objets=function(){
     '<p class="note">Posez d\'abord le port sur la pastille où le fil est soudé : le pied s\'y place. '+
     'Une antenne 3D du commerce (tôle pliée, PIFA) s\'importe en STEP ci-dessus, matière « métal ».</p></div>'+
     '<div class="champ"><label>Formes simples <small>fil, cylindre, boîte, sphère — en coordonnées</small></label>'+
-    '<div class="raccourcis">'+boutons+'</div>'+
+    '<div class="raccourcis">'+boutons+'<button class="tb mini" data-cable title="Le câble de l\'analyseur : il rayonne avec une petite carte">+ Câble de mesure</button></div>'+
+    '<p class="note">Le <b>câble de mesure</b> sert à comparer avec une mesure faite au bout d\'un câble : posez-le '+
+    'sous le connecteur, contre la masse. Un produit sur pile n\'en a pas.</p>'+
     '<p class="note">Le métal est un <b>conducteur parfait</b>. Un boîtier en '+
     'volume à conductivité finie demanderait de mailler l\'épaisseur de peau — '+
     'quelques microns, hors de portée — pour une différence qui se compte en '+
@@ -247,6 +263,9 @@ ANT_LIER.objets=function(box){
       ANT.primitives.push(antObjetNeuf(b.dataset.forme));
       antMaj(true);
     };
+  });
+  box.querySelectorAll("[data-cable]").forEach(function(b){
+    b.onclick=function(){ ANT.primitives.push(antCableNeuf()); antMaj(true); };
   });
   box.querySelectorAll("[data-fil-antenne]").forEach(function(b){
     b.onclick=function(){

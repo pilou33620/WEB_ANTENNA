@@ -838,6 +838,13 @@ pub(super) fn _primitives(doc: &Json, k_mm: f64) -> Res<Vec<Json>> {
                         "Une boite plate sur UN axe decrit un plan, et c'est \
                          accepte ; sur deux, il ne reste qu'un segment."));
                 }
+                // LE CABLE DE MESURE : la boite traverse ce bord de la simulation (xml.rs) au lieu de s'y
+                // arreter. Long de plusieurs metres, il rayonne avec une petite carte ; coupe a 200 mm, il
+                // ne rend pas l'adaptation mesuree (README, cartes mesurees par leur fabricant).
+                let sort = _texte(&p["sort"], 2).to_lowercase();
+                if matches!(sort.as_str(), "x-" | "x+" | "y-" | "y+" | "z-" | "z+") {
+                    poser(&mut o, "sort", sort);
+                }
             }
             _ => { // sphere
                 let r = _nb_pos(&p["r"], 0.0) * k_mm;

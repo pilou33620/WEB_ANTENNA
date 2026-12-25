@@ -483,3 +483,16 @@ fn chaque_via_touche_le_maillage() {
     }
     assert!(elargis > 5 && tels > 5, "{elargis} elargis, {tels} tels quels");
 }
+
+/// Le cable de mesure traverse la PML du cote demande, et le champ lointain qu'il fausse est signale.
+#[test]
+fn un_cable_sort_de_la_simulation() {
+    let d = avec(doc("banc-0001"), "nf2ff", obj! {"actif" => true});
+    let d = avec(d, "primitives", json_depuis_texte(
+        r#"[{"nom":"cable","type":"boite","materiau":"metal","a":[10,10,-1],"b":[13.6,13.6,0],"sort":"z-"}]"#).unwrap());
+    let (m, sim) = generer(&d);
+    let [_, _, z] = xml::lignes_ecrites(&m);
+    let boite = sim.xml.split("Name=\"cable\"").nth(1).unwrap().split("</Box>").next().unwrap();
+    assert!(boite.contains(&format!("Z=\"{}\"", xml::_f(z[0], 6))) && boite.contains("Z=\"0\""), "{boite}");
+    assert!(m["avis"].as_liste().unwrap().iter().any(|a| a["titre"].as_str().unwrap().contains("cable sort")));
+}

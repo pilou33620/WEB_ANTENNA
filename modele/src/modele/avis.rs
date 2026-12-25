@@ -299,6 +299,13 @@ const FIL_TOL_Z_MM: f64 = 0.1;
 
 fn _avis_fils_antenne(m: &Json, cuivre: &[Bloc]) -> Vec<Json> {
     let mut out = Vec::new();
+    if m["nf2ff"]["actif"].vrai() && liste(&m["primitives"]).iter().any(|o| !txt(&o["sort"]).is_empty()) {
+        out.push(avis(
+            "attention",
+            "Le gain ne sera pas juste : un cable sort de la simulation",
+            "Le cable traverse la surface ou le champ lointain est releve, et ce qu'il rayonne au-dela \
+             n'est pas compte. Le S11 et la bande restent bons ; pour le gain, retirez le cable."));
+    }
     let masse_connue = cuivre.iter().flat_map(|b| &b.polys).any(|q| q.m || q.mixte);
     for o in liste(&m["primitives"]).iter().filter(|o| f(&o["pas"]) > 0.0) {
         let pts = liste(&o["pts"]);

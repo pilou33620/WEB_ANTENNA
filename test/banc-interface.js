@@ -2656,6 +2656,9 @@ verifie("le cylindre d'une pile est ferme",
         antBords(antMaillageCylindre(5,10,"x").idx)===0);
 const coquePc=antMaillageJoindre(antMaillageBoite(0,0,0,10,10,10),antMaillageBoite(2,2,2,8,8,8,true));
 verifie("une coque (dehors + cavite) est fermee", antBords(coquePc.idx)===0);
+const cable=antCableNeuf();
+verifie("le cable de mesure touche la masse du dessous et sort par le bas",
+        cable.sort==="z-"&&cable.b[2]===0&&cable.a[2]<0&&antObjetFiche(cable,0).includes('value="z-" selected'));
 verifie("toutes les piles du catalogue sont metalliques",
         Object.keys(ANT_PILES).every(t=>antPiecePile(t).corps[0].matiere==="metal"));
 

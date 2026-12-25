@@ -578,7 +578,8 @@ l'ignore rend un diagramme propre et faux.
 Quatre formes, saisies en coordonnées et visibles dans la vue 3D : **fil**
 (polyligne épaissie : monopole, brin, câble), **cylindre** (vis, entretoise),
 **boîte** (boîtier, batterie, écran ; plate, c'est un réflecteur) et
-**sphère**. En métal ou en diélectrique.
+**sphère**. En métal ou en diélectrique. Une boîte peut **sortir de la simulation** par un bord : c'est le
+**câble de mesure**, à poser pour comparer avec une mesure faite au bout d'un câble. Le gain n'est alors plus juste.
 
 **Une antenne filaire se pose ici aussi**, en cotes et non en sommets : un
 **brin coudé** (un pied plié soudé sur une pastille, puis un brin droit —
@@ -2569,18 +2570,31 @@ Instruments (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compa
 −10 dB à celle que la note d'application publie. Plusieurs heures ; un nom de cas n'en fait qu'un.
 Relevé du 25/12/2026, réglages d'usine, aucun réglage propre à une carte :
 
-| carte | mesuré (centre) | simulé (centre) | écart |
-|---|---|---|---|
-| DN007, F inversé 2,4 GHz | 2351–2607 (2479) | 2464–2595 (2530) | +2,0 % |
-| DN034, Yagi 2,4 GHz | 2126–2623 (2374) | 2196–2610 (2403) | +1,2 % |
-| DN024, monopôle replié, bande haute | 2404–2720 (2562) | 2539–2610 (2574) | +0,5 % |
-| DN023, F inversé replié 868 MHz | 836–888 (862) | creux à 876 | +1,6 % |
-| AN043, F inversé replié 2,4 GHz | 2386–2479 (2433) | 2340–2431 (2386) | −1,9 % |
-| DN024, bande basse | 820–893 (856) | 867–917 (892) | **+4,2 %** |
+Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus).
 
-La tolérance visée est ±3 % ; seule la bande basse de la DN024 la dépasse.
+| carte | mesuré, MHz | simulé, MHz | fréquence | bande |
+|---|---|---|---|---|
+| DN023, F inversé replié 868 MHz | 836–888 | 839–897 | +0,7 % | +10 % |
+| DN023, brin raccourci de 8 mm | 884–938 | 867–923 | −1,8 % | +5 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 | 2431–2672 | +2,9 % | −6 % |
+| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2327–2437 | −2,1 % | +17 % |
+| DN034, Yagi 2,4 GHz | 2133–2611 | 2138–2563 (¹) | −0,9 % | −11 % |
+| DN024, monopôle replié, bande basse | 820–893 | 856–917 | **+3,5 %** | −15 % |
+| DN024, bande haute | 2404–2720 | 2555–2610 | +0,8 % | **−83 %** |
 
-**Où l'on pose le port compte autant que le reste.** Les trois cartes du kit DN031 (DN007, AN043, DN024)
+(¹) Relevé à −22 dB d'énergie restante, avant la fin du calcul ; la bande DN024 est relevée avec le même câble.
+
+**Le câble de mesure rayonne avec la carte, et c'est lui qui fait la bande publiée.** Sans lui, la DN023
+n'a que 13 Ω au creux et n'atteint que −4,7 dB (−31 mesurés), et la DN007 n'a que 131 MHz de bande au lieu
+de 256 ; avec un câble de 3,6 mm soudé sous le connecteur et qui sort de la simulation, −21,7 dB et
+241 MHz. Son orientation compte peu (perpendiculaire ou le long de la carte : −20,9 et −20,3 dB), sa longueur
+beaucoup : coupé à 200 mm, il ne faisait presque rien (17 Ω). Étape « Autour », « + Câble de mesure ». **Un produit sur
+pile n'a pas ce câble** : sa bande sera celle de la simulation sans câble, plus étroite que la note.
+
+La DN024 reste hors objectif : sa bande haute effleure −10 dB (−10,3 au creux sans câble), si bien que sa largeur dépend de
+presque rien ; 0,5 nH en série avec son condensateur la porte de 55 à 188 MHz. Non retouché.
+
+**Où l'on pose le port compte aussi** (chiffres sans câble, ici et plus bas). Les trois cartes du kit DN031 (DN007, AN043, DN024)
 sont alimentées à plat, entre la pastille d'adaptation et la masse du dessus, là où le composant est
 soudé. Un port vertical, à travers 1,5 mm de FR-4, met son inductance entre l'antenne et ce composant :
 il donnait −0,5, −3,8 et −1,0 / +4,0 %. Entre les deux ports, la fréquence bouge de 2 à 2,5 % à 2,4 GHz :
@@ -2590,9 +2604,7 @@ Pistes écartées (AN043 sauf mention, port vertical) : la platine de 120 × 120
 un plan (−5,6 % ; +9,1 % sur la DN024), la tolérance du condensateur (12 MHz au plus), la maille
 (0,7 fois le pas : −4,2 %), une εr 10 % plus basse (+1,1 % seulement). Le calcul des méandres n'est pas en
 cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC2 (méthode des moments,
-±1 % selon le rayon équivalent), un dipôle droit à 2598 et 2629. **Le niveau du S11 est moins
-sûr que sa fréquence** : la DN023 est mesurée à −31 dB et simulée à −4,7 (13 Ω au creux ; 17 Ω avec
-le câble).
+±1 % selon le rayon équivalent), un dipôle droit à 2598 et 2629.
 
 ## Limites connues
 
