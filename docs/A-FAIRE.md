@@ -19,9 +19,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant ne sert
   plus, aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
-- [ ] **Validation fabricant, ce qui reste** : la DN024 (+3,5 % en bande basse, bande haute trop étroite) et le
-  MIFA Cypress de 0,8 mm (−3 à −4 %). Le câble de mesure a expliqué l'adaptation de la DN023 et la bande
-  de la DN007 ; il ne change rien à la bande de l'IFA Cypress (120 MHz pour 220).
+- [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
+  5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher.
 
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les

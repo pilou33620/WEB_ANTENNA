@@ -43,9 +43,10 @@ const REF_MASSE_MM=30, REF_LARGEUR_MM=30, REF_MARGE_HAUT_MM=1;
    Relevé du 20/12 : la fréquence et le gain tiennent : les trois cas entièrement cotés à ±1,1 %, les gains à
    0,2 dB. L'écart ne suit pas l'épaisseur (−7, +1, −4, +1 %) : c'est le tableau 3, que la note
    dit « un guide plutôt qu'un chiffre exact », pas un biais du calcul. LA BANDE SORT 18 à 47 %
-   PLUS ÉTROITE, partout : la note ne dit ni la taille de sa carte ni son banc de mesure (un câble
-   de mesure élargit la bande d'une petite antenne) ; aucun réglage du simulateur n'est retouché
-   pour la rattraper sans savoir lequel en est cause. */
+   PLUS ÉTROITE, MAIS LA NOTE SE CONTREDIT : ses cartes nues (MIFA, figure 25) n'ont que 30 à
+   95 MHz de bande, contre 230 annoncés sur un support qu'elle ne dit pas (son rayonnement est relevé
+   sur un module posé sur une carte Pioneer, p. 13). `verif_gabarits.py --fabricants` rejoue ces
+   cartes nues ; les 230 et 220 MHz ne servent que d'ordre de grandeur. */
 const REF_DOC={mifa:{f0:2.44e9, bp:230e6, gain:1.6}, ifa:{f0:2.44e9, bp:220e6, gain:1.1}};
 const REF_TOL_F0=0.04, REF_TOL_BP=0.4;
 const REF_CAS=[
@@ -162,7 +163,7 @@ function refTexte(o){
   const ghz=v=>v==null?"—":(v/1e9).toFixed(3).replace(".", ",")+" GHz";
   return o.id+" : résonance "+ghz(o.f0)+" ("+pc(o.ecart_f0)+"), bande "+(o.bp?Math.round(o.bp/1e6)+" MHz":"—")+
          " ("+pc(o.ecart_bp)+"), S11 min "+(o.s11_min_db!=null?o.s11_min_db.toFixed(1):"—")+" dB"+
-         (o.gain_dbi!=null?", gain "+o.gain_dbi.toFixed(1)+" dBi (note : "+o.doc.gain+")":"")+(o.ok?" — résonance CONFORME à la note":" — résonance HORS tolérance")+(o.bp&&!o.bande_ok?", bande hors tolérance":"")+(o.alerte?" ["+o.alerte+"]":"");
+         (o.gain_dbi!=null?", gain "+o.gain_dbi.toFixed(1)+" dBi (note : "+o.doc.gain+")":"")+(o.ok?" — résonance CONFORME à la note":" — résonance HORS tolérance")+(o.bp&&!o.bande_ok?", bande hors tolérance (la note ne dit pas sur quel support elle a mesuré la sienne)":"")+(o.alerte?" ["+o.alerte+"]":"");
 }
 
 /* Pose la carte de référence `cr` (refCarte) en conception, prête à simuler en phase complète. */

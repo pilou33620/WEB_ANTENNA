@@ -2155,11 +2155,12 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   0,8 mm semblait meilleur avant, à +1,1 %, mais ce chiffre n'était pas convergé : l'ancienne maille
   donnait 2,485, 2,466 puis 2,440 GHz en s'affinant, la nouvelle 2,312, 2,355 et 2,313 (pas × 1,4,
   × 1 et × 0,7). Un port à plat le remonte de 0,6 % (et le 1,6 mm de 1,5 %), le cuivre en volume de
-  0,3 %. Le reste n'est pas expliqué : la note ne dit ni sa carte, ni son FR-4, ni son banc.
+  0,3 %. Ces 2,44 GHz sont ceux d'une carte que la note ne décrit pas ; ses cartes nues, décrites, sont
+  rejouées dans la validation fabricant plus bas.
 
   Relevé du 20/12 : fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
-  note dit approché. La bande sort 18 à 47 % plus étroite : la note ne donne ni sa carte ni son
-  banc de mesure, et aucun réglage n'a été retouché pour la rattraper. Ces essais ont trouvé
+  note dit approché. La bande sort 18 à 47 % plus étroite que les 230 et 220 MHz annoncés ;
+  mais les cartes nues de la même note (figure 25) n'en ont que 30 à 95. Ces essais ont trouvé
   deux défauts : une **découpe** du mode conception ôte le cuivre de toutes les surfaces de sa
   couche, quel que soit leur net (les gabarits n'y tombent pas : leurs alimentations sont des
   pistes) ; et **la recherche ne loge pas d'antenne dans une zone aussi compacte** que celles de
@@ -2566,7 +2567,7 @@ découpes de versement l'ont toujours été.
 ### La simulation contre des cartes mesurées par leur fabricant
 
 `python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas
-Instruments (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compare la bande sous
+Instruments et trois de Cypress (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compare la bande sous
 −10 dB à celle que la note d'application publie. Plusieurs heures ; un nom de cas n'en fait qu'un.
 Relevé du 25/12/2026, réglages d'usine, aucun réglage propre à une carte :
 
@@ -2576,13 +2577,22 @@ Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus
 |---|---|---|---|---|
 | DN023, F inversé replié 868 MHz | 836–888 | 839–897 | +0,7 % | +10 % |
 | DN023, brin raccourci de 8 mm | 884–938 | 867–923 | −1,8 % | +5 % |
-| DN007, F inversé 2,4 GHz | 2351–2607 | 2431–2672 | +2,9 % | −6 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 | 2356–2592 | −0,2 % | −8 % |
 | AN043, F inversé replié 2,4 GHz | 2386–2479 | 2327–2437 | −2,1 % | +17 % |
 | DN034, Yagi 2,4 GHz | 2133–2611 | 2138–2563 (¹) | −0,9 % | −11 % |
-| DN024, monopôle replié, bande basse | 820–893 | 856–917 | **+3,5 %** | −15 % |
-| DN024, bande haute | 2404–2720 | 2555–2610 | +0,8 % | **−83 %** |
+| DN024, monopôle replié, bande basse | 820–893 | 848–908 | +2,5 % | −17 % |
+| DN024, bande haute | 2404–2720 | 2443–2679 | 0,0 % | −25 % |
+| AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2139–2272 | +0,7 % | **+43 %** |
+| AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2317 (−9,2 dB, −11,5 mesurés) | −0,8 % | **sous le seuil** |
+| AN91445, masse 20 × 9,5 mm | 2440–2468 | 2296–2347 | **−5,4 %** | **+87 %** |
 
-(¹) Relevé à −22 dB d'énergie restante, avant la fin du calcul ; la bande DN024 est relevée avec le même câble.
+(¹) Relevé à −22 dB d'énergie restante, avant la fin du calcul.
+
+**Les cartes Cypress** sont celles de la figure 25 : antenne et épaisseur (1,6 mm) des Gerber de la note,
+tailles des masses mesurées sur la photo, à 5 % près. Leur creux mesuré n'atteint que −11 à −15 dB : la
+largeur à −10 dB y dépend de presque rien, la profondeur est le meilleur juge (−10,5, −9,2 et −15 dB
+simulés pour −10,9, −11,5 et −15). La plus petite reste 5 % trop bas, sans cause trouvée : ni le câble
+(2322 MHz avec ou sans), ni une carte de 0,8 mm (+3,9 %, mais +8 % sur la moyenne).
 
 **Le câble de mesure rayonne avec la carte, et c'est lui qui fait la bande publiée.** Sans lui, la DN023
 n'a que 13 Ω au creux et n'atteint que −4,7 dB (−31 mesurés), et la DN007 n'a que 131 MHz de bande au lieu
@@ -2591,12 +2601,17 @@ de 256 ; avec un câble de 3,6 mm soudé sous le connecteur et qui sort de la si
 beaucoup : coupé à 200 mm, il ne faisait presque rien (17 Ω). Étape « Autour », « + Câble de mesure ». **Un produit sur
 pile n'a pas ce câble** : sa bande sera celle de la simulation sans câble, plus étroite que la note.
 
-La DN024 reste hors objectif : sa bande haute effleure −10 dB (−10,3 au creux sans câble), si bien que sa largeur dépend de
-presque rien ; 0,5 nH en série avec son condensateur la porte de 55 à 188 MHz. Non retouché.
+**Le composant d'adaptation a une longueur, et elle compte.** Sur la DN007 et la DN024, le boîtier 0402 est
+dessiné en cuivre entre ses deux pastilles et le port est de l'autre côté, sur la ligne : 1,4 nH de plus que
+le port posé à la pastille de l'antenne. C'est ce qui manquait à la DN024 (+3,5 % et −83 % de bande sans lui) ;
+la DN007 passe de +2,9 à −0,2 %. Les deux bandes intermédiaires de la DN024 (1,4 et 1,74 GHz, sans
+usage) restent 3,5 % trop haut. Sur l'AN043, le condensateur parallèle est du côté de l'antenne, avant ce composant, et
+l'outil ne sait pas le poser dans la simulation : le port reste à sa place. Ajouté à la main dans le fichier du
+solveur, avec tout le reste dessiné, il donne +1,1 % mais −47 % de bande (creux à −10,4 dB, −26 mesurés) : retenir
+±3 % d'incertitude due au réseau d'adaptation.
 
 **Où l'on pose le port compte aussi** (chiffres sans câble, ici et plus bas). Les trois cartes du kit DN031 (DN007, AN043, DN024)
-sont alimentées à plat, entre la pastille d'adaptation et la masse du dessus, là où le composant est
-soudé. Un port vertical, à travers 1,5 mm de FR-4, met son inductance entre l'antenne et ce composant :
+sont alimentées à plat, d'une pastille d'adaptation à la masse du dessus. Un port vertical, à travers 1,5 mm de FR-4, met son inductance entre l'antenne et ce composant :
 il donnait −0,5, −3,8 et −1,0 / +4,0 %. Entre les deux ports, la fréquence bouge de 2 à 2,5 % à 2,4 GHz :
 c'est l'incertitude à garder en tête quand la puce n'est pas dessinée.
 

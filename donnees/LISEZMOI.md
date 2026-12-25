@@ -145,8 +145,8 @@ leurs cotes exactes : le seul contrôle extérieur du calcul (`?salve=reference`
 README). Fréquence et gain tiennent — les trois cas dont la note écrit toutes les cotes tombent à
 ±1,1 % de 2,44 GHz, les gains à 0,2 dB (MIFA 1,6–1,8 dBi pour 1,6 ; IFA 1,1 pour 1,1). **Aucun
 réglage du simulateur n'est donc corrigé** : la vérité dont la fabrique se sert est la bonne. La
-bande sort plus étroite que celle de la note (18 à 47 %), sans cause établie (la note ne donne
-ni sa carte ni son banc de mesure).
+bande sort plus étroite que celle de la note (18 à 47 %), mais les cartes nues de la même note (figure 25)
+n'ont que 30 à 95 MHz de bande : rejouées dans la validation fabricant du README.
 
 **Ajusté pour la fabrique** : une carte sur deux est une deux couches de 0,4 / 0,8 / 1,0 / 1,2 /
 1,6 mm (la plage de la note) ; l'autre une 4, 6 ou 8 couches du catalogue (FR-4 1,6 et 1,0 mm,
