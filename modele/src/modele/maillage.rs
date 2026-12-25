@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// La version de la maille, notee sur chaque ligne du journal d'apprentissage. A AUGMENTER des qu'un
+/// changement deplace les lignes d'une grille, avec `APPR_MAILLE` (js/50-apprentissage.js) : les
+/// simulations d'une autre maille cessent alors d'apprendre.
+pub const MAILLE: i64 = 4;
+
 // ==========================================================================
 // La boite d'air, la PML et le maillage
 // ==========================================================================

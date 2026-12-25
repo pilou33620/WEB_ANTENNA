@@ -16,7 +16,7 @@ global.rechAccorder=(c, f0, f)=>c.id==="refuse"?null:Object.assign({}, c, {id:c.
 global.antKmm=()=>1;
 global.PRJ_ROUTE="/api/projet";
 let JOURNAL=[];
-global.prjAppel=async()=>({lignes:JOURNAL});
+global.prjAppel=async()=>({lignes:JOURNAL.map(l=>Object.assign({v:APPR_MAILLE}, l))});      // de la maille actuelle, sauf mention
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "js", "50-apprentissage.js"), "utf8").replace(/^"use strict";/, "").replace(/^(const|let) /gm, "var "));
 
 /* un tirage reproductible */
@@ -117,10 +117,13 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
   }
   {
     const garde=JOURNAL, l=(motif, plus)=>Object.assign({}, sim, {motif:motif}, plus);
-    JOURNAL=[l("ifa", {v:2, id:"a"}), l("ifa", {v:3, id:"b"}), l("ifa", {v:3, id:"c", vias_perdus:1}), l("brin", {v:2, id:"d"})];
+    const rust=fs.readFileSync(path.join(__dirname, "..", "modele", "src", "modele", "maillage.rs"), "utf8");
+    verifie("la page et le moteur nomment la même maille", +/pub const MAILLE: i64 = (\d+);/.exec(rust)[1]===APPR_MAILLE);
+    JOURNAL=[l("ifa", {v:3, id:"a"}), l("ifa", {v:APPR_MAILLE, id:"b"}), l("ifa", {v:APPR_MAILLE, id:"c", vias_perdus:1}), l("brin", {v:2, id:"d"}), l("brin", {v:APPR_MAILLE, id:"e"}),
+             {type:"carte", v:1, id:"vieille", carte:{}}];
     await apprCharger();
-    verifie("une antenne à qui il manquait un via n'apprend rien : ligne d'avant le contrôle (v 2) ou via perdu ; un type sans via garde les siennes",
-            APPR.lignes.map(q=>q.id).join()==="b,d", APPR.lignes.map(q=>q.id).join());
+    verifie("n'apprennent ni une ligne d'une ancienne maille, quel que soit le type, ni une antenne à qui il manque un via",
+            APPR.lignes.map(q=>q.id).join()==="b,e", APPR.lignes.map(q=>q.id).join());
     JOURNAL=garde; await apprCharger();
   }
   console.log("3 ter bis. La page de suivi");
@@ -293,7 +296,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
 
     /* Interrupteur sansModele et gel (APPR.gele) */
     JOURNAL=journal(20, 4, 0.1);
-    global.prjAppel=async()=>({lignes:JOURNAL});
+    global.prjAppel=async()=>({lignes:JOURNAL.map(l=>Object.assign({v:APPR_MAILLE}, l))});
     APPR.gele=false; APPR.sansModele=false;
     await apprCharger();
     const nDepart=APPR.modeles.ifa.n, c0=APPR.cartes.k0, sim=JOURNAL[2], spec={f1:sim.f1, f2:sim.f2};
@@ -308,7 +311,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     APPR.gele=true;
     JOURNAL=journal(24, 4, 0.1);
     let appels=0;
-    global.prjAppel=async()=>{ appels++; return {lignes:JOURNAL}; };
+    global.prjAppel=async()=>{ appels++; return {lignes:JOURNAL.map(l=>Object.assign({v:APPR_MAILLE}, l))}; };
     await apprCharger();
     verifie("gel APPR.gele : apprCharger ne relit pas le journal et garde le même nombre de simulations",
             appels===0&&APPR.modeles.ifa.n===nDepart);

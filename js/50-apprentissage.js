@@ -463,11 +463,13 @@ function apprSansDoublons(lignes){
     return vus.has(k)?false:(vus.add(k), true);
   });
 }
-/* LES LIGNES D'UNE ANTENNE À QUI IL MANQUAIT UN VIA n'apprennent rien : un F inversé sans son
-   court-circuit résonne ailleurs. Avant `v` 3, le journal ne le disait pas ; pour ces quatre types,
-   seules comptent les lignes contrôlées ou refaites depuis (donnees/LISEZMOI.md). */
-const APPR_A_VIAS=["ifa", "mifa", "fente", "patch"];
-function apprEntiere(l){ return !(l.vias_perdus>0||l.v<3&&APPR_A_VIAS.indexOf(l.motif)>=0); }
+/* SEULES APPRENNENT LES LIGNES DE LA MAILLE ACTUELLE. Le modèle prédit de combien l'essai rapide se
+   trompe : mélanger deux mailles, c'est lui apprendre l'écart entre deux outils. La maille du 25/12/2026
+   change les 945 essais rapides du journal d'avant, donc tous ses exemples (donnees/LISEZMOI.md).
+   Et une antenne à qui il manque un via n'apprend rien : sans son court-circuit, un F inversé résonne ailleurs.
+   Le même nombre que MAILLE, modele/src/modele/maillage.rs. */
+const APPR_MAILLE=4;
+function apprEntiere(l){ return l.v>=APPR_MAILLE&&!(l.vias_perdus>0); }
 async function apprCharger(){
   if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};

@@ -13,7 +13,7 @@ global.window={confirm:()=>true}; global.antKmm=()=>1; global.PRJ_ROUTE="/api/pr
 global.rechRepere=c=>({a:c.zone.x2-c.zone.x1, p:c.zone.y2-c.zone.y1, masse:c.zone.y1});
 global.rechNb=v=>String(+(+v).toFixed(2)).replace(".", ",");
 let JOURNAL=[];
-global.prjAppel=async()=>({lignes:JOURNAL});
+global.prjAppel=async()=>({lignes:JOURNAL.map(l=>Object.assign({v:APPR_MAILLE}, l))});
 (0, eval)(js("50-apprentissage.js")); (0, eval)(js("53-poles.js")); (0, eval)(js("54-bayes.js"));
 const a42=js("42-recherche.js"), bloc=n=>{ const i=a42.indexOf("function "+n+"("); return a42.slice(i, a42.indexOf("\n}\n", i)+2); };
 (0, eval)(bloc("rechPireS11")+"\nvar RECH_JOURNAL_PTS_S=201;\n"+bloc("rechJournalS"));
@@ -71,7 +71,7 @@ function journal(nCartes, loi, main){
       /* réaccordé au centre : la même antenne, glissée de k, plus la correction du maillage fin */
       const base=resultat(fr, circuit(fr, x0*1.0, Q, R, 25)), r0=base.f0/x0;
       const plein=resultat(fs_, circuit(fs_, fc/r0*(1+dec), Q*qk, R, 25));
-      const commun={type:"simulation", v:3, recherche:"r"+i, carte:"k"+i, motif:"ifa", techno:"pcb", f1:f1, f2:f2, cotes:q, place:{pos:"debut"}, sans_resonance:false,
+      const commun={type:"simulation", recherche:"r"+i, carte:"k"+i, motif:"ifa", techno:"pcb", f1:f1, f2:f2, cotes:q, place:{pos:"debut"}, sans_resonance:false,
                     client:tenue?{usage:{ignore:false, ou:"main", dist:3}}:undefined};
       l.push(Object.assign({}, commun, {phase:"rapide", id:"c0"+(j+1), date:i+"a"+j, pas:null, f0:fast.f0, s:rechJournalS(fast),
         s11_pire_db:rechPireS11(fast, f1, f2), courbe:fast.f.filter((_, u)=>u%10===0).map((v, u)=>[v/1e6, fast.s11_db[u*10]])}));

@@ -49,7 +49,7 @@ use ipc2581::py::{self, Json, Objet};
 use std::sync::Mutex;
 
 pub use avis::{_cause_cellule, _coupable_cellule};
-pub use maillage::{_cout, _estimation, rayon_vu, DUMP_REGIONS, DUMP_TYPES};
+pub use maillage::{_cout, _estimation, rayon_vu, MAILLE, DUMP_REGIONS, DUMP_TYPES};
 pub use ponts::_ponts_de_maille;
 pub use structure::{_emprise_primitive, microruban_eeff, microruban_z0};
 

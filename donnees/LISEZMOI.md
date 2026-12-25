@@ -92,7 +92,23 @@ sur le disque). Vérifié le 20 décembre sur le MIFA Cypress de 0,8 mm : avec o
 rayonnement, le même S11 au dixième près (2,466 GHz, bande 188 MHz, −23,4 dB), en 6,7 minutes au
 lieu d'une dizaine.
 
-## Journal réparé (23 décembre 2026)
+## Le journal repart de zéro (25 décembre 2026)
+
+La maille d'openEMS a changé : elle suit la largeur des pistes et se cale sur leurs bords. **Aucune
+ligne d'avant n'apprend plus** : chacune a été reposée, puis maillée par l'ancien et le nouveau moteur.
+Les 945 essais rapides changent tous de grille. Or un exemple est un couple (essai rapide, simulation
+complète) : il n'en reste donc aucun d'entier, et les mélanger aux nouveaux apprendrait l'écart entre deux
+outils au lieu du biais de l'essai rapide. Les lignes restent dans le fichier, pour mémoire ; l'outil les
+ignore (`v` 1 à 3) et la page de suivi repart à zéro. Aucun modèle n'était actif : rien n'est perdu
+pour les recherches, qui font comme avant.
+
+**Avant de relancer** : mettre l'outil à jour (bouton « Mettre à jour », ou `git pull` puis redémarrer).
+C'est le moteur qui écrit la version de sa maille (`v: 4`), pas la page : un exécutable resté ancien
+écrit des lignes `v: 3`, qui n'apprennent rien. Si la page de suivi reste à 0 simulation alors que la
+fabrique tourne, c'est cela. Un essai rapide coûte environ 10 à 25 % de cellules de plus qu'avant, une
+simulation complète autant ou un peu moins.
+
+## Journal réparé (23 décembre 2026) — avant la maille du 25 décembre
 
 Le F inversé apprenait mal parce que ses exemples étaient faux : openEMS ignore sans le dire un via
 qui passe entre les lignes du maillage, et l'antenne était simulée **sans son court-circuit**. En
@@ -120,6 +136,9 @@ manque des cartes. La fabrique continue donc de servir un type qui a ses 60 exem
 l'examen (avant, elle le sautait).
 
 ## Antennes de référence (20 décembre 2026)
+
+> Refait le 25 décembre sur la nouvelle maille : l'IFA reste à −1,3 %, mais le MIFA de 0,8 mm passe
+> de +1,1 à −3,5 % ; l'ancien chiffre n'était pas convergé. Détail et réserves dans le README.
 
 Deux antennes publiées **et mesurées** par Cypress (Infineon, note AN91445), simulées par l'outil à
 leurs cotes exactes : le seul contrôle extérieur du calcul (`?salve=reference`, détail dans le

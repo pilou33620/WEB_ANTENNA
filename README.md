@@ -1991,7 +1991,10 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   passe entre les lignes du maillage, et un F inversé perd alors son court-circuit. Avant chaque
   calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
   au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
-  (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées sont ignorées.
+  (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
+  Depuis le 25/12/2026 (`v: 4`), `v` est **la version de la maille, écrite par le moteur** (`MAILLE`,
+  modele/src/modele/maillage.rs) : seules les lignes de la maille actuelle apprennent, tous types
+  confondus. Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
   **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)
   et celui du poste. C'est ainsi que ce que la fabrique apprend sert en mode client, où qu'elle
   ait tourné ; les recherches du client, elles, ne s'écrivent que chez lui.
@@ -2045,7 +2048,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   complexes redonnent tout le S11 de 0,9 à 1,1 fois la résonance, à 0,0004 près (médiane de 159
   simulations). Un processus gaussien à huit sorties prédit la correction de l'essai rapide à la
   simulation complète ; on en lit le pire S11 dans la bande avant de la payer, et la recherche
-  envoie en finale les candidats qui **promettent** le mieux. Il lui faut les lignes `v: 2`.
+  envoie en finale les candidats qui **promettent** le mieux. Il lui faut le S11 complexe (`s`).
 * **L'optimisation bayésienne** (`js/54-bayes.js`). Après deux essais types d'un motif, chaque essai
   rapide suivant est choisi parmi une quarantaine de variantes de forme (`rechVariantes`) : celle
   dont le gain espéré sur le meilleur essai est le plus grand, d'après un processus gaussien
@@ -2146,7 +2149,14 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   | MIFA 1,6 mm | 2,454 GHz | +0,6 % | 179 MHz (230) | 1,6 dBi (1,6) |
   | IFA 1,6 mm, toutes cotes écrites | 2,420 GHz | −0,8 % | 123 MHz (220) | 1,1 dBi (1,1) |
 
-  Fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
+  **Refait le 25/12/2026 sur la maille calée sur les bords** (S11 seul) : MIFA 0,4 / 0,8 / 1,2 / 1,6 mm
+  à 2,159 (−11,5 %), 2,355 (−3,5 %), 2,326 (−4,7 %) et 2,436 GHz (−0,2 %), IFA à 2,408 (−1,3 %). Le
+  0,8 mm semblait meilleur avant, à +1,1 %, mais ce chiffre n'était pas convergé : l'ancienne maille
+  donnait 2,485, 2,466 puis 2,440 GHz en s'affinant, la nouvelle 2,312, 2,355 et 2,313 (pas × 1,4,
+  × 1 et × 0,7). Avec l'AN043 de Texas Instruments (−3,9 %), les F inversés **à méandres** sortent
+  donc souvent 3 à 5 % sous la mesure, les F droits non. La cause n'est pas établie.
+
+  Relevé du 20/12 : fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
   note dit approché. La bande sort 18 à 47 % plus étroite : la note ne donne ni sa carte ni son
   banc de mesure, et aucun réglage n'a été retouché pour la rattraper. Ces essais ont trouvé
   deux défauts : une **découpe** du mode conception ôte le cuivre de toutes les surfaces de sa

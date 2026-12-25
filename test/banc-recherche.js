@@ -366,6 +366,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const cw=await rechControler();
     RECH.carte=RECH.carte||{}; const lv=rechJournalLigne("rapide", {id:"c", motif:"ifa"}, {resume:{}}, {f:[], s11_db:[]});
     verifie("… un via qui résiste est dit, et la ligne du journal le porte", /1 via\(s\) restent ignorés/.test(cw)&&lv.vias_perdus===1&&lv.v===3, [cw, lv.vias_perdus]);
+    ANT.modele.maille=7;
+    verifie("… la ligne porte la maille que le MOTEUR annonce, et reste en v 3 (ignorée) quand un exécutable plus ancien n'en dit rien",
+            rechJournalLigne("rapide", {id:"c", motif:"ifa"}, {resume:{}}, {f:[], s11_db:[]}).v===7&&lv.v===3);
     dessin=Array(41).fill(Object.assign({}, via, {x:50})); ANT.maillage.res_die=0;
     await rechControler();
     verifie("… et une carte aux nombreux vias garde sa maille", ANT.maillage.res_die===0);

@@ -65,7 +65,9 @@ pub fn etat() -> Json {
 /// Les triangles des pieces importees ne remontent pas : la page les a deja,
 /// c'est elle qui les a envoyes.
 pub fn preparer(doc: &Json) -> Res<Json> {
-    Ok(pieces::sans_geometrie(&modele::normaliser(doc)?).clone())
+    let mut m = pieces::sans_geometrie(&modele::normaliser(doc)?).clone();
+    poser(&mut m, "maille", modele::MAILLE); // le journal d'apprentissage note quelle maille a calculé
+    Ok(m)
 }
 
 /// Ce qu'on exporte : le XML d'openEMS, en texte, et son lisez-moi. Rien n'est ecrit sur

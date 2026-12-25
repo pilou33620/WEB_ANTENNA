@@ -748,7 +748,7 @@ async function rechLancer(neuve){
              reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
   rechEtatGarder(); rechProjet();
-  const ligneCarte={type:"carte", v:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
+  const ligneCarte={type:"carte", v:typeof APPR_MAILLE==="number"?APPR_MAILLE:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
                     cuivre:typeof apprCuivre==="function"?apprCuivre(carte):null};
   if(typeof APPR!=="undefined"&&APPR.salve)ligneCarte.salve=Object.assign({}, APPR.salve);
   rechJournalEcrire([ligneCarte]);
@@ -1132,7 +1132,9 @@ function rechJournalLigne(phase, cand, fiche, r){
   const s=RECH.spec, q=fiche.resume, d=q.diag||{}, f=(r&&r.f)||[], pas=Math.max(1, Math.ceil(f.length/RECH_JOURNAL_PTS));
   /* `recherche` et `id` relient un finaliste (c03r) à son essai rapide (c03) : ce que l'un devient à l'autre */
   /* v 3 : chaque via vu par le maillage, ou compté dans `vias_perdus` ; avant, ils manquaient sans le dire */
-  const ligne={type:"simulation", v:3, date:new Date().toISOString(), recherche:RECH.etat&&RECH.etat.debut||null, id:cand.id||null, carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
+  /* v 4 et plus : la version de la maille, dite par le moteur (`maille`) et non par la page. Un exécutable
+     plus ancien qu'elle ne la dit pas : ses lignes restent en v 3, que l'apprentissage ignore. */
+  const ligne={type:"simulation", v:typeof ANT!=="undefined"&&ANT.modele&&ANT.modele.maille||3, date:new Date().toISOString(), recherche:RECH.etat&&RECH.etat.debut||null, id:cand.id||null, carte:rechEmpreinte(RECH.carte), phase:phase, f1:s.f1, f2:s.f2,
     techno:cand.techno||null, motif:cand.motif||null, cotes:cand.cotes||null, place:cand.place||null, pas:cand.pas||null, depart:cand.depart||null, vise:cand.vise||null,
     f0:q.f0, s11_min_db:q.s11_min_db, s11_pire_db:q.reseau?q.reseau.s11_pire_db_brut:q.s11_pire_db,      // l'antenne NUE
     z:[d.z_re, d.z_im], sans_resonance:!!q.sans_resonance, bp:[q.bp_f1, q.bp_f2], rendement:q.rendement, gain_realise_dbi:q.gain_realise_dbi,

@@ -81,7 +81,7 @@ global.oePreparer=async()=>ANT.modele;
 global.oeArreter=async()=>({arrete:true});
 global.prjFermer=async()=>({ouvert:null});
 global.prjAppel=async route=>{
-  if(route===PRJ_ROUTE+"/journal")return {lignes:JOURNAL.slice()};
+  if(route===PRJ_ROUTE+"/journal")return {lignes:JOURNAL.map(l=>Object.assign({v:APPR_MAILLE}, l))};
   return {};
 };
 global.prjPost=async(route, doc)=>{
@@ -186,7 +186,7 @@ function journalActifIfa(){
       const c={L:50, W:40, pile:CON.pile, zone:RECH.zone, bord:"haut", origine:[0, 0], masse:null};
       RECH.carte=c;
       RECH.etat={phase:"fini", debut:new Date().toISOString(), essais:[], finalistes:[], meilleur:-1};
-      const lCarte={type:"carte", v:1, date:RECH.etat.debut, id:rechEmpreinte(c), carte:c};
+      const lCarte={type:"carte", v:APPR_MAILLE, date:RECH.etat.debut, id:rechEmpreinte(c), carte:c};
       rechJournalEcrire([lCarte]);
       rechJournalEcrire([{type:"simulation", phase:"complet", carte:lCarte.id, motif:RECH.spec.motifs[0], duree_s:10}]);
       oePost(OE_ROUTE+"/effacer?id="+tId, {});
