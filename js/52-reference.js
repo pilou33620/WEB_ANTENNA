@@ -39,7 +39,7 @@ const REF_MASSE_MM=30, REF_LARGEUR_MM=30, REF_MARGE_HAUT_MM=1;
      MIFA 1,6 mm  2,454 GHz +0,6 %  bande 179 MHz  gain 1,6 dBi
      IFA  1,6 mm  2,420 GHz −0,8 %  bande 123 MHz  gain 1,1 dBi   (figure 16, toutes les cotes écrites)
    REFAIT LE 25/12/2026, maille calée sur les bords : MIFA 2,159 / 2,355 / 2,326 / 2,436 GHz (−11,5, −3,5,
-   −4,7, −0,2 %), IFA 2,408 (−1,3 %). Le +1,1 % du 0,8 mm n'était pas convergé (README).
+   −4,7, −0,2 %), IFA 2,408 (−1,3 %). Gains, cherchés tout autour : 1,5 / 1,7 / 1,5 / 1,6 et 1,4 dBi. Le +1,1 % du 0,8 mm n'était pas convergé (README).
    Relevé du 20/12 : la fréquence et le gain tiennent : les trois cas entièrement cotés à ±1,1 %, les gains à
    0,2 dB. L'écart ne suit pas l'épaisseur (−7, +1, −4, +1 %) : c'est le tableau 3, que la note
    dit « un guide plutôt qu'un chiffre exact », pas un biais du calcul. LA BANDE SORT 18 à 47 %

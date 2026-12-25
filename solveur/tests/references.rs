@@ -194,8 +194,15 @@ fn depouillement_de_numpy() {
             let x = depouillement::xml_nf2ff(&m.m, p.freq[p.i0], &sim.nf2ff);
             let d = roxmltree::Document::parse(&x).unwrap();
             let e = d.root_element();
+            // les plans demandes d'abord, puis ceux qui completent le tour pour que Dmax soit celui de la sphere
+            let phi = nombres(enfant(e, "phi").unwrap().text().unwrap());
+            let phi = phi.as_liste().unwrap();
+            let demandes = &phi[..n("phi")];
+            for p in (0..12).map(|i| (15.0 * i as f64).to_radians()) {
+                assert!(phi.iter().any(|v| (v.as_f64().unwrap() - p).abs() < 1e-9), "{nom} : plan {p} rad absent");
+            }
             let vu = obj! {"freq" => nb(e, "freq"), "theta" => nombres(enfant(e, "theta").unwrap().text().unwrap()),
-                           "phi" => nombres(enfant(e, "phi").unwrap().text().unwrap()), "centre" => nombres(e.attribute("Center").unwrap()),
+                           "phi" => Json::Liste(demandes.to_vec()), "centre" => nombres(e.attribute("Center").unwrap()),
                            "rayon" => nb(e, "Radius")};
             if let Some(e) = ecart(&reference["nf2ff"], &vu, &format!("{nom}/nf2ff"), 1e-12) {
                 panic!("{e}");
@@ -206,6 +213,23 @@ fn depouillement_de_numpy() {
         let attendu: Vec<&str> = reference["journal"].as_liste().unwrap().iter().filter_map(|l| l.as_str()).collect();
         assert_eq!(journal, attendu, "{nom}");
     }
+}
+
+#[test]
+fn champ_lointain_a_la_frequence_demandee() {
+    let dossier = Path::new("essais/ref/champ_lointain");
+    let mut doc = json(&dossier.join("document.json"));
+    let lue = |doc: &Json| {
+        let m = modele::normaliser(doc).unwrap();
+        let p = depouillement::depouiller_ports(&m.m, &xml::generer(&m.m, &m.pieces).unwrap().ports, dossier).unwrap();
+        (p.freq[p.i_nf], p.freq[p.freq.len() - 1])
+    };
+    let (sans, bout) = lue(&doc);
+    assert_ne!(sans, bout, "le cas d'essai resonne au bord : il ne prouve rien");
+    if let Some(Json::Objet(nf)) = match &mut doc { Json::Objet(o) => o.get_mut("nf2ff"), _ => None } {
+        nf.insert("f".into(), Json::Liste(vec![bout.into()]));
+    }
+    assert_eq!(lue(&doc).0, bout);
 }
 
 #[test]

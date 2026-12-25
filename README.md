@@ -2157,6 +2157,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   × 1 et × 0,7). Un port à plat le remonte de 0,6 % (et le 1,6 mm de 1,5 %), le cuivre en volume de
   0,3 %. Ces 2,44 GHz sont ceux d'une carte que la note ne décrit pas ; ses cartes nues, décrites, sont
   rejouées dans la validation fabricant plus bas.
+  Le gain, cherché tout autour de la carte et non plus dans deux plans : MIFA 1,5 à 1,7, IFA 1,4 dBi
+  (1,6 et 1,1 dans la note).
 
   Relevé du 20/12 : fréquence et gain tiennent ; l'écart qui ne suit pas l'épaisseur vient du tableau 3, que la
   note dit approché. La bande sort 18 à 47 % plus étroite que les 230 et 220 MHz annoncés ;
@@ -2614,6 +2616,33 @@ solveur, avec tout le reste dessiné, il donne +1,1 % mais −47 % de bande (cre
 sont alimentées à plat, d'une pastille d'adaptation à la masse du dessus. Un port vertical, à travers 1,5 mm de FR-4, met son inductance entre l'antenne et ce composant :
 il donnait −0,5, −3,8 et −1,0 / +4,0 %. Entre les deux ports, la fréquence bouge de 2 à 2,5 % à 2,4 GHz :
 c'est l'incertitude à garder en tête quand la puce n'est pas dessinée.
+
+**Le gain**, relevé le 25/12/2026 sur les cartes seules dont TI publie la mesure en chambre anéchoïque.
+Objectif : ±1 dB (±2 dB au plus). Les cartes sont simulées **sans câble** : un câble qui sort de la simulation
+traverse la surface où l'on relève le champ, et le gain devient faux. Désadaptation comprise des deux côtés.
+
+| carte | gain mesuré | gain simulé | écart | puissance rayonnée |
+|---|---|---|---|---|
+| DN034, Yagi, 2400 MHz (¹) | 7,2 dBi | 7,6 dBi | +0,3 dB | −0,1 dB |
+| DN034, 2440 MHz | 7,2 dBi | 7,7 dBi | +0,5 dB | +0,6 dB |
+| DN034, 2480 MHz | 7,1 dBi | 7,9 dBi | +0,8 dB | +1,5 dB |
+| DN024, 2440 MHz | 3,4 dBi | 3,7 dBi | +0,3 dB | −0,5 dB |
+| DN007, 2440 MHz | 5,9 dBi | 3,8 dBi | **−2,1 dB** | −0,6 dB |
+| DN024, 868 MHz | 4,9 dBi | 1,2 dBi | **−3,7 dB** | −0,6 dB |
+
+La **puissance rayonnée** est l'écart de rendement total : ce que la carte rayonne dans toutes les directions,
+sans dépendre de l'une d'elles. Sur la Yagi, les 24 × 13 directions de la mesure suivent la simulation (corrélation
+0,97 à 0,99) : le champ lointain est bon. Les deux écarts de gain viennent de la **directivité** mesurée,
+pas de la puissance. À 868 MHz, TI relève 5,1 dBi sur une carte de 95 mm ; un dipôle demi-onde, de 170 mm, n'en fait
+que 2,1. Et dans une même direction (le pôle, où seul l'azimut du support tourne), ses relevés vont de 0,2 à 4,0 dBi :
+le montage rayonne ou masque. Un câble de 300 mm dans l'axe, gardé tout entier dans la simulation, fait passer la directivité de
+2,0 à 4,9 dBi ; mais le diagramme n'est pas celui de TI, dont le câblage n'est pas décrit : cause probable, pas
+prouvée. Sur la DN007 un câble perpendiculaire ne rattrape rien (3,6 dBi). Sur une si petite
+carte, le montage de mesure compte autant que l'antenne.
+
+`--fabricants` refait ces relevés, un calcul de plus par fréquence. **Un défaut corrigé au passage** : l'outil ne cherchait
+le maximum que dans les deux plans affichés (φ = 0 et 90°). Un lobe entre les deux était manqué : 0,8 dB de moins sur la DN007,
+1,5 dB sur une autre carte. Il le cherche désormais tout autour, tous les 15°.
 
 Pistes écartées (AN043 sauf mention, port vertical) : la platine de 120 × 120 mm sous la carte, vue comme
 un plan (−5,6 % ; +9,1 % sur la DN024), la tolérance du condensateur (12 MHz au plus), la maille

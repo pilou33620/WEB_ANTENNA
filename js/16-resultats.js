@@ -1331,7 +1331,7 @@ function antFfDessiner(c,W,H,nf){
     })()+
     (nf.compare?'<span class="note">pointillés blancs : la simulation avec retards (polarisation totale).</span>':'')+
     '<span class="note">'+(nf.max?'tous les ports ensemble, maximum '+aNb(nf.max.dbi,1)+' dBi de gain réalisé ; ':'')+
-    'niveau relatif au maximum, '+ANT_COURBE_ETAT.ffPas+
+    'niveau relatif au maximum des coupes calculées, '+ANT_COURBE_ETAT.ffPas+
     ' dB par division ('+PLAGE+' dB au total) ; '+
     'angle θ mesuré depuis le zénith (0° = au-dessus de la carte).</span>';
 }

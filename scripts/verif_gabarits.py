@@ -79,11 +79,23 @@ def bandes(f, s, seuil=-10.0):
 
 
 # Les objectifs face aux fabricants : (visé, maximum accepté), en %
-TOL_F0, TOL_BANDE = (2, 3), (25, 40)
+TOL_F0, TOL_BANDE, TOL_GAIN = (2, 3), (25, 40), (1, 2)
 
 
 def note(ecart, tol):
     return "OK" if abs(ecart) <= tol[0] else ("acceptable" if abs(ecart) <= tol[1] else "HORS TOLÉRANCE")
+
+
+def adapter(r, c):
+    """Le S11 simulé, en dB, une fois ajoutée l'adaptation du fabricant : (« serie » ou « parallele », farads) ou rien."""
+    s = []
+    for v, a, b in zip(r["f"], r["z_re"], r["z_im"]):
+        z = complex(a, b)
+        if c:
+            y = 2j * math.pi * v * c[1]
+            z = z + 1 / y if c[0] == "serie" else 1 / (1 / z + y)
+        s.append(20 * math.log10(max(abs((z - 50) / (z + 50)), 1e-6)))
+    return s
 
 
 def comparer(nom, mesure, r):
@@ -92,13 +104,7 @@ def comparer(nom, mesure, r):
     f = [v / 1e6 for v in r.get("f") or []]
     if len(f) < 3 or len(r.get("z_im") or []) != len(f):
         return f"{nom:10s} PAS DE COURBE ({r.get('diagnostic') or 'résultat vide'})"
-    s, c = [], mesure.get("condensateur")
-    for v, a, b in zip(f, r["z_re"], r["z_im"]):
-        z = complex(a, b)
-        if c:
-            y = 2j * math.pi * v * 1e6 * c[1]
-            z = z + 1 / y if c[0] == "serie" else 1 / (1 / z + y)
-        s.append(20 * math.log10(max(abs((z - 50) / (z + 50)), 1e-6)))
+    s = adapter(r, mesure.get("condensateur"))
     simulees = [((a + b) / 2, f"{a:.0f}-{b:.0f}", b - a) for a, b in bandes(f, s)]
     simulees += [(f[i], f"creux {s[i]:.1f} dB", 0) for i in range(1, len(f) - 1) if -10 <= s[i] < -4 and s[i - 1] > s[i] <= s[i + 1]]
     lignes = []
@@ -115,9 +121,36 @@ def comparer(nom, mesure, r):
     return "\n".join(lignes)
 
 
+def comparer_gain(nom, mesure, g, r):
+    """Gain réalisé et puissance rayonnée (rendement, désadaptation comprise) à la fréquence de la mesure."""
+    nf = r.get("nf2ff") or {}
+    if nf.get("gain_dbi") is None or not r.get("f"):
+        return f"{nom:10s} {g['mhz']} MHz | PAS DE CHAMP LOINTAIN"
+    i = min(range(len(r["f"])), key=lambda k: abs(r["f"][k] - nf["f"]))
+    perte = 10 * math.log10(max(1 - 10 ** (adapter(r, mesure.get("condensateur"))[i] / 10), 1e-6))
+    gain, prad = nf["gain_dbi"] + perte, nf["gain_dbi"] - nf["dmax_dbi"] + perte
+    mesuree = 10 * math.log10(g["rendement_pct"] / 100)
+    return (f"{nom:10s} {nf['f'] / 1e6:.0f} MHz sans câble | gain {gain:.1f} pour {g['gain_dbi']:.1f} dBi, "
+            f"{gain - g['gain_dbi']:+.1f} dB {note(gain - g['gain_dbi'], TOL_GAIN)} | puissance rayonnée {prad:.1f} pour "
+            f"{mesuree:.1f} dB, {prad - mesuree:+.1f} dB {note(prad - mesuree, TOL_GAIN)}")
+
+
 def simuler(nom, mesure=None):
     doc = json.load(open(os.path.join(FABRICANTS if mesure else CAS, nom + ".json"), encoding="utf-8"))
     cible = 0.0 if mesure else float(nom.split("-")[1])
+    debut = time.time()
+    r = calculer(nom, doc)
+    lignes = [comparer(nom, mesure, r) if mesure else lire(nom, cible, r)]
+    for g in (mesure or {}).get("gain", []):     # un câble qui sort fausse le champ lointain : le gain se calcule sans lui
+        seul = dict(doc, nf2ff={"actif": True, "f": [g["mhz"] * 1e6]}, primitives=[p for p in doc["primitives"] if not p.get("sort")])
+        try:
+            lignes.append(comparer_gain(nom, mesure, g, calculer(nom, seul)))
+        except Exception as e:                   # la fréquence, déjà calculée, se garde
+            lignes.append(f"{nom:10s} {g['mhz']} MHz | gain, ERREUR : {e}")
+    return "\n".join(lignes) + f" | {time.time()-debut:.0f} s"
+
+
+def calculer(nom, doc):
     tache = appel("/lancer", doc)
     ident, n, debut = tache["id"], 0, time.time()
     while True:
@@ -129,9 +162,8 @@ def simuler(nom, mesure=None):
         if t.get("etat") in ("fini", "echoue", "arrete"):
             print()
             if t["etat"] != "fini":
-                return f"{nom:15s} {t['etat'].upper()} : {str(t.get('detail') or '').splitlines()[0] if t.get('detail') else 'voir le journal'}"
-            resultat = t.get("resultat") or {}
-            return (comparer(nom, mesure, resultat) if mesure else lire(nom, cible, resultat)) + f" | {time.time()-debut:.0f} s"
+                raise RuntimeError(f"{t['etat']}, {str(t.get('detail') or 'voir le journal').splitlines()[0]}")
+            return t.get("resultat") or {}
 
 
 def essai():
@@ -161,6 +193,12 @@ def essai():
     propre = {"f_mhz": [v / 1e6 for v in f], "s11_db": [s11(*q) for q in serie]}
     assert "+0 % OK" in comparer("x", propre, rlc), comparer("x", propre, rlc)
     assert "-100 % HORS TOLÉRANCE" in comparer("x", propre, dict(rlc, z_re=[14.0] * len(f)))
+    # 3 dBi de gain, 5 de directivité, adapté : 3 dBi et -2 dB rayonnés ; 1,5 dB de moins que la mesure est « acceptable »
+    champ = {"f": [2.6e9], "z_re": [50.0], "z_im": [0.0], "nf2ff": {"f": 2.6e9, "gain_dbi": 3.0, "dmax_dbi": 5.0}}
+    ligne = comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, champ)
+    assert "-1.5 dB acceptable" in ligne and "-2.0 pour -2.0 dB" in ligne and ligne.endswith("OK"), ligne
+    # trois fois 50 ohms : un quart de la puissance est renvoyé, 1,25 dB de moins
+    assert "gain 1.8 pour" in comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, dict(champ, z_re=[150.0]))
     print("auto-contrôle : OK")
 
 

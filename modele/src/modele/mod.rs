@@ -1056,6 +1056,7 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
         nombres(if lus.is_empty() { defaut } else { lus })
     };
     let frequences: Vec<f64> = liste(&nf2ff["f"]).iter().map(|v| _nb_pos(v, 0.0)).filter(|v| *v != 0.0).collect();
+    let champ_voulu = !frequences.is_empty();
     let n_corps = pieces::corps_inclus(&pieces).count();
     let n_triangles: usize = pieces::corps_inclus(&pieces).filter_map(|(_, c)| c.inclus.as_ref()).map(|i| i.triangles).sum();
     let dict = |paires: &[(String, Json)]| Json::Objet(paires.iter().cloned().collect());
@@ -1156,6 +1157,10 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
                          "triangles" => n_triangles},
     };
 
+    // Une frequence demandee par le document se prend telle quelle, adaptee ou non.
+    if champ_voulu {
+        poser(&mut modele, "champ_a_la_cible", true);
+    }
     let (mut mx, mut my, mz) = _mailler(&mut modele, &cuivre, &pieces, &bande, res_air, res_die)?;
     // Aucun cuivre sans ligne : voir `_axer_cuivre`.
     let biais = maillage::_affiner_biais(&cuivre, &mut mx, &mut my);

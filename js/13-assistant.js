@@ -1502,7 +1502,7 @@ ANT_CORPS.calcul=function(){
     Lobe complet pour la vue 3D
     <small>douze plans de coupe au lieu de deux (tous les 15°, un point tous
     les 5°) : la vue 3D tend alors la surface du lobe autour du produit. Le
-    dépouillement du champ lointain est environ deux fois et demie plus long.</small></label>
+    gain, lui, se lit sur tout le tour dans les deux cas.</small></label>
 </div>
 
 ${typeof antChampsHtml==="function"?antChampsHtml():""}

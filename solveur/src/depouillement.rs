@@ -264,11 +264,21 @@ pub fn xml_nf2ff(m: &Json, frequence: f64, plans: &[(String, String)]) -> String
     let bc = &m["boite_cuivre"];
     let centre = [lit((f(&bc[0]) + f(&bc[2])) / 2.0, DEC) * 1e-3, lit((f(&bc[1]) + f(&bc[3])) / 2.0, DEC) * 1e-3,
                   lit(f(&m["z_haut"]) / 2.0, DEC) * 1e-3];
-    let rad = |cle: &str| liste_nb(liste(&m["nf2ff"][cle]).iter().map(|v| lit(f(v), 2).to_radians()));
+    let angles = |cle: &str| liste(&m["nf2ff"][cle]).iter().map(|v| lit(f(v), 2)).collect::<Vec<_>>();
+    let rad = |v: Vec<f64>| liste_nb(v.into_iter().map(f64::to_radians));
+    // nf2ff ne cherche Dmax QUE dans les directions demandees : avec les deux coupes de la page,
+    // un lobe entre les deux etait manque (jusqu'a 1,5 dB de gain). On complete donc le tour,
+    // un plan tous les 15 degres, APRES les plans demandes : `lire_nf2ff` ne garde que ceux-la.
+    let mut phi = angles("phi");
+    for p in (0..12).map(|i| 15.0 * i as f64) {
+        if !phi.contains(&p) {
+            phi.push(p);
+        }
+    }
     // LegacyHDF5 : les openEMS d'apres 0.0.36 savent ecrire un format plus recent ; on leur
     // demande l'ancien, le seul que 0.0.36 connaisse (qui ignore l'attribut).
     let mut e = Elt::new("nf2ff").n("freq", frequence).a("Outfile", "nf2ff.h5").a("Center", liste_nb(centre)).a("Radius", "1")
-        .a("LegacyHDF5", "1").e(Elt::new("theta").t(rad("theta"))).e(Elt::new("phi").t(rad("phi")));
+        .a("LegacyHDF5", "1").e(Elt::new("theta").t(rad(angles("theta")))).e(Elt::new("phi").t(rad(phi)));
     for (ch_e, ch_h) in plans {
         e = e.e(Elt::new("Planes").a("E_Field", ch_e.clone()).a("H_Field", ch_h.clone()));
     }
@@ -283,15 +293,17 @@ pub fn xml_nf2ff(m: &Json, frequence: f64, plans: &[(String, String)]) -> String
 pub fn lire_nf2ff(chemin: &Path, n_theta: usize, n_phi: usize) -> Result<ChampLointain, String> {
     let h = Fichier::ouvrir(chemin)?;
     let (theta, phi) = (h.jeu("/Mesh/theta")?, h.jeu("/Mesh/phi")?);
-    if theta.v.len() != n_theta || phi.v.len() != n_phi {
+    if theta.v.len() != n_theta || phi.v.len() < n_phi {
         return Err(format!("{} : {} x {} angles, {} x {} attendus", chemin.display(), theta.v.len(), phi.v.len(), n_theta, n_phi));
     }
     let lire = |nom: &str| -> Result<Vec<f64>, String> {
-        let j = h.jeu(nom)?;
+        let mut j = h.jeu(nom)?;
         // [phi][theta] dans le fichier : c'est deja la transposee que la page veut
-        if j.dims != [n_phi, n_theta] {
+        if j.dims != [phi.v.len(), n_theta] {
             return Err(format!("{nom} : dimensions {:?} inattendues", j.dims));
         }
+        // les plans suivants ne servaient qu'a trouver Dmax (voir xml_nf2ff)
+        j.v.truncate(n_phi * n_theta);
         Ok(j.v)
     };
     let (tr, ti) = (lire("/nf2ff/E_theta/FD/f0_real")?, lire("/nf2ff/E_theta/FD/f0_imag")?);
@@ -461,7 +473,7 @@ pub fn depouiller_ports(m: &Json, mesures: &[PortMesure], dossier: &Path) -> Res
     journal.push(String::new());
     journal.push(format!("Resonance : {:.4} GHz, S11 = {:.2} dB, Z = {:.1} {}j ohms", freq[i0] / 1e9, 20.0 * s11[i0].abs().log10(),
                          zin[i0].re, signe1(zin[i0].im, 1, 0)));
-    let i_nf = indice_champ_lointain(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&b["fcible"]), reseau || m["champ_a_la_cible"].vrai(), i0);
+    let i_nf = indice_champ_lointain(&freq, &s11.iter().map(|s| s.abs()).collect::<Vec<_>>(), f(&m["nf2ff"]["f"][0]), reseau || m["champ_a_la_cible"].vrai(), i0);
 
     // -- l'impedance ramenee au pied de l'antenne -------------------------
     // Une ligne de longueur d fait tourner l'impedance :

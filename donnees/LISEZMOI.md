@@ -139,6 +139,7 @@ l'examen (avant, elle le sautait).
 
 > Refait le 25 décembre sur la nouvelle maille : l'IFA reste à −1,3 %, mais le MIFA de 0,8 mm passe
 > de +1,1 à −3,5 % ; l'ancien chiffre n'était pas convergé. Détail et réserves dans le README.
+> Le gain est relu lui aussi, tout autour de la carte et non plus dans deux plans : MIFA 1,5 à 1,7, IFA 1,4 dBi.
 
 Deux antennes publiées **et mesurées** par Cypress (Infineon, note AN91445), simulées par l'outil à
 leurs cotes exactes : le seul contrôle extérieur du calcul (`?salve=reference`, détail dans le
