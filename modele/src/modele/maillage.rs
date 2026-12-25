@@ -499,6 +499,8 @@ fn _souder(mut bandes: Vec<P>) -> Vec<P> {
 pub(super) struct Bandes {
     pub x: Vec<P>,
     pub y: Vec<P>,
+    /// Les vraies aretes de ce cuivre etroit, axe par axe (voir `_aretes`).
+    pub aretes: [Vec<P>; 2],
 }
 
 /// Les intervalles, axe par axe, ou le cuivre est trop etroit pour le pas
@@ -524,7 +526,39 @@ fn _bandes_fines(cuivre: &[[Vec<P>; 2]], seuil: f64) -> Bandes {
         bx.extend(poly[0].iter().copied().filter(etroit));
         by.extend(poly[1].iter().copied().filter(etroit));
     }
-    Bandes { x: _souder(bx), y: _souder(by) }
+    Bandes { x: _souder(bx), y: _souder(by), aretes: Default::default() }
+}
+
+/// Les aretes du cuivre etroit, en x et en y : (position, cote du cuivre, +1 ou -1).
+///
+/// SEULEMENT LA OU LE CUIVRE S'ARRETE. Une piste coudee arrive en rectangles et en raccords qui se
+/// recouvrent : le bout d'un morceau pris dans le suivant n'est l'arete de rien.
+fn _aretes(cuivre: &[Bloc], seuil: f64) -> [Vec<P>; 2] {
+    const JOINT_MM: f64 = 0.01;
+    let proche = _pres_antenne(cuivre);
+    let mut out: [Vec<P>; 2] = Default::default();
+    for b in cuivre {
+        for (axe, brins) in b.polys.iter().flat_map(|p| _largeurs(p).into_iter().enumerate()) {
+            for (l, e) in brins.into_iter().filter(|(l, _)| 1e-9 < l.1 - l.0 && l.1 - l.0 < seuil) {
+                if !(if axe == 0 { proche(l, e) } else { proche(e, l) }) {
+                    continue;
+                }
+                for (v, cote) in [(l.0, 1.0), (l.1, -1.0)] {
+                    let (u, w) = (v - cote * JOINT_MM, (e.0 + e.1) / 2.0);
+                    let (x, y) = if axe == 0 { (u, w) } else { (w, u) };
+                    if !b.polys.iter().any(|q| etendue(q).is_some_and(|q| q[0] <= x && x <= q[1] && q[2] <= y && y <= q[3]) && _dans_poly(q, x, y)) {
+                        out[axe].push((v, cote));
+                    }
+                }
+            }
+        }
+    }
+    for a in &mut out {
+        // un rectangle rend sa boite, puis son brin
+        a.sort_by(|p, q| croissant(&p.0, &q.0));
+        a.dedup();
+    }
+    out
 }
 
 /// Combien de lignes les bandes poseraient a ce pas, sans les poser.
@@ -532,36 +566,43 @@ fn _lignes_bandes(bandes: &[P], pas: f64) -> f64 {
     py::sum(bandes.iter().map(|(a, b)| (b - a) / pas + 1.0 + (2 * MARGE_BANDE) as f64))
 }
 
-/// Les lignes d'une bande fine : le cuivre en parts egales, et MARGE_BANDE
-/// cellules de plus de chaque cote.
+/// Les lignes d'une zone fine, marges comprises : a chaque arete du cuivre, une ligne `retrait` pas
+/// en dedans et la suivante juste au-dela, puis des parts egales entre elles.
 ///
-/// LES LIGNES TOMBENT SUR LES DEUX BORDS DU RUBAN, et c'est voulu. Le ruban a
-/// donc un nombre ENTIER de cellules en travers, ses bords sur la grille, et
-/// sa largeur est exactement celle qu'on a dessinee. Un bord de conducteur
-/// parfait pose SUR une ligne est le cas normal des qu'il est resolu ; la
-/// regle du tiers ne sert qu'a corriger la densite de courant d'un bord que la
-/// grille ne resout PAS -- c'est exactement la condition qu'openEMS se donne
-/// lui aussi dans `mesh_hint_from_box` : au-dela de `metal_edge_res` il
-/// decale, en deca il pose les lignes sur les aretes.
+/// CHAQUE BRIN A SES ARETES CALEES, MEME QUAND LES BANDES SE SOUDENT. Les brins serres d'un meandre
+/// donnent une seule bande : coupee en parts egales, ses lignes tombaient n'importe ou par rapport
+/// a chaque brin, dont la largeur vue changeait d'une cellule a l'autre. Mesure sur le MIFA de
+/// 2,45 GHz : 2399 MHz, puis 2305 en AFFINANT de 30 %. Calees, 2435, 2467 et 2460 MHz a deux, trois
+/// et six cellules par brin : la valeur est stable des la premiere.
 ///
-/// ET SUR LES LIGNES OBLIGATOIRES QUI LE TRAVERSENT -- le port, au milieu du brin d'alimentation.
+/// AU TIERS DU PAS, ET NON SUR L'ARETE : le champ d'un bord mince deborde du metal, et un ruban
+/// dont les bords sont SUR les lignes parait plus large qu'il n'est (2504 MHz a quatre cellules).
+/// C'est la regle du tiers d'openEMS, appliquee au pas de la bande : aucune cellule plus mince.
+///
+/// ET SUR LES LIGNES OBLIGATOIRES QUI LA TRAVERSENT -- le port, au milieu du brin d'alimentation.
 /// Posees apres coup, elles tombaient entre deux lignes de la bande et y laissaient une cellule
 /// moitie moindre, qui commande le pas de temps : le budget refusait alors la bande elle-meme.
-fn _bande_lignes(a: f64, b: f64, pas: f64, obligatoires: &[f64]) -> Vec<f64> {
-    let mut coupes = vec![a];
-    for v in ensemble_trie(obligatoires.iter().copied().filter(|v| a + pas / 2.0 < *v && *v < b - pas / 2.0)) {
-        if v - coupes[coupes.len() - 1] > pas / 2.0 {
-            coupes.push(v);
+fn _zone_lignes(a: f64, b: f64, pas: f64, retrait: f64, aretes: &[P], obligatoires: &[f64]) -> Vec<f64> {
+    let dedans = |v: &f64| a < *v && *v < b;
+    let voulues = ensemble_trie([a, b].into_iter().chain(aretes.iter().filter(|(v, _)| dedans(v))
+        .flat_map(|(v, cote)| [v + cote * retrait * pas, v - cote * (1.0 - retrait) * pas])));
+    let mut t: Vec<f64> = Vec::new();
+    for v in voulues {
+        // deux aretes plus proches que le pas demandent les memes lignes : leur milieu
+        match t.last_mut() {
+            Some(d) if v - *d < 0.55 * pas => *d = (*d + v) / 2.0,
+            _ => t.push(v),
         }
     }
-    coupes.push(b);
-    let mut out: Vec<f64> = coupes.windows(2).flat_map(|c| _lignes(c[0], c[1], pas)).collect();
-    let h = (b - a) / ((b - a) / pas).ceil().max(1.0);
-    for i in 1..=MARGE_BANDE {
-        out.push(a - i as f64 * h);
-        out.push(b + i as f64 * h);
+    for o in obligatoires.iter().filter(|v| dedans(v)) {
+        t.retain(|v| (v - o).abs() > 0.45 * pas);
+        t.push(*o);
     }
-    out
+    t.sort_by(croissant);
+    t.windows(2).flat_map(|c| {
+        let n = ((c[1] - c[0]) / pas).round().max(1.0);
+        (0..=n as usize).map(move |i| c[0] + (c[1] - c[0]) * i as f64 / n)
+    }).collect()
 }
 
 // ==========================================================================
@@ -585,6 +626,17 @@ fn _bande_lignes(a: f64, b: f64, pas: f64, obligatoires: &[f64]) -> Vec<f64> {
 pub const AXE_LARGEUR_MIN_MM: f64 = 0.1;
 pub const AXE_LIGNES_MAX: usize = 2000;
 
+/// Ce point est-il dans le polygone ? Pair-impair sur le contour et ses trous : le VRAI polygone,
+/// pas sa boite -- un raccord octogonal ecorne exactement le coin ou tomberait le milieu d'arete.
+fn _dans_poly(p: &Poly, x: f64, y: f64) -> bool {
+    std::iter::once(&p.o).chain(&p.t).filter(|r| {
+        (0..r.len()).filter(|&k| {
+            let (a, b) = (r[k], r[(k + 1) % r.len()]);
+            (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0
+        }).count() % 2 == 1
+    }).count() == 1
+}
+
 /// Pose une ligne dans l'axe de chaque cuivre sans ligne. Rend (lignes en x, lignes en y).
 /// LES CUIVRES QUE LA GRILLE MANQUE ENTIEREMENT : aucun milieu d'arete dedans, et pas meme un
 /// noeud. openEMS n'en simule rien. Son propre decompte (« Unused primitive ») ne peut pas servir
@@ -592,25 +644,15 @@ pub const AXE_LIGNES_MAX: usize = 2000;
 /// dont un voisin superpose a deja pris les aretes -- des cuivres bien presents dans le calcul.
 /// C'est donc ce compte-ci, fait sur le vrai polygone, que le solveur rend.
 pub(super) fn _cuivres_absents(cuivre: &[Bloc], mx: &[f64], my: &[f64]) -> usize {
-    // pair-impair sur le contour et ses trous : le VRAI polygone, pas sa boite -- un raccord
-    // octogonal ecorne exactement le coin ou tomberait le milieu d'arete
-    let dans = |p: &Poly, x: f64, y: f64| {
-        std::iter::once(&p.o).chain(&p.t).filter(|r| {
-            (0..r.len()).filter(|&k| {
-                let (a, b) = (r[k], r[(k + 1) % r.len()]);
-                (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0
-            }).count() % 2 == 1
-        }).count() == 1
-    };
     let entre = |t: &[f64], a: f64, b: f64| { let i = _place(t, a); i..t[i..].iter().take_while(|v| **v <= b).count() + i };
     cuivre.iter().flat_map(|b| &b.polys).filter(|p| {
         etendue(p).is_some_and(|[x0, x1, y0, y1]| {
             let (lx, ly) = (entre(mx, x0, x1), entre(my, y0, y1));
             // une arete en x : milieu de deux lignes x voisines, sur une ligne y ; et l'inverse
             let ax = (lx.start.saturating_sub(1)..lx.end.min(mx.len() - 1))
-                .any(|i| ly.clone().any(|j| dans(p, (mx[i] + mx[i + 1]) / 2.0, my[j])));
+                .any(|i| ly.clone().any(|j| _dans_poly(p, (mx[i] + mx[i + 1]) / 2.0, my[j])));
             let ay = (ly.start.saturating_sub(1)..ly.end.min(my.len() - 1))
-                .any(|j| lx.clone().any(|i| dans(p, mx[i], (my[j] + my[j + 1]) / 2.0)));
+                .any(|j| lx.clone().any(|i| _dans_poly(p, mx[i], (my[j] + my[j + 1]) / 2.0)));
             (lx.is_empty() || ly.is_empty()) && !ax && !ay
         })
     }).count()
@@ -957,11 +999,10 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         z_obl.extend([e[2], e[5]]);
     }
 
-    for (a, b) in &bx {
-        x_aff.extend(_bande_lignes(*a, *b, fin, &x_obl));
-    }
-    for (a, b) in &by {
-        y_aff.extend(_bande_lignes(*a, *b, fin, &y_obl));
+    let retrait = if modele["maillage_tiers"].vrai() { 1.0 / 3.0 } else { 0.0 };
+    for (aff, zones, gardees, obl, axe) in [(&mut x_aff, &large_x, &bx, &x_obl, 0), (&mut y_aff, &large_y, &by, &y_obl, 1)] {
+        let aretes: Vec<P> = bandes.map(|b| b.aretes[axe].iter().filter(|(v, _)| _dans(gardees, *v)).copied().collect()).unwrap_or_default();
+        aff.extend(zones.iter().flat_map(|(a, b)| _zone_lignes(*a, *b, fin, retrait, &aretes, obl)));
     }
 
     // -- les faces des pieces importees --------------------------------------
@@ -1019,12 +1060,8 @@ fn _maillage(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], res_air: f64,
         let (ax, n_ax) = _grouper(&ax, eps_aretes);
         let (ay, n_ay) = _grouper(&ay, eps_aretes);
         aretes_groupees = n_ax + n_ay;
-        // PAS DE REGLE DU TIERS DANS UNE BANDE FINE, et ce n'est pas une
-        // economie de lignes : la bande resout deja le ruban en plusieurs
-        // cellules et son arete tombe sur une ligne. La paire du tiers n'y
-        // decrirait rien de plus et poserait une cellule au tiers du pas FIN --
-        // laquelle commanderait le pas de temps de tout le domaine. Ce serait
-        // payer le raffinement une deuxieme fois, et sur tout le calcul.
+        // PAS CELLE-CI DANS UNE BANDE FINE : la bande a deja la sienne, a son pas (`_zone_lignes`).
+        // Les deux ensemble poseraient des cellules-copeaux, et le pas de temps avec.
         // NI DANS SES MARGES : le bord d'une masse voisine y posait une cellule de 0,04 mm entre
         // deux lignes a 0,13, et doublait le nombre de pas d'une carte entiere.
         for v in ax {
@@ -1478,7 +1515,8 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
         return Ok(fond);
     }
 
-    let bandes = _bandes_fines(&resolu, CELLULES_PAR_PISTE * res_die / facteur);
+    let seuil = CELLULES_PAR_PISTE * res_die / facteur;
+    let bandes = Bandes { aretes: _aretes(cuivre, seuil), .._bandes_fines(&resolu, seuil) };
     if bandes.x.is_empty() && bandes.y.is_empty() {
         poser(det(modele), "pistes", _bilan_pistes(&resolu, res_die, 0.0, &[], &[]));
         return Ok(fond);
@@ -1895,9 +1933,24 @@ mod essais_axe {
     /// La ligne du port, au milieu du brin, tombe SUR la bande : pas de demi-cellule.
     #[test]
     fn une_bande_se_coupe_aux_lignes_obligatoires() {
-        let t = ensemble_trie(_bande_lignes(0.0, 0.5, 0.17, &[0.25, 7.0]).into_iter().map(|v| py::round(v, 9)));
-        assert!(t.contains(&0.25) && t.contains(&0.0) && t.contains(&0.5));
-        assert!(_plus_petit(&t) > 0.12, "{t:?}");
+        let t = _zone_lignes(-0.25, 0.75, 0.125, 1.0 / 3.0, &[(0.0, 1.0), (0.5, -1.0)], &[0.25, 7.0]);
+        assert!(t.contains(&0.25) && !t.contains(&7.0));
+        assert!(_plus_petit(&ensemble_trie(t.iter().map(|v| py::round(*v, 9)))) > 0.07, "{t:?}");
+    }
+
+    /// Trois brins serres dont les bandes se soudent : chacun garde ses lignes au tiers du pas de ses
+    /// aretes. Le bout d'un morceau pris dans le suivant n'est pas une arete.
+    #[test]
+    fn chaque_brin_d_un_meandre_serre_a_ses_aretes_calees() {
+        let brins = [0.0, 0.9, 1.8].map(|x| rect(x, 0.0, x + 0.5, 9.0, false));
+        let barre = rect(0.25, 8.5, 1.15, 9.0, false); // d'axe a axe, entre les deux premiers
+        let [ax, _] = _aretes(&bloc(brins.into_iter().chain([barre]).collect()), 2.0);
+        assert_eq!(ax, vec![(0.0, 1.0), (0.5, -1.0), (0.9, 1.0), (1.4, -1.0), (1.8, 1.0), (2.3, -1.0)]);
+        let pas = 0.15;
+        let t = _zone_lignes(-0.3, 2.6, pas, 1.0 / 3.0, &ax, &[]);
+        for (v, cote) in ax {
+            assert!(t.iter().any(|l| (l - v - cote * pas / 3.0).abs() < 0.02), "{v} : {t:?}");
+        }
     }
 
     /// Le via de l'antenne recoit sa ligne ; celui de la masse lointaine est compte absent.
