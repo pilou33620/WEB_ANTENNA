@@ -63,6 +63,13 @@ fn main() {
         eprintln!("Error: la geometrie de ce faux calcul est degeneree");
         std::process::exit(3);
     }
+    // comme openEMS, des le debut du calcul : un arret en route les laisse derriere lui
+    if attribut("DumpBox", "Name").iter().any(|n| n == "nf2ff_E") {
+        for n in 0..6 {
+            let _ = std::fs::write(format!("nf2ff_E_{n}.h5"), "");
+            let _ = std::fs::write(format!("nf2ff_H_{n}.h5"), "");
+        }
+    }
     let sortie = std::io::stdout();
     let lignes = if consigne("lent") { 1200 } else { 24 };
     for i in 1..=lignes {
@@ -86,12 +93,6 @@ fn main() {
                 t.push_str(&format!("{:e}\t{:e}\n", s, if courant { v / 70.0 } else { v }));
             }
             let _ = std::fs::write(nom, t);
-        }
-        if attribut("DumpBox", "Name").iter().any(|n| n == "nf2ff_E") {
-            for n in 0..6 {
-                let _ = std::fs::write(format!("nf2ff_E_{n}.h5"), "");
-                let _ = std::fs::write(format!("nf2ff_H_{n}.h5"), "");
-            }
         }
     }
     println!("Time for {nmax} iterations with 1e+06 cells : 1 sec");

@@ -281,7 +281,7 @@ pour cette séance seulement, et le réglage retenu n'est pas modifié.
 | pas gardé | pourquoi |
 |---|---|
 | la disposition des panneaux | elle appartient au poste, pas au travail — elle reste dans le stockage local |
-| le **suivi** d'une simulation en cours | une simulation tourne dans un processus du serveur ; c'est son *résultat* qui est gardé, et son dossier de calcul reste sur le disque à côté du projet |
+| le **suivi** d'une simulation en cours | une simulation tourne dans un processus du serveur ; c'est son *résultat* qui est gardé, et son dossier de calcul reste sur le disque à côté du projet, sans les plans de champ bruts (`nf2ff_E_*.h5`, `nf2ff_H_*.h5`, des centaines de Mo), effacés dès que le diagramme est calculé |
 
 | gardé, mais pas dans le document | pourquoi |
 |---|---|

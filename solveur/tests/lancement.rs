@@ -53,6 +53,13 @@ fn attendre(ident: &str) -> Json {
     panic!("la tache {ident} ne finit pas");
 }
 
+fn plans_bruts(dossier: &std::path::Path) -> usize {
+    std::fs::read_dir(dossier).unwrap().filter(|f| {
+        let n = f.as_ref().unwrap().file_name().into_string().unwrap();
+        n.starts_with("nf2ff_E_") || n.starts_with("nf2ff_H_")
+    }).count()
+}
+
 fn lignes(v: &Json) -> Vec<&str> {
     v["lignes"].as_liste().unwrap().iter().filter_map(|l| l.as_str()).collect()
 }
@@ -92,6 +99,8 @@ fn une_simulation() {
     assert_eq!(v["etat"].as_str(), Some("fini"), "{} {:?}", v["detail"].as_str().unwrap_or(""), lignes(&v));
     let dossier = PathBuf::from(v["dossier"].as_str().unwrap());
     assert!(dossier.join("antenne.xml").is_file() && dossier.join("resultats.json").is_file() && dossier.join("nf2ff.xml").is_file());
+    // les plans bruts, lourds et relus par personne, sont partis ; le diagramme reste
+    assert!(plans_bruts(&dossier) == 0 && dossier.join("nf2ff.h5").is_file());
     // le suivi : les fils imposes, la vitesse, l'energie lue malgre l'espace apres le signe
     let a = &v["avancement"];
     assert_eq!((a["fils"].as_i64(), a["pourcent"].as_f64(), a["restant_s"].as_f64()), (Some(3), Some(100.0), Some(0.0)));
@@ -173,6 +182,25 @@ fn echec_et_arret() {
     assert_eq!((r["arrete"].clone(), r["etat"].as_str()), (true.into(), Some("arrete")));
     let v = attendre(&ident);
     assert_eq!((v["etat"].as_str(), v["detail"].as_str()), (Some("arrete"), Some("Arrete a la demande.")));
+
+    // arrete en route, un calcul de champ lointain ne laisse pas non plus ses plans bruts
+    let ident = antenne::lancer(&doc("essais/ref/champ_lointain/document.json")).unwrap()["id"].as_str().unwrap().to_string();
+    let dossier = PathBuf::from(lancement::journal(&ident, 0).unwrap()["dossier"].as_str().unwrap());
+    for _ in 0..100 {
+        if plans_bruts(&dossier) == 12 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(plans_bruts(&dossier), 12);
+    antenne::arreter(&ident).unwrap();
+    for _ in 0..100 {
+        if plans_bruts(&dossier) == 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(plans_bruts(&dossier), 0);
     std::thread::sleep(std::time::Duration::from_millis(300));
     let n = lancement::journal(&ident, 0).unwrap()["n"].as_i64().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));

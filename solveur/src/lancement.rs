@@ -978,6 +978,7 @@ impl Tache {
         // à vérifier sur un vrai openEMS : ces trois arguments (main.cpp et global.cpp de 0.0.36),
         // et que le journal arrive bien ligne a ligne par le tube.
         let args = arguments("antenne.xml", m["fils"].as_i64().unwrap_or(0), "-vvv");
+        let _menage = PlansBruts(dossier, &sim.nf2ff);
         let (code, _) = self.executer(&programme, &args, dossier, false)
             .map_err(|e| Echec::Detail(format!("Impossible de lancer le solveur : {e}")))?;
         if self.etat() == "arrete" {
@@ -1811,6 +1812,20 @@ pub fn arreter(ident: &str) -> Res<Json> {
     let t = tache(ident).ok_or_else(|| refus("Cette simulation n'existe plus.", ""))?;
     let arrete = t.arreter();
     Ok(obj! {"arrete" => arrete, "etat" => t.etat()})
+}
+
+/// LES PLANS DE CHAMP BRUTS (nf2ff_E_*.h5, nf2ff_H_*.h5) partent avec le calcul, fini, echoue ou
+/// arrete : des centaines de Mo chacun — 16 Go pour une recherche — que rien ne relit une fois
+/// le diagramme calcule.
+struct PlansBruts<'a>(&'a Path, &'a [(String, String)]);
+
+impl Drop for PlansBruts<'_> {
+    fn drop(&mut self) {
+        for (e, h) in self.1 {
+            let _ = std::fs::remove_file(self.0.join(e));
+            let _ = std::fs::remove_file(self.0.join(h));
+        }
+    }
 }
 
 /// EFFACER LE DOSSIER D'UN CALCUL FINI. La fabrique de donnees de la page ne garde que la
