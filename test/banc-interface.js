@@ -337,16 +337,18 @@ verifie("la longueur du patch est raccourcie des bords, puis de la correction me
         Math.abs(patchFestim({er:cx.er,h:1.53,f:5.8e9},11.7137,15.876,0.367)/6.038e9-1)<0.02,
         (100*raccourci).toFixed(2)+" % (L="+pPatch.L.toFixed(3)+
         " pour "+demi.toFixed(3)+" mm)");
-/* Les quatre strates mesurees (k a 8 % pres : la loi est une droite en 1/k), et
-   les bornes : en tan δ comme en epaisseur, rien n'est extrapole. */
-const kR=(t,h)=>patchCorrRbord(t,h);
-verifie("la resistance de bord suit les quatre strates mesurees, et s'y borne",
-        [[0.02,1.53,0.173],[0.012,1.53,0.246],[0.0027,1.524,0.310],[0.0037,0.762,0.722]]
-          .every(m=>Math.abs(kR(m[0],m[1])/m[2]-1)<0.09)&&
-        kR(0.0009,1.53)===kR(0.0027,1.53)&&kR(0.05,1.53)===kR(0.02,1.53)&&
-        kR(0.01,0.3)===kR(0.01,0.762)&&kR(0.01,3.2)===kR(0.01,1.53)&&
-        kR(0.0037,0.762)>kR(0.0037,1.53),
-        [[0.02,1.53],[0.012,1.53],[0.0027,1.524],[0.0037,0.762]].map(m=>kR(m[0],m[1]).toFixed(3)).join(" "));
+/* Les huit cas simules : resistance ramenee au bord, en ohms. */
+const bords=[[4.3,0.02,1.53,0.4339,43],[4.3,0.02,1.53,0.868,79],[4.3,0.02,1.53,2.45,105],[4.3,0.02,1.53,5.8,102],
+  [4.3,0.012,1.53,2.45,117],[3.55,0.0027,1.524,2.45,185],[3.66,0.0037,0.762,2.45,206],[3.66,0.0037,0.762,5.8,132]]
+  .map(m=>{const c={er:m[0],df:m[1],h:m[2],f:m[3]*1e9};
+    return patchRbord(c,CON_C0/(2*c.f)*Math.sqrt(2/(c.er+1)))/m[4];});
+verifie("la resistance de bord suit les huit cas simules, de 433 MHz a 5,8 GHz",
+        bords.every(r=>Math.abs(r-1)<0.2), bords.map(r=>r.toFixed(2)).join(" "));
+/* L'helice de 5,8 GHz : une spire de 3 mm resonnait a 5124 MHz, une de 2,23 mm a 5712. */
+const cH={...cx,f:5.8e9}, pH=conGabaritDefauts(CON_MOTIF_HELICE,cH);
+verifie("l'helice se resserre quand une spire de 3 mm est deja trop longue",
+        pH.N===1&&pH.D<2.4&&Math.abs(CON_C0/(4*conHeliceLeff(3,3,1,cH.f,0))/5.124e9-1)<0.05&&
+        Math.abs(CON_MOTIF_HELICE.tracer(cH,pH).calcul.festim/cH.f-1)<0.02, JSON.stringify({N:pH.N,D:pH.D}));
 verifie("la largeur du patch tombe entre le demi et le plein demi-onde libre",
         pPatch.W>demi&&pPatch.W<CON_C0/(2*cx.f),
         pPatch.W.toFixed(3)+" mm");

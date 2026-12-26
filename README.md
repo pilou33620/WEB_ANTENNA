@@ -1508,9 +1508,8 @@ suivi du calcul en cours.
 
 Elle a servi aux six « Plans de mesure » d'[HISTORIQUE.md](docs/HISTORIQUE.md) le 22/10/2026,
 et ne porte plus que le **recalage du patch** sur le maillage fin du ruban : L × `y₀` sur
-quatre stratifiés à 2,45 GHz et le FR-4 à 5,8 GHz. Le fichier
-`recalage-patch-maillage-fin.json` se télécharge à la fin : à poser dans `docs/mesures/` et à
-pousser. L'outil sera retiré ensuite ([A-FAIRE.md](docs/A-FAIRE.md)).
+quatre stratifiés à 2,45 GHz et le FR-4 à 5,8 GHz, fait sans elle le 26/12/2026.
+L'outil sera retiré ([A-FAIRE.md](docs/A-FAIRE.md)).
 
 ## Le mode conception — quand l'antenne n'existe pas encore
 
@@ -1714,7 +1713,7 @@ Soit une résistance de bord surestimée d'un facteur trois et demi, et un
 encastrement trop profond d'un bon quart. Les fentes comptent aussi, dans le
 sens attendu — elles ajoutent une capacité, et plus serrées valent mieux — mais
 au second rang. Le gabarit corrige depuis la longueur et la résistance de bord
-par une loi mesurée sur quatre stratifiés (voir « Limites connues ») ; les deux
+par une loi recalée sur huit cas simulés (voir « Limites connues ») ; les deux
 cotes le **disent** dans leur aide, et sur un autre stratifié c'est le balayage
 qui tranche.
 
@@ -2773,9 +2772,10 @@ cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC
   **mesurées** (openEMS, 19/11/2026, FR-4 1,6 mm). Le brin à 0,98 quart
   d'onde tient ±4,4 % sur huit cas, de 433 MHz à 5,8 GHz, couché ou vertical.
   L'hélice suit pied + 6,8 mm + N·2,6·(D − 0,8 mm), la spire comptant 8 % de
-  moins par octave sous 1,4 GHz : ±3,5 % sur dix cas (D de 3 à 8 mm, 1,2 à
-  3,4 GHz), et ses valeurs par défaut tombent à +2,1 % au plus de 433 MHz à
-  2,45 GHz. Elle s'adapte mal par nature (5 à 20 Ω au pied) : prévoir un
+  moins par octave sous 1,4 GHz, et 0,84 seulement quand il n'y en a qu'une :
+  ±3,5 % sur dix-sept cas (D de 2 à 8 mm, 1,2 à 6 GHz). Au-delà de 4,7 GHz le
+  diamètre par défaut descend sous 3 mm ; les valeurs par défaut tombent à
+  2,1 % au plus de 433 MHz à 5,8 GHz. Elle s'adapte mal par nature (5 à 20 Ω au pied) : prévoir un
   circuit d'accord. Sans carte (plaque de 60 × 60 mm sur 3 mm d'air), brin
   −1,1 %, hélice +0,9 %. La masse compte : plafonnée à 80 mm à 433 MHz, tout
   sortait 15 % trop haut. Sur un autre stratifié, ou hors de ces bornes, ce
@@ -2790,16 +2790,12 @@ cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC
   sur la résonance, davantage sur substrat épais ou εᵣ élevé. C'est un point
   de départ que la simulation corrige, jamais un résultat — et c'est
   exactement ce que le balayage sert à rattraper.
-* **La correction du patch n'est mesurée que sur quatre stratifiés.** Le modèle
-  de cavité seul pose un encastrement trop profond de 40 % (FR-4 1,6 mm,
-  2,45 GHz : −2,5 dB au lieu de −40). Le gabarit corrige depuis le 03/10/2026
-  la longueur (`patchCorrLongueur`, recalée le 26/12/2026 de 433 MHz à 5,8 GHz sur deux
-  stratifiés, à 1,5 % près), et la résistance de bord, d'où sort l'encastrement,
-  par un rapport mesuré sur FR-4, FR-4 haute fréquence, RO4003C 1,524 mm et
-  RO4350B 0,762 mm (`patchCorrRbord`, js/22-antennes.js). Ailleurs, ce rapport
-  est interpolé en tan δ et en épaisseur, et borné aux valeurs mesurées (tan δ de
-  0,0027 à 0,02, h de 0,762 à 1,53 mm). Sur un autre stratifié, c'est une
-  hypothèse, pas une mesure : l'aide de la cote dit de balayer `y₀`.
+* **L'encastrement du patch n'est vérifié que sur quatre stratifiés.** La résistance de bord
+  est celle de la cavité avec ses trois pertes (diélectrique, cuivre, rayonnement :
+  `patchRbord`, js/22-antennes.js), à 20 % près sur huit cas simulés le 26/12/2026 : FR-4 de
+  433 MHz à 5,8 GHz, FR-4 haute fréquence, RO4003C 1,524 mm, RO4350B 0,762 mm. Le gabarit
+  s'adapte à −14 dB à 433 MHz et à −18 dB ou mieux ailleurs, 1,5 % d'écart de fréquence au
+  plus. Sur un autre stratifié, l'aide de la cote dit de balayer `y₀`.
 * **Un méandre serré est dimensionné par une mesure, pas par une théorie** : ses
   dents comptent pour un quart de leur longueur, et la charge du substrat suit une
   loi ajustée sur openEMS (`conMifaQuart`, js/22-antennes.js), du 868 MHz au

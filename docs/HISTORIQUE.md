@@ -485,17 +485,26 @@ Creux du S₁₁ simulé aux cotes d'usine, FR-4 1,53 mm sauf mention, phase com
 
 | gabarit | 433 MHz | 868 MHz | 2,45 GHz | 5,8 GHz |
 |---|---|---|---|---|
-| patch | −0,2 % ¹ | +0,3 % | +0,3 % | +0,3 % (était +8 %) |
-| patch, RO4350B 0,762 mm | | | +0,3 % | −0,2 % (était +3,6 %) |
+| patch | −0,2 % ¹ | +0,2 % | +0,3 % | −0,4 % (était +8 %) |
+| patch, RO4350B 0,762 mm | | | +0,3 % | +0,9 % (était +3,6 %) |
 | monopôle | +1,4 % | +0,5 % | +0,3 % | −2,4 % (était −11 %) |
 | dipôle | −2,0 % (était −3,8 %) | +1,6 % | +1,4 % | −1,5 % (était −3,1 %) |
 | brin coudé (fil) | +0,7 % | −0,4 % | +1,0 % | +1,4 % (était +4,1 %) |
 | IFA | −2,2 % | −0,4 % | −0,6 % | −2,0 % |
 | MIFA | −1,8 % | −1,1 % | −1,1 % | 0,0 % |
-| hélice | 0,0 % | +1,5 % | −1,9 % | −11,5 % ² |
+| hélice | 0,0 % | +1,5 % | −1,9 % | −1,5 % ² (était −11,5 %) |
 
-¹ adapté à −8,6 dB seulement (34 Ω) : l'encastrement reste à régler à 433 MHz. ² une seule spire de 3 mm : à cette
-fréquence l'hélice n'a pas de sens, et rien n'a été recalé. Monopôle sur FR-4 0,8 mm à 2,45 GHz : −3,1 %.
+¹ adapté à −14 dB (était −8,6), sans encastrement : les pertes du FR-4 ramènent le bord à 43 Ω. ² une spire de 2,2 mm
+au lieu de 3 ; 3 Ω au pied, il faut un circuit d'accord. Monopôle sur FR-4 0,8 mm à 2,45 GHz : −3,1 %.
+
+Adaptation du patch avec la nouvelle résistance de bord (`patchRbord`), creux du S₁₁ :
+
+| stratifié | 433 MHz | 868 MHz | 2,45 GHz | 5,8 GHz |
+|---|---|---|---|---|
+| FR-4 1,53 mm | −13,8 dB (était −8,6) | −25,4 dB | −24,6 dB | −47,7 dB (était −14,7) |
+| FR-4 haute fréquence (0,012) | | | −18,5 dB | |
+| RO4003C 1,524 mm | | | −18,7 dB | −26,3 dB (fréquence −1,5 %) |
+| RO4350B 0,762 mm | | | −25,7 dB | −23,3 dB (était −7,8) |
 
 Les lois (`js/22-antennes.js`) : patch `1 − 3,0·h/λ₀ + 0,72·q²` (q : part de la largeur prise par la ligne et ses
 encoches), monopôle `monoLongueur` (la largeur du brin compte pour 0,45 de longueur), dipôle 1,15 quart d'onde,

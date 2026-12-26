@@ -30,7 +30,7 @@ const CAMP_BASE={modele:"fr4-2c-16", f:2.45e9};
 const CAMP_PLANS=[
   /* La campagne du 22/10/2026 (six plans, relevés dans docs/mesures/) a montré le
      port localisé sous-maillé ; le ruban se maille fin depuis. Reste à recaler
-     les deux lois du patch (patchCorrLongueur, patchCorrRbord) sur ce
+     les deux lois du patch (patchCorrLongueur, patchRbord) sur ce
      maillage : L de 0 à +2 % (le maillage fin remonte la résonance de
      0,74 %), y₀ à ± 20 % de la loi provisoire. 868 MHz n'y est pas : trop cher. */
   {id:"recalage-patch", fichier:"recalage-patch-maillage-fin.json",

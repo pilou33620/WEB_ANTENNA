@@ -87,7 +87,7 @@ const EX={
   nmax:0,
   /* AUCUNE COTE REPRISE À LA MAIN : depuis octobre 2026, le gabarit corrige
      lui-même sa longueur et son encastrement par la mesure (voir
-     `patchCorrLongueur` et `patchCorrRbord`, 22-antennes.js). Les cotes
+     `patchCorrLongueur` et `patchRbord`, 22-antennes.js). Les cotes
      recalées à la main de la version précédente (27,5 / 8,1 / 1,49 mm)
      figeaient un réglage que le calcul fait maintenant mieux. */
   cotes:null,

@@ -239,39 +239,27 @@ function conSymbole(ch){
      26/12/2026 sur neuf calculs à la maille v5 (FR-4 1,53 mm de 433 MHz à
      5,8 GHz, RO4350B 0,762 mm à 2,45 et 5,8 GHz), à 1,5 % près. L'ancienne
      loi en racine de h/λ₀ posait le patch de 5,8 GHz 8 % trop haut.
-   - LA RÉSISTANCE DE BORD, d'où sort l'encastrement. La conductance de fente
-     seule la donne trois à six fois trop forte. Le rapport k mesuré vaut
-     0,173 sur FR-4 1,53 mm (tan δ 0,02) aux trois fréquences, 0,246 sur
-     FR-4 haute fréquence (0,012), 0,310 sur RO4003C 1,524 mm (0,0027) et
-     0,722 sur RO4350B 0,762 mm (0,0037) — campagne du 22/10/2026 pour les
-     deux premiers. À épaisseur égale, 1/k suit les pertes en ligne droite
-     (à 8 % près) ; le substrat mince, lui, double k à pertes égales : c'est
-     l'épaisseur qui sépare RO4003C et RO4350B, pas les pertes. */
+   - LA RÉSISTANCE DE BORD, d'où sort l'encastrement. C'est la cavité avec ses
+     TROIS pertes : R = 1,2·(4/π)·η₀·(L/W)·x / (tan δ + δ_cuivre/h + 225·x²),
+     x = h/λ₀. Sous 1 GHz les pertes du FR-4 l'écrasent (43 Ω au bord à
+     433 MHz : aucun encastrement), à 5,8 GHz c'est le rayonnement. Les deux
+     coefficients sortent de huit cas simulés (26/12/2026 : FR-4 de 433 MHz à
+     5,8 GHz, FR-4 à 0,012, RO4003C, RO4350B à 2,45 et 5,8 GHz), à 20 % près :
+     −14 dB à 433 MHz, −18 dB ou mieux ailleurs. L'ancienne loi ne connaissait
+     pas la fréquence : −8 dB à 433 MHz et à 5,8 GHz. */
 const PATCH_K_EPAISSEUR=3.0, PATCH_K_ENCOCHE=0.72;
 function patchCorrLongueur(h,f,q){
   /* shortcut: h/λ₀ et q bornés à la plage mesurée (0,03 et 0,4), à mesurer au-delà si un patch en sort. */
   return 1-PATCH_K_EPAISSEUR*Math.min(h*f/CON_C0,0.03)+PATCH_K_ENCOCHE*Math.pow(Math.min(q||0,0.4),2);
 }
-/* 1/k = a(h) + b·tan δ : b et a(1,53 mm) sur les trois stratifiés épais,
-   a(0,762 mm) sur le RO4350B ; a linéaire en h entre les deux. */
-const PATCH_RBORD={b:146.1, a_epais:2.667, h_epais:1.53, a_mince:0.844, h_mince:0.762,
-                   t_min:0.0027, t_max:0.02};
-function patchCorrRbord(df,h){
-  /* shortcut: deux épaisseurs mesurées (0,762 et 1,53 mm), interpolées en h et
-     bornées à elles ; tan δ borné à [0,0027 ; 0,02]. Mesurer une troisième
-     épaisseur si un patch sort de cette plage. */
-  const R=PATCH_RBORD;
-  const t=Math.min(Math.max(isFinite(df)?df:0.02,R.t_min),R.t_max);
-  const hb=Math.min(Math.max(isFinite(h)?h:R.h_epais,R.h_mince),R.h_epais);
-  const a=R.a_mince+(hb-R.h_mince)*(R.a_epais-R.a_mince)/(R.h_epais-R.h_mince);
-  return 1/(a+R.b*t);
-}
-
-/* La résistance au bord d'un patch de largeur W à la fréquence visée : conductance de fente
-   (Balanis), corrigée par la mesure. */
+/* La résistance au bord d'un patch de largeur W à la fréquence visée. */
+const PATCH_R_GAIN=1.2, PATCH_R_RAYON=225;
 function patchRbord(c,W){
-  const u=W*c.f/CON_C0;
-  return patchCorrRbord(c.df,c.h)/(2*((u<1)?(1/90)*u*u:(1/120)*u));
+  const x=c.h*c.f/CON_C0, L=CON_C0/(2*c.f*Math.sqrt(conEeff(c.er,c.h,W)));
+  const peau=Math.sqrt(1/(Math.PI*c.f*4e-7*Math.PI*5.8e7))*1000;     // cuivre, en mm comme h
+  /* shortcut: le rayonnement ne croît plus au-delà de h/λ₀ = 0,0224, sur un seul cas (FR-4 1,53 mm à 5,8 GHz) ; à mesurer si un patch plus épais sort. */
+  const pertes=(isFinite(c.df)?c.df:0.02)+peau/c.h+PATCH_R_RAYON*Math.pow(Math.min(x,0.0224),2);
+  return PATCH_R_GAIN*480*(L/W)*x/pertes;
 }
 
 /* L'allongement d'un bord (Hammerstad), et la résonance que des cotes dessinées donnent. */
@@ -299,8 +287,8 @@ const CON_MOTIF_PATCH={
     {id:"y0", nom:"encastrement",
      aide:"la profondeur d'entrée de la ligne dans le patch : c'est le "+
           "réglage d'adaptation, et la cote la moins sûre du motif. Le "+
-          "calcul est corrigé par mesure (quatre stratifiés) ; sur un autre "+
-          "stratifié, balayez-le"},
+          "calcul est recalé sur huit cas simulés (FR-4, RO4003C, RO4350B, "+
+          "433 MHz à 5,8 GHz) ; sur un autre stratifié, balayez-le"},
     {id:"wf", nom:"largeur de la ligne", piste:true, z50:true,
      aide:"synthétisée pour 50 Ω sur ce substrat"},
     {id:"g",  nom:"largeur des encoches",
@@ -326,7 +314,7 @@ const CON_MOTIF_PATCH={
     const g=Math.max(c.wf*0.48,0.3);
     const L=(CON_C0/(2*f*Math.sqrt(ee))-2*dL)*patchCorrLongueur(h,f,(c.wf+2*g)/W);
     /* L'impédance au bord, par la conductance de fente, corrigée par la
-       mesure (voir `patchCorrRbord`). */
+       mesure (voir `patchRbord`). */
     const Rin=patchRbord(c,W);
     return {
       W:W, L:L,
@@ -398,7 +386,7 @@ const CON_MOTIF_PATCH={
           ["Allongement des bords ΔL", conLong(dL,3)+" (×2)"],
           /* LA RÉSISTANCE DE BORD EST LE TERME LE PLUS FRAGILE DU MOTIF, et
              c'est celui dont dépend l'encastrement. Elle sort du modèle de
-             cavité, recalé par patchCorrRbord sur quatre stratifiés mesurés :
+             cavité, recalé par patchRbord sur huit cas simulés :
              hors de cette plage la correction est extrapolée, et c'est le
              balayage qui tranche. */
           ["Impédance au bord", Rin.toFixed(0)+" Ω  (modèle de cavité recalé "+
@@ -1680,9 +1668,12 @@ const CON_MOTIF_BRIN={
 function conHeliceSpire(D,f){
   return 2.6*(D-0.8)*Math.max(0.8,1-0.08*Math.max(0,Math.log2(1.4e9/f)));
 }
-function conHeliceLeff(h,D,N,f,air){ return h+(air?air+5.1:6.8)+N*conHeliceSpire(D,f); }
+/* Sous deux spires, une spire compte moins : 0,84 pour une seule, 2 pour deux (26/12/2026,
+   sept hélices de 1 à 2 spires, D de 2 à 3 mm, 3,5 à 6 GHz : ±2 %). */
+function conHeliceLeff(h,D,N,f,air){ return h+(air?air+5.1:6.8)+(N>0&&N<2?1.16*N-0.32:N)*conHeliceSpire(D,f); }
 function conHeliceSpires(Lq,h,D,f,air){
-  return Math.max(1,(Lq-conHeliceLeff(h,D,0,f,air))/conHeliceSpire(D,f));
+  const q=(Lq-conHeliceLeff(h,D,0,f,air))/conHeliceSpire(D,f);
+  return Math.max(1,q<2?(q+0.32)/1.16:q);
 }
 
 const CON_MOTIF_HELICE={
@@ -1698,7 +1689,9 @@ const CON_MOTIF_HELICE={
   ].concat(CON_CHAMPS_FIL_CARTE),
   defauts:function(c){
     const k=conFilCarte(c);
-    const D=Math.min(Math.max(k.Lq/20,3),8), p=D/2.5;
+    /* Au-delà de 4,7 GHz une spire de 3 mm est déjà trop longue : le diamètre tombe à celui d'UNE spire. */
+    const une=0.8+(k.Lq-conHeliceLeff(3,3,0,c.f,conFilAir(c)))/(0.84*2.6);
+    const D=Math.min(Math.max(k.Lq/20,Math.min(3,Math.max(une,2*k.d))),8), p=D/2.5;
     return {N:+conHeliceSpires(k.Lq,3,D,c.f,conFilAir(c)).toFixed(1), D:D, p:p, h:3, incl:90,
             d:k.d, wp:k.wp, Lg:k.Lg, Lb:k.Lb, marge:k.marge};
   },
@@ -1711,7 +1704,7 @@ const CON_MOTIF_HELICE={
       lignes:[
         ["Quart d'onde dans l'air", conLong(CON_C0/(4*c.f),2)],
         ["Fil développé", conLong(dev,2)+" — plus long que le quart d'onde : c'est normal"],
-        ["Longueur équivalente", conLong(conHeliceLeff(p.h,p.D,p.N,c.f,conFilAir(c)),2)+" — loi mesurée (D 3 à 8 mm, 433 MHz à 3,4 GHz)"],
+        ["Longueur équivalente", conLong(conHeliceLeff(p.h,p.D,p.N,c.f,conFilAir(c)),2)+" — loi mesurée (D 2 à 8 mm, 433 MHz à 6 GHz)"],
         ["Adaptation", "5 à 20 Ω au pied, mesuré : une hélice courte demande un circuit d'accord"],
         ["Diamètre du fil", "il règle le maillage autour du fil, pas un volume"],
         ["Hauteur de l'hélice", conLong(p.h+p.N*p.p,2)],

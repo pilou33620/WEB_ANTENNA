@@ -35,12 +35,11 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
 
 - [x] **Antennes filaires recalées sur openEMS** (19/11/2026) : brin à 0,98 quart d'onde
   (`CON_BRIN_K`), hélice par `conHeliceLeff` (`js/22-antennes.js`). Le fil part en `Curve`,
-  sans rayon. Reste à mesurer : un autre stratifié, une hélice hors de D 3 à 8 mm.
+  sans rayon. Reste à mesurer : un autre stratifié, une hélice hors de D 2 à 8 mm.
 - [x] **Antenne 3D importée** (19/11/2026) : export « pour WEB_ANTENNA » dans WEB_3D, corps
   « ANTENNE … » reconnus à l'import, posés sur le port, contact vérifié par le modèle.
-- [ ] **Recaler l'encastrement du patch sur le maillage fin** : la longueur l'est depuis le 26/12/2026
-  (433 MHz à 5,8 GHz, FR-4 et RO4350B, à 0,3 % après recalage). Reste `PATCH_RBORD` : campagne « Recalage du patch »
-  (bouton **📋 Campagne**). La fréquence est juste, mais l'adaptation s'arrête à −8 dB à 5,8 GHz sur RO4350B et à −8,6 dB à 433 MHz sur FR-4.
+- [x] **Recaler l'encastrement du patch sur le maillage fin** (26/12/2026) : longueur et résistance de bord
+  (`patchRbord`), quatre stratifiés, 433 MHz à 5,8 GHz : −14 dB à 433 MHz, −18 dB ou mieux ailleurs.
 - [ ] **Retirer la campagne de mesures** une fois ce recalage rendu : le bouton
   « 📋 Campagne » (`index.html`), `js/39-campagne.js`, son style (`css/antenne.css`), sa
   section du banc (`test/banc-interface.js`, « Campagne de mesures ») et du README.
