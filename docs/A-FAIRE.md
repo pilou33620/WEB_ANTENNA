@@ -40,7 +40,7 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   « ANTENNE … » reconnus à l'import, posés sur le port, contact vérifié par le modèle.
 - [ ] **Recaler l'encastrement du patch sur le maillage fin** : la longueur l'est depuis le 26/12/2026
   (433 MHz à 5,8 GHz, FR-4 et RO4350B, à 0,3 % après recalage). Reste `PATCH_RBORD` : campagne « Recalage du patch »
-  (bouton **📋 Campagne**). À 5,8 GHz sur RO4350B, la fréquence est juste mais l'adaptation s'arrête à −8 dB.
+  (bouton **📋 Campagne**). La fréquence est juste, mais l'adaptation s'arrête à −8 dB à 5,8 GHz sur RO4350B et à −8,6 dB à 433 MHz sur FR-4.
 - [ ] **Retirer la campagne de mesures** une fois ce recalage rendu : le bouton
   « 📋 Campagne » (`index.html`), `js/39-campagne.js`, son style (`css/antenne.css`), sa
   section du banc (`test/banc-interface.js`, « Campagne de mesures ») et du README.

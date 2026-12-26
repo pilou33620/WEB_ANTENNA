@@ -2594,8 +2594,8 @@ Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus
 | DN023, brin raccourci de 8 mm | 884–938 | 866–922 | −1,9 % | +6 % |
 | DN007, F inversé 2,4 GHz | 2351–2607 | 2343–2577 | −0,8 % | −9 % |
 | AN043, F inversé replié 2,4 GHz | 2386–2479 | 2343–2451 | −1,5 % | +15 % |
-| DN034, Yagi 2,4 GHz | 2133–2611 | 2140–2552 | −1,1 % | −14 % |
-| DN024, monopôle replié, bande basse | 820–893 | 838–896 | +1,2 % | −21 % |
+| DN034, Yagi 2,4 GHz | 2133–2611 | 2138–2530 | −1,6 % | −18 % |
+| DN024, monopôle replié, bande basse | 820–893 | 838–901 | +1,5 % | −13 % |
 | DN024, 1,4 GHz (sans usage) | 1377–1427 | 1396–1465 | +2,0 % | +37 % |
 | DN024, 1,74 GHz (sans usage) | 1670–1802 | 1724–1838 | +2,6 % | −13 % |
 | DN024, bande haute | 2404–2720 | 2448–2684 | +0,2 % | −25 % |
@@ -2691,6 +2691,9 @@ eux sous HFSS ou CST. Mêmes règles : cotes de l'article, réglages d'usine. Re
 | le même posé sur la main | `deux-bandes-main` | 2490 et 5830 | 2455 et 5855 | 2495 et 5870 | +0,2 et +0,7 % |
 | monopôle à méandres debout, 433 MHz | `lora-433` | 422 | 433 | 416 | −1,5 % |
 | antenne souple 15 × 20 mm, RT5880 0,25 mm | `souple-15mm` | 2435 et 3510 | | 2344 et 3412 | **−3,7** et −2,8 % |
+
+Seule la fréquence est comparée : les deux patchs à résonateur fendu ne s'adaptent ici qu'à −5,4 et −5,9 dB, et l'antenne
+sur la main à −11 dB à 2,5 GHz.
 
 Sources : PMC6864795 (RF-35), PMC6190435 (AlN), PMC8659880 (deux bandes), PMC9657470 (433 MHz), PMC10609033 (souple).
 

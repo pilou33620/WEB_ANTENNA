@@ -485,7 +485,7 @@ Creux du S₁₁ simulé aux cotes d'usine, FR-4 1,53 mm sauf mention, phase com
 
 | gabarit | 433 MHz | 868 MHz | 2,45 GHz | 5,8 GHz |
 |---|---|---|---|---|
-| patch | +1,4 % ¹ | +0,3 % | +0,3 % | +0,3 % (était +8 %) |
+| patch | −0,2 % ¹ | +0,3 % | +0,3 % | +0,3 % (était +8 %) |
 | patch, RO4350B 0,762 mm | | | +0,3 % | −0,2 % (était +3,6 %) |
 | monopôle | +1,4 % | +0,5 % | +0,3 % | −2,4 % (était −11 %) |
 | dipôle | −2,0 % (était −3,8 %) | +1,6 % | +1,4 % | −1,5 % (était −3,1 %) |
@@ -494,7 +494,7 @@ Creux du S₁₁ simulé aux cotes d'usine, FR-4 1,53 mm sauf mention, phase com
 | MIFA | −1,8 % | −1,1 % | −1,1 % | 0,0 % |
 | hélice | 0,0 % | +1,5 % | −1,9 % | −11,5 % ² |
 
-¹ mesuré avant le dernier réglage de `L` (+1,6 % de longueur) : attendu vers 0. ² une seule spire de 3 mm : à cette
+¹ adapté à −8,6 dB seulement (34 Ω) : l'encastrement reste à régler à 433 MHz. ² une seule spire de 3 mm : à cette
 fréquence l'hélice n'a pas de sens, et rien n'a été recalé. Monopôle sur FR-4 0,8 mm à 2,45 GHz : −3,1 %.
 
 Les lois (`js/22-antennes.js`) : patch `1 − 3,0·h/λ₀ + 0,72·q²` (q : part de la largeur prise par la ligne et ses
