@@ -22,7 +22,9 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher
   (câble, maille, cuivre, épaisseur et εr écartés le 26/12/2026).
-  L'AN043 sort 4,1 % trop bas : il faudrait pouvoir poser un condensateur dans la simulation.
+  L'AN043 est à −1,5 % depuis la maille v5 ; poser un condensateur dans la simulation reste à faire.
+  **Pas validés, faute de mesure publiée exploitable** : une batterie, une antenne sans plan de masse contre un
+  corps, l'ultra-large bande. Une très petite carte (moins de 25 mm) sort 3 à 5 % trop bas.
   Le gain sort sous la mesure sur deux petites cartes TI (DN007 −2,0 à −2,6 dB, DN024 à 868 MHz −3,7 dB) alors que la
   puissance rayonnée tient à 1 dB : le montage de TI est suspecté, il faudrait une mesure au montage connu.
 
@@ -36,11 +38,9 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   sans rayon. Reste à mesurer : un autre stratifié, une hélice hors de D 3 à 8 mm.
 - [x] **Antenne 3D importée** (19/11/2026) : export « pour WEB_ANTENNA » dans WEB_3D, corps
   « ANTENNE … » reconnus à l'import, posés sur le port, contact vérifié par le modèle.
-- [ ] **Recaler le patch sur le maillage fin** : lancer la campagne « Recalage du patch »
-  (bouton **📋 Campagne**, environ 11 h annoncées, la première a tenu en 2 h 30), poser
-  `recalage-patch-maillage-fin.json` dans `mesures/`, puis recaler `PATCH_K_LONGUEUR` et
-  `PATCH_RBORD` (`js/22-antennes.js`) sur ses cinq cas. D'ici là, sur ce maillage, un patch
-  tombe environ 0,7 % au-dessus de sa cible.
+- [ ] **Recaler l'encastrement du patch sur le maillage fin** : la longueur l'est depuis le 26/12/2026
+  (433 MHz à 5,8 GHz, FR-4 et RO4350B, à 0,3 % après recalage). Reste `PATCH_RBORD` : campagne « Recalage du patch »
+  (bouton **📋 Campagne**). À 5,8 GHz sur RO4350B, la fréquence est juste mais l'adaptation s'arrête à −8 dB.
 - [ ] **Retirer la campagne de mesures** une fois ce recalage rendu : le bouton
   « 📋 Campagne » (`index.html`), `js/39-campagne.js`, son style (`css/antenne.css`), sa
   section du banc (`test/banc-interface.js`, « Campagne de mesures ») et du README.
@@ -48,10 +48,9 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   −5 dB) ; avec deux ou trois, la résonance reste au-dessus de 2,82 GHz jusqu'à `kd` = 160 %.
   *Bloqué : il faudrait `kd` au-delà de 160 % et une bande jusqu'à 4 GHz, campagne non lancée
   (23/10/2026).*
-- [ ] **Facteurs du dipôle, du monopôle et de l'IFA** : ils ne tiennent pas hors de leur cas
-  (dipôle −8,3 % à 5,8 GHz et +3,5 % sur RO4003C 0,813 mm, monopôle −15 % ou plus à 5,8 GHz,
-  IFA −10,5 % et +14 % ; seul le monopôle sur RO4003C tient, −0,3 %). *Bloqué : il faudrait
-  un balayage de longueur par cas pour en tirer une loi, campagne non lancée (23/10/2026).*
+- [x] **Facteurs du dipôle, du monopôle et de l'IFA** (26/12/2026) : recalés sur FR-4 1,53 mm de 433 MHz à
+  5,8 GHz, à 2,4 % près ([HISTORIQUE.md](HISTORIQUE.md), « Campagne du 26/12/2026 »). Sur un autre stratifié, seul
+  le patch est vérifié ; un monopôle sur FR-4 0,8 mm sort 3,1 % trop bas.
 - [x] **Patch, deux strates de plus dans `patchCorrRbord`** (23/10/2026) : FR-4 haute
   fréquence k = 0,246, RO4003C 1,524 mm k = 0,310. La loi devient 1/k = a(h) + b·tan δ : c'est
   l'épaisseur, pas les pertes, qui sépare RO4003C et RO4350B. Provisoire jusqu'au recalage.

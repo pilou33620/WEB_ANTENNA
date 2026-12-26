@@ -479,6 +479,31 @@ méandres couchés, celles de la première passe. Un MIFA étalé (empreinte 1,6
 gabarit, 2450 MHz) reste à 2575 (+5,1 %). Les cartes de Texas Instruments : tableau du README, « La
 simulation contre des cartes mesurées par leur fabricant ».
 
+### Campagne du 26/12/2026 — quatre fréquences, d'autres matériaux, la maille v5
+
+Creux du S₁₁ simulé aux cotes d'usine, FR-4 1,53 mm sauf mention, phase complète (−40 dB), écart à la cible :
+
+| gabarit | 433 MHz | 868 MHz | 2,45 GHz | 5,8 GHz |
+|---|---|---|---|---|
+| patch | +1,4 % ¹ | +0,3 % | +0,3 % | +0,3 % (était +8 %) |
+| patch, RO4350B 0,762 mm | | | +0,3 % | −0,2 % (était +3,6 %) |
+| monopôle | +1,4 % | +0,5 % | +0,3 % | −2,4 % (était −11 %) |
+| dipôle | −2,0 % (était −3,8 %) | +1,6 % | +1,4 % | −1,5 % (était −3,1 %) |
+| brin coudé (fil) | +0,7 % | −0,4 % | +1,0 % | +1,4 % (était +4,1 %) |
+| IFA | −2,2 % | −0,4 % | −0,6 % | −2,0 % |
+| MIFA | −1,8 % | −1,1 % | −1,1 % | 0,0 % |
+| hélice | 0,0 % | +1,5 % | −1,9 % | −11,5 % ² |
+
+¹ mesuré avant le dernier réglage de `L` (+1,6 % de longueur) : attendu vers 0. ² une seule spire de 3 mm : à cette
+fréquence l'hélice n'a pas de sens, et rien n'a été recalé. Monopôle sur FR-4 0,8 mm à 2,45 GHz : −3,1 %.
+
+Les lois (`js/22-antennes.js`) : patch `1 − 3,0·h/λ₀ + 0,72·q²` (q : part de la largeur prise par la ligne et ses
+encoches), monopôle `monoLongueur` (la largeur du brin compte pour 0,45 de longueur), dipôle 1,15 quart d'onde,
+brin 0,99. Une piste essayée puis retirée : caler aussi le bord de la masse en face d'un ruban coplanaire ne
+change rien (2340 au lieu de 2320 MHz là où une maille plus fine rend 2300).
+
+---
+
 ## 2. Les limites connues, et ce qu'on en fait
 
 La liste complète, telle que le README l'établit — mais triée ici par la seule

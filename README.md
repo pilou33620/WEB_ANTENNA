@@ -2590,24 +2590,27 @@ Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus
 
 | carte | mesuré, MHz | simulé, MHz | fréquence | bande |
 |---|---|---|---|---|
-| DN023, F inversé replié 868 MHz | 836–888 | 840–897 | +0,8 % | +9 % |
-| DN023, brin raccourci de 8 mm | 884–938 | 867–922 | −1,8 % | +3 % |
-| DN007, F inversé 2,4 GHz | 2351–2607 | 2325–2550 | −1,7 % | −12 % |
-| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2280–2385 | **−4,1 %** | +12 % |
+| DN023, F inversé replié 868 MHz | 836–888 | 844–902 | +1,3 % | +9 % |
+| DN023, brin raccourci de 8 mm | 884–938 | 866–922 | −1,9 % | +6 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 | 2343–2577 | −0,8 % | −9 % |
+| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2343–2451 | −1,5 % | +15 % |
 | DN034, Yagi 2,4 GHz | 2133–2611 | 2140–2552 | −1,1 % | −14 % |
 | DN024, monopôle replié, bande basse | 820–893 | 838–896 | +1,2 % | −21 % |
 | DN024, 1,4 GHz (sans usage) | 1377–1427 | 1396–1465 | +2,0 % | +37 % |
 | DN024, 1,74 GHz (sans usage) | 1670–1802 | 1724–1838 | +2,6 % | −13 % |
 | DN024, bande haute | 2404–2720 | 2448–2684 | +0,2 % | −25 % |
-| AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2142–2271 | +0,7 % | +39 % |
-| AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2319 (−9,2 dB, −11,5 mesurés) | −0,7 % | **sous le seuil** |
-| AN91445, masse 20 × 9,5 mm | 2440–2468 | 2298–2346 | **−5,4 %** | **+75 %** |
+| AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2154–2283 | +1,2 % | +39 % |
+| AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2319 (−9,3 dB, −11,5 mesurés) | −0,7 % | **sous le seuil** |
+| AN91445, masse 20 × 9,5 mm | 2440–2468 | 2298–2352 | **−5,2 %** | **+96 %** |
 
 **Le vernis épargne** des trois cartes du kit DN031 (DN007, AN043, DN024) est simulé : 25 µm d'εᵣ 3,8 sur les
 deux faces, valeurs courantes, le kit ne les donne pas ; ses Gerber n'ouvrent que les pastilles. Il manquait, et
 c'est lui qui mettait les bandes intermédiaires de la DN024 3,5 % trop haut. Il n'est pas choisi pour arranger : il
-fait passer la DN007 de −0,2 à −1,7 % et l'AN043 de −2,1 à −4,1 %. Celle-ci a une autre cause, connue : son condensateur est simulé au mauvais
-endroit (voir plus bas). Mis à sa place, à la main, il donne −1,1 % mais une bande trop étroite (−59 %).
+abaissait la DN007 de 1,5 % et l'AN043 de 2 %, qui était à −4,1 %. **La maille v5 a corrigé l'essentiel** : AN043 à −1,5 %,
+DN007 à −0,8 %, sans aucun réglage propre à ces cartes. Le condensateur de l'AN043 reste simulé au mauvais endroit (voir plus bas).
+
+Les essais ci-dessous (câble, position du port, condensateur, pistes écartées) et les gains datent d'avant la maille v5 :
+leurs écarts entre variantes restent bons, leurs valeurs absolues sont à 1 à 3 % près.
 
 **Les cartes Cypress** sont celles de la figure 25 : antenne et épaisseur (1,6 mm) des Gerber de la note,
 tailles des masses mesurées sur la photo, à 5 % près. Leur creux mesuré n'atteint que −11 à −15 dB : la
@@ -2671,6 +2674,36 @@ carte, le montage de mesure compte autant que l'antenne.
 `--fabricants` refait ces relevés, un calcul de plus par carte. **Un défaut corrigé au passage** : l'outil ne cherchait
 le maximum que dans les deux plans affichés (φ = 0 et 90°). Un lobe entre les deux était manqué : 0,8 dB de moins sur la DN007,
 1,5 dB sur une autre carte. Il le cherche désormais tout autour, tous les 15°.
+
+### Autres fréquences, autres matériaux, objets proches : des antennes publiées
+
+`--fabricants` rejoue aussi neuf antennes d'articles en accès libre, mesurées par leurs auteurs et simulées par
+eux sous HFSS ou CST. Mêmes règles : cotes de l'article, réglages d'usine. Relevé du 26/12/2026, creux du S₁₁ :
+
+| antenne | cas | mesuré, MHz | HFSS ou CST | simulé ici | écart à la mesure |
+|---|---|---|---|---|---|
+| patch, Taconic RF-35 0,76 mm | `rf35` | 2528 | 2500 | 2506 | −0,9 % |
+| le même sous une plaque de plastique (RF-301, 1,5 mm) | `rf35-plaque` | 2475 | 2444 | 2450 | −1,0 % |
+| patch à résonateur fendu, RF-35 | `rf35-fente` | 2509 | 2500 | 2507 | −0,1 % |
+| le même sous la plaque | `rf35-fente-plaque` | 2301 | 2294 | 2273 | −1,2 % |
+| patch, céramique AlN (εᵣ 8,8) | `aln` | 2202 | | 2185 | −0,8 % |
+| patch à fentes, FR-4 | `deux-bandes` | 2460 et 5835 | 2445 et 5810 | 2484 et 5859 | +1,0 et +0,4 % |
+| le même posé sur la main | `deux-bandes-main` | 2490 et 5830 | 2455 et 5855 | 2495 et 5870 | +0,2 et +0,7 % |
+| monopôle à méandres debout, 433 MHz | `lora-433` | 422 | 433 | 416 | −1,5 % |
+| antenne souple 15 × 20 mm, RT5880 0,25 mm | `souple-15mm` | 2435 et 3510 | | 2344 et 3412 | **−3,7** et −2,8 % |
+
+Sources : PMC6864795 (RF-35), PMC6190435 (AlN), PMC8659880 (deux bandes), PMC9657470 (433 MHz), PMC10609033 (souple).
+
+**Une très petite carte (moins de 25 mm) sort encore 3 à 5 % trop bas** : l'antenne souple, la petite Cypress, et une
+antenne de 21 × 13,5 mm sur RT5880 (PMC10101467) : 2320 MHz pour 2440 mesurés. Pour cette dernière, ni la maille (2300 à 0,7 fois le
+pas) ni l'épaisseur du cuivre (2330) ne l'expliquent. Sans câble ni connecteur, elle résonne à 2445 MHz mais ne s'adapte pas (8 Ω), ce que
+l'article ne dit pas. À cette taille, le câble et le connecteur sont une partie de l'antenne.
+
+**Ce que ces cas ne disent pas.** Le patch posé sur la main a un plan de masse entre lui et la peau : c'est le cas facile. Une
+antenne sans masse dessous (F inversé, MIFA) contre un corps n'est pas validée, et la seule essayée (la précédente, dans
+un gel, −4 à −8 dB simulés pour −9 à −13 mesurés) ne concorde pas. Aucune mesure publiée avec ses cotes n'a été trouvée pour une
+**batterie**. L'ultra-large bande non plus n'est pas validée : sur le seul article à cotes complètes (PMC8461357), le premier
+creux sort à 2284 MHz pour 2400, et la troisième bande de l'antenne souple (5,2 à 7,7 GHz) ne descend qu'à −6 dB.
 
 Pistes écartées (AN043 sauf mention, port vertical) : la platine de 120 × 120 mm sous la carte, vue comme
 un plan (−5,6 % ; +9,1 % sur la DN024), la tolérance du condensateur (12 MHz au plus), la maille
@@ -2757,15 +2790,13 @@ cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC
 * **La correction du patch n'est mesurée que sur quatre stratifiés.** Le modèle
   de cavité seul pose un encastrement trop profond de 40 % (FR-4 1,6 mm,
   2,45 GHz : −2,5 dB au lieu de −40). Le gabarit corrige depuis le 03/10/2026
-  la longueur, par une loi qui tient quatre cas à 0,2 % de fréquence près
-  (`patchCorrLongueur`), et la résistance de bord, d'où sort l'encastrement,
+  la longueur (`patchCorrLongueur`, recalée le 26/12/2026 de 433 MHz à 5,8 GHz sur deux
+  stratifiés, à 1,5 % près), et la résistance de bord, d'où sort l'encastrement,
   par un rapport mesuré sur FR-4, FR-4 haute fréquence, RO4003C 1,524 mm et
   RO4350B 0,762 mm (`patchCorrRbord`, js/22-antennes.js). Ailleurs, ce rapport
   est interpolé en tan δ et en épaisseur, et borné aux valeurs mesurées (tan δ de
   0,0027 à 0,02, h de 0,762 à 1,53 mm). Sur un autre stratifié, c'est une
-  hypothèse, pas une mesure : l'aide de la cote dit de balayer `y₀`. Ces lois
-  restent à recaler sur le maillage fin du ruban ([A-FAIRE.md](docs/A-FAIRE.md)) :
-  d'ici là, un patch y tombe environ 0,7 % au-dessus de sa cible.
+  hypothèse, pas une mesure : l'aide de la cote dit de balayer `y₀`.
 * **Un méandre serré est dimensionné par une mesure, pas par une théorie** : ses
   dents comptent pour un quart de leur longueur, et la charge du substrat suit une
   loi ajustée sur openEMS (`conMifaQuart`, js/22-antennes.js), du 868 MHz au
