@@ -418,10 +418,10 @@ const CON_MOTIF_PATCH={
    ========================================================================== */
 /* LA LONGUEUR DU MONOPÔLE, mesurée sur openEMS (26/12/2026, FR-4 1,53 mm, masse de 0,8 brin) : le quart
    d'onde dans (εr+1)/2 rend un brin bien trop court, et UN BRIN LARGE RÉSONNE PLUS BAS : sa largeur
-   compte pour 0,45 de longueur. L'ancienne loi (1,29 quart, sans la largeur) tombait 11 % trop bas à
-   5,8 GHz, où le brin est presque aussi large que long. Quatre cas, 433 MHz à 5,8 GHz, à 0,4 %.
+   compte pour 0,38 de longueur. L'ancienne loi (1,29 quart, sans la largeur) tombait 11 % trop bas à
+   5,8 GHz, où le brin est presque aussi large que long. Quatre cas, 433 MHz à 5,8 GHz, à 1,5 %.
    shortcut: un seul stratifié et une seule épaisseur, à recaler si un autre s'en écarte. */
-const MONO_K_LONGUEUR=1.452, MONO_K_LARGEUR=0.448;
+const MONO_K_LONGUEUR=1.452, MONO_K_LARGEUR=0.38;
 function monoLongueur(c,wr){
   return MONO_K_LONGUEUR*conMince(c,0.065)*CON_C0/(4*c.f*Math.sqrt(c.eeffAir))-MONO_K_LARGEUR*wr;
 }
@@ -680,7 +680,8 @@ function conMifaDent(c,p){
 }
 function conMifaQuart(c,charge){
   const g=charge!=null?charge:1-Math.exp(-Math.pow((c.hAnt||c.h)*4*c.f/CON_C0/0.050,0.62));
-  return CON_C0/(4*c.f*Math.sqrt(1+(c.eeffAir-1)*g));
+  /* 0,15 mm : ce que l'ancien port, sans largeur, ajoutait en série (26/12/2026 ; 5,8 GHz à +3,2 % sans lui). */
+  return CON_C0/(4*c.f*Math.sqrt(1+(c.eeffAir-1)*g))+0.15;
 }
 /* Les proportions classiques, bras et écart corrigés de la mesure : ce que
    proposent les défauts, et ce que le tracé prend pour un champ non fourni. */
@@ -1128,10 +1129,10 @@ const CON_MOTIF_MIFA={
    le dipôle imprimé à ligne équilibrée est exactement cela.
    ========================================================================== */
 /* LA CORRECTION MESURÉE DU DIPÔLE : les bras sur deux faces voient moins de substrat que (εr+1)/2
-   ne le dit. 1,15 fois le quart d'onde, à chevauchement h, tient 433 MHz, 868 MHz, 2,45 et 5,8 GHz
-   à 2,1 % près sur FR-4 1,53 mm (openEMS, 26/12/2026 ; 1,165 était calé sur 2,45 GHz seul).
+   ne le dit. 1,155 fois le quart d'onde, à chevauchement h, tient 433 MHz, 868 MHz, 2,45 et 5,8 GHz
+   à 3 % près sur FR-4 1,53 mm (openEMS, port étalé, 26/12/2026).
    shortcut: un seul stratifié, à recaler si un autre s'en écarte. */
-const CON_DIPOLE_K=1.15;
+const CON_DIPOLE_K=1.155;
 
 const CON_MOTIF_DIPOLE={
   id:"dipole", nom:"Dipôle imprimé", role:"signal",
@@ -1668,12 +1669,15 @@ const CON_MOTIF_BRIN={
 function conHeliceSpire(D,f){
   return 2.6*(D-0.8)*Math.max(0.8,1-0.08*Math.max(0,Math.log2(1.4e9/f)));
 }
-/* Sous deux spires, une spire compte moins : 0,84 pour une seule, 2 pour deux (26/12/2026,
-   sept hélices de 1 à 2 spires, D de 2 à 3 mm, 3,5 à 6 GHz : ±2 %). */
-function conHeliceLeff(h,D,N,f,air){ return h+(air?air+5.1:6.8)+(N>0&&N<2?1.16*N-0.32:N)*conHeliceSpire(D,f); }
+/* Sous deux spires, la spire compte moins (26/12/2026, port étalé : neuf hélices de 1 à 2 spires,
+   D de 2 à 3 mm, 3,6 à 6,8 GHz, à 3,3 % près). */
+function conHeliceLeff(h,D,N,f,air){
+  const s=conHeliceSpire(D,f);
+  return h+(air?air+5.1:6.8)+(N>0&&N<2?(1.32*N-0.44)*s-1.3:N*s);
+}
 function conHeliceSpires(Lq,h,D,f,air){
-  const q=(Lq-conHeliceLeff(h,D,0,f,air))/conHeliceSpire(D,f);
-  return Math.max(1,q<2?(q+0.32)/1.16:q);
+  const s=conHeliceSpire(D,f), q=(Lq-conHeliceLeff(h,D,0,f,air))/s;
+  return Math.max(1,q<2?(q+1.3/s+0.44)/1.32:q);
 }
 
 const CON_MOTIF_HELICE={
@@ -1689,8 +1693,8 @@ const CON_MOTIF_HELICE={
   ].concat(CON_CHAMPS_FIL_CARTE),
   defauts:function(c){
     const k=conFilCarte(c);
-    /* Au-delà de 4,7 GHz une spire de 3 mm est déjà trop longue : le diamètre tombe à celui d'UNE spire. */
-    const une=0.8+(k.Lq-conHeliceLeff(3,3,0,c.f,conFilAir(c)))/(0.84*2.6);
+    /* Au-delà de 5,5 GHz une spire de 3 mm est déjà trop longue : le diamètre tombe à celui d'UNE spire. */
+    const une=0.8+(k.Lq-conHeliceLeff(3,3,0,c.f,conFilAir(c))+1.3)/(0.88*2.6);
     const D=Math.min(Math.max(k.Lq/20,Math.min(3,Math.max(une,2*k.d))),8), p=D/2.5;
     return {N:+conHeliceSpires(k.Lq,3,D,c.f,conFilAir(c)).toFixed(1), D:D, p:p, h:3, incl:90,
             d:k.d, wp:k.wp, Lg:k.Lg, Lb:k.Lb, marge:k.marge};

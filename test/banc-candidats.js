@@ -350,7 +350,8 @@ console.log("5. Le réaccord");
 RECH.carte=cH;
 const lH=rechCandidats(cH, SPEC);
 for(const m of ["ifa", "mifa", "brin", "helice", "cms"]){
-  const x=lH.find(y=>y.motif===m&&!(y.cotes.incl>0));
+  // le premier qui a la place de s'allonger de 2,5 % : le tout premier MIFA remplit sa zone
+  const x=lH.find(y=>y.motif===m&&!(y.cotes.incl>0)&&rechAccorder(y, 2.5e9, 2.44e9));
   if(!x){ verifie(m+" présent pour le réaccord", false); continue; }
   const r=rechAccorder(x, 2.5e9, 2.44e9);
   const autres=r?Object.keys(x.cotes).filter(k=>k!==x.accord&&x.cotes[k]!==r.cotes[k]):["null"];

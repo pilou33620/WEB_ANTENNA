@@ -344,10 +344,10 @@ const bords=[[4.3,0.02,1.53,0.4339,43],[4.3,0.02,1.53,0.868,79],[4.3,0.02,1.53,2
     return patchRbord(c,CON_C0/(2*c.f)*Math.sqrt(2/(c.er+1)))/m[4];});
 verifie("la resistance de bord suit les huit cas simules, de 433 MHz a 5,8 GHz",
         bords.every(r=>Math.abs(r-1)<0.2), bords.map(r=>r.toFixed(2)).join(" "));
-/* L'helice de 5,8 GHz : une spire de 3 mm resonnait a 5124 MHz, une de 2,23 mm a 5712. */
+/* L'helice de 5,8 GHz : port etale, une spire de 3 mm resonne a 5490 MHz, une de 2,23 mm a 6429. */
 const cH={...cx,f:5.8e9}, pH=conGabaritDefauts(CON_MOTIF_HELICE,cH);
 verifie("l'helice se resserre quand une spire de 3 mm est deja trop longue",
-        pH.N===1&&pH.D<2.4&&Math.abs(CON_C0/(4*conHeliceLeff(3,3,1,cH.f,0))/5.124e9-1)<0.05&&
+        pH.N===1&&pH.D<3&&[[3,5.490e9],[2.2295,6.429e9]].every(m=>Math.abs(CON_C0/(4*conHeliceLeff(3,m[0],1,cH.f,0))/m[1]-1)<0.04)&&
         Math.abs(CON_MOTIF_HELICE.tracer(cH,pH).calcul.festim/cH.f-1)<0.02, JSON.stringify({N:pH.N,D:pH.D}));
 verifie("la largeur du patch tombe entre le demi et le plein demi-onde libre",
         pPatch.W>demi&&pPatch.W<CON_C0/(2*cx.f),
@@ -492,8 +492,8 @@ verifie("les dents d'un MIFA : 0,24 pour le gabarit large, 0,278 pour une piste 
         conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.95})===0.24&&Math.abs(conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4})-0.278)<0.001&&
         conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4,cc:3})===0.24);
 { const g=f=>{ const q=conMifaQuart({f:f, h:1.6, eeffAir:2.65}); return Math.pow(CON_C0/(4*f*q),2); };
-  verifie("permittivite effective mesuree : 1,69 a 868 MHz, 2,09 a 2,45 GHz, 2,36 a 5,5 GHz (a 3 %)",
-          Math.abs(g(868e6)/1.69-1)<0.03&&Math.abs(g(2.45e9)/2.09-1)<0.03&&Math.abs(g(5.5e9)/2.36-1)<0.03,
+  verifie("permittivite effective mesuree : 1,69 a 868 MHz, 2,03 a 2,45 GHz, 2,21 a 5,5 GHz (a 3 %)",
+          Math.abs(g(868e6)/1.69-1)<0.03&&Math.abs(g(2.45e9)/2.03-1)<0.03&&Math.abs(g(5.5e9)/2.21-1)<0.03,
           [g(868e6),g(2.45e9),g(5.5e9)].map(v=>v.toFixed(3)).join(" ")); }
 const pMifa=Object.assign(conGabaritDefauts(CON_MOTIF_MIFA,cx),{kd:100});
 const tMifa=CON_MOTIF_MIFA.tracer(cx,pMifa);
