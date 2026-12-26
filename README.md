@@ -2570,24 +2570,22 @@ découpes de versement l'ont toujours été.
 `python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas
 Instruments et trois de Cypress (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compare la bande sous
 −10 dB à celle que la note d'application publie. Plusieurs heures ; un nom de cas n'en fait qu'un.
-Relevé du 25/12/2026, réglages d'usine, aucun réglage propre à une carte :
+Relevé du 26/12/2026, les neuf cartes d'affilée, chaque calcul mené à son terme, réglages d'usine, aucun réglage propre à une carte :
 
 Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus).
 
 | carte | mesuré, MHz | simulé, MHz | fréquence | bande |
 |---|---|---|---|---|
-| DN023, F inversé replié 868 MHz | 836–888 | 839–897 | +0,7 % | +10 % |
-| DN023, brin raccourci de 8 mm | 884–938 | 867–923 | −1,8 % | +5 % |
-| DN007, F inversé 2,4 GHz | 2351–2607 | 2356–2592 | −0,2 % | −8 % |
-| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2327–2437 | −2,1 % | +17 % |
-| DN034, Yagi 2,4 GHz | 2133–2611 | 2138–2563 (¹) | −0,9 % | −11 % |
-| DN024, monopôle replié, bande basse | 820–893 | 848–908 | +2,5 % | −17 % |
-| DN024, bande haute | 2404–2720 | 2443–2679 | 0,0 % | −25 % |
-| AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2139–2272 | +0,7 % | **+43 %** |
-| AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2317 (−9,2 dB, −11,5 mesurés) | −0,8 % | **sous le seuil** |
-| AN91445, masse 20 × 9,5 mm | 2440–2468 | 2296–2347 | **−5,4 %** | **+87 %** |
-
-(¹) Relevé à −22 dB d'énergie restante, avant la fin du calcul.
+| DN023, F inversé replié 868 MHz | 836–888 | 840–897 | +0,8 % | +9 % |
+| DN023, brin raccourci de 8 mm | 884–938 | 867–922 | −1,8 % | +3 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 | 2358–2592 | −0,2 % | −9 % |
+| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2328–2436 | −2,1 % | +15 % |
+| DN034, Yagi 2,4 GHz | 2133–2611 | 2140–2552 | −1,1 % | −14 % |
+| DN024, monopôle replié, bande basse | 820–893 | 850–907 | +2,5 % | −21 % |
+| DN024, bande haute | 2404–2720 | 2448–2678 | 0,0 % | −27 % |
+| AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2142–2271 | +0,7 % | +39 % |
+| AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2319 (−9,2 dB, −11,5 mesurés) | −0,7 % | **sous le seuil** |
+| AN91445, masse 20 × 9,5 mm | 2440–2468 | 2298–2346 | **−5,4 %** | **+75 %** |
 
 **Les cartes Cypress** sont celles de la figure 25 : antenne et épaisseur (1,6 mm) des Gerber de la note,
 tailles des masses mesurées sur la photo, à 5 % près. Leur creux mesuré n'atteint que −11 à −15 dB : la
@@ -2616,30 +2614,35 @@ sont alimentées à plat, d'une pastille d'adaptation à la masse du dessus. Un 
 il donnait −0,5, −3,8 et −1,0 / +4,0 %. Entre les deux ports, la fréquence bouge de 2 à 2,5 % à 2,4 GHz :
 c'est l'incertitude à garder en tête quand la puce n'est pas dessinée.
 
-**Le gain**, relevé le 25/12/2026 sur les cartes seules dont TI publie la mesure en chambre anéchoïque.
+**Le gain**, relevé le 26/12/2026 sur les cartes seules dont TI publie la mesure en chambre anéchoïque.
 Objectif : ±1 dB (±2 dB au plus). Les cartes sont simulées **sans câble** : un câble qui sort de la simulation
 traverse la surface où l'on relève le champ, et le gain devient faux. Désadaptation comprise des deux côtés.
 
 | carte | gain mesuré | gain simulé | écart | puissance rayonnée |
 |---|---|---|---|---|
-| DN034, Yagi, 2400 MHz (¹) | 7,2 dBi | 7,6 dBi | +0,3 dB | −0,1 dB |
-| DN034, 2440 MHz | 7,2 dBi | 7,7 dBi | +0,5 dB | +0,6 dB |
-| DN034, 2480 MHz | 7,1 dBi | 7,9 dBi | +0,8 dB | +1,5 dB |
+| DN034, Yagi, 2400 MHz | 7,2 dBi | 7,6 dBi | +0,4 dB | 0,0 dB |
+| DN034, 2440 MHz | 7,2 dBi | 7,7 dBi | +0,5 dB | +0,7 dB |
+| DN034, 2480 MHz | 7,1 dBi | 7,9 dBi | +0,8 dB | +1,6 dB |
 | DN024, 2440 MHz | 3,4 dBi | 3,7 dBi | +0,3 dB | −0,5 dB |
+| DN007, 2400 MHz | 6,3 dBi | 3,7 dBi | **−2,6 dB** | −1,0 dB |
 | DN007, 2440 MHz | 5,9 dBi | 3,8 dBi | **−2,1 dB** | −0,6 dB |
+| DN007, 2480 MHz | 5,8 dBi | 3,8 dBi | −2,0 dB | 0,0 dB |
 | DN024, 868 MHz | 4,9 dBi | 1,2 dBi | **−3,7 dB** | −0,6 dB |
 
 La **puissance rayonnée** est l'écart de rendement total : ce que la carte rayonne dans toutes les directions,
 sans dépendre de l'une d'elles. Sur la Yagi, les 24 × 13 directions de la mesure suivent la simulation (corrélation
-0,97 à 0,99) : le champ lointain est bon. Les deux écarts de gain viennent de la **directivité** mesurée,
-pas de la puissance. À 868 MHz, TI relève 5,1 dBi sur une carte de 95 mm ; un dipôle demi-onde, de 170 mm, n'en fait
+0,97 à 0,99) : le champ lointain est bon. Son
+rendement mesuré chute de 85 à 58 % entre 2400 et 2480 MHz pendant que sa directivité monte de 7,9 à 9,5 dBi, comme
+une Yagi près de sa coupure haute ; la simulation fait de même 4 % plus haut (9,4 dBi à 2580 MHz) mais n'y perd que
+quelques points (79 %). De là les 1,6 dB à 2480 MHz. Les écarts de la DN007 et de la DN024 à 868 MHz viennent
+de la **directivité** mesurée, pas de la puissance. Sur la DN007 à 2400 MHz, TI relève même 100,4 % de rendement. À 868 MHz, TI relève 5,1 dBi sur une carte de 95 mm ; un dipôle demi-onde, de 170 mm, n'en fait
 que 2,1. Et dans une même direction (le pôle, où seul l'azimut du support tourne), ses relevés vont de 0,2 à 4,0 dBi :
 le montage rayonne ou masque. Un câble de 300 mm dans l'axe, gardé tout entier dans la simulation, fait passer la directivité de
 2,0 à 4,9 dBi ; mais le diagramme n'est pas celui de TI, dont le câblage n'est pas décrit : cause probable, pas
 prouvée. Sur la DN007 un câble perpendiculaire ne rattrape rien (3,6 dBi). Sur une si petite
 carte, le montage de mesure compte autant que l'antenne.
 
-`--fabricants` refait ces relevés, un calcul de plus par fréquence. **Un défaut corrigé au passage** : l'outil ne cherchait
+`--fabricants` refait ces relevés, un calcul de plus par carte. **Un défaut corrigé au passage** : l'outil ne cherchait
 le maximum que dans les deux plans affichés (φ = 0 et 90°). Un lobe entre les deux était manqué : 0,8 dB de moins sur la DN007,
 1,5 dB sur une autre carte. Il le cherche désormais tout autour, tous les 15°.
 

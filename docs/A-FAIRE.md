@@ -21,8 +21,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher.
-  Le gain sort sous la mesure sur deux petites cartes TI (DN007 −2,1 dB, DN024 à 868 MHz −3,7 dB) alors que la
-  puissance rayonnée tient à 0,6 dB : le montage de TI est suspecté, il faudrait une mesure au montage connu.
+  Le gain sort sous la mesure sur deux petites cartes TI (DN007 −2,0 à −2,6 dB, DN024 à 868 MHz −3,7 dB) alors que la
+  puissance rayonnée tient à 1 dB : le montage de TI est suspecté, il faudrait une mesure au montage connu.
 
 La campagne de mesures du 22/10/2026 (six plans, relevés dans `mesures/`, bilan dans
 [HISTORIQUE.md](HISTORIQUE.md), « Campagne du 22/10/2026 ») a tranché quatre lignes. Les
