@@ -96,7 +96,7 @@ fn structure(texte: &str) -> Json {
                     poser(&mut b, "pts", sommets(&["X1", "X2"]));
                     assert_eq!(q.attribute("QtyVertices").unwrap().parse::<usize>().unwrap() * 2, b["pts"].as_liste().unwrap().len());
                 }
-                "Wire" => poser(&mut b, "pts", sommets(&["X", "Y", "Z"])),
+                "Wire" | "Curve" => poser(&mut b, "pts", sommets(&["X", "Y", "Z"])),
                 "Polyhedron" => {
                     poser(&mut b, "sommets", textes("Vertex"));
                     poser(&mut b, "faces", textes("Face"));

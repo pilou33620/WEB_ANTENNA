@@ -230,12 +230,15 @@ function conSymbole(ch){
    cos²(π·y/L), ce qui est la seule chose qu'il faut retenir.
    ========================================================================== */
 /* LES DEUX CORRECTIONS MESURÉES DU PATCH (HISTORIQUE.md § 1, octobre 2026).
-   Quatre cas réglés par croisement puis confirmés en simulation — FR-4
-   1,6 mm à 868 MHz, 2,45 et 5,8 GHz, RO4350B 0,762 mm à 2,45 GHz :
 
    - LA LONGUEUR. Le modèle de cavité la surestime, d'autant plus que le
-     substrat est épais devant la longueur d'onde : L = L_formule ·
-     (1 − 0,466·√(h/λ₀)). Les quatre cas tiennent à 0,2 % de fréquence près.
+     substrat est épais devant la longueur d'onde ; et les encoches, quand
+     elles prennent une bonne part de la largeur (un tiers à 5,8 GHz), rendent
+     de la fréquence : L = L_formule · (1 − 3,0·h/λ₀ + 0,72·q²), q étant la
+     part de la largeur prise par la ligne et ses deux encoches. Recalée le
+     26/12/2026 sur neuf calculs à la maille v5 (FR-4 1,53 mm de 433 MHz à
+     5,8 GHz, RO4350B 0,762 mm à 2,45 et 5,8 GHz), à 1,5 % près. L'ancienne
+     loi en racine de h/λ₀ posait le patch de 5,8 GHz 8 % trop haut.
    - LA RÉSISTANCE DE BORD, d'où sort l'encastrement. La conductance de fente
      seule la donne trois à six fois trop forte. Le rapport k mesuré vaut
      0,173 sur FR-4 1,53 mm (tan δ 0,02) aux trois fréquences, 0,246 sur
@@ -244,9 +247,10 @@ function conSymbole(ch){
      deux premiers. À épaisseur égale, 1/k suit les pertes en ligne droite
      (à 8 % près) ; le substrat mince, lui, double k à pertes égales : c'est
      l'épaisseur qui sépare RO4003C et RO4350B, pas les pertes. */
-const PATCH_K_LONGUEUR=0.466;
-function patchCorrLongueur(h,f){
-  return 1-PATCH_K_LONGUEUR*Math.sqrt(h/(CON_C0/f));
+const PATCH_K_EPAISSEUR=3.0, PATCH_K_ENCOCHE=0.72;
+function patchCorrLongueur(h,f,q){
+  /* shortcut: h/λ₀ et q bornés à la plage mesurée (0,03 et 0,4), à mesurer au-delà si un patch en sort. */
+  return 1-PATCH_K_EPAISSEUR*Math.min(h*f/CON_C0,0.03)+PATCH_K_ENCOCHE*Math.pow(Math.min(q||0,0.4),2);
 }
 /* 1/k = a(h) + b·tan δ : b et a(1,53 mm) sur les trois stratifiés épais,
    a(0,762 mm) sur le RO4350B ; a linéaire en h entre les deux. */
@@ -275,9 +279,9 @@ function patchDL(c,W){
   const ee=conEeff(c.er,c.h,W);
   return 0.412*c.h*(ee+0.3)*(W/c.h+0.264)/((ee-0.258)*(W/c.h+0.8));
 }
-function patchFestim(c,L,W){
+function patchFestim(c,L,W,q){
   const f=CON_C0/(2*(L+2*patchDL(c,W))*Math.sqrt(conEeff(c.er,c.h,W)));
-  return f*patchCorrLongueur(c.h,f);
+  return f*patchCorrLongueur(c.h,f,q);
 }
 
 const CON_MOTIF_PATCH={
@@ -319,7 +323,8 @@ const CON_MOTIF_PATCH={
        FR-4 de 1,6 mm — soit 2 % de la longueur à 2,45 GHz. */
     const dL=patchDL(c,W);
     /* Puis la correction mesurée (voir `patchCorrLongueur`). */
-    const L=(CON_C0/(2*f*Math.sqrt(ee))-2*dL)*patchCorrLongueur(h,f);
+    const g=Math.max(c.wf*0.48,0.3);
+    const L=(CON_C0/(2*f*Math.sqrt(ee))-2*dL)*patchCorrLongueur(h,f,(c.wf+2*g)/W);
     /* L'impédance au bord, par la conductance de fente, corrigée par la
        mesure (voir `patchCorrRbord`). */
     const Rin=patchRbord(c,W);
@@ -329,7 +334,7 @@ const CON_MOTIF_PATCH={
       wf:c.wf,
       /* Des encoches à la moitié de la ligne : de 1,25 à 2 mm pour 3,1 mm de
          ligne, le S₁₁ restait sous −30 dB (croisement g × y₀ prolongé). */
-      g:Math.max(c.wf*0.48,0.3),
+      g:g,
       Lf:Math.max(6,4*h),
       marge:Math.max(3*h,2)
     };
@@ -356,7 +361,7 @@ const CON_MOTIF_PATCH={
     /* Ce que les cotes DESSINÉES donnent, et non ce que le calcul proposait :
        c'est tout l'intérêt d'une cote qu'on retouche à la main. */
     const ee=conEeff(c.er,c.h,p.W), dL=patchDL(c,p.W);
-    const festim=patchFestim(c,p.L,p.W);
+    const festim=patchFestim(c,p.L,p.W,p.y0>0.05?(p.wf+2*p.g)/p.W:0);
     const Rin=patchRbord(c,p.W);
     const Zin=Rin*Math.pow(Math.cos(Math.PI*p.y0/Math.max(p.L,1e-6)),2);
 
@@ -423,6 +428,16 @@ const CON_MOTIF_PATCH={
    pas le même résultat. C'est pour cela que la carte entière est dessinée, et
    pas seulement l'antenne.
    ========================================================================== */
+/* LA LONGUEUR DU MONOPÔLE, mesurée sur openEMS (26/12/2026, FR-4 1,53 mm, masse de 0,8 brin) : le quart
+   d'onde dans (εr+1)/2 rend un brin bien trop court, et UN BRIN LARGE RÉSONNE PLUS BAS : sa largeur
+   compte pour 0,45 de longueur. L'ancienne loi (1,29 quart, sans la largeur) tombait 11 % trop bas à
+   5,8 GHz, où le brin est presque aussi large que long. Quatre cas, 433 MHz à 5,8 GHz, à 0,4 %.
+   shortcut: un seul stratifié et une seule épaisseur, à recaler si un autre s'en écarte. */
+const MONO_K_LONGUEUR=1.452, MONO_K_LARGEUR=0.448;
+function monoLongueur(c,wr){
+  return MONO_K_LONGUEUR*conMince(c,0.065)*CON_C0/(4*c.f*Math.sqrt(c.eeffAir))-MONO_K_LARGEUR*wr;
+}
+
 const CON_MOTIF_MONOPOLE={
   id:"monopole", nom:"Monopôle imprimé", role:"gnd",
   aide:"un brin quart d'onde sur masse tronquée : l'antenne des modules radio",
@@ -446,14 +461,7 @@ const CON_MOTIF_MONOPOLE={
     const Lq=CON_C0/(4*c.f*Math.sqrt(c.eeffAir));
     const wr=conBorne(c,Math.max(2*c.wf,Lq/6));
     const marge=Math.max(3*c.h,2);
-    /* LA CORRECTION MESURÉE (HISTORIQUE.md § 1, 03/10/2026). Le quart d'onde dans
-       (εr+1)/2 rend un brin bien trop court : à 2,45 GHz sur FR-4 1,53 mm, la
-       résonance sortait au-dessus de 2,82 GHz. Le croisement brin × masse
-       donne Lm + 0,43·Lg ≈ constante, et avec la masse à 0,8 fois le brin,
-       Lm = 1,29 fois le quart d'onde.
-       ponytail: UN SEUL cas mesuré (2,45 GHz, FR-4) ; d'autres fréquences et
-       substrats diront si le facteur tient. */
-    const Lm=Lq*1.29*conMince(c,0.16);
+    const Lm=monoLongueur(c,wr);
     return {
       Lm:Lm, wr:wr,
       Lg:Math.max(Lm*0.8,10),
@@ -464,7 +472,7 @@ const CON_MOTIF_MONOPOLE={
   },
   tracer:function(c,p){
     const Lb=p.Lb, Wb=p.Lg+p.Lm+p.marge, xc=Lb/2;
-    const festim=1.29*conMince(c,0.16)*CON_C0/(4*p.Lm*Math.sqrt(c.eeffAir));   // la correction mesurée, voir `defauts`
+    const festim=c.f*(monoLongueur(c,p.wr)+MONO_K_LARGEUR*p.wr)/(p.Lm+MONO_K_LARGEUR*p.wr);
     return {
       carte:{L:Lb, W:Wb},
       formes:[
@@ -1131,6 +1139,12 @@ const CON_MOTIF_MIFA={
    naturellement de ce port — et c'est une antenne qui se fabrique vraiment :
    le dipôle imprimé à ligne équilibrée est exactement cela.
    ========================================================================== */
+/* LA CORRECTION MESURÉE DU DIPÔLE : les bras sur deux faces voient moins de substrat que (εr+1)/2
+   ne le dit. 1,15 fois le quart d'onde, à chevauchement h, tient 433 MHz, 868 MHz, 2,45 et 5,8 GHz
+   à 2,1 % près sur FR-4 1,53 mm (openEMS, 26/12/2026 ; 1,165 était calé sur 2,45 GHz seul).
+   shortcut: un seul stratifié, à recaler si un autre s'en écarte. */
+const CON_DIPOLE_K=1.15;
+
 const CON_MOTIF_DIPOLE={
   id:"dipole", nom:"Dipôle imprimé", role:"signal",
   aide:"un bras par face, sans plan de masse : diagramme en huit",
@@ -1149,13 +1163,7 @@ const CON_MOTIF_DIPOLE={
   ],
   defauts:function(c){
     const Lq=CON_C0/(4*c.f*Math.sqrt(c.eeffAir));
-    /* LA CORRECTION MESURÉE (HISTORIQUE.md § 1, 03/10/2026) : les bras sur deux
-       faces voient moins de substrat que (εr+1)/2 ne le dit ; à 2,45 GHz sur
-       FR-4 1,53 mm, il faut 1,165 fois le quart d'onde pour y résonner, à
-       chevauchement h. L'adaptation, elle, était juste : 48 Ω partout.
-       ponytail: UN SEUL cas mesuré ; d'autres fréquences et substrats diront
-       si le facteur tient. */
-    const La=Lq*1.165*conMince(c,0.16);
+    const La=Lq*CON_DIPOLE_K*conMince(c,0.16);
     return {
       La:La,
       wd:conBorne(c,Math.max(Lq/12,1.0)),
@@ -1166,7 +1174,7 @@ const CON_MOTIF_DIPOLE={
   tracer:function(c,p){
     const Lb=2*p.La+2*p.marge, Wb=p.wd+4*p.marge;
     const xc=Lb/2, yc=Wb/2;
-    const festim=1.165*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // la correction mesurée, voir `defauts`
+    const festim=CON_DIPOLE_K*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // la correction mesurée, voir `defauts`
     return {
       carte:{L:Lb, W:Wb},
       formes:[
@@ -1259,7 +1267,7 @@ const CON_MOTIF_RESEAU={
     }
     /* L'élément central d'abord : c'est lui le port 1, celui du « S₁₁ ». */
     const centre=ports.splice(4,1)[0];
-    const festim=1.165*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // les bras du dipôle, corrigés comme lui
+    const festim=CON_DIPOLE_K*conMince(c,0.16)*CON_C0/(4*p.La*Math.sqrt(c.eeffAir));  // les bras du dipôle, corrigés comme lui
     /* Le dépointage attendu : le faisceau part là où les retards de phase
        compensent le chemin, k·p·sin θ + Δφ = 0. Au-delà de |sin θ| = 1 il
        n'y a plus de lobe principal réel — on le dit plutôt que d'afficher NaN. */
@@ -1623,9 +1631,10 @@ function conFilTracer(p,g,calcul){
    motif). Avec pied + brin = 0,94 quart d'onde, la résonance sortait de −0,2 à
    +8,8 % au-dessus de la cible : 868 MHz +3,9 % couché et +6,1 % vertical,
    2,45 GHz +6,7 % et +3,3 %, 5,8 GHz +8,8 % et −0,2 %. À 0,98 les six cas
-   tiennent dans ±4,4 %. L'inclinaison ne donne pas de loi nette.
+   tiennent dans ±4,4 %. Maille v5 (26/12/2026) : couché, +1,4 % à 433 MHz, +0,5 % à 868, +2,3 % à
+   2,45 GHz et +3,2 % à 5,8 GHz, d'où 0,99. L'inclinaison ne donne pas de loi nette.
    À 180° (rabattu sur la masse, à 3 mm) rien ne s'adapte : −0,6 dB. */
-const CON_BRIN_K=0.98;
+const CON_BRIN_K=0.99;
 
 const CON_MOTIF_BRIN={
   id:"brin", nom:"Brin coudé (fil)", role:"gnd",

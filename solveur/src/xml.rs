@@ -494,15 +494,18 @@ pub fn generer(m: &Json, pieces: &[Piece]) -> Result<Simulation, ErreurModele> {
                 // approche le rayon. Mesure sur un brin vertical de 24,5 mm, fil de 0,8 mm :
                 // 2,46 GHz avec le rayon, 2,89 GHz sans (et pour tout rayon <= 0,2 mm) ; la
                 // theorie dit 2,9. C'est aussi ce que fait l'exemple d'helice d'openEMS.
-                let mut e = if f(&o["pas"]) > 0.0 {
-                    Elt::new("Curve").a("Priority", pr.to_string())
-                } else {
-                    Elt::new("Wire").a("Priority", pr.to_string()).n("WireRadius", lit(f(&o["r"]), DEC))
-                };
-                for q in liste(&o["pts"]) {
-                    e = e.e(point("Vertex", [lit(f(&q[0]), 5), lit(f(&q[1]), 5), lit(f(&q[2]), 5)]));
+                // SANS PAS (un cable du decor), LE RAYON EN PLUS DE LA COURBE, ET NON A SA PLACE : plus fin que
+                // la maille, il ne contient le milieu d'aucune arete, et le fil disparaissait sans un mot.
+                let mut formes = vec![Elt::new("Curve").a("Priority", pr.to_string())];
+                if f(&o["pas"]) <= 0.0 {
+                    formes.push(Elt::new("Wire").a("Priority", pr.to_string()).n("WireRadius", lit(f(&o["r"]), DEC)));
                 }
-                csx.props[v].prims.push(e);
+                for mut e in formes {
+                    for q in liste(&o["pts"]) {
+                        e = e.e(point("Vertex", [lit(f(&q[0]), 5), lit(f(&q[1]), 5), lit(f(&q[2]), 5)]));
+                    }
+                    csx.props[v].prims.push(e);
+                }
             }
             "cylindre" => csx.cylindre(v, pr, p3(&o["a"]), p3(&o["b"]), lit(f(&o["r"]), DEC)),
             "boite" => {

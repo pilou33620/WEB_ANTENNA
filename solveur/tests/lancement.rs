@@ -319,7 +319,7 @@ fn banc_de_vitesse() {
     for n in &essais {
         assert_eq!(v["banc"]["mesures"][n.to_string().as_str()].as_f64(), Some(100.0 + *n as f64));
     }
-    assert_eq!(v["resultat"]["cellules"].as_i64(), Some(574_605));
+    assert_eq!(v["resultat"]["cellules"].as_i64(), Some(584_820));
     assert!(lignes(&v).contains(&"Banc : 1 fil(s) -> 101.0 MCells/s"));
     // la table va au modele, le debit non : l'antenne du banc n'est pas celle qu'on calcule
     assert_eq!(modele::banc().len(), essais.len());

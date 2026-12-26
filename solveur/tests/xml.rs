@@ -226,6 +226,10 @@ fn objets_pieces_et_carte() {
     let fil = antenne_modele::json_depuis_texte(r#"[{"nom":"brin","type":"fil","r":0.4,"pas":1,"pts":[[35,30.1,1.6],[35,30.1,20]]}]"#).unwrap();
     let (_, sim) = generer(&avec(doc("banc-0001"), "primitives", fil));
     assert!(sim.xml.contains("<Curve Priority=\"20\">") && !sim.xml.contains("<Wire"));
+    // un fil du decor garde son rayon ET passe par les aretes : plus fin que la maille, il disparaissait
+    let fil = antenne_modele::json_depuis_texte(r#"[{"nom":"cable","type":"fil","r":0.2,"pts":[[35,30.1,1.6],[35,30.1,20]]}]"#).unwrap();
+    let (_, sim) = generer(&avec(doc("banc-0001"), "primitives", fil));
+    assert!(sim.xml.contains("<Curve Priority=\"20\">") && sim.xml.contains("<Wire Priority=\"20\" WireRadius=\"0.2\""));
     // les pieces importees : un polyedre ferme par corps, ses triangles DANS le fichier
     let d = doc("banc-0139");
     let m = modele::normaliser(&d).unwrap();

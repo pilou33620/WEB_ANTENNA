@@ -98,6 +98,7 @@ pub const CELLULES_PAR_LAMBDA: f64 = 20.0;
 // de pas et revient a 0,8 mm, meme geometrie, meme port. Deux bornes de plus,
 // donc, prises sur la geometrie et non sur la frequence.
 pub const CELLULES_PAR_PISTE: f64 = 4.0; // en travers du cuivre le plus etroit
+pub const CELLULES_PAR_FENTE: f64 = 2.0; // en travers d'une fente dans un cuivre large
 // ET RIEN DE PLUS. L'epaisseur du substrat, elle, ne borne PAS le pas dans le
 // plan : le tutoriel de reference d'openEMS (Simple_Patch_Antenna) maille son
 // patch a 5 mm sur un substrat de 1,5 mm -- trois fois l'epaisseur -- et rend

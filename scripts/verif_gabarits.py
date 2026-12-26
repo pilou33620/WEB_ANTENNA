@@ -2,9 +2,9 @@
 """Vérifie sur un VRAI openEMS que chaque gabarit d'antenne résonne où il le promet.
 
     python3 scripts/verif_gabarits.py              les 7 gabarits à 2,45 GHz (le plus court)
-    python3 scripts/verif_gabarits.py --tout       les mêmes à 868 MHz aussi (plusieurs heures)
+    python3 scripts/verif_gabarits.py --tout       les mêmes à 433, 868 et 5800 MHz aussi (plusieurs heures)
     python3 scripts/verif_gabarits.py mifa-868 ifa-2450     seulement ceux-là
-    python3 scripts/verif_gabarits.py --fabricants   des cartes dont le fabricant a publié la mesure (heures)
+    python3 scripts/verif_gabarits.py --fabricants   des antennes dont la mesure est publiée (heures)
 
 Ne touche ni au serveur déjà ouvert ni à vos projets : le script lance SA copie du serveur sur un
 autre port (8733), avec un dossier de projets temporaire, et l'arrête à la fin. Les documents
@@ -43,12 +43,18 @@ def croisement(f, x, montant):
     return None, None
 
 
+def creux(s, seuil):
+    """Les indices des minimums locaux de s sous le seuil."""
+    return [i for i in range(1, len(s) - 1) if s[i] <= seuil and s[i - 1] > s[i] <= s[i + 1]]
+
+
 def lire(nom, cible, r):
     """Une ligne de verdict pour un résultat du solveur."""
     f, s, zr, zi = r.get("f") or [], r.get("s11_db") or [], r.get("z_re") or [], r.get("z_im") or []
     if len(f) < 3 or len(zi) != len(f):
         return f"{nom:15s} PAS DE COURBE ({r.get('diagnostic') or 'résultat vide'})"
-    k = min(range(len(s)), key=lambda i: s[i])
+    # le creux adapté le plus proche de la cible : un patch de 5,8 GHz en a un second, plus profond, à 8,6 GHz
+    k = min(creux(s, -10), key=lambda i: abs(f[i] / 1e6 - cible), default=min(range(len(s)), key=lambda i: s[i]))
     fx, i = croisement(f, zi, montant=not nom.startswith(PARALLELE))
     if s[k] <= -6 and 0 < k < len(f) - 1:
         fr, quoi, rr = f[k], "creux du S11", zr[k]
@@ -105,8 +111,16 @@ def comparer(nom, mesure, r):
     if len(f) < 3 or len(r.get("z_im") or []) != len(f):
         return f"{nom:10s} PAS DE COURBE ({r.get('diagnostic') or 'résultat vide'})"
     s = adapter(r, mesure.get("condensateur"))
+    if mesure.get("creux_mhz"):                  # un article ne donne souvent que la fréquence du creux
+        lignes, vus = [], creux(s, -4)
+        for m in mesure["creux_mhz"]:
+            i = min(vus, key=lambda k: abs(f[k] - m), default=None)
+            ecart = 0 if i is None else (f[i] / m - 1) * 100
+            lignes.append(f"{nom:10s} mesuré creux à {m:.0f} MHz | " + ("RIEN de simulé sous -4 dB" if i is None else
+                          f"simulé creux {s[i]:.1f} dB à {f[i]:.0f} | écart {ecart:+5.1f} % {note(ecart, TOL_F0)}"))
+        return "\n".join(lignes)
     simulees = [((a + b) / 2, f"{a:.0f}-{b:.0f}", b - a) for a, b in bandes(f, s)]
-    simulees += [(f[i], f"creux {s[i]:.1f} dB", 0) for i in range(1, len(f) - 1) if -10 <= s[i] < -4 and s[i - 1] > s[i] <= s[i + 1]]
+    simulees += [(f[i], f"creux {s[i]:.1f} dB", 0) for i in creux(s, -4) if s[i] >= -10]
     lignes = []
     for a, b in bandes(mesure["f_mhz"], mesure["s11_db"]):
         centre = (a + b) / 2
@@ -199,6 +213,10 @@ def essai():
     derriere = dict(rlc, z_im=[x + 1 / (2 * math.pi * v * 2e-12) for x, v in zip(rlc["z_im"], f)])
     assert "écart  -1.0 % OK" in comparer("x", dict(faux, condensateur=["serie", 2e-12]), derriere)
     assert "HORS TOLÉRANCE" in comparer("x", dict(faux, f_mhz=[v * 1.1 for v in faux["f_mhz"]]), rlc)
+    # un article qui ne donne que le creux ; et deux creux adaptés : celui de la cible, pas le plus profond
+    assert "écart  +1.0 % OK" in comparer("x", {"creux_mhz": [2574]}, rlc), comparer("x", {"creux_mhz": [2574]}, rlc)
+    deux = dict(rlc, s11_db=[-1, -12, -1, -30] + [-1] * 97)
+    assert f"résonne à {f[1]/1e6:7.1f}" in lire("patch-1500", 1500.0, deux), lire("patch-1500", 1500.0, deux)
     # la même courbe des deux côtés : bande juste ; un creux simulé qui n'atteint pas -10 dB : bande nulle
     propre = {"f_mhz": [v / 1e6 for v in f], "s11_db": [s11(*q) for q in serie]}
     assert "+0 % OK" in comparer("x", propre, rlc), comparer("x", propre, rlc)

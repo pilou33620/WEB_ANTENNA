@@ -468,7 +468,7 @@ function apprSansDoublons(lignes){
    change les 945 essais rapides du journal d'avant, donc tous ses exemples (donnees/LISEZMOI.md).
    Et une antenne à qui il manque un via n'apprend rien : sans son court-circuit, un F inversé résonne ailleurs.
    Le même nombre que MAILLE, modele/src/modele/maillage.rs. */
-const APPR_MAILLE=4;
+const APPR_MAILLE=5;
 function apprEntiere(l){ return l.v>=APPR_MAILLE&&!(l.vias_perdus>0); }
 async function apprCharger(){
   if(APPR.gele)return APPR;

@@ -1130,6 +1130,18 @@ brins 0,5. Chaque brin droit, horizontal ou vertical, est mesuré entre ses deux
 bords (`_largeurs`, `modele/src/modele/maillage.rs`) et reçoit sa bande, comme
 s'il avait été dessiné à part.
 
+**Trois défauts corrigés le 26/12/2026**, trouvés contre des antennes publiées :
+
+* la règle du tiers était posée **à l'envers sur les bords gauche et bas** d'un cuivre large : le métal y
+  gagnait une demi-cellule. Un patch sur nitrure d'aluminium mesuré à 2202 MHz passait à 2082 ; 2172 à l'endroit ;
+* une ligne régulière pouvait tomber **au milieu de la paire** et défaire la règle : un patch de 5,8 GHz sautait
+  de 5816 à 5646 MHz pour 0,03 mm de plus. Affiner la grille ne déplace plus un patch de 2,45 GHz que de 0,2 % ;
+* **une fente étroite dans un cuivre large** n'avait aucune ligne à elle. Ses deux bords sont calés au tiers,
+  deux cellules en travers (`_fentes`). Les fentes d'un plan de masse et l'écart entre deux polygones ne sont pas vus.
+
+Au même endroit, un **fil du décor plus fin que la maille** (câble, monopôle debout) disparaissait du calcul sans
+un mot : il passe maintenant toujours par les arêtes de la grille.
+
 **Et c'est l'antenne qui commande.** Seuls comptent son cuivre et la masse à
 moins de 2 mm d'elle : un copeau de masse de 0,15 mm à l'autre bout d'une carte
 réelle fixait le pas fin, et le budget reculait jusqu'à deux cellules sur les
@@ -1994,7 +2006,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
   au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
   (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
-  Depuis le 25/12/2026 (`v: 4`), `v` est **la version de la maille, écrite par le moteur** (`MAILLE`,
+  Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 5` depuis le 26/12 ; `MAILLE`,
   modele/src/modele/maillage.rs) : seules les lignes de la maille actuelle apprennent, tous types
   confondus. Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
   **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)

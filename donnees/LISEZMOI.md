@@ -99,12 +99,12 @@ ligne d'avant n'apprend plus** : chacune a été reposée, puis maillée par l'a
 Les 945 essais rapides changent tous de grille. Or un exemple est un couple (essai rapide, simulation
 complète) : il n'en reste donc aucun d'entier, et les mélanger aux nouveaux apprendrait l'écart entre deux
 outils au lieu du biais de l'essai rapide. Les lignes restent dans le fichier, pour mémoire ; l'outil les
-ignore (`v` 1 à 3) et la page de suivi repart à zéro. Aucun modèle n'était actif : rien n'est perdu
+ignore (`v` 1 à 4 ; la maille a encore été corrigée le 26 décembre) et la page de suivi repart à zéro. Aucun modèle n'était actif : rien n'est perdu
 pour les recherches, qui font comme avant.
 
 **Avant de relancer** : mettre l'outil à jour (bouton « Mettre à jour », ou `git pull` puis redémarrer).
-C'est le moteur qui écrit la version de sa maille (`v: 4`), pas la page : un exécutable resté ancien
-écrit des lignes `v: 3`, qui n'apprennent rien. Si la page de suivi reste à 0 simulation alors que la
+C'est le moteur qui écrit la version de sa maille (`v: 5` depuis le 26/12/2026), pas la page : un exécutable
+resté ancien écrit des lignes d'une version plus basse, qui n'apprennent rien. Si la page de suivi reste à 0 simulation alors que la
 fabrique tourne, c'est cela. Un essai rapide coûte environ 10 à 25 % de cellules de plus qu'avant, une
 simulation complète autant ou un peu moins.
 

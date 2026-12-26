@@ -329,11 +329,12 @@ const pPatch=conGabaritDefauts(CON_MOTIF_PATCH,cx);
 const eeP=conEeff(cx.er,cx.h,pPatch.W);
 const demi=CON_C0/(2*cx.f*Math.sqrt(eeP));
 const raccourci=(demi-pPatch.L)/demi;
-/* PUIS LA CORRECTION MESUREE (octobre 2026) : 1 - 0,466.racine(h/lambda0),
-   soit -5,2 % sur 1,53 mm de FR-4 a 2,45 GHz. Le tout fait 8 a 11 %. */
+/* PUIS LA CORRECTION MESUREE (26/12/2026) : 1 - 3,0.h/lambda0 + 0,72.q2,
+   soit -2,0 % sur 1,53 mm de FR-4 a 2,45 GHz. Le tout fait 5 a 8 %. */
 verifie("la longueur du patch est raccourcie des bords, puis de la correction mesuree",
-        raccourci>0.08&&raccourci<0.11&&
-        Math.abs(patchCorrLongueur(cx.h,cx.f)-(1-0.466*Math.sqrt(cx.h/(CON_C0/cx.f))))<1e-12,
+        raccourci>0.05&&raccourci<0.08&&
+        /* le recalage lui-meme : 11,71 mm resonne a 6038 MHz sur FR-4 1,53 mm, maille fine */
+        Math.abs(patchFestim({er:cx.er,h:1.53,f:5.8e9},11.7137,15.876,0.367)/6.038e9-1)<0.02,
         (100*raccourci).toFixed(2)+" % (L="+pPatch.L.toFixed(3)+
         " pour "+demi.toFixed(3)+" mm)");
 /* Les quatre strates mesurees (k a 8 % pres : la loi est une droite en 1/k), et
