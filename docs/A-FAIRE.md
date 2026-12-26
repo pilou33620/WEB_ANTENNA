@@ -20,11 +20,12 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   plus, aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
-  5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher
-  (câble, maille, cuivre, épaisseur et εr écartés le 26/12/2026).
+  5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026) : ses cotes sont lues sur une photo, il
+  faudrait la carte, ou une mesure à soi, pour trancher.
   L'AN043 est à −1,5 % depuis la maille v5 ; poser un condensateur dans la simulation reste à faire.
   **Pas validés, faute de mesure publiée exploitable** : une batterie, une antenne sans plan de masse contre un
-  corps, l'ultra-large bande. Une très petite carte (moins de 25 mm) sort 3 à 5 % trop bas.
+  corps (large bande retrouvée, creux déplacés). L'ultra-large bande concorde avec les éléments finis, pas avec la mesure publiée :
+  le connecteur n'y est pas décrit. Une très petite carte (moins de 25 mm) sort 3 à 5 % sous la mesure.
   Le gain sort sous la mesure sur deux petites cartes TI (DN007 −2,0 à −2,6 dB, DN024 à 868 MHz −3,7 dB) alors que la
   puissance rayonnée tient à 1 dB : le montage de TI est suspecté, il faudrait une mesure au montage connu.
 

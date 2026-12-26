@@ -2008,7 +2008,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
   au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
   (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
-  Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 5` depuis le 26/12 ; `MAILLE`,
+  Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 6` depuis le 26/12, source étalée sur la piste ; `MAILLE`,
   modele/src/modele/maillage.rs) : seules les lignes de la maille actuelle apprennent, tous types
   confondus. Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
   **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)
@@ -2679,7 +2679,7 @@ le maximum que dans les deux plans affichés (φ = 0 et 90°). Un lobe entre les
 
 ### Autres fréquences, autres matériaux, objets proches : des antennes publiées
 
-`--fabricants` rejoue aussi neuf antennes d'articles en accès libre, mesurées par leurs auteurs et simulées par
+`--fabricants` rejoue aussi douze antennes d'articles en accès libre, mesurées par leurs auteurs et simulées par
 eux sous HFSS ou CST. Mêmes règles : cotes de l'article, réglages d'usine. Relevé du 26/12/2026, creux du S₁₁ :
 
 | antenne | cas | mesuré, MHz | HFSS ou CST | simulé ici | écart à la mesure |
@@ -2692,23 +2692,42 @@ eux sous HFSS ou CST. Mêmes règles : cotes de l'article, réglages d'usine. Re
 | patch à fentes, FR-4 | `deux-bandes` | 2460 et 5835 | 2445 et 5810 | 2484 et 5859 | +1,0 et +0,4 % |
 | le même posé sur la main | `deux-bandes-main` | 2490 et 5830 | 2455 et 5855 | 2495 et 5870 | +0,2 et +0,7 % |
 | monopôle à méandres debout, 433 MHz | `lora-433` | 422 | 433 | 416 | −1,5 % |
-| antenne souple 15 × 20 mm, RT5880 0,25 mm | `souple-15mm` | 2435 et 3510 | | 2344 et 3412 | **−3,7** et −2,8 % |
+| antenne souple 15 × 20 mm, RT5880 0,25 mm | `souple-15mm` | 2435 et 3510 | | 2362 et 3412 | −3,0 et −2,8 % |
 
 Seule la fréquence est comparée : les deux patchs à résonateur fendu ne s'adaptent ici qu'à −5,4 et −5,9 dB, et l'antenne
 sur la main à −11 dB à 2,5 GHz.
 
-Sources : PMC6864795 (RF-35), PMC6190435 (AlN), PMC8659880 (deux bandes), PMC9657470 (433 MHz), PMC10609033 (souple).
+Sources : PMC6864795 (RF-35), PMC6190435 (AlN), PMC8659880 (deux bandes), PMC9657470 (433 MHz), PMC10609033 (souple),
+PMC7249118 (souple coplanaire), PMC7085602 (ultra-large bande).
 
-**Une très petite carte (moins de 25 mm) sort encore 3 à 5 % trop bas** : l'antenne souple, la petite Cypress, et une
-antenne de 21 × 13,5 mm sur RT5880 (PMC10101467) : 2320 MHz pour 2440 mesurés. Pour cette dernière, ni la maille (2300 à 0,7 fois le
-pas) ni l'épaisseur du cuivre (2330) ne l'expliquent. Sans câble ni connecteur, elle résonne à 2445 MHz mais ne s'adapte pas (8 Ω), ce que
-l'article ne dit pas. À cette taille, le câble et le connecteur sont une partie de l'antenne.
+**Un second solveur dit la même chose que l'outil.** Quand l'écart à la mesure restait inexpliqué, le même dessin a été calculé par
+éléments finis (EMerge, la famille de méthode de HFSS). Relevé du 26/12/2026 :
 
-**Ce que ces cas ne disent pas.** Le patch posé sur la main a un plan de masse entre lui et la peau : c'est le cas facile. Une
-antenne sans masse dessous (F inversé, MIFA) contre un corps n'est pas validée, et la seule essayée (la précédente, dans
-un gel, −4 à −8 dB simulés pour −9 à −13 mesurés) ne concorde pas. Aucune mesure publiée avec ses cotes n'a été trouvée pour une
-**batterie**. L'ultra-large bande non plus n'est pas validée : sur le seul article à cotes complètes (PMC8461357), le premier
-creux sort à 2284 MHz pour 2400, et la troisième bande de l'antenne souple (5,2 à 7,7 GHz) ne descend qu'à −6 dB.
+| antenne | mesuré | éléments finis | cet outil |
+|---|---|---|---|
+| Cypress, masse 20 × 9,5 mm | 2450 | 2355 | 2325 |
+| Cypress, masse 43 × 32 mm | 2191 | 2243 | 2217 |
+| 21 × 13,5 mm sur RT5880 (PMC10101467) | 2440 | 2332 | 2320 |
+| souple 15 × 20 mm | 2435 et 3510 | 2384 et 3491 | 2362 et 3412 |
+| souple coplanaire 32 × 52 mm, creux | 4450, 5350, 7250 | 5000, 6600, 7330 | 4196, 4833, 6484, 7121 |
+| ultra-large bande 29 × 24 mm, creux | 3350, 6850, 9500, 10240, 11000 | 4050, 7600, 9420, 10950, 11500 | 3950, 6475, 7650, 9500, 10900, 11450 |
+
+**Une très petite carte (moins de 25 mm) sort 3 à 5 % sous la mesure** dans les deux solveurs, à 1 ou 2 % l'un de l'autre : l'écart vient de ce que
+l'article ne dit pas (cotes lues sur une photo, câble, connecteur), pas du calcul. À cette taille, le câble et le connecteur sont une
+partie de l'antenne.
+
+**L'ultra-large bande** (`uwb-29mm`, 2 à 12 GHz) : les deux solveurs suivent la même impédance, à 0,2 nH près et le S₁₁ à 5 dB près au plus profond. La
+mesure, elle, reste sous −10 dB de 3,05 à 11,5 GHz là où les deux calculs remontent à −7 ou −8 dB vers 5 et 8,5 GHz. Le
+connecteur, que l'article ne décrit pas, pèse très lourd : sans lui la courbe change du tout au tout. À retenir : le calcul est
+juste, mais **dessinez le connecteur**, et gardez 2 à 3 dB de marge.
+
+**L'antenne souple large bande** (`souple-cpw`) : mesurée sous −10 dB de 4,1 à 8,0 GHz, simulée de 3,9 à 5,3 puis de 6,1 à 8,0 GHz, avec
+une remontée à −7 dB au milieu (−8 dB par éléments finis, −10 dB mesurés).
+
+**Contre un corps, sans plan de masse : pas encore validé.** La même antenne posée sur la main (`souple-cpw-main`) reste large bande, comme la
+mesure (simulée sous −10 dB de 3 à 7,4 GHz), mais ses creux ne tombent pas au même endroit : 3,8 et 5,3 GHz pour 4,4, 5,1
+et 7,2 mesurés. L'épaisseur des tissus et la distance à la peau ne sont pas données. Le patch posé sur la main, lui, a un plan de
+masse entre lui et la peau : c'est le cas facile. Aucune mesure publiée avec ses cotes n'a été trouvée pour une **batterie**.
 
 Pistes écartées (AN043 sauf mention, port vertical) : la platine de 120 × 120 mm sous la carte, vue comme
 un plan (−5,6 % ; +9,1 % sur la DN024), la tolérance du condensateur (12 MHz au plus), la maille
