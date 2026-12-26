@@ -8,7 +8,8 @@
 //! les sorties d'`inventaire` et de `serie`. Écarts voulus depuis le Python, références refaites
 //! le 22/12/2026 : le poids d'un enregistrement temporel (banc-0048) et la clé « premiere » ; et le
 //! 24/12/2026 : la maille jugée sur les brins de l'antenne, en z aussi, et non sur les boîtes (35 cas) ; et le
-//! 26/12/2026 : la règle du tiers à l'endroit sur les bords gauche et bas, seule dans sa paire, et les fentes (175 cas).
+//! 26/12/2026 : la règle du tiers à l'endroit sur les bords gauche et bas, seule dans sa paire, et les fentes (175 cas) ; puis
+//! le port étalé sur la largeur de sa piste (41 cas : rien que les cotes du port).
 
 use crate::modele::{self, *};
 use crate::{champs, comparaison, dumps, json_depuis_texte, obj, pieces, Json};

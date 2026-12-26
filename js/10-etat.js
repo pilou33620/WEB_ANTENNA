@@ -343,10 +343,7 @@ function antPortDoc(p,i){
     // le MSLPort seul : l'essai « maillage » est devenu le défaut, « grossier » n'a servi qu'à la campagne
     if(p.msl===true)d.msl=true;
   }
-  /* Deux formes de source expérimentales : la nappe (port vertical étalé
-     en travers de la piste) et le port coplanaire à deux bras. Elles ne
-     dépendent pas de la ligne déclarée. */
-  if(p.dir==="z"&&(p.nappe==="x"||p.nappe==="y"))d.nappe=p.nappe;
+  /* Le port coplanaire à deux bras, expérimental, ne dépend pas de la ligne déclarée. */
   if(p.dir!=="z"&&p.cpw===true){ d.cpw=true; if(p.ecart2>0)d.ecart2=p.ecart2; }
   if(p.inverse)d.inverse=true;
   return d;

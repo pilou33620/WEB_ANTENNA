@@ -178,9 +178,9 @@ fn _point_dans_anneau(pts: &[P], x: f64, y: f64) -> bool {
 
 /// Ce que `_cuivre_sous` a vu : l'ensemble { « antenne », « masse » }, ou rien.
 #[derive(Clone, Copy, PartialEq, Default)]
-struct Vu {
-    antenne: bool,
-    masse: bool,
+pub(super) struct Vu {
+    pub(super) antenne: bool,
+    pub(super) masse: bool,
 }
 
 const ANTENNE: Vu = Vu { antenne: true, masse: false };
@@ -188,7 +188,7 @@ const MASSE: Vu = Vu { antenne: false, masse: true };
 
 /// Ce qu'il y a de cuivre en (x, y) sur cette couche : un ensemble de
 /// « antenne » / « masse », vide s'il n'y a rien.
-fn _cuivre_sous(cuivre: &[Bloc], couche: &str, x: f64, y: f64) -> Vu {
+pub(super) fn _cuivre_sous(cuivre: &[Bloc], couche: &str, x: f64, y: f64) -> Vu {
     let mut vu = Vu::default();
     for q in cuivre.iter().filter(|b| b.couche == couche).flat_map(|b| &b.polys) {
         let bx = _boite_pts(&q.o);

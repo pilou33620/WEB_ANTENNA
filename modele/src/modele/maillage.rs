@@ -4,9 +4,9 @@
 use super::*;
 
 /// La version de la maille, notee sur chaque ligne du journal d'apprentissage. A AUGMENTER des qu'un
-/// changement deplace les lignes d'une grille, avec `APPR_MAILLE` (js/50-apprentissage.js) : les
+/// changement deplace les lignes d'une grille ou la source (6 : le port etale), avec `APPR_MAILLE` (js/50-apprentissage.js) : les
 /// simulations d'une autre maille cessent alors d'apprendre.
-pub const MAILLE: i64 = 5;
+pub const MAILLE: i64 = 6;
 
 // ==========================================================================
 // La boite d'air, la PML et le maillage
@@ -1412,11 +1412,6 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
             let dir = txt(&p["dir"]).to_string();
             cotes.retain(|cv| cv.0 != dir);
         }
-        // Le centre d'une nappe est au milieu de sa largeur, ou il n'y a pas de ligne.
-        if p["nappe"].vrai() {
-            let axe = txt(&p["nappe"]).to_string();
-            cotes.retain(|cv| cv.0 != axe);
-        }
         for (cle, lignes) in cotes {
             coller(p, cle, lignes);
         }
@@ -1438,6 +1433,48 @@ pub(super) fn _coller_ports(modele: &mut Json) -> f64 {
         }
     }
     pire
+}
+
+/// LE COURANT ARRIVE SUR TOUTE LA LARGEUR DE LA PISTE, pas sur une arete : un port d'une seule
+/// arete ajoute 0,5 a 0,8 nH en serie (1,5 mm de FR-4, face a un second solveur en elements finis,
+/// 26/12/2026), 20 ohms de reactance a 5 GHz. La source s'etale donc sur les lignes DEJA posees
+/// dans la largeur du port, tant que ses deux bornes y sont dans le cuivre. La maille ne bouge pas.
+/// shortcut: les bras coplanaires et le port a via restent une arete, a etaler si un cas le demande.
+pub(super) fn _etaler_ports(modele: &mut Json, cuivre: &[Bloc]) {
+    let lignes = [reels(&modele["maillage"]["x"]), reels(&modele["maillage"]["y"])];
+    for p in liste_mut(modele, "ports") {
+        if p["via"].vrai() || p["bras2"].vrai() || p["msl"].vrai() {
+            continue;
+        }
+        let (de, a, dir) = (txt(&p["de"]).to_string(), txt(&p["a"]).to_string(), txt(&p["dir"]).to_string());
+        // les deux bornes : un point de cuivre chacune
+        let bornes = [(de.as_str(), [f(&p["x1"]), f(&p["y1"])]),
+                      (if dir == "z" { a.as_str() } else { de.as_str() }, [f(&p["x2"]), f(&p["y2"])])];
+        let etendue = |k: usize, large: f64| {
+            let c = bornes[0].1[k];
+            let tient = |v: f64| (v - c).abs() <= large / 2.0 * 1.001 && bornes.iter().all(|(couche, q)| {
+                let mut q = *q;
+                q[k] = c + (v - c) * 0.999; // une ligne posee SUR le bord du cuivre en est
+                let vu = _cuivre_sous(cuivre, couche, q[0], q[1]);
+                vu.antenne || vu.masse
+            });
+            let (avant, apres): (Vec<f64>, Vec<f64>) = lignes[k].iter().partition(|v| **v < c);
+            let bas = avant.into_iter().rev().take_while(|v| tient(*v)).last().unwrap_or(c);
+            let haut = apres.into_iter().take_while(|v| tient(*v)).last().unwrap_or(c);
+            (k, bas, haut)
+        };
+        let (k, bas, haut) = match dir.as_str() {
+            "x" => etendue(1, f(&p["w"])),
+            "y" => etendue(0, f(&p["w"])),
+            _ => {
+                let (ex, ey) = (etendue(0, f(&p["w"])), etendue(1, f(&p["l"])));
+                if ey.2 - ey.1 > (ex.2 - ex.1) * 1.001 { ey } else { ex }
+            }
+        };
+        let cles = [["x1", "x2"], ["y1", "y2"]][k];
+        poser(p, cles[0], bas);
+        poser(p, cles[1], haut);
+    }
 }
 
 /// Le prix d'un maillage, en cellules-pas de temps.

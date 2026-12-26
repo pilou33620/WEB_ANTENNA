@@ -992,10 +992,8 @@ fn haut_bas<'a>(ca: &'a Json, cb: &'a Json) -> (&'a Json, &'a Json) {
 /// ci-dessous, a maillage et geometrie identiques, elle revient. C'est aussi
 /// la forme qu'emploient tous les exemples d'openEMS.
 ///
-/// `w` et `l` ne sont donc plus la taille de la source : ils restent la
-/// trace de ce que l'utilisateur a designe, et 15-overlay2d.js continue de
-/// les dessiner. Ce qui part au solveur est la ligne qui joint les deux
-/// conducteurs au point du port.
+/// La ligne s'etale ensuite EN TRAVERS du courant, sur la largeur `w` ou `l`
+/// de la piste (`_etaler_ports`) : son aire reste nulle.
 fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64, y: f64, k_mm: f64) -> Res<Json> {
     if direction == "z" {
         // Entre la face superieure du conducteur du bas et la face
@@ -1007,19 +1005,6 @@ fn _port_volume_localise(p: &Json, ca: &Json, cb: &Json, direction: &str, x: f64
             return Err(refus(
                 "Les deux couches du port se touchent : hauteur nulle.",
                 &format!("Verifiez l'epaisseur du dielectrique entre « {} » et « {} ».", txt(&ca["nom"]), txt(&cb["nom"]))));
-        }
-        // LA NAPPE : la source s'etale sur la largeur du ruban, EN TRAVERS de
-        // la piste (`nappe` nomme cet axe), et garde une epaisseur nulle le
-        // long de la piste. Son aire horizontale reste nulle -- aucun courant
-        // de deplacement ne s'ajoute a la mesure -- mais le courant n'a plus a
-        // converger vers une seule arete. Absente : le fil d'avant, inchange.
-        let demi = _nb_pos(&p["w"], 0.3) * k_mm / 2.0;
-        match _texte(&p["nappe"], 2).to_lowercase().as_str() {
-            "x" => return Ok(obj! {"x1" => x - demi, "x2" => x + demi, "y1" => y, "y2" => y,
-                                   "z1" => z0, "z2" => z1, "nappe" => "x"}),
-            "y" => return Ok(obj! {"x1" => x, "x2" => x, "y1" => y - demi, "y2" => y + demi,
-                                   "z1" => z0, "z2" => z1, "nappe" => "y"}),
-            _ => {}
         }
         return Ok(obj! {"x1" => x, "x2" => x, "y1" => y, "y2" => y,
                         "z1" => z0, "z2" => z1});

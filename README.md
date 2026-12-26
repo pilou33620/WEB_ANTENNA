@@ -1020,11 +1020,14 @@ dans le plan posé entre deux brins de l'antenne est accepté comme alimentation
 différentielle. Le serveur refuse désormais, par un avis grave, un port dans
 le plan dont le milieu est sur du cuivre : il est en court-circuit.
 
-**Deux formes de source expérimentales**, à recouper sur un vrai openEMS avant
-de s'y fier : la **nappe** (un port vertical étalé sur la largeur de la piste,
-au lieu d'un fil) et le **port coplanaire symétrique** (deux bras de 2R, du
-ruban central vers les deux masses qui le bordent — un seul bras n'exciterait
-qu'une fente).
+**La source s'étale sur la largeur de la piste** (26/12/2026, `_etaler_ports`), sur les lignes de
+grille déjà posées et sans déborder du cuivre. Avant, elle tenait sur une seule arête : 0,5 à 0,8 nH
+de trop en série sur 1,5 mm de FR-4, soit 20 Ω de réactance à 5 GHz, trouvés en comparant à un second
+solveur (EMerge, éléments finis). Un port posé au milieu d'un cuivre plus large que sa maille reste une arête.
+
+**Une forme de source expérimentale**, à recouper avant de s'y fier : le **port coplanaire
+symétrique** (deux bras de 2R, du ruban central vers les deux masses qui le bordent — un seul
+bras n'exciterait qu'une fente).
 
 **Après le calcul.** L'onglet **Smith** trace l'impédance sur l'abaque et
 propose un réseau d'adaptation en L, Pi ou T, en valeurs E24, avec des curseurs

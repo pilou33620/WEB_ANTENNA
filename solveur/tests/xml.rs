@@ -321,11 +321,18 @@ fn port_retouche(nom: &str, champs: &[(&str, Json)]) -> Json {
 }
 
 #[test]
-fn port_en_nappe_et_port_coplanaire() {
-    // LA NAPPE : le port vertical s'etale en travers de la piste, sur sa largeur.
-    let (m, _) = generer(&port_retouche("banc-0049", &[("dir", "z".into()), ("nappe", "x".into())]));
-    let p = &m["ports"][0];
-    assert!(p["x2"].as_f64().unwrap() - p["x1"].as_f64().unwrap() > 1e-3 && p["y1"].as_f64() == p["y2"].as_f64(), "{p:?}");
+fn port_etale_et_port_coplanaire() {
+    // LE PORT S'ETALE en travers de la piste, sur les lignes deja posees ; trop large, il s'arrete au cuivre (38 mm).
+    let large = |w: f64| {
+        let (m, _) = generer(&port_retouche("banc-0049", &[("dir", "z".into()), ("w", w.into()), ("l", 0.01.into())]));
+        let p = &m["ports"][0];
+        assert!(p["y1"].as_f64() == p["y2"].as_f64(), "{p:?}");
+        (p["x2"].as_f64().unwrap() - p["x1"].as_f64().unwrap(), m["maillage"]["x"].clone())
+    };
+    let (fil, piste, trop) = (large(1.0), large(5.0), large(60.0));
+    assert!(fil.0 == 0.0 && piste.0 > 4.0 && piste.0 <= 5.001, "{} {}", fil.0, piste.0);
+    assert!(trop.0 > 30.0 && trop.0 <= 38.001, "{}", trop.0);
+    assert!(fil.1 == piste.1, "la maille a bouge");
     // LE PORT COPLANAIRE : deux bras opposes, de 2R chacun, mesures ensemble.
     let (m, s) = generer(&port_retouche("banc-0049", &[("dir", "x".into()), ("cpw", true.into())]));
     let p = &m["ports"][0];

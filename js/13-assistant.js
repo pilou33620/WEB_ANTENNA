@@ -1125,22 +1125,15 @@ ${pique?antPtsHtml(p,ligne):`<div class="champ">
   ${p.dir==="x"||p.dir==="y"?`<span><label>Écart enjambé</label><input type="text" inputmode="decimal" spellcheck="false" id="antPecart" value="${mdlNb(p.ecart)}"></span>
   <span class="unite">${antUnite()}</span>`:""}
 </div>
-<div class="champ"><label>Forme de la source</label>
-  <select id="antPforme">${p.dir==="z"
-    ?`<option value="">fil — une arête au point marqué</option>
-      <option value="ny"${p.nappe==="y"?" selected":""}>nappe sur la largeur — piste le long de X (expérimental)</option>
-      <option value="nx"${p.nappe==="x"?" selected":""}>nappe sur la largeur — piste le long de Y (expérimental)</option>`
-    :`<option value="">un bras — de l'antenne à la masse</option>
-      <option value="cpw"${p.cpw===true?" selected":""}>coplanaire symétrique — ruban entre deux masses (expérimental)</option>`}
+${p.dir==="z"?"":`<div class="champ"><label>Forme de la source</label>
+  <select id="antPforme"><option value="">un bras — de l'antenne à la masse</option>
+      <option value="cpw"${p.cpw===true?" selected":""}>coplanaire symétrique — ruban entre deux masses (expérimental)</option>
   </select>
-  ${p.dir==="z"&&p.nappe?`<p class="note">La source s'étale sur la <b>Largeur</b>
-     ci-dessous, en travers de la piste : donnez-lui la largeur de la piste.
-     Le courant n'a plus à converger vers un seul fil.</p>`:""}
-  ${p.dir!=="z"&&p.cpw===true?`<p class="note">Posez le point <b>au milieu du
+  ${p.cpw===true?`<p class="note">Posez le point <b>au milieu du
      ruban</b>. La <b>Largeur</b> est celle du ruban, l'<b>Écart enjambé</b>
      celui de chaque fente : deux bras partent des bords du ruban vers les deux
      masses. Un seul bras n'exciterait qu'une fente.</p>`:""}
-</div>
+</div>`}
 ${p.dir==="x"||p.dir==="y"?`<p class="note">Dans le plan, le port enjambe la
    fente entre l'antenne et sa masse, <b>sur la couche « de »</b> : ses deux
    bornes sont à ± la moitié de l'écart autour du point. La couche « vers » ne
@@ -1151,11 +1144,11 @@ ${p.dir==="x"||p.dir==="y"?`<p class="note">Dans le plan, le port enjambe la
   <span><label>Largeur</label><input type="text" inputmode="decimal" spellcheck="false" id="antPw" value="${mdlNb(p.w)}"></span>
   <span><label>Longueur</label><input type="text" inputmode="decimal" spellcheck="false" id="antPl" value="${mdlNb(p.l)}"></span>
 </div>
-<p class="note">Ces deux cotes disent <b>où</b> est le port, pas ce qui excite :
-   la source envoyée au solveur est la <b>ligne</b> qui joint les deux couches
-   au point marqué. Un port étalé en surface fait compter, dans son courant, le
-   courant de déplacement du diélectrique qu'il couvre — et l'impédance
-   d'entrée n'est alors plus celle de l'antenne.</p>
+<p class="note">Donnez au port la <b>largeur de la piste</b> : la source s'étale
+   dessus, en travers du courant et sans déborder du cuivre. Elle n'a pas
+   d'épaisseur le long de la piste — elle compterait sinon le courant de
+   déplacement du diélectrique, et l'impédance ne serait plus celle de
+   l'antenne.</p>
 
 ${ligne}`}
 
@@ -1280,9 +1273,7 @@ ANT_LIER.port=function(box){
   s("#antPde","de"); s("#antPa","a"); s("#antPdir","dir");
   const forme=box.querySelector("#antPforme");
   if(forme)forme.onchange=function(){
-    const v=this.value;
-    ANT.port.nappe=v==="nx"?"x":v==="ny"?"y":"";
-    ANT.port.cpw=v==="cpw"; ANT.port.saisie="localise";
+    ANT.port.cpw=this.value==="cpw"; ANT.port.saisie="localise";
     this.blur(); antAssistantRendre(true); antMaj(true);
   };
   const t=box.querySelector("#antPtype");

@@ -118,10 +118,10 @@ verifie("un port localise se dit localise", d.type==="localise");
 /* La forme de la source part au solveur, ligne d'alimentation declaree ou non. */
 for(const lg of [{ligne_d:0,ligne_w:0},{ligne_d:5,ligne_w:1}]){
   const f=o=>antPortDoc(Object.assign({},ANT.ports[0],lg,o),0), n=lg.ligne_d?"avec":"sans";
-  verifie("nappe et coplanaire partent au solveur, "+n+" ligne declaree",
-          f({dir:"z",nappe:"y"}).nappe==="y"&&f({dir:"x",cpw:true}).cpw===true);
-  verifie("... chacun dans son orientation",
-          f({dir:"x",nappe:"y"}).nappe===undefined&&f({dir:"z",cpw:true}).cpw===undefined);
+  verifie("le coplanaire part au solveur, "+n+" ligne declaree",
+          f({dir:"x",cpw:true}).cpw===true);
+  verifie("... dans son orientation seulement",
+          f({dir:"z",cpw:true}).cpw===undefined);
 }
 console.log("");
 console.log("2. Le balayage");

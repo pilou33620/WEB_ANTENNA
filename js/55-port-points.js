@@ -34,7 +34,6 @@ const PTS={i:0, seul:false, retour:"pres"};
 /* Comment ce port se saisit : « points », « cpw » ou « localise ». */
 function antSaisie(p){
   if(p.dir!=="z"&&p.cpw===true)return p.saisie==="localise"?"localise":"cpw";
-  if(p.dir==="z"&&p.nappe)return "localise";
   return p.saisie||"localise";
 }
 
@@ -44,7 +43,7 @@ function antGenrePoser(p,g){
   const cpw=p.cpw===true&&p.dir!=="z";
   p.saisie=g;
   antPtsFinir();
-  antPortSimple(p); p.nappe="";
+  antPortSimple(p);
   if(g==="cpw"||cpw){ p.pose=false; p.cpw=g==="cpw"; p.dir=p.cpw?"x":"z"; }
 }
 
@@ -126,7 +125,7 @@ function antPtsEcrire(p,pts){
   if(!r||r.refus){ p.pts=pts; p.pose=false; return r; }
   const c=r.champs, via=c.via;
   delete c.via;
-  Object.assign(p,c,{x:+c.x.toFixed(4), y:+c.y.toFixed(4), pts:null, pose:true, cpw:false, nappe:"", ecart2:0});
+  Object.assign(p,c,{x:+c.x.toFixed(4), y:+c.y.toFixed(4), pts:null, pose:true, cpw:false, ecart2:0});
   if(c.ecart)p.ecart=+c.ecart.toFixed(4);
   p.via=via?(p.via||antViaChoisir(p)):null;
   const t=typeof antPisteSous==="function"?antPisteSous(p.x,p.y):null;
@@ -338,7 +337,7 @@ function antCpwPoser(x,y,vue){
   if(m){
     antPortSimple(p);
     const i=LT.cu.findIndex(e=>e.nom===c), v=LT.cu[i+1]||LT.cu[i-1];
-    Object.assign(p,{pose:true,cpw:true,nappe:"",dir:m.dir,de:c,a:v?v.nom:c,x:+m.x.toFixed(4),y:+m.y.toFixed(4),
+    Object.assign(p,{pose:true,cpw:true,dir:m.dir,de:c,a:v?v.nom:c,x:+m.x.toFixed(4),y:+m.y.toFixed(4),
                      w:+m.w.toFixed(4),ecart:+m.g.toFixed(4),ecart2:+m.g2.toFixed(4)});
     antPortAutoOublier(p);
     COUPE.axe=m.dir;

@@ -53,7 +53,7 @@ pub use maillage::{_cout, _estimation, rayon_vu, MAILLE, DUMP_REGIONS, DUMP_TYPE
 pub use ponts::_ponts_de_maille;
 pub use structure::{_emprise_primitive, microruban_eeff, microruban_z0};
 
-use avis::{_avis, _avis_pieces_antenne};
+use avis::{_cuivre_sous, _avis, _avis_pieces_antenne};
 use maillage::*;
 use ponts::_ouvrir_ecarts;
 use structure::*;
@@ -1188,6 +1188,7 @@ pub fn normaliser(doc: &Json) -> Res<Modele> {
     // une energie nulle. Voir `_coller_ports`.
     let colle = _coller_ports(&mut modele);
     poser(&mut modele, "ports_colles_mm", colle);
+    maillage::_etaler_ports(&mut modele, &cuivre);
     // APRES LE MAILLAGE, ET SUR LUI : un ecart n'est franc ou soude que selon
     // les lignes qui tombent dedans. Voir `_ponts_de_maille`.
     let absents = maillage::_cuivres_absents(&cuivre, &mx, &my);
