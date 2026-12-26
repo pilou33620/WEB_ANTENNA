@@ -121,7 +121,13 @@ def comparer(nom, mesure, r):
     return "\n".join(lignes)
 
 
-def comparer_gain(nom, mesure, g, r, nf):
+def directivite_max(contour, mhz):
+    """Harrington : ce qu'une antenne sans superdirectivité tient dans la sphère qui entoure la carte, en dBi."""
+    kr = math.hypot(max(contour[::2]) - min(contour[::2]), max(contour[1::2]) - min(contour[1::2])) * math.pi * mhz / 299792.458
+    return 10 * math.log10(kr * kr + 2 * kr)
+
+
+def comparer_gain(nom, mesure, g, r, nf, contour=None):
     """Gain réalisé et puissance rayonnée (rendement, désadaptation comprise) à la fréquence de la mesure."""
     if not nf or nf.get("gain_dbi") is None or not r.get("f"):
         return f"{nom:10s} {g['mhz']} MHz | PAS DE CHAMP LOINTAIN"
@@ -129,9 +135,11 @@ def comparer_gain(nom, mesure, g, r, nf):
     perte = 10 * math.log10(max(1 - 10 ** (adapter(r, mesure.get("condensateur"))[i] / 10), 1e-6))
     gain, prad = nf["gain_dbi"] + perte, nf["gain_dbi"] - nf["dmax_dbi"] + perte
     mesuree = 10 * math.log10(g["rendement_pct"] / 100)
+    d, borne = g["gain_dbi"] - mesuree, directivite_max(contour, g["mhz"]) if contour else math.inf
+    alerte = f" | MESURE SUSPECTE : directivité {d:.1f} dBi, une carte de cette taille n'en permet que {borne:.1f}" if d > borne else ""
     return (f"{nom:10s} {nf['f'] / 1e6:.0f} MHz sans câble | gain {gain:.1f} pour {g['gain_dbi']:.1f} dBi, "
             f"{gain - g['gain_dbi']:+.1f} dB {note(gain - g['gain_dbi'], TOL_GAIN)} | puissance rayonnée {prad:.1f} pour "
-            f"{mesuree:.1f} dB, {prad - mesuree:+.1f} dB {note(prad - mesuree, TOL_GAIN)}")
+            f"{mesuree:.1f} dB, {prad - mesuree:+.1f} dB {note(prad - mesuree, TOL_GAIN)}{alerte}")
 
 
 def simuler(nom, mesure=None):
@@ -146,7 +154,7 @@ def simuler(nom, mesure=None):
         try:
             r = calculer(nom, seul)
             champs = [r.get("nf2ff")] + (r.get("nf2ff_autres") or [None] * len(gains))
-            lignes += [comparer_gain(nom, mesure, g, r, nf) for g, nf in zip(gains, champs)]
+            lignes += [comparer_gain(nom, mesure, g, r, nf, doc["carte"]["contour"]) for g, nf in zip(gains, champs)]
         except Exception as e:                   # la fréquence, déjà calculée, se garde
             lignes.append(f"{nom:10s} gain, ERREUR : {e}")
     return "\n".join(lignes) + f" | {time.time()-debut:.0f} s"
@@ -201,6 +209,10 @@ def essai():
     assert "-1.5 dB acceptable" in ligne and "-2.0 pour -2.0 dB" in ligne and ligne.endswith("OK"), ligne
     # trois fois 50 ohms : un quart de la puissance est renvoyé, 1,25 dB de moins
     assert "gain 1.8 pour" in comparer_gain("x", {}, {"mhz": 2600, "gain_dbi": 4.5, "rendement_pct": 63.1}, dict(champ, z_re=[150.0]), champ["nf2ff"])
+    # 5,1 dBi à 868 MHz : trop pour une carte de 45 x 95 mm (4,5 dBi), pas pour une de 95 x 95
+    g = {"mhz": 868, "gain_dbi": 5.1, "rendement_pct": 100}
+    assert "permet que 4.5" in comparer_gain("x", {}, g, champ, champ["nf2ff"], [0, 0, 45, 0, 45, 95, 0, 95])
+    assert "SUSPECTE" not in comparer_gain("x", {}, g, champ, champ["nf2ff"], [0, 0, 95, 0, 95, 95, 0, 95])
     print("auto-contrôle : OK")
 
 

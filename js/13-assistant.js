@@ -792,9 +792,10 @@ ${rev?`<p class="note">Les <b>revêtements extérieurs</b> — vernis épargne,
    les deux faces d'une couche portent chacune une ligne de maillage qu'on ne
    peut pas déplacer, et 15 µm entre deux lignes font une cellule quarante fois
    plus fine que le pas visé. C'est elle, et elle seule, qui commande le pas de
-   temps de <b>toute</b> la simulation. Cochez la case si la couche compte
-   vraiment — un coverlay de flex, un radôme mince — en sachant ce qu'elle
-   coûte.</p>`:""}
+   temps de <b>toute</b> la simulation. Un vernis de 25 µm abaisse la
+   résonance d'une antenne imprimée de 0 à 2 % : cochez la case pour son
+   dernier calcul, ou pour un coverlay de flex, un radôme mince, en sachant
+   ce qu'elle coûte.</p>`:""}
 
 <div class="champ">
   <label>Les pertes du diélectrique</label>

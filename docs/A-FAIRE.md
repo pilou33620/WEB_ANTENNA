@@ -20,7 +20,9 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   plus, aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
-  5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher.
+  5 % trop bas. Ses cotes sont lues sur une photo : il faudrait la carte, ou une mesure à soi, pour trancher
+  (câble, maille, cuivre, épaisseur et εr écartés le 26/12/2026).
+  L'AN043 sort 4,1 % trop bas : il faudrait pouvoir poser un condensateur dans la simulation.
   Le gain sort sous la mesure sur deux petites cartes TI (DN007 −2,0 à −2,6 dB, DN024 à 868 MHz −3,7 dB) alors que la
   puissance rayonnée tient à 1 dB : le montage de TI est suspecté, il faudrait une mesure au montage connu.
 

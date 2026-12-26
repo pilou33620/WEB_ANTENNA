@@ -300,10 +300,8 @@ pub const EPS_ARETES_MM: f64 = 0.05;
 // antenna4c.xml, « Resist-A » et « Resist-B », 15 microns de resine de part et
 // d'autre de la carte. Ces deux couches-la ne sont pas ENTRE les conducteurs,
 // elles sont DEHORS, posees sur le cuivre exterieur. Ce qu'elles ajoutent est
-// du SECOND ORDRE : une permittivite posee sur un vingt-cinquieme de la hauteur
-// du substrat, la ou le champ d'un microruban est deja sorti du dielectrique --
-// de quoi abaisser la resonance de l'ordre du pour-cent, pas de quoi la
-// deplacer. (Cet ordre de grandeur-la n'est PAS mesure ici ; ce qui suit l'est.)
+// faible : la resonance descend de 0 a 2 % (simule le 26/12/2026 sur cinq cartes
+// de Texas Instruments, 25 microns d'er 3,8 ; voir le README, validation).
 //
 // LE MAILLAGE, LUI, LES PAIE AU PRIX DU PAS DE TEMPS. Les deux faces d'une
 // couche de l'empilage portent chacune une ligne OBLIGATOIRE -- sans quoi le

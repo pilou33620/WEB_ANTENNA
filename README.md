@@ -537,9 +537,9 @@ ne montrait que deux sortes de lignes — les conducteurs, et le diélectrique
 **sur** le cuivre extérieur, hors de tout intervalle. Il partait donc au
 solveur sans jamais s'afficher.
 
-Ce qu'il apporte est du second ordre — une permittivité posée sur un
-vingt-cinquième de la hauteur du substrat, de quoi abaisser la résonance
-d'environ 1 %. Ce qu'il coûte ne l'est pas : **les deux faces d'une couche de
+Ce qu'il apporte est faible mais compte au réglage final : 25 µm d'εᵣ 3,8 abaissent la
+résonance de 0 à 2 % (simulé sur cinq cartes de Texas Instruments, le plus sur les méandres
+serrés). **Cochez la case pour le dernier calcul d'une antenne imprimée.** Ce qu'il coûte dépend de la carte : **les deux faces d'une couche de
 l'empilage portent chacune une ligne de maillage obligatoire**, et 15 µm entre
 deux lignes font une cellule quarante fois plus fine que le pas visé. Le pas de
 temps FDTD suit la plus petite cellule de **tout** le domaine. Mesuré sur une
@@ -550,6 +550,8 @@ carte d'essai qui reprend l'empilage d'`antenna4c` — quatre couches,
 |---|---|---|---|
 | avec les deux vernis | 15 µm, en z | 0,0497 ps | 21 h |
 | sans eux | 200 µm, dans le plan | 0,404 ps | 2 h 30 |
+
+Sur une antenne à 2,4 GHz déjà maillée fin (AN043), il ne coûte qu'un facteur 2 sur le pas de temps.
 
 Le maillage ne perd que cent mille cellules sur quatre millions : **ce n'est
 pas une économie de mémoire, c'est le pas de temps et rien d'autre.**
@@ -2570,7 +2572,7 @@ découpes de versement l'ont toujours été.
 `python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas
 Instruments et trois de Cypress (FR-4, cuivre tiré des Gerber, ou des cotes pour la DN023) et compare la bande sous
 −10 dB à celle que la note d'application publie. Plusieurs heures ; un nom de cas n'en fait qu'un.
-Relevé du 26/12/2026, les neuf cartes d'affilée, chaque calcul mené à son terme, réglages d'usine, aucun réglage propre à une carte :
+Relevé du 26/12/2026, chaque calcul mené à son terme, réglages d'usine, aucun réglage propre à une carte :
 
 Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus).
 
@@ -2578,20 +2580,30 @@ Objectifs : fréquence à ±2 % (±3 % au plus), bande à ±25 % (±40 % au plus
 |---|---|---|---|---|
 | DN023, F inversé replié 868 MHz | 836–888 | 840–897 | +0,8 % | +9 % |
 | DN023, brin raccourci de 8 mm | 884–938 | 867–922 | −1,8 % | +3 % |
-| DN007, F inversé 2,4 GHz | 2351–2607 | 2358–2592 | −0,2 % | −9 % |
-| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2328–2436 | −2,1 % | +15 % |
+| DN007, F inversé 2,4 GHz | 2351–2607 | 2325–2550 | −1,7 % | −12 % |
+| AN043, F inversé replié 2,4 GHz | 2386–2479 | 2280–2385 | **−4,1 %** | +12 % |
 | DN034, Yagi 2,4 GHz | 2133–2611 | 2140–2552 | −1,1 % | −14 % |
-| DN024, monopôle replié, bande basse | 820–893 | 850–907 | +2,5 % | −21 % |
-| DN024, bande haute | 2404–2720 | 2448–2678 | 0,0 % | −27 % |
+| DN024, monopôle replié, bande basse | 820–893 | 838–896 | +1,2 % | −21 % |
+| DN024, 1,4 GHz (sans usage) | 1377–1427 | 1396–1465 | +2,0 % | +37 % |
+| DN024, 1,74 GHz (sans usage) | 1670–1802 | 1724–1838 | +2,6 % | −13 % |
+| DN024, bande haute | 2404–2720 | 2448–2684 | +0,2 % | −25 % |
 | AN91445, MIFA, masse 43 × 32 mm | 2145–2238 | 2142–2271 | +0,7 % | +39 % |
 | AN91445, masse 25 × 16 mm | 2308–2365 | creux à 2319 (−9,2 dB, −11,5 mesurés) | −0,7 % | **sous le seuil** |
 | AN91445, masse 20 × 9,5 mm | 2440–2468 | 2298–2346 | **−5,4 %** | **+75 %** |
+
+**Le vernis épargne** des trois cartes du kit DN031 (DN007, AN043, DN024) est simulé : 25 µm d'εᵣ 3,8 sur les
+deux faces, valeurs courantes, le kit ne les donne pas ; ses Gerber n'ouvrent que les pastilles. Il manquait, et
+c'est lui qui mettait les bandes intermédiaires de la DN024 3,5 % trop haut. Il n'est pas choisi pour arranger : il
+fait passer la DN007 de −0,2 à −1,7 % et l'AN043 de −2,1 à −4,1 %. Celle-ci a une autre cause, connue : son condensateur est simulé au mauvais
+endroit (voir plus bas). Mis à sa place, à la main, il donne −1,1 % mais une bande trop étroite (−59 %).
 
 **Les cartes Cypress** sont celles de la figure 25 : antenne et épaisseur (1,6 mm) des Gerber de la note,
 tailles des masses mesurées sur la photo, à 5 % près. Leur creux mesuré n'atteint que −11 à −15 dB : la
 largeur à −10 dB y dépend de presque rien, la profondeur est le meilleur juge (−10,5, −9,2 et −15 dB
 simulés pour −10,9, −11,5 et −15). La plus petite reste 5 % trop bas, sans cause trouvée : ni le câble
-(2322 MHz avec ou sans), ni une carte de 0,8 mm (+3,9 %, mais +8 % sur la moyenne).
+(2322 MHz avec ou sans ; soudé côté composants sur 3,5 à 5,5 mm, comme sur la photo, 2283 à 2301), ni la maille
+(0,7 fois le pas : 2318), ni le cuivre en volume (2364), ni un substrat différent : une carte de 0,8 mm ou une εr de 3,9 la
+rapprochent (+3,3 et −3,0 %), mais faussent la grande (+8,8 et +3,7 %).
 
 **Le câble de mesure rayonne avec la carte, et c'est lui qui fait la bande publiée.** Sans lui, la DN023
 n'a que 13 Ω au creux et n'atteint que −4,7 dB (−31 mesurés), et la DN007 n'a que 131 MHz de bande au lieu
@@ -2603,10 +2615,9 @@ pile n'a pas ce câble** : sa bande sera celle de la simulation sans câble, plu
 **Le composant d'adaptation a une longueur, et elle compte.** Sur la DN007 et la DN024, le boîtier 0402 est
 dessiné en cuivre entre ses deux pastilles et le port est de l'autre côté, sur la ligne : 1,4 nH de plus que
 le port posé à la pastille de l'antenne. C'est ce qui manquait à la DN024 (+3,5 % et −83 % de bande sans lui) ;
-la DN007 passe de +2,9 à −0,2 %. Les deux bandes intermédiaires de la DN024 (1,4 et 1,74 GHz, sans
-usage) restent 3,5 % trop haut. Sur l'AN043, le condensateur parallèle est du côté de l'antenne, avant ce composant, et
+la DN007 passe de +2,9 à −0,2 % (sans vernis). Sur l'AN043, le condensateur parallèle est du côté de l'antenne, avant ce composant, et
 l'outil ne sait pas le poser dans la simulation : le port reste à sa place. Ajouté à la main dans le fichier du
-solveur, avec tout le reste dessiné, il donne +1,1 % mais −47 % de bande (creux à −10,4 dB, −26 mesurés) : retenir
+solveur, avec tout le reste dessiné, sans vernis, il donne +1,1 % mais −47 % de bande (creux à −10,4 dB, −26 mesurés) : retenir
 ±3 % d'incertitude due au réseau d'adaptation.
 
 **Où l'on pose le port compte aussi** (chiffres sans câble, ici et plus bas). Les trois cartes du kit DN031 (DN007, AN043, DN024)
@@ -2636,10 +2647,13 @@ rendement mesuré chute de 85 à 58 % entre 2400 et 2480 MHz pendant que sa dire
 une Yagi près de sa coupure haute ; la simulation fait de même 4 % plus haut (9,4 dBi à 2580 MHz) mais n'y perd que
 quelques points (79 %). De là les 1,6 dB à 2480 MHz. Les écarts de la DN007 et de la DN024 à 868 MHz viennent
 de la **directivité** mesurée, pas de la puissance. Sur la DN007 à 2400 MHz, TI relève même 100,4 % de rendement. À 868 MHz, TI relève 5,1 dBi sur une carte de 95 mm ; un dipôle demi-onde, de 170 mm, n'en fait
-que 2,1. Et dans une même direction (le pôle, où seul l'azimut du support tourne), ses relevés vont de 0,2 à 4,0 dBi :
+que 2,1, et une carte de cette taille ne dépasse pas 4,5 dBi sans superdirectivité (limite de Harrington) : le script marque désormais une telle mesure
+« SUSPECTE ». Et dans une même direction (le pôle, où seul l'azimut du support tourne), ses relevés vont de 0,2 à 4,0 dBi :
 le montage rayonne ou masque. Un câble de 300 mm dans l'axe, gardé tout entier dans la simulation, fait passer la directivité de
 2,0 à 4,9 dBi ; mais le diagramme n'est pas celui de TI, dont le câblage n'est pas décrit : cause probable, pas
-prouvée. Sur la DN007 un câble perpendiculaire ne rattrape rien (3,6 dBi). Sur une si petite
+prouvée. Sur la DN007 un câble perpendiculaire ne rattrape rien (3,6 dBi). Mais là aussi les relevés d'une même direction se
+contredisent, de −0,8 à 3,9 dBi à 2400 MHz, et TI donne 3,3 dBi au plus pour la même antenne sur une autre carte (SWRU120) :
+la simulation dit 3,8. Le vernis n'y change rien (0,1 dB). Sur une si petite
 carte, le montage de mesure compte autant que l'antenne.
 
 `--fabricants` refait ces relevés, un calcul de plus par carte. **Un défaut corrigé au passage** : l'outil ne cherchait
