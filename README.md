@@ -2721,8 +2721,8 @@ mesure, elle, reste sous −10 dB de 3,05 à 11,5 GHz là où les deux calculs r
 connecteur, que l'article ne décrit pas, pèse très lourd : sans lui la courbe change du tout au tout. À retenir : le calcul est
 juste, mais **dessinez le connecteur**, et gardez 2 à 3 dB de marge.
 
-Une seconde antenne ultra-large bande (PMC8461357, non rejouée par `--fabricants`) sort moins bien : premier creux à 2260 MHz pour 2400 mesurés
-(−6 %), puis sous −10 dB de 3,2 à 6,6 GHz et de 9,8 à 11,0 GHz pour 3,4 à 11,8 mesurés, l'article notant lui aussi une
+Une seconde antenne ultra-large bande (PMC8461357, non rejouée par `--fabricants`) sort moins bien : premier creux à 2284 MHz pour 2400 mesurés
+(−5 %), puis sous −10 dB de 3,2 à 6,6 GHz et de 9,8 à 11,0 GHz pour 3,4 à 11,8 mesurés, l'article notant lui aussi une
 remontée entre 7 et 8 GHz. **L'ultra-large bande n'est donc pas validée contre une mesure**, seulement contre un second calcul.
 
 **L'antenne souple large bande** (`souple-cpw`) : mesurée sous −10 dB de 4,1 à 8,0 GHz, simulée de 3,9 à 5,3 puis de 6,1 à 8,0 GHz, avec
