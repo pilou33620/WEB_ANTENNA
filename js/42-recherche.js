@@ -765,7 +765,11 @@ function rechRevu(x, fiche){
   const q=fiche.resume, vise=x.cand.vise||(RECH.spec.f1+RECH.spec.f2)/2;
   delete x.revoir;
   if(fiche.erreur||!q||q.sans_resonance||!(q.f0>0))return;      // rien lu : le premier réaccord reste
-  const n=rechAccorder(x.cand, q.f0, vise);
+  /* la pente mesurée entre les deux essais, pas la loi idéale : une antenne qui bouge deux fois trop rebondirait
+     de l'autre côté (monopôle −28 %, puis +17 %, puis −20 % en complet) ; bornée, une lecture peut sauter de creux */
+  const q0=x.rapide.resume, a=Math.log(vise/q0.f0);
+  const pente=q0.sans_resonance?1:Math.min(2, Math.max(0.5, Math.log(q.f0/q0.f0)/a));
+  const n=rechAccorder(x.cand, vise*Math.pow(q.f0/vise, 1/pente), vise);
   if(n){ n.id=x.cand.id; x.cand=n; }
 }
 /* Les finalistes : les `plan.finalistes` meilleurs essais rapides, chacun

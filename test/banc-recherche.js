@@ -326,6 +326,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     let x=RECH.etat.finalistes[0];
     verifie("réaccordé de 25 % : mesuré une seconde fois, réaccordé depuis cette mesure, PUIS simulé en entier",
             liste()==="c01 rapide,c01v rapide,c01r complet"&&Math.abs(LANCES[2].cand.f0/FC-1)<Math.abs(LANCES[1].cand.f0/FC-1)&&x.revoir===undefined, liste());
+    verifie("le second réaccord suit la pente mesurée (1,5) : il tombe à moins de 1 % (pas de lecture du banc), 5,5 % avec la loi idéale", Math.abs(LANCES[2].cand.f0/FC-1)<0.01, LANCES[2].cand.f0/FC);
     depart=0.95; raz(); await rechLancer(true);
     verifie("réaccordé de 5 % : pas de second essai", liste().startsWith("c01 rapide,c01r complet"), liste());
     depart=0.8; raz(); surSuivi=async k=>{ if(k===2){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };
