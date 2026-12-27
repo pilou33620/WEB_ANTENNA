@@ -2043,7 +2043,10 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   * **tout reste sur le poste** : quelques dizaines de coefficients par motif, calculés dans la
     page ; aucun service extérieur.
 
-  **Deux modèles, le même examen, le meilleur sert** (par type d'antenne) :
+  **Trois modèles, le même examen, le meilleur sert** (par type d'antenne) :
+  * un **décalage fixe**, la médiane des biais : sur la fabrique du 27/12/2026, une hélice et un
+    brin tombaient 2,6 % trop haut quelle que soit la carte. À son examen seul, un écart compte
+    pour 15 % au plus : une hélice sur 79, partie sur une autre résonance, ne doit pas en décider ;
   * une **loi de puissance** : `ln(f0 / visée)` linéaire en ln des traits, sans interaction ;
   * un **processus gaussien** (« krigeage », l'outil habituel des modèles de substitution en
     conception d'antennes) : il ne suppose pas la forme de la loi et cherche lui-même le poids de
@@ -2052,8 +2055,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
     loin de celles déjà vues, son incertitude dépasse la dispersion de l'essai rapide, et la
     visée de l'essai rapide est gardée. Son examen se fait en cinq groupes de cartes, poids
     rechoisis sans le groupe examiné — choisis avec toutes les cartes, un biais que rien
-    n'explique passait l'examen une fois sur quatre. Avec les deux en lice, un tel biais active à
-    tort l'un ou l'autre 3,5 fois sur 100 à 20 cartes, une fois sur 100 à 30.
+    n'explique passait l'examen une fois sur quatre. Avec les trois en lice, un biais que rien
+    n'explique en active un à tort environ une fois sur 100 (640 tirages de 22 cartes).
 
   Ils prédisent la fréquence, pas la résistance, la bande passante ni le rendement, et ne
   choisissent pas la famille d'antenne.

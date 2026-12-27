@@ -179,6 +179,16 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
   verifie("biais qui suit l'épaisseur pas à pas : les deux modèles le trouvent, et l'examen garde le meilleur",
           APPR.modeles.ifa.actif&&APPR.modeles.ifa.erreur===Math.min(APPR.modeles.ifa.erreur_loi, APPR.modeles.ifa.erreur_gp), JSON.stringify([APPR.modeles.ifa.erreur_loi, APPR.modeles.ifa.erreur_gp]));
 
+  {
+    /* 3 % trop haut partout, ± 1 % ; une carte sur 20 a pris une autre résonance, à −30 % */
+    const decale=b=>{ JOURNAL=journal(20, 3, 0); let i=0; JOURNAL.forEach(l=>{ if(l.type==="simulation")l.vise=l.f0/Math.exp(b(i++)); }); return apprCharger().then(()=>APPR.modeles.ifa); };
+    let q=await decale(i=>i===7?-0.3:0.03+entre(-0.01, 0.01));
+    verifie("un décalage constant, un cas aberrant compris : le décalage fixe passe l'examen et prédit la médiane, pas la moyenne",
+            q.actif&&q.genre==="decalage"&&proche(apprBiais(APPR.cartes.k3, JOURNAL.find(l=>l.carte==="k3")), 0.03, 0.003)&&/ifa : ACTIF, décalage fixe/.test(apprEtat()), JSON.stringify([q.genre, q.decalage, q.erreur, q.base]));
+    q=await decale(i=>i%60<33?0.2:-0.2);
+    verifie("± 20 % de signes mêlés : les écarts bornés ne suffisent pas à l'activer", !(q.actif&&q.genre==="decalage"), JSON.stringify([q.genre, q.erreur, q.base]));
+  }
+
   console.log("4. Le garde-fou : le modèle doit corriger l'essai rapide");
   JOURNAL=journal(30, 3, 0.1, true);
   await apprCharger();

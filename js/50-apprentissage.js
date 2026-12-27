@@ -19,7 +19,8 @@
    APPR_MIN_CARTES cartes. Partir de l'essai rapide plutôt que de rien : prédire la
    fréquence entière, mesuré sur 8 cartes de F inversé, faisait 33 % d'erreur contre 7,5 %.
 
-   LE MODÈLE. Une loi de puissance par motif, ajustée par moindres carrés amortis :
+   LE MODÈLE. Le plus simple d'abord : un décalage fixe par motif, la médiane des biais (une hélice et un
+   brin tombent 2,6 % trop haut quelle que soit la carte). Sinon une loi de puissance par motif, ajustée par moindres carrés amortis :
    ln(f0 / visée) linéaire en ln du substrat, de la zone, de la carte, et de chaque
    cote du motif ; quelques dizaines de coefficients, calculés dans la page en une
    milliseconde, sans aucun service extérieur.
@@ -384,7 +385,7 @@ function apprGPPredire(m, x){
    processus gaussien qui ne l'a pas vu, POIDS COMPRIS. Mesuré : poids choisis avec toutes les
    cartes, un biais que rien n'explique passait l'examen une fois sur quatre (20 cartes). Cinq
    groupes plutôt qu'une carte à la fois : la recherche des poids coûte, refaite cinq fois.
-   → Σ des écarts au carré. */
+   → les écarts, un par exemple. */
 const APPR_GP_GROUPES=5;
 /* `juger(caches, m)` : les exemples d'un groupe et le modèle qui ne les a pas vus ; false si un groupe ne s'ajuste pas. */
 function apprGPGroupes(ex, juger){
@@ -399,10 +400,20 @@ function apprGPGroupes(ex, juger){
   return true;
 }
 function apprGPExamen(ex){
-  let se=0;
-  return apprGPGroupes(ex, (l, m)=>l.forEach(e=>{ const d=e.b-apprGPPredire(m, e.x).b; se+=d*d; }))?se:Infinity;
+  const r=[];
+  return apprGPGroupes(ex, (l, m)=>l.forEach(e=>r.push(e.b-apprGPPredire(m, e.x).b)))?r:null;
 }
 
+/* L'écart type (%) d'une liste d'écarts, chacun compté pour `borne` au plus. */
+function apprRms(r, borne){ return 100*Math.sqrt(r.reduce((s, d)=>s+Math.min(Math.abs(d), borne)**2, 0)/r.length); }
+function apprMediane(a){ const s=a.slice().sort((x, y)=>x-y), n=s.length>>1; return s.length%2?s[n]:(s[n-1]+s[n])/2; }
+/* UN CAS ABERRANT NE DÉCIDE PAS SEUL. Au-delà de 15 % la simulation complète a trouvé une autre
+   résonance que l'essai rapide : aucune correction n'y peut rien, la retouche s'en charge. Mesuré sur la
+   fabrique du 27/12/2026 : 1 hélice sur 79, à −26 %, cachait un gain de 25 % (même verdict pour une borne
+   de 10 ou 20 %). LE DÉCALAGE FIXE SEUL y a droit : avec des dizaines de coefficients, les deux autres
+   s'activaient à tort 14 fois sur 100 sur des biais de ± 20 % tirés au hasard, contre 2 sans borne. Et il
+   ne doit pas perdre sur les écarts entiers. */
+const APPR_BORNE=0.15;
 /* Le modèle d'un motif et sa validation. → {n, cartes, f, erreur, base, actif, raison} :
    `base` est l'écart-type (en %) du biais de l'essai rapide, `erreur` celui de ce qu'il en reste
    une fois corrigé du biais prédit — le modèle prédisant chaque carte SANS l'avoir vue. Il part
@@ -417,20 +428,22 @@ function apprEntrainer(ex){
     m.raison="il faut "+APPR_MIN_LIGNES+" finalistes simulés de "+APPR_MIN_CARTES+" cartes, il y en a "+ex.length+" de "+ids.length;
     return m;
   }
-  let se=0, sb=0;
+  const sans=[], fixe=[], loi=[];
   ids.forEach(function(id){
-    const dedans=ex.filter(e=>e.carte!==id), mf=apprAjuster(dedans.map(e=>e.x), dedans.map(e=>e.b));
-    ex.filter(e=>e.carte===id).forEach(function(e){ const d=e.b-apprEvaluer(mf, e.x); se+=d*d; sb+=e.b*e.b; });
+    const dedans=ex.filter(e=>e.carte!==id), y=dedans.map(e=>e.b), mf=apprAjuster(dedans.map(e=>e.x), y), md=apprMediane(y);
+    ex.filter(e=>e.carte===id).forEach(function(e){ sans.push(e.b); fixe.push(e.b-md); loi.push(e.b-apprEvaluer(mf, e.x)); });
   });
-  m.base=100*Math.sqrt(sb/ex.length);
-  m.erreur_loi=100*Math.sqrt(se/ex.length);
   m.f=apprAjuster(ex.map(e=>e.x), ex.map(e=>e.b));
-  /* LE SECOND MODÈLE, au même examen : le meilleur des deux sert pour ce type */
-  const g=apprGP(ex.map(e=>e.x), ex.map(e=>e.b));
-  m.erreur_gp=g?100*Math.sqrt(apprGPExamen(ex)/ex.length):null;
-  if(g&&isFinite(m.erreur_gp)&&m.erreur_gp<m.erreur_loi){ m.genre="gp"; m.gp=g; m.erreur=m.erreur_gp; }
-  else{ m.genre="loi"; m.erreur=m.erreur_loi; }
-  m.actif=m.erreur<APPR_MARGE*m.base;
+  m.decalage=apprMediane(ex.map(e=>e.b));
+  /* LES TROIS MODÈLES au même examen : le meilleur de ceux qui passent sert pour ce type */
+  const g=apprGP(ex.map(e=>e.x), ex.map(e=>e.b)), gp=g&&apprGPExamen(ex);
+  m.gp=g;
+  const notes=[["decalage", fixe, APPR_BORNE], ["loi", loi, Infinity], ["gp", gp, Infinity]].filter(q=>q[1]).map(function(q){
+    const e=apprRms(q[1], q[2]), base=apprRms(sans, q[2]);
+    m["erreur_"+q[0]]=e;
+    return {genre:q[0], erreur:e, base:base, actif:e<APPR_MARGE*base&&apprRms(q[1], Infinity)<apprRms(sans, Infinity)};
+  }).sort((a, b)=>b.actif-a.actif||a.erreur/a.base-b.erreur/b.base);
+  Object.assign(m, notes[0]);
   m.raison=m.actif?"":"corrigé, il reste "+m.erreur.toFixed(1)+" % d'écart, pas 20 % de moins que l'essai rapide seul ("+m.base.toFixed(1)+" %)";
   return m;
 }
@@ -501,7 +514,7 @@ async function apprCharger(){
 }
 
 /* Le biais prédit de l'essai rapide pour ce candidat (ln f0 / visée), borné à × 1,6 comme une
-   retouche, par celui des deux modèles que l'examen a retenu ; null si le modèle du motif n'est
+   retouche, par celui des trois modèles que l'examen a retenu ; null si le modèle du motif n'est
    pas actif, si la demande `s` sort de ce qu'il a appris, ou si le processus gaussien est moins sûr de
    lui que l'essai rapide n'est dispersé. */
 function apprBiais(carte, cand, s){
@@ -513,7 +526,7 @@ function apprBiais(carte, cand, s){
     const p=apprGPPredire(m.gp, apprTraits(carte, cand, s));
     if(p.sd>m.base/100)return null;
     b=p.b;
-  }else b=apprEvaluer(m.f, apprTraits(carte, cand, s));
+  }else b=m.genre==="decalage"?m.decalage:apprEvaluer(m.f, apprTraits(carte, cand, s));
   return Math.max(-Math.log(1.6), Math.min(Math.log(1.6), b));
 }
 
@@ -552,7 +565,7 @@ function apprEtat(){
         .map(q=>", "+q[0]+" ACTIF ("+q[1].base.toFixed(1)+" → "+q[1].erreur.toFixed(1)+" dB)").join("");
   }).join(" ; ")+"."+(APPR.arretMsg?" "+APPR.arretMsg:"");
 }
-function apprGenre(m){ return m.genre==="gp"?"processus gaussien":"loi de puissance"; }
+function apprGenre(m){ return {gp:"processus gaussien", decalage:"décalage fixe"}[m.genre]||"loi de puissance"; }
 function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
 
 /* ============================================================================
