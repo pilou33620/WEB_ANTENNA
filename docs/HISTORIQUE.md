@@ -509,6 +509,11 @@ Adaptation du patch avec la nouvelle résistance de bord (`patchRbord`), creux d
 | RO4003C 1,524 mm | | | −18,7 dB | −21,4 dB (fréquence −2,0 %) |
 | RO4350B 0,762 mm | | | −25,7 dB | −31,2 dB (était −7,8) |
 
+**Le réseau 4 × 4** prenait la longueur du patch seul, correction d'encoche comprise, alors que ses patchs n'en ont pas : creux à
+2396 MHz et −8 dB à 2,45 GHz sur la maille v5. Sans elle : creux à 2433 MHz (−0,7 %), −16 dB à 2,45 GHz, 17,0 dBi de
+directivité, 30 % de rendement, faisceau à 3,3° de l'axe (0,15 dB perdu dans l'axe), arrêt au compteur de pas et non à −40 dB. Les quatre facteurs du
+22/12 sont gardés : l'adaptation (−35 dB alors) y perd. Les huit ports n'ont pas été rejoués.
+
 **La source du port** était une seule arête, un fil sans largeur : 0,5 à 0,8 nH de trop en série sur 1,5 mm de FR-4, 20 Ω de
 réactance à 5 GHz, presque rien à 868 MHz. Trouvé sur l'antenne ultra-large bande, en comparant l'impédance à un second solveur
 (éléments finis) : même résistance, réactance décalée d'une inductance constante. Elle s'étale depuis sur la largeur de la piste, sur les lignes de maille déjà posées.

@@ -181,7 +181,7 @@ const EX_IFA={
 
    Seize patchs sur un plan de masse, alimentés du centre par un répartiteur gravé : le
    réseau tel qu'on le fabrique. Aucune cote imposée, le gabarit les calcule toutes. Mesuré sur
-   openEMS : −35 dB à 2,45 GHz, 16,7 dBi de directivité, 11,6 dBi de gain (31 % de rendement : le
+   openEMS (27/12/2026) : −16 dB à 2,45 GHz, 17,0 dBi de directivité, 11,7 dBi de gain (30 % de rendement : le
    FR-4 et ses lignes mangent le reste). Le dossier de calcul pèse 2,3 Go. */
 const EX_RESEAU={
   motif:"reseau4",
@@ -197,7 +197,7 @@ const EX_RESEAU={
     const p=CON.gabaritP||{};
     const mm=function(v){ return (v==null)?"?":conLong(v,2); };
     return "Exemple posé : réseau 4 × 4 de patchs 2,45 GHz sur FR-4 1,6 mm — patchs "+
-      mm(p.L)+" × "+mm(p.W)+", répartiteur gravé, un seul port au centre. Attendu : S₁₁ sous −20 dB à 2,45 GHz, directivité vers 17 dBi. "+
+      mm(p.L)+" × "+mm(p.W)+", répartiteur gravé, un seul port au centre. Attendu : S₁₁ sous −15 dB à 2,45 GHz, directivité vers 17 dBi. "+
       "Pour orienter "+
       "le faisceau, décochez « répartiteur gravé » dans la fiche du motif : huit ports, un "+
       "par rangée, déphasés par Δφx / Δφy.";

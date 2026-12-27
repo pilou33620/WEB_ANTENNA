@@ -1354,7 +1354,8 @@ const CON_MOTIF_RESEAU4={
        la ligne qui le suit se raccourcit d'autant (0,85) ; les coudes et les jonctions, eux,
        demandent des lignes un peu plus longues.
        shortcut: une fréquence et un substrat ; ailleurs, balayez px (faisceau) puis λ/4 (S₁₁). */
-    const L=1.008*u.L;
+    /* Ces patchs n'ont pas d'encoche : `u.L` compte celle du patch seul, on la retire. */
+    const L=1.008*u.L*patchCorrLongueur(c.h,c.f,0)/patchCorrLongueur(c.h,c.f,(c.wf+2*u.g)/u.W);
     return {L:L, W:u.W, pasx:L+0.85*lg(wl)/2, pasy:1.037*lg(wl), lb:1.062*lg(wb)/4,
             wl:wl, wf:c.wf, wb:wb, marge:Math.max(6*c.h,3), repart:1, dphx:0, dphy:0};
   },

@@ -700,6 +700,8 @@ verifie("la planche montre le port, et la vignette non",
   };
   const t=g.tracer(c,q), m=g.tracer(c,Object.assign({},q,{repart:0,dphx:30,dphy:-40}));
   const patchs=t.formes.filter(x=>Math.abs(x.x2-x.x1-q.L)<1e-6&&Math.abs(x.y2-x.y1-q.W)<1e-6);
+  /* Ils etaient tailles avec la correction d'encoche du patch seul : creux a 2396 MHz pour 2450 (26/12/2026). */
+  verifie("reseau 4 x 4 : des patchs sans encoche"+nom, Math.abs(patchFestim(c,q.L/1.008,q.W)/f-1)<0.012, String(patchFestim(c,q.L/1.008,q.W)/f));
   verifie("reseau 4 x 4 : seize patchs dans la carte"+nom, patchs.length===16&&
           t.formes.every(x=>x.x1>=0&&x.y1>=0&&x.x2<=t.carte.L+1e-9&&x.y2<=t.carte.W+1e-9));
   verifie("... tout le cuivre d'un seul morceau, un seul port, au centre des deux colonnes"+nom,
