@@ -755,6 +755,19 @@ async function rechLancer(neuve){
   return rechDerouler();
 }
 
+/* UN GRAND RÉACCORD SE REVÉRIFIE AVANT LA SIMULATION COMPLÈTE : la loi « longueur × k » ne vaut que de près.
+   Mesuré sur 489 finalistes de la fabrique du 27/12/2026 : à plus de 15 % de sa visée une fois sur cinq
+   réaccordé de 15 à 30 %, une sur quinze de 5 à 15 %, une sur vingt-cinq de moins de 5 %. Un second essai rapide
+   (quelques secondes) mesure l'antenne réaccordée, et la réaccorde depuis là. `revoir` : ce qui
+   reste à faire, gardé avec l'état. Un seul : la retouche mesurée prend la suite. */
+const RECH_REVOIR=0.1;
+function rechRevu(x, fiche){
+  const q=fiche.resume, vise=x.cand.vise||(RECH.spec.f1+RECH.spec.f2)/2;
+  delete x.revoir;
+  if(fiche.erreur||!q||q.sans_resonance||!(q.f0>0))return;      // rien lu : le premier réaccord reste
+  const n=rechAccorder(x.cand, q.f0, vise);
+  if(n){ n.id=x.cand.id; x.cand=n; }
+}
 /* Les finalistes : les `plan.finalistes` meilleurs essais rapides, chacun
    réaccordé une fois. Un réaccord refusé (null : il sortirait de la zone)
    garde le candidat tel quel. */
@@ -785,7 +798,8 @@ function rechFinalistes(){
       if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec, accorder);
       if(!cand)cand=accorder(fc);
     }catch(_){}
-    return {cand:cand||x.cand, rapide:x.rapide, complet:null};
+    const loin=cand&&(q.sans_resonance||Math.abs(Math.log((cand.vise||fc)/q.f0))>RECH_REVOIR);
+    return Object.assign({cand:cand||x.cand, rapide:x.rapide, complet:null}, loin?{revoir:true}:{});
   };
   const rangs=rechClasser(e.essais.map(x=>x.rapide));
   /* LE MODÈLE DE LA COURBE, s'il a fait ses preuves : les finalistes sont ceux dont la simulation
@@ -1342,6 +1356,17 @@ async function rechDerouler(){
       }
       if(!complet&&!e.tache&&!e.essais[e.k].rapide&&typeof bayChoisir==="function")try{ bayChoisir(e, RECH.carte, RECH.spec); }catch(_){}
       const x=liste[e.k], phase=e.phase;
+      if(complet&&x.revoir){
+        /* « c03v » au journal : ce n'est pas l'essai rapide dont le finaliste c03r est parti (apprVisees, polExemples) */
+        const v=Object.assign({}, x.cand, {id:x.cand.id.replace(/r+$/, "")+"v"});
+        const f=await rechCalcul(function(){ rechPoserEssai(v, "rapide"); e.fiche=null; }, "rapide", v.adapte, v);
+        if(!f)break;
+        rechRevu(x, f);
+        e.tache=null;
+        rechEtatGarder();
+        rechAvance(true);
+        continue;
+      }
       const fiche=await rechCalcul(function(){
         rechPoserEssai(x.cand, phase);
         e.fiche=complet?{dessin:rechDessinPose()}:null;

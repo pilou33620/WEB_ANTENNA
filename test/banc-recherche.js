@@ -313,6 +313,34 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
           e.finalistes[2].complet.dessin.el[0].id===e.finalistes[2].cand.id&&e.finalistes[e.meilleur].cand.id===meilleur1);
 
   /* ----------------------------------------------------------------------- */
+  console.log("5 bis. Un grand réaccord se revérifie par un second essai rapide");
+  {
+    const cands=global.rechCandidats, accorder=global.rechAccorder, spec=Object.assign({}, RECH.spec);
+    /* 20 % trop bas ; la loi du réaccord sort de sa plage : l'antenne bouge moitié plus que prévu */
+    let depart=0.8;
+    global.rechCandidats=()=>[{id:"c01", techno:"fil", motif:"m1", nom:"Candidat c01", cotes:{L:20}, accord:"L", note:"", f0:FC*depart, profondeur:25}];
+    global.rechAccorder=(cand, f0, fcible)=>Object.assign({}, cand, {id:cand.id+"r", cotes:{L:cand.cotes.L*f0/fcible}, f0:cand.f0*Math.pow(fcible/f0, 1.5)});
+    Object.assign(RECH.spec, {essais:1, finalistes:1});
+    const liste=()=>LANCES.slice(0, 3).map(l=>l.cand.id+(l.complet?" complet":" rapide")).join();
+    raz(); await rechLancer(true);
+    let x=RECH.etat.finalistes[0];
+    verifie("réaccordé de 25 % : mesuré une seconde fois, réaccordé depuis cette mesure, PUIS simulé en entier",
+            liste()==="c01 rapide,c01v rapide,c01r complet"&&Math.abs(LANCES[2].cand.f0/FC-1)<Math.abs(LANCES[1].cand.f0/FC-1)&&x.revoir===undefined, liste());
+    depart=0.95; raz(); await rechLancer(true);
+    verifie("réaccordé de 5 % : pas de second essai", liste().startsWith("c01 rapide,c01r complet"), liste());
+    depart=0.8; raz(); surSuivi=async k=>{ if(k===2){ photo=STOCK["antenne.recherche.etat"]; return "mort"; } };
+    await rechLancer(true);
+    const suivie=JSON.parse(photo).tache;
+    COURANT={cand:LANCES[1].cand, complet:false}; STOCK["antenne.recherche.etat"]=photo;
+    RECH.etat=null; RECH.carte=null; CON.elements=[]; raz();
+    (ECOUTE.DOMContentLoaded||[]).forEach(f=>f());
+    await attendre();
+    verifie("coupée pendant le second essai : repris sans être relancé, ni pris pour la simulation complète",
+            SUIVIS[0]===suivie&&LANCES[0].complet&&LANCES[0].cand.id==="c01r"&&RECH.etat.phase==="fini", JSON.stringify([SUIVIS[0], suivie, liste()]));
+    global.rechCandidats=cands; global.rechAccorder=accorder; Object.assign(RECH.spec, spec);
+  }
+
+  /* ----------------------------------------------------------------------- */
   console.log("6. Les bords");
   raz(); QUOTA=40000;
   await rechLancer(true);

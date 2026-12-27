@@ -1961,7 +1961,8 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
 4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
    à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
    (boîtier, pile) est écarté avant d'être essayé. Les meilleurs sont réaccordés une fois (cote de
-   résonance × f₀ mesurée / f visée) puis resimulés aux réglages d'usine, champ lointain compris.
+   résonance × f₀ mesurée / f visée) — déplacé de plus de 10 %, un motif est d'abord remesuré par un
+   second essai rapide et réaccordé depuis là — puis resimulés aux réglages d'usine, champ lointain compris.
    Le retenu est le mieux noté parmi ceux qui tiennent tous les critères ; à défaut, le moins
    éloigné, et il est dit non conforme.
 5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le
