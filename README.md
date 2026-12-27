@@ -2113,7 +2113,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   mesure aussi le débit total de 2, 3 ou 4 calculs ensemble (`fils.ensemble` de `/api/openems`) et
   l'on prend le plus petit nombre à 10 % du meilleur. Une page de fabrique par simulation, chacune sa
   graine ; le journal s'écrit dans `donnees/` du dépôt, qui se
-  pousse comme le reste (`donnees/LISEZMOI.md`, avec l'état de la fabrique au 19 décembre).
+  pousse comme le reste (`donnees/LISEZMOI.md`, avec l'état de la fabrique au 27 décembre).
   Tous les paramètres de l'adresse sont optionnels : `cartes` (300 par défaut), `graine` (entier
   pour un tirage reproductible `mulberry32` — même graine, mêmes cartes —, sinon `Math.random`),
   `types` (tous ceux de `APPR_FABRIQUE` par défaut). Par l'adresse, la salve démarre sans boîte de

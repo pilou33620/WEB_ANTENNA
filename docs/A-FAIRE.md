@@ -16,8 +16,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et les longueurs de
   départ de la fente, du patch, du FPC et du LDS, qui sont des formules d'usage non recalées.
 
-- [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant ne sert
-  plus, aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
+- [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant a été vidé,
+  aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026) : ses cotes sont lues sur une photo, il

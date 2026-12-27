@@ -201,12 +201,13 @@ fn banc() {
     fs::write(&journal, format!("{}{{\"coupee\": \n", fs::read_to_string(&journal).unwrap_or_default())).unwrap();
     let relu = lire("/api/projet/journal").json();
     let livre = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/donnees/journal-simulations.jsonl")).unwrap_or_default();
+    // vide depuis le 27/12/2026 (maille changée) : la fabrique le remplit de nouveau
     let livrees = livre.lines().collect::<std::collections::HashSet<_>>().len();
     let lignes = match &relu["lignes"] { antenne_modele::Json::Liste(l) => l.clone(), _ => vec![] };
     b.verifier(
         "journal des simulations : relu pour les modeles appris, celui livre avec l'outil d'abord, celui du poste ensuite, une ligne coupee sautee",
-        (lignes.len(), lignes.last().and_then(|l| l["f0"].as_i64()), livrees > 0),
-        (livrees + 3, Some(2450000000), true),
+        (lignes.len(), lignes.last().and_then(|l| l["f0"].as_i64())),
+        (livrees + 3, Some(2450000000)),
     );
     // une ligne du poste recopiee du journal livre ne compte qu'une fois
     fs::write(&journal, format!("{}\n{}", livre.lines().next().unwrap_or(""), fs::read_to_string(&journal).unwrap_or_default())).unwrap();

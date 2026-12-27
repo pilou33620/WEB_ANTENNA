@@ -43,97 +43,23 @@ Sur un poste d'entreprise, deux choses peuvent bloquer : le téléchargement de 
 GitHub, et PowerShell (qui ouvre les pages et empêche la veille). Sans PowerShell, la fabrique
 démarre quand même : ouvrir à la main `http://localhost:8733/?salve=fabrique&cartes=300`.
 
-## Où on en est (19 décembre 2026, 13 h)
+## Où on en est (27 décembre 2026) : on repart de zéro
 
-74 cartes, 666 simulations, en 15 heures sur le Mac mini (M6, 12 cœurs). Aucun type n'est encore
-actif : il en faut 20 cartes utiles (une résonance trouvée) et 60 finalistes.
+Le journal a été vidé : ses 1 668 lignes (160 cartes, 1 508 simulations du 18 au 23 décembre) venaient d'anciennes
+versions de la maille et de la source du port, et l'outil les ignorait déjà. Un modèle apprend de combien l'essai
+rapide se trompe : les mélanger aux nouvelles lui apprendrait l'écart entre deux outils. Aucun modèle n'était actif,
+rien n'est perdu pour les recherches. L'ancien contenu reste dans l'historique git (`d574485`).
 
-| Type | Cartes essayées | Cartes utiles | Finalistes | Calcul par carte¹ | Essai rapide : biais moyen, écart-type |
-|---|---|---|---|---|---|
-| F inversé | 18 | 14 / 20 | 45 / 60 | 4,5 min | −5,2 %, 8,4 % |
-| F inversé à méandres | 11 | 9 / 20 | 25 / 60 | 5,7 min | −2,4 %, 9,4 % |
-| Monopôle | 11 | 8 / 20 | 19 / 60 | 2,5 min | −0,4 %, 8,4 % |
-| Fente | 9 | 9 / 20 | 22 / 60 | 2,8 min | −3,0 %, 9,5 % |
-| Brin | 9 | 7 / 20 | 19 / 60 | 5,1 min | +1,4 %, 5,5 % |
-| Hélice | 8 | 4 / 20 | 8 / 60 | 7,1 min | +2,6 %, 2,7 % |
-| Patch | 7 | 6 / 20 | 13 / 60 | 16,3 min | −0,8 %, 5,7 % |
+**Ce qu'il faut** : par type d'antenne, 60 finalistes simulés de 20 cartes utiles (une résonance trouvée). Au
+rendement de décembre, environ 230 cartes pour les sept types, l'hélice en demandant 60 à elle seule. À 6 ou 7 minutes par
+carte sur le Mac mini (M6, 12 cœurs), et 10 à 25 % de cellules de plus depuis : de l'ordre de 25 à 30 heures, en une ou plusieurs
+fois. Deux fabriques sur le même Mac ne vont pas plus vite qu'une ; un second PC, lui, double le rythme.
 
-¹ Temps de calcul openEMS seul, sans retouches (depuis le 19 décembre 9 h 49).
+**Avant de lancer** : mettre l'outil à jour, puis le redémarrer. C'est le moteur qui écrit la version de sa
+maille (`v: 6` depuis le 26/12/2026) : un exécutable resté ancien écrit des lignes qui n'apprennent rien. Si la page de
+suivi reste à 0 simulation alors que la fabrique tourne, c'est cela.
 
-**Ce qui reste** : environ 115 cartes, au rendement mesuré de chaque type (l'hélice ne trouve une
-résonance qu'une fois sur deux, et en demande donc 32 à elle seule) — de l'ordre de 12 à 15 heures
-de fabrique sur une machine comparable.
-
-**Examen anticipé** (les deux modèles jugés dès aujourd'hui, sans attendre les 20 cartes ; écart
-restant sur des cartes qu'ils n'ont pas vues, à comparer à l'essai rapide seul) :
-
-| Type | Essai rapide seul | Loi de puissance | Processus gaussien |
-|---|---|---|---|
-| F inversé | 8,4 % | 10,5 % | 9,1 % |
-| F inversé à méandres | 9,4 % | 7,3 % | **6,2 %** |
-| Monopôle | 8,4 % | 10,9 % | 12,7 % |
-| Fente | 9,5 % | 10,5 % | 9,6 % |
-| Brin | 5,5 % | 10,2 % | 6,6 % |
-| Hélice (4 cartes) | 2,7 % | 0,6 % | 0,5 % |
-| Patch | 5,7 % | 9,9 % | 6,6 % |
-
-Le processus gaussien fait mieux que la loi sur six types sur sept, mais seul le F inversé à
-méandres bat déjà l'essai rapide (l'hélice, sur 4 cartes, ne compte pas). Avec si peu de cartes,
-les modèles apprennent encore leurs particularités plus que la loi ; seules davantage de cartes
-diront s'ils y arrivent.
-
-**Deux fabriques sur le même Mac** : 0,50 simulation complète par minute contre 0,51 pour une
-seule (26 minutes mesurées contre 45) — les deux calculs se partagent la mémoire de la machine et
-ne vont pas plus vite ensemble. Un second PC, lui, double le rythme.
-
-**Changements de la journée** : la fabrique ne fait plus de retouches (22 minutes par carte
-avant, 6 à 7 après) et, depuis le dernier envoi, ne calcule plus le rayonnement (moins d'écriture
-sur le disque). Vérifié le 20 décembre sur le MIFA Cypress de 0,8 mm : avec ou sans calcul du
-rayonnement, le même S11 au dixième près (2,466 GHz, bande 188 MHz, −23,4 dB), en 6,7 minutes au
-lieu d'une dizaine.
-
-## Le journal repart de zéro (25 décembre 2026)
-
-La maille d'openEMS a changé : elle suit la largeur des pistes et se cale sur leurs bords. **Aucune
-ligne d'avant n'apprend plus** : chacune a été reposée, puis maillée par l'ancien et le nouveau moteur.
-Les 945 essais rapides changent tous de grille. Or un exemple est un couple (essai rapide, simulation
-complète) : il n'en reste donc aucun d'entier, et les mélanger aux nouveaux apprendrait l'écart entre deux
-outils au lieu du biais de l'essai rapide. Les lignes restent dans le fichier, pour mémoire ; l'outil les
-ignore (`v` 1 à 4 ; la maille a encore été corrigée le 26 décembre) et la page de suivi repart à zéro. Aucun modèle n'était actif : rien n'est perdu
-pour les recherches, qui font comme avant.
-
-**Avant de relancer** : mettre l'outil à jour (bouton « Mettre à jour », ou `git pull` puis redémarrer).
-C'est le moteur qui écrit la version de sa maille (`v: 5` depuis le 26/12/2026), pas la page : un exécutable
-resté ancien écrit des lignes d'une version plus basse, qui n'apprennent rien. Si la page de suivi reste à 0 simulation alors que la
-fabrique tourne, c'est cela. Un essai rapide coûte environ 10 à 25 % de cellules de plus qu'avant, une
-simulation complète autant ou un peu moins.
-
-## Journal réparé (23 décembre 2026) — avant la maille du 25 décembre
-
-Le F inversé apprenait mal parce que ses exemples étaient faux : openEMS ignore sans le dire un via
-qui passe entre les lignes du maillage, et l'antenne était simulée **sans son court-circuit**. En
-reconstruisant le maillage de chaque ligne : 45 % des essais rapides du F inversé, 87 % de ceux du
-patch, 13 % de ceux de la fente et du F inversé à méandres (et 39 des 47 simulations complètes du
-patch). Monopôle, brin et hélice n'ont pas de via : rien à refaire.
-
-Les 233 lignes fausses ont été resimulées à la même place, et 56 finalistes ont reçu un essai rapide
-à leur propre forme, qui mesure le biais directement. Les lignes contrôlées ou refaites portent
-`v: 3` ; pour ces quatre types, l'apprentissage ignore les autres. **Mettre l'outil à jour avant de
-relancer la fabrique** : une version plus ancienne écrit des lignes `v` 1 ou 2, qui ne servent pas.
-
-| Type | Exemples / cartes | Essai rapide seul : avant → après | Meilleur modèle : avant → après |
-|---|---|---|---|
-| F inversé | 72 / 25 | 15,6 → 13,0 % | 14,3 → 11,6 % |
-| F inversé à méandres | 44 / 19 | 12,3 → 9,5 % | 6,5 → 8,3 % |
-| Fente | 51 / 18 | 19,8 → 19,9 % | 21,9 → 20,5 % |
-| Patch¹ | 40 / 15 | 8,6 → 4,0 % | 10,1 → 4,6 % |
-
-¹ « Avant » mesuré sur 22 exemples seulement, le côté du pavé manquant aux autres ; il a été retrouvé
-par le nombre de cellules de chaque ligne.
-
-Aucun modèle n'est encore actif : le F inversé corrige 10 % de l'écart, il en faut 20 ; aux autres il
-manque des cartes. La fabrique continue donc de servir un type qui a ses 60 exemples mais rate
-l'examen (avant, elle le sautait).
+**Le disque ne s'use pas** : la fabrique ne calcule pas le rayonnement, une simulation écrit moins de 1 Mo.
 
 ## Antennes de référence (20 décembre 2026)
 
