@@ -145,3 +145,4 @@ target/
 .hidden
 scripts/verif_gabarits/rapport.txt
 scripts/validation_fabricants/rapport.txt
+__pycache__/
