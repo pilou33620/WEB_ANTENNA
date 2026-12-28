@@ -2083,8 +2083,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   Inactifs, la recherche fait comme avant. `APPR.sansModele` éteint les trois à la fois.
 * **Les modèles et la demande du client.** Aucun ne peut proposer une forme hors de la demande :
   technologie, largeurs de piste, écart et via du fabricant, zone, hauteur et boîtier sont vérifiés
-  sur le cuivre tracé de chaque variante. Et ce qui change la réponse de l'antenne — main, corps ou métal
-  et leur distance, sortie de la puce, boîtier, pièce métallique la plus proche (distance et taille), ligne d'excitation, en plus de la bande, de la zone et
+  sur le cuivre tracé de chaque variante. Et ce qui change la réponse de l'antenne — main, corps ou métal (sous l'antenne ou
+  arrêté avant elle) et leur distance, sortie de la puce, boîtier, pièce métallique la plus proche (distance et taille), ligne d'excitation, en plus de la bande, de la zone et
   de l'empilage — est un trait des trois modèles (`apprTraitsDemande`), écrit au journal (`client`).
   **Un modèle se tait** devant une demande que moins de 4 cartes simulées contiennent : la recherche
   fait alors comme sans lui. Ce qu'ils visent est le S11 ; rendement, gain et directivité demandés
@@ -2101,7 +2101,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   hasard — des formes toujours les mêmes n'apprendraient rien au choix des essais —, 3 finalistes, aucune retouche — le modèle n'apprend que du premier calcul
   d'un finaliste, et les retouches prenaient la moitié du temps : il faut des cartes différentes
   plus que des finalistes). Chaque carte porte aussi une **demande de client** tirée au hasard
-  (`apprDemandeHasard`) : boîtier plastique une fois sur trois (une sur six à 5 GHz), usage (main, corps, métal) 45 %, puce
+  (`apprDemandeHasard`) : boîtier plastique une fois sur trois (une sur six à 5 GHz), usage (main, corps, métal, métal arrêté avant l'antenne) 55 %, puce
   hors 50 Ω une sur quatre, pile du catalogue ou blindage métallique à 3–18 mm de la zone (dessus ou
   dessous) trois sur dix, largeur de piste imposée une antenne imprimée sur trois. Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
   servis **à tour de rôle**, ceux dont le modèle est actif sautant leur tour : une fabrique
@@ -2208,7 +2208,9 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   - **usage** : la main (bloc de tissu sous la partie tenue), le corps (dalle de tissu) ou le métal
     (plaque) sont posés sous la carte à la distance donnée, sur la carte équivalente comme sur la
     carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 %. Le tissu
-    (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché ;
+    (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché. À moins de 0,055 longueur
+    d'onde du métal (7 mm à 2,4 GHz), l'antenne y tient rarement sa bande : l'estimation le dit, avec la distance
+    qu'il faut. « L'antenne dépassant du métal » arrête la plaque au ras de la zone d'antenne ;
   - **portée** : puissance, sensibilité, gain d'en face et marge donnent le gain réalisé minimal par
     Friis en espace libre, comparé au gain simulé ;
   - **antennes voisines** : dites au rapport, non simulées — il faudrait la géométrie de l'autre

@@ -226,6 +226,13 @@ for(const b of Object.keys(ZONES)){
           ma.a[1]===0&&ma.b[1]===30&&ma.b[0]===60&&ma.client&&ma.motif&&
           u("table", "haut").length===0&&rechClientPrims({L:60, W:40, bord:"haut", zone:{x1:0, y1:30, x2:20, y2:40}}, SPEC).length===0,
           JSON.stringify([m, co, ma]));
+  const bords=["haut", "bas", "gauche", "droite"].map(b=>{ const p=u("metal_bord", b)[0]; return [].concat(p.a.slice(0, 2), p.b.slice(0, 2)).join(); });
+  verifie("antenne dépassant du métal : la plaque s'arrête au ras de la zone, du côté du bord",
+          bords.join(" ")==="-10,-10,70,30 -10,40,70,50 20,-10,70,50 -10,-10,0,50", bords.join(" "));
+  global.RECH_USAGES=global.RECH_USAGES||{metal_bord:"l'antenne dépassant du métal"};
+  const am=(ou, dist)=>rechCandidats(c, spec({client:{usage:{ignore:false, ou:ou, dist:dist}}})).avis||"";
+  verifie("métal trop près sous l'antenne : dit avant le calcul, avec la distance qu'il faut ; assez loin, ou l'antenne dépassant, rien",
+          /dépassant du métal.*au moins 7 mm/.test(am("metal", 3))&&!am("metal", 7)&&!am("metal_bord", 3)&&!am("corps", 3), am("metal", 3));
 }
 
 console.log("3. Le cahier des charges borne la liste");
