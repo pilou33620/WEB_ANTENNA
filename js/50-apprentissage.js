@@ -481,8 +481,10 @@ function apprSansDoublons(lignes){
    change les 945 essais rapides du journal d'avant, donc tous ses exemples (donnees/LISEZMOI.md).
    Et une antenne à qui il manque un via n'apprend rien : sans son court-circuit, un F inversé résonne ailleurs.
    Le même nombre que MAILLE, modele/src/modele/maillage.rs. */
-const APPR_MAILLE=6;
-function apprEntiere(l){ return l.v>=APPR_MAILLE&&!(l.vias_perdus>0); }
+const APPR_MAILLE=7;
+/* La 7 n'a déplacé que la maille des fentes (80 grilles comparées, 7 types) : les autres types gardent leurs lignes de la 6. */
+const APPR_MAILLE_AUTRES=6;
+function apprEntiere(l){ return l.v>=(l.motif==="fente"?APPR_MAILLE:APPR_MAILLE_AUTRES)&&!(l.vias_perdus>0); }
 async function apprCharger(){
   if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};

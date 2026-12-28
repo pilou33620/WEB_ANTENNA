@@ -4,9 +4,9 @@
 use super::*;
 
 /// La version de la maille, notee sur chaque ligne du journal d'apprentissage. A AUGMENTER des qu'un
-/// changement deplace les lignes d'une grille ou la source (6 : le port etale), avec `APPR_MAILLE` (js/50-apprentissage.js) : les
+/// changement deplace les lignes d'une grille ou la source (6 : le port etale ; 7 : les fentes de masse calees), avec `APPR_MAILLE` (js/50-apprentissage.js) : les
 /// simulations d'une autre maille cessent alors d'apprendre.
-pub const MAILLE: i64 = 6;
+pub const MAILLE: i64 = 7;
 
 // ==========================================================================
 // La boite d'air, la PML et le maillage
@@ -143,18 +143,23 @@ fn _prolonger(out: &mut Vec<(P, P)>, l: P, e: P) {
 /// la grille. Mesure sur un patch a fentes de 0,5 et 1 mm (2460 MHz publies) : 2540, 2281 ou 2349 MHz
 /// selon le pas ; bords cales au tiers, 2484 et 2495. ENTRE DEUX BRINS ETROITS, rien a faire : leurs
 /// aretes sont deja calees, et compter ces creux-la doublerait le calcul de chaque meandre.
-/// shortcut: les fentes d'un plan de masse et les ecarts entre deux polygones ne sont pas vus, a
-/// ajouter si une antenne a fente dans la masse s'ecarte de sa mesure.
-fn _fentes(cuivre: &[Bloc], seuil: f64) -> [Vec<(P, P)>; 2] {
+///
+/// UNE FENTE LONGUE DANS LA MASSE, PRES DE L'ANTENNE, EST L'ANTENNE. Une fente de 1 x 9,4 mm donnait
+/// 5678, 5463 puis 5193 MHz en affinant. Les epargnes de vias et les fentes lointaines restent dehors.
+/// shortcut: 3 mm de large au plus (les fentes proposees en font 0,5 a 2,8), sinon la zone de garde d'une
+/// antenne passerait pour une fente ; et les ecarts entre deux polygones ne sont pas vus.
+fn _fentes(cuivre: &[Bloc], seuil: f64, masse: bool) -> [Vec<(P, P)>; 2] {
+    const FENTE_MASSE_MAX_MM: f64 = 3.0;
     let mut out: [Vec<(P, P)>; 2] = Default::default();
     for b in cuivre {
-        for poly in b.polys.iter().filter(|p| !p.m) {
+        for poly in b.polys.iter().filter(|p| p.m == masse) {
             for (axe, fentes) in out.iter_mut().enumerate() {
                 let mut vues: Vec<(P, P)> = Vec::new();
                 for (bords, e) in _coupes(poly, axe) {
                     for q in bords.windows(4).step_by(2) {
                         let l = q[2].0 - q[1].0;
-                        if q[1].1 && q[2].1 && (AXE_LARGEUR_MIN_MM..seuil).contains(&l) && maxi(q[1].0 - q[0].0, q[3].0 - q[2].0) >= seuil {
+                        let (max, entre_cuivres) = if masse { (mini(seuil, FENTE_MASSE_MAX_MM), mini(q[1].0 - q[0].0, q[3].0 - q[2].0) > 1e-3) } else { (seuil, true) };
+                        if q[1].1 && q[2].1 && entre_cuivres && (AXE_LARGEUR_MIN_MM..max).contains(&l) && maxi(q[1].0 - q[0].0, q[3].0 - q[2].0) >= seuil {
                             _prolonger(&mut vues, (q[1].0, q[2].0), e);
                         }
                     }
@@ -162,8 +167,46 @@ fn _fentes(cuivre: &[Bloc], seuil: f64) -> [Vec<(P, P)>; 2] {
                 fentes.extend(vues.into_iter().filter(|(l, e)| {
                     let (u, w) = ((l.0 + l.1) / 2.0, (e.0 + e.1) / 2.0);
                     let (x, y) = if axe == 0 { (u, w) } else { (w, u) };
-                    e.1 - e.0 >= l.1 - l.0 && !b.polys.iter().any(|q| _dans_poly(q, x, y)) // comblee par un autre cuivre
+                    e.1 - e.0 >= (l.1 - l.0) * if masse { 3.0 } else { 1.0 } && !b.polys.iter().any(|q| _dans_poly(q, x, y)) // comblee par un autre cuivre
                 }));
+            }
+        }
+    }
+    if masse {
+        // les branches d'une fente coudee se touchent par un coin : l'une pres de l'antenne, toutes le sont
+        let proche = _pres_antenne(cuivre);
+        let mut reste: Vec<(usize, (P, P))> = std::mem::take(&mut out).into_iter().enumerate().flat_map(|(a, v)| v.into_iter().map(move |f| (a, f))).collect();
+        let boite = |(a, (l, e)): &(usize, (P, P))| if *a == 0 { (*l, *e) } else { (*e, *l) };
+        let mut prises: Vec<(P, P)> = Vec::new();
+        loop {
+            let (oui, non): (Vec<_>, Vec<_>) = reste.into_iter().partition(|f| {
+                let (x, y) = boite(f);
+                proche(x, y) || prises.iter().any(|(u, w)| x.0 <= u.1 + 0.01 && u.0 <= x.1 + 0.01 && y.0 <= w.1 + 0.01 && w.0 <= y.1 + 0.01)
+            });
+            reste = non;
+            if oui.is_empty() {
+                break;
+            }
+            for f in oui {
+                prises.push(boite(&f));
+                out[f.0].push(f.1);
+            }
+        }
+    }
+    out
+}
+
+/// Les fonds fermes de ces fentes : (position, cote du cuivre), sur l'axe de leur LONGUEUR. C'est elle
+/// qui accorde une antenne a fente : un fond tombe entre deux lignes la change d'une cellule.
+fn _fonds_fentes(cuivre: &[Bloc], fentes: &[Vec<(P, P)>; 2]) -> [Vec<(P, f64)>; 2] {
+    const JOINT_MM: f64 = 0.01;
+    let mut out: [Vec<(P, f64)>; 2] = Default::default();
+    for (axe, (l, e)) in fentes.iter().enumerate().flat_map(|(a, v)| v.iter().map(move |f| (a, f))) {
+        for (v, cote) in [(e.0, -1.0), (e.1, 1.0)] {
+            let (u, w) = ((l.0 + l.1) / 2.0, v + cote * JOINT_MM);
+            let (x, y) = if axe == 0 { (u, w) } else { (w, u) };
+            if cuivre.iter().flat_map(|b| &b.polys).any(|q| q.m && _dans_poly(q, x, y)) {
+                out[1 - axe].push(((v, cote), l.1 - l.0));
             }
         }
     }
@@ -1583,9 +1626,17 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
     let largeur = f(&det(modele)["largeur_cuivre"]);
     let facteur = ou(f(&det(modele)["facteur"]), 1.0);
     let seuil = CELLULES_PAR_PISTE * res_die / facteur;
-    let fentes = _fentes(cuivre, seuil);
-    let voulu = fentes.iter().flatten().map(|(l, _)| (l.1 - l.0) * facteur / CELLULES_PAR_FENTE)
+    let (mut fentes, masse) = (_fentes(cuivre, seuil, false), _fentes(cuivre, seuil, true));
+    let fonds = _fonds_fentes(cuivre, &masse);
+    let dans_masse = masse.iter().any(|v| !v.is_empty());
+    for (f, m) in fentes.iter_mut().zip(masse) {
+        f.extend(m);
+    }
+    let mut voulu = fentes.iter().flatten().map(|(l, _)| (l.1 - l.0) * facteur / CELLULES_PAR_FENTE)
         .fold(if largeur > 0.0 { largeur * facteur / CELLULES_PAR_PISTE } else { 0.0 }, |m, v| if m > 0.0 { mini(m, v) } else { v });
+    if dans_masse {
+        voulu = mini(voulu, 0.9 * res_die); // meme large, elle se cale : le fond seul laisserait ses bords au hasard
+    }
     poser(det(modele), "fin_voulu", voulu);
     poser(det(modele), "fin", 0.0);
     poser(det(modele), "fin_borne", false);
@@ -1605,7 +1656,9 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
 
     let mut bandes = Bandes { aretes: _aretes(cuivre, seuil), .._bandes_fines(&resolu, seuil) };
     for (axe, (zones, vues)) in [&mut bandes.x, &mut bandes.y].into_iter().zip(&fentes).enumerate() {
-        *zones = _souder(zones.iter().copied().chain(vues.iter().map(|(l, _)| *l)).collect());
+        *zones = _souder(zones.iter().copied().chain(vues.iter().map(|(l, _)| *l))
+            .chain(fonds[axe].iter().map(|((v, _), l)| (v - l / 2.0, v + l / 2.0))).collect());
+        bandes.aretes[axe].extend(fonds[axe].iter().map(|(a, _)| *a));
         // le cuivre est de l'autre cote : a gauche du bord gauche de la fente
         bandes.aretes[axe].extend(vues.iter().flat_map(|(l, _)| [(l.0, -1.0), (l.1, 1.0)]));
         bandes.aretes[axe].sort_by(|p, q| croissant(&p.0, &q.0));
@@ -1618,7 +1671,8 @@ pub(super) fn _mailler(modele: &mut Json, cuivre: &[Bloc], pieces: &[Piece], ban
 
     // L'etude de convergence compare des grilles PROPORTIONNELLES : le budget relatif, qui ferait
     // reculer l'une et pas l'autre (mesure : x 1,95 au lieu de x 1,5), n'y vaut pas.
-    let budget = if facteur == 1.0 { maxi(cout_fond, mini(CELLULES_PAS_MAX, cout_fond * AFFINAGE_COUT_MAX)) } else { CELLULES_PAS_MAX };
+    // UNE FENTE A UNE SEULE CELLULE EN TRAVERS NE VAUT RIEN (1979 MHz en essai rapide, 2196 en complet) : le triple pour elle.
+    let budget = if facteur == 1.0 { maxi(cout_fond, mini(CELLULES_PAS_MAX, cout_fond * AFFINAGE_COUT_MAX * if dans_masse { 3.0 } else { 1.0 })) } else { CELLULES_PAS_MAX };
     let mut fin = voulu;
     for _ in 0..AFFINAGE_ESSAIS {
         if fin >= res_die {
@@ -2053,11 +2107,11 @@ mod essais_axe {
     fn une_fente_a_ses_bords_cales() {
         // un carre de 20 mm, fente de 1 mm ouverte en haut, de x = 8 a 9
         let u = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (9.0, 20.0), (9.0, 5.0), (8.0, 5.0), (8.0, 20.0), (0.0, 20.0)];
-        let f = _fentes(&bloc(vec![poly(&u, false)]), 4.0);
+        let f = _fentes(&bloc(vec![poly(&u, false)]), 4.0, false);
         assert_eq!(f, [vec![((8.0, 9.0), (5.0, 20.0))], vec![]]);
-        assert!(_fentes(&bloc(vec![poly(&u, true)]), 4.0)[0].is_empty(), "la masse");
-        assert!(_fentes(&bloc(vec![poly(&u, false), rect(7.0, 0.0, 10.0, 20.0, false)]), 4.0)[0].is_empty(), "comblee");
-        assert!(_fentes(&bloc(vec![poly(&u, false)]), 12.0)[0].is_empty(), "entre deux brins deja cales");
+        assert!(_fentes(&bloc(vec![poly(&u, true)]), 4.0, false)[0].is_empty(), "la masse");
+        assert!(_fentes(&bloc(vec![poly(&u, false), rect(7.0, 0.0, 10.0, 20.0, false)]), 4.0, false)[0].is_empty(), "comblee");
+        assert!(_fentes(&bloc(vec![poly(&u, false)]), 12.0, false)[0].is_empty(), "entre deux brins deja cales");
         let doc = json_depuis_texte(r#"{"unite": "mm", "empilage": [{"nom": "T", "cuivre": true, "ep": 0.035, "seq": 1, "role": "signal"},
             {"nom": "C", "cuivre": false, "ep": 1.6, "er": 4.3, "df": 0.02, "seq": 2}, {"nom": "B", "cuivre": true, "ep": 0.035, "seq": 3, "role": "gnd"}],
             "cuivre": [{"couche": "T", "polys": [{"o": [0,0, 20,0, 20,20, 9,20, 9,5, 8,5, 8,20, 0,20]}]}, {"couche": "B", "polys": [{"o": [-5,-5, 25,-5, 25,25, -5,25]}]}],
@@ -2069,6 +2123,45 @@ mod essais_axe {
             let i = x.iter().position(|w| *w > v).unwrap();
             let (dans, dehors) = if cote > 0.0 { (x[i] - v, v - x[i - 1]) } else { (v - x[i - 1], x[i] - v) };
             assert!((dehors / dans - 2.0).abs() < 0.2, "{v} : {dans} dedans, {dehors} dehors");
+        }
+    }
+
+    /// Une antenne a fente dans la masse : ses deux bords et son fond ferme sont cales, a toute finesse
+    /// de maille ; loin de l'antenne, ou courte comme une epargne, elle ne compte pas.
+    #[test]
+    fn une_fente_dans_la_masse_est_calee_sur_ses_trois_bords() {
+        let u = [(0.0, 0.0), (20.0, 0.0), (20.0, 24.0), (6.75, 24.0), (6.75, 14.61), (5.75, 14.61), (5.75, 24.0), (0.0, 24.0)];
+        let (masse, pied) = (poly(&u, true), rect(4.1, 17.0, 8.3, 18.5, false));
+        let vue = [vec![((5.75, 6.75), (14.61, 24.0))], vec![]];
+        assert_eq!(_fentes(&bloc(vec![masse.clone(), pied]), 4.0, true)[1], vue[1]);
+        assert_eq!(_fonds_fentes(&bloc(vec![masse.clone()]), &vue), [vec![], vec![((14.61, -1.0), 1.0)]]);
+        assert!(_fentes(&bloc(vec![masse.clone(), rect(15.0, 1.0, 16.0, 2.0, false)]), 4.0, true)[0].is_empty(), "loin");
+        assert!(_fentes(&bloc(vec![poly(&[(0.0, 0.0), (20.0, 0.0), (20.0, 24.0), (6.75, 24.0), (6.75, 22.0), (5.75, 22.0), (5.75, 24.0), (0.0, 24.0)], true)]), 4.0, true)[0].is_empty(), "courte");
+        let garde = vec![(2.0, 17.4), (18.0, 17.4), (18.0, 24.0), (2.0, 24.0)];
+        let encoche = vec![(2.75, 16.9), (4.55, 16.9), (4.55, 17.4), (2.75, 17.4)];
+        let ifa = Poly { t: vec![garde, encoche], ..rect(0.0, 0.0, 20.0, 24.0, true) };
+        assert_eq!(_fentes(&bloc(vec![ifa, rect(3.0, 17.0, 4.0, 23.0, false)]), 15.0, true), [vec![], vec![]], "la zone de garde d'une antenne et son encoche");
+        // coudee, en deux trous qui se recouvrent : la branche ouverte est a 2,9 mm du pied, elle suit l'autre
+        let trou = |x0, y0, x1, y1| vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let coudee = Poly { t: vec![trou(0.2, 18.4, 0.856, 24.0), trou(0.2, 18.4, 5.622, 19.056)], ..rect(0.0, 0.0, 20.0, 24.0, true) };
+        let c = bloc(vec![coudee, rect(3.711, 16.8, 5.211, 18.0, false)]);
+        let f = _fentes(&c, 4.0, true);
+        assert_eq!(f, [vec![((0.2, 0.856), (19.056, 24.0))], vec![((18.4, 19.056), (0.856, 5.622))]]);
+        assert_eq!(_fonds_fentes(&c, &f), [vec![((5.622, 1.0), 19.056 - 18.4)], vec![]], "le seul fond ferme");
+        for f2 in [3e9, 6e9, 9e9] {
+            let doc = json_depuis_texte(&format!(r#"{{"unite": "mm", "empilage": [{{"nom": "T", "cuivre": true, "ep": 0.035, "seq": 1, "role": "signal"}},
+                {{"nom": "C", "cuivre": false, "ep": 1.2, "er": 4.3, "df": 0.02, "seq": 2}}, {{"nom": "B", "cuivre": true, "ep": 0.035, "seq": 3, "role": "gnd"}}],
+                "cuivre": [{{"couche": "T", "polys": [{{"o": [4.15,17.14, 8.35,17.14, 8.35,18.64, 4.15,18.64]}}]}},
+                           {{"couche": "B", "polys": [{{"m": true, "o": [0,0, 20,0, 20,24, 6.75,24, 6.75,14.61, 5.75,14.61, 5.75,24, 0,24]}}]}}],
+                "vias": [], "port": {{"type": "localise", "dir": "z", "x": 7.55, "y": 17.89, "w": 1.5, "l": 1.5, "R": 50, "de": "T", "a": "B"}},
+                "bande": {{"f1": 2e9, "f2": {f2}, "n": 101, "fcible": 2.5e9}}, "boite": {{}}, "maillage": {{}}, "arret": {{"energie": -30, "nmax": 20000}}, "nf2ff": {{"actif": false}}}}"#)).unwrap();
+            let m = normaliser(&doc).unwrap_or_else(|e| panic!("{}", e.message)).m;
+            for (axe, v, cote) in [("x", 5.75, -1.0), ("x", 6.75, 1.0), ("y", 14.61, -1.0)] {
+                let l = reels(&m["maillage"][axe]);
+                let i = l.iter().position(|w| *w > v).unwrap();
+                let (dans, dehors) = if cote > 0.0 { (l[i] - v, v - l[i - 1]) } else { (v - l[i - 1], l[i] - v) };
+                assert!((dehors / dans - 2.0).abs() < 0.5, "{f2} {axe} {v} : {dans} dedans, {dehors} dehors");
+            }
         }
     }
 

@@ -120,10 +120,10 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     const rust=fs.readFileSync(path.join(__dirname, "..", "modele", "src", "modele", "maillage.rs"), "utf8");
     verifie("la page et le moteur nomment la même maille", +/pub const MAILLE: i64 = (\d+);/.exec(rust)[1]===APPR_MAILLE);
     JOURNAL=[l("ifa", {v:3, id:"a"}), l("ifa", {v:APPR_MAILLE, id:"b"}), l("ifa", {v:APPR_MAILLE, id:"c", vias_perdus:1}), l("brin", {v:2, id:"d"}), l("brin", {v:APPR_MAILLE, id:"e"}),
-             {type:"carte", v:1, id:"vieille", carte:{}}];
+             {type:"carte", v:1, id:"vieille", carte:{}}, l("fente", {v:APPR_MAILLE_AUTRES, id:"f"}), l("fente", {v:APPR_MAILLE, id:"g"}), l("patch", {v:APPR_MAILLE_AUTRES, id:"h"})];
     await apprCharger();
-    verifie("n'apprennent ni une ligne d'une ancienne maille, quel que soit le type, ni une antenne à qui il manque un via",
-            APPR.lignes.map(q=>q.id).join()==="b,e", APPR.lignes.map(q=>q.id).join());
+    verifie("n'apprennent ni une ligne d'une ancienne maille, ni une antenne à qui il manque un via ; la maille 7 ne périme que les fentes",
+            APPR.lignes.map(q=>q.id).join()==="b,e,g,h", APPR.lignes.map(q=>q.id).join());
     JOURNAL=garde; await apprCharger();
   }
   console.log("3 ter bis. La page de suivi");

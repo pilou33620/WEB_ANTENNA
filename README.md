@@ -2009,9 +2009,9 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
   au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
   (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
-  Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 6` depuis le 26/12, source étalée sur la piste ; `MAILLE`,
+  Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 7` depuis le 28/12, fentes de masse calées sur leurs bords ; `MAILLE`,
   modele/src/modele/maillage.rs) : seules les lignes de la maille actuelle apprennent, tous types
-  confondus. Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
+  confondus, sauf que la 7 ne périme que les fentes, seules à avoir changé de grille (les autres gardent la 6). Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
   **L'outil lit deux journaux** : celui livré avec lui (`donnees/`, ce que la fabrique a simulé)
   et celui du poste. C'est ainsi que ce que la fabrique apprend sert en mode client, où qu'elle
   ait tourné ; les recherches du client, elles, ne s'écrivent que chez lui.
