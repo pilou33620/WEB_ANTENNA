@@ -361,6 +361,12 @@ for(const m of ["ifa", "mifa", "brin", "helice", "cms"]){
 }
 const ifa=lH.find(y=>y.motif==="ifa");
 verifie("réaccord qui sort de la zone en plan : null", rechAccorder(ifa, 6e9, 2.44e9)===null);
+/* Vu à 5,5 GHz : 4,5 mm d'empreinte dans une zone de 19,9 × 5,7 mm, et le réaccord refusé faute de profondeur. */
+{ const c5=carteAvec({x1:0, y1:0, x2:19.9, y2:5.7, h:0}, "bas"), s5=spec({f1:5.15e9, f2:5.85e9, motifs:["mifa"], technos:["pcb"]});
+  const m5=rechCandidats(c5, s5).find(x=>x.motif==="mifa"), l5m=m5&&rechAccorder(m5, 6.7e9, 5.5e9, c5, s5);
+  verifie("MIFA dont les dents remplissent la profondeur : l'empreinte s'élargit, la longueur visée est tenue",
+          !!l5m&&l5m.cotes.Lx>m5.cotes.Lx&&Math.abs(l5m.cotes.kd/m5.cotes.kd-6.7/5.5)<1e-3&&!!rechTracer(c5, l5m, s5), m5?JSON.stringify(m5.cotes):"pas de candidat");
+  verifie("… et refuse encore ce que la zone ne loge ni en profondeur ni en largeur", !!m5&&rechAccorder(m5, 5*5.5e9, 5.5e9, c5, s5)===null); }
 verifie("réaccord sans mesure : null", rechAccorder(ifa, 0, 2.44e9)===null&&rechAccorder(ifa, NaN, 2.44e9)===null);
 const c12=carteAvec(Object.assign({h:12}, ZONES.haut));
 const incline=rechCandidats(c12, spec({technos:["fil"]})).find(x=>x.motif==="brin"&&x.cotes.incl>0);

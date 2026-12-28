@@ -1295,7 +1295,17 @@ function rechAccorder(cand, f0, fcible, carte, spec){
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){
-    try{ rechTracer(carte, n, spec); }catch(_){ return null; }
+    const tient=()=>{ try{ rechTracer(carte, n, spec); return true; }catch(_){ return false; } };
+    /* Un méandre ne s'allonge que par ses dents : zone pleine en profondeur, il se refusait alors que l'empreinte
+       n'en prenait que le quart en largeur (mesuré à 5,5 GHz : 4 cartes sur 9 restées 17 à 20 % trop haut).
+       L'empreinte s'élargit donc (ou se resserre, quand il ne reste plus de dents) du moins qu'il faut ;
+       la longueur visée, kd, ne change pas : les dents rendent ce que l'empreinte prend. */
+    const Lx=n.motif==="mifa"?n.cotes.Lx:0;
+    for(let i=1; !tient(); i++){
+      if(!(Lx>0)||i>20)return null;
+      n.cotes.Lx=+(Lx*Math.pow(1.05, k>1?i:-i)).toFixed(3);
+    }
+    if(Lx&&n.cotes.Lx!==Lx)n.note+=", empreinte "+rechNb(Lx)+" → "+rechNb(n.cotes.Lx)+" mm";
   }
   return n;
 }
