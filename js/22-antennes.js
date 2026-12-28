@@ -674,7 +674,13 @@ const CON_MIFA_KD=100, CON_MIFA_DENT=0.24;
    shortcut: l'écartement des brins est ignoré ; une empreinte 1,6 fois plus longue résonne 5 % trop
    haut à 2,45 GHz, à modéliser si les retouches de la recherche ne suffisent pas.
    Le court-circuit couché garde 0,24 : RECH_KD_COUCHE est mesuré avec. */
+/* UN SEUL REPLI SE POSE AU BOUT DU BRAS : l'alimentation garde sa place sur la première moitié, donc sa résistance.
+   Ses deux brins, écartés d'un demi-bras, ne s'annulent presque plus : 0,74, à 1,8 % près sur 32 simulations
+   (5 cartes à 5,5 GHz, FR-4 de 0,2 à 1,6 mm). Avec 0,24, une retouche de 10 % déplaçait la résonance de 25 %. */
+const CON_MIFA_DENT_BOUT=0.74;
+function conMifaAuBout(p){ return Math.round(p.n)===1&&!(+p.cc>0)&&p.d<=p.Lx/2; }
 function conMifaDent(c,p){
+  if(conMifaAuBout(p))return CON_MIFA_DENT_BOUT;
   const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
   return CON_MIFA_DENT+(+p.cc>0?0:0.0445*Math.max(0,Math.log(large/p.wb)));
 }
@@ -1007,8 +1013,7 @@ const CON_MOTIF_MIFA={
        Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus
        proche — jamais sur le court-circuit lui-même. */
     let dR=p.d;
-    /* Un seul repli se pose AU BOUT du bras : l'alimentation garde alors sa place sur la première moitié. */
-    const auBout=n===1&&!(p.cc>0)&&dR<=pas/2;
+    const auBout=conMifaAuBout(p);
     if(hm>0.01&&dR<p.Lx&&!auBout){
       const i=Math.floor(dR/pas), r=dR-i*pas;
       if(r<pas/2-1e-9)dR=(i>0&&r<pas/4)?i*pas:i*pas+pas/2;
@@ -1054,7 +1059,7 @@ const CON_MOTIF_MIFA={
 
     const lignes=[
       ["Longueur électrique visée (kd × λ/4)", conLong(quart,3)],
-      ["Longueur électrique dessinée (sc + ha + Lx + 0,24 × dents)", conLong(elec,3)],
+      ["Longueur électrique dessinée (sc + ha + Lx + part des dents)", conLong(elec,3)],
       ["Développé dessiné (sc + ha + Lx + 2·n·hm)", conLong(dev,3)],
       ["Court-circuit → alimentation", conLong(dR,3)+(dR!==p.d?" (d ramené sur un montant de dent : sous une dent, le brin ne toucherait pas le bras)":"")],
       ["Décroché de masse (ed × (wf + 2·gd))",
