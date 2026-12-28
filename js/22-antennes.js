@@ -1007,7 +1007,9 @@ const CON_MOTIF_MIFA={
        Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus
        proche — jamais sur le court-circuit lui-même. */
     let dR=p.d;
-    if(hm>0.01&&dR<p.Lx){
+    /* Un seul repli se pose AU BOUT du bras : l'alimentation garde alors sa place sur la première moitié. */
+    const auBout=n===1&&!(p.cc>0)&&dR<=pas/2;
+    if(hm>0.01&&dR<p.Lx&&!auBout){
       const i=Math.floor(dR/pas), r=dR-i*pas;
       if(r<pas/2-1e-9)dR=(i>0&&r<pas/4)?i*pas:i*pas+pas/2;
     }
@@ -1024,7 +1026,9 @@ const CON_MOTIF_MIFA={
        redescend, et avance du demi-pas suivant. Développé d'une dent :
        2·hm + pas ; empreinte d'une dent : pas. */
     const pts=[[x0,cc>0?yd:ys],[x0,yb]];
-    if(hm>0.01){
+    if(hm>0.01&&auBout){
+      pts.push([x0+pas/2,yb],[x0+pas/2,yb+hm],[x0+pas,yb+hm],[x0+pas,yb]);
+    }else if(hm>0.01){
       for(let i=0;i<n;i++){
         const xg=x0+i*pas;
         pts.push([xg,yb+hm]);

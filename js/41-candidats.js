@@ -839,9 +839,10 @@ function rechJeux(motif, carte, spec, c){
        sur 22 cartes, même recentrée la MIFA n'y tenait −10 dB que 11 fois derrière un réseau, l'IFA 10 fois sur 11.
        D'abord donc un bras haut et large, qui ne garde qu'une amorce de repli (0,35 mm ; rechRegles en veut 0,3).
        Simulé en essai rapide sur deux de ces cartes, une fois centrée, avec réseau : −3,6 → −10,8 dB et −4,5 → −6,5 (IFA : −6,4 et −8,3). */
-    if(d.n===1)[[1.6, "debut"], [1.3, "debut"], [1, "debut"], [1.3, "fin"]].forEach(function([k, pos]){
-      const wb=2*d.wb, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-0.35).toFixed(3), Lx=+(conMifaQuart(c)-d.sc-ha-2*CON_MIFA_DENT*0.35).toFixed(3);
-      jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
+    if(d.n===1)[["long", 0.9, "debut"], ["haut", 1.6, "debut"], ["haut", 1.3, "debut"], ["long", 0.9, "fin"], ["haut", 1.3, "fin"]].forEach(function([forme, k, pos]){
+      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?0.8:0.35)).toFixed(3);
+      const Lx=+(long?Math.min(Q*0.83, Lmax):Q-d.sc-ha-2*CON_MIFA_DENT*0.35).toFixed(3);
+      jeu(Object.assign({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, kd:CON_MIFA_KD*(long?1.2:1), Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, long?{d:+(Lx*0.45).toFixed(3)}:{}), pos,
           "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
     });
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],

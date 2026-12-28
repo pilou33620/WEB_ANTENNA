@@ -523,6 +523,12 @@ const tK=CON_MOTIF_MIFA.tracer(cx,Object.assign({},pMifa,{kd:140}));
 verifie("kd = 140 % allonge la longueur electrique de 40 % a empreinte fixe",
         Math.abs(elecMifa(tK,pMifa)-1.4*quartMifa)<0.01&&tK.carte.L===tMifa.carte.L,
         elecMifa(tK,pMifa).toFixed(4)+" pour "+(1.4*quartMifa).toFixed(4)+" mm");
+/* un seul repli : au bout du bras, donc l'alimentation reste ou on la demande et touche le bras */
+{ const p1=Object.assign({},pMifa,{n:1, Lx:pMifa.Lx*0.8, d:pMifa.Lx*0.3}), t1=CON_MOTIF_MIFA.tracer(cx,p1), t2=CON_MOTIF_MIFA.tracer(cx,Object.assign({},p1,{d:pMifa.Lx*0.6}));
+  const bras=t1.formes.find(f=>f.pts&&f.pts.length>4).pts;
+  verifie("MIFA a un repli : repli au bout du bras, alimentation non deplacee, sur la premiere moitie du bras comme sur la seconde",
+          Math.abs(t1.port.x-p1.marge-p1.d)<1e-9&&Math.abs(bras[2][0]-p1.marge-p1.Lx/2)<1e-9&&Math.abs(bras[2][1]-bras[1][1])<1e-9&&Math.abs(t2.port.x-p1.marge-pMifa.Lx*0.6)<1e-9,
+          JSON.stringify([t1.port.x, t2.port.x, bras])); }
 verifie("le MIFA a un decroche de masse sous l'alimentation",
         tMifa.formes.some(f=>f.cu==="bas"&&f.trou&&f.type==="rect"));
 verifie("le port du MIFA est au fond du decroche",
