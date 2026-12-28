@@ -792,6 +792,12 @@ function rechJeux(motif, carte, spec, c){
   const larges=RECH_PROPRES[motif]?[]:conGabarit(motif).champs.filter(ch=>ch.piste&&!ch.z50).map(ch=>ch.id);
   const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
   const lp=w=>+Math.min(pmax>0?pmax:Infinity, Math.max(pmin, w)).toFixed(3);
+  /* UN F INVERSÉ (droit ou à méandres) SE POUSSE VERS LE CÔTÉ LIBRE de la zone, loin de la masse voisine. Journal du
+     28/12/2026 : zone au coin de la carte, bon creux sur 100 % des MIFA à 2,4 GHz et sous 2 GHz ainsi, contre 63 et 48 %
+     à l'autre bout ; à 5,5 GHz, 0 sur 37. En encoche, au bout 0 %. Resimulé à 5,5 GHz, avec réseau : −5 → −21 dB et
+     −8 → −14 en MIFA, −5,7 → −10,6 en IFA ; retourner l'antenne n'y change presque rien. */
+  const [avant, apres]=motif==="ifa"||motif==="mifa"?rechMasseCotes(carte, spec):[];
+  const placer=pos=>!avant&&!apres?pos:pos==="fin"?"centre":pos==="debut"&&!apres?"fin":pos;
   const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
@@ -799,7 +805,7 @@ function rechJeux(motif, carte, spec, c){
       q[k]=lp(q[k]);
       if(note.indexOf("piste imposée")<0)note+=" — piste imposée à "+rechNb(q[k])+" mm";
     });
-    const j={cotes:q, place:sens?{pos:pos, sens:sens}:{pos:pos}, note:note};
+    const p=placer(pos), j={cotes:q, place:sens?{pos:p, sens:sens}:{pos:p}, note:note.replace(ou[pos], ou[p])};
     if(fin)j.fin=true;
     out.push(j);
   };
@@ -840,15 +846,15 @@ function rechJeux(motif, carte, spec, c){
        D'abord donc un bras LONG et bas, puis un bras HAUT qui ne garde qu'une amorce de repli (0,35 mm ; rechRegles
        en veut 0,3), au départ du bras puisque l'alimentation est après lui (`d` au-delà du demi-bras, cf. conMifaAuBout) :
        au bout, il tombait de 51 à 30 ohms sur un FR-4 de 0,2 mm. La résonance monte avec cet écart, d'où kd.
-       Simulé en complet, après retouches, sur 5 des cartes ratées (nu / avec réseau, en dB) : −13,5/−13, −12,7/−13,1,
-       −7,3/−6,5, −6,3/−5,8 avec le bras long ; −6,9/−14,3 avec le haut sur 0,2 mm. L'ancienne forme : −3 à −7,6. */
+       Simulé en complet sur 5 des cartes ratées, réseau compris : bras long −21,8, −11,2, −13,8, −13,1 et −5,8 dB (encoche), bras
+       haut −16,7 en essai rapide sur FR-4 de 0,2 mm. L'ancienne forme y restait entre −3 et −9. */
     if(d.n===1)[["long", 0.9, "debut"], ["haut", 1.6, "debut"], ["haut", 1.3, "debut"], ["long", 0.9, "fin"], ["haut", 1.3, "fin"]].forEach(function([forme, k, pos]){
-      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.25, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.35)).toFixed(3);
+      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.4, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.65)).toFixed(3);
       const Lx=+Math.min(long?Q*0.83:Q*kd-d.sc-ha-2*CON_MIFA_DENT*0.35, Lmax).toFixed(3);
       jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, d:+(Lx*(long?0.45:0.55)).toFixed(3), kd:CON_MIFA_KD*kd, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
           "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
     });
-    [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
+    [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "debut"],
      [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"]].forEach(function(v){
       const ha=+(d.ha*v[2]).toFixed(3);
       jeu({Lx:v[0], n:v[1], ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
@@ -993,11 +999,14 @@ function rechJeux(motif, carte, spec, c){
 /* LA ZONE EST-ELLE UNE ENCOCHE : de la masse des deux côtés, à 0,03 longueur d'onde d'elle ? Simulé (fabrique des
    27 et 28/12/2026, réseau d'adaptation compris, loin du métal) : le monopôle y tient −10 dB sur 5 cartes sur 16,
    contre 28 sur 29 quand un côté est libre ; le centrer n'y change rien. Quatre de ces cartes ratées resimulées : le
-   F inversé (droit ou à méandres) y rate aussi, la fente y tient −12 à −30 dB, sur les quatre.
+   F inversé (droit ou à méandres) y rate aussi, la fente y tient −12 à −30 dB, sur les quatre. À 5,5 GHz le MIFA
+   n'y tenait que 2 fois sur 8 ; une de ces cartes, resimulée : −5,8 dB en MIFA, −11,1 en fente, réseau compris.
    shortcut: un point sondé de chaque côté, à mi-profondeur ; en sonder plusieurs si une masse ajourée trompe. */
-function rechEncoche(carte, spec){
+function rechEncoche(carte, spec){ return rechMasseCotes(carte, spec).every(Boolean); }
+/* [avant, après] : y a-t-il de la masse de ce côté de la zone, le long du bord ? */
+function rechMasseCotes(carte, spec){
   const R=rechRepere(carte), e=0.03*2*CON_C0/(spec.f1+spec.f2);
-  return [-e, R.a+e].every(function(u){
+  return [-e, R.a+e].map(function(u){
     const [x, y]=R.pt(u, R.p/2);
     return x>=0&&x<=carte.L&&y>=0&&y<=carte.W&&rechSurMasse(carte, x, y);
   });
@@ -1051,8 +1060,8 @@ function rechCandidats(carte, spec){
     });
     const file=[];
     for(let i=0; parMotif.some(l=>i<l.length); i++)parMotif.forEach(l=>{ if(i<l.length)file.push(l[i]); });
-    if(encoche&&technos.indexOf("fente")<0&&file.some(c=>c.motif==="monopole"))
-      avis="Zone profonde entourée de masse des deux côtés : une antenne imprimée y tient rarement la bande. Cochez aussi "+
+    if(encoche&&technos.indexOf("fente")<0&&file.some(c=>c.motif==="monopole"||c.motif==="mifa"&&spec.f1>4e9))
+      avis="Zone entourée de masse des deux côtés : une antenne imprimée y tient rarement la bande. Cochez aussi "+
            "« Fente dans le plan de masse », qui y réussit, ou placez la zone dans un coin de la carte.";
     return file;
   });
@@ -1307,7 +1316,7 @@ function rechMotifSeul(carte, cand, spec){
    Sa cote de résonance × f0/f_cible : mesuré trop haut, on l'allonge. `carte`
    et `spec` sont ceux de la recherche en cours quand ils ne sont pas donnés.
    ========================================================================== */
-function rechAccorder(cand, f0, fcible, carte, spec){
+function rechAccorder(cand, f0, fcible, carte, spec, moitie){
   const k=f0/fcible;
   if(!(k>0)||!isFinite(k)||!cand)return null;
   carte=carte||(typeof RECH!=="undefined"?RECH.carte:null);
@@ -1330,11 +1339,13 @@ function rechAccorder(cand, f0, fcible, carte, spec){
     /* Un méandre ne s'allonge que par ses dents : zone pleine en profondeur, il se refusait alors que l'empreinte
        n'en prenait que le quart en largeur (mesuré à 5,5 GHz : 4 cartes sur 9 restées 17 à 20 % trop haut).
        L'empreinte s'élargit donc (ou se resserre, quand il ne reste plus de dents) du moins qu'il faut ;
-       la longueur visée, kd, ne change pas : les dents rendent ce que l'empreinte prend. */
+       la longueur visée, kd, ne change pas : les dents rendent ce que l'empreinte prend. Par pas de 1 % : à 5 %, on
+       sautait par-dessus la seule empreinte possible dans une zone de 5 mm, et la retouche se refusait. */
     const Lx=n.motif==="mifa"?n.cotes.Lx:0;
     for(let i=1; !tient(); i++){
-      if(!(Lx>0)||i>20)return null;
-      const e=Math.pow(1.05, k>1?i:-i);
+      if(!(Lx>0)||moitie&&i>100)return null;
+      if(i>100)return rechAccorder(cand, fcible*(1+k)/2, fcible, carte, spec, true);       // la zone ne loge pas tout : la moitié du chemin
+      const e=Math.pow(1.01, k>1?i:-i);
       n.cotes.Lx=+(Lx*e).toFixed(3);
       if(n.cotes.n===1)n.cotes.d=+(cand.cotes.d*e).toFixed(3);       // le repli reste du même côté de l'alimentation
     }

@@ -369,10 +369,15 @@ verifie("réaccord qui sort de la zone en plan : null", rechAccorder(ifa, 6e9, 2
   /* sur un substrat épais, une seule forme y était proposée : deux replis tassés sur 4,6 mm */
   const f5=rechCandidats(c5, Object.assign({}, s5, {essais:99}));
   verifie("MIFA vers 5 GHz : un bras long, un bras haut (tous deux larges, à un repli), puis l'ancienne forme",
-          f5.length>=4&&[f5[0], f5[1]].every(x=>x.cotes.n===1&&x.cotes.wb>1)&&f5[0].cotes.Lx>f5[1].cotes.Lx&&f5[1].cotes.ha>1.5*f5[0].cotes.ha&&f5.some(x=>x.cotes.n===2),
+          f5.length>=4&&[f5[0], f5[1]].every(x=>x.cotes.n===1&&x.cotes.wb>1)&&f5[1].cotes.ha>1.5*f5[0].cotes.ha&&f5.some(x=>x.cotes.n===2),
           JSON.stringify(f5.map(x=>[x.cotes.Lx, x.cotes.n, x.cotes.ha])));
   verifie("… repli au bout du bras long, au départ du bras haut, et une retouche ne le change pas de côté",
           f5.slice(0, 2).every((x, i)=>{ const y=rechAccorder(x, 6.6e9, 5.5e9, c5, s5); return conMifaAuBout(x.cotes)===!i&&!!y&&conMifaAuBout(y.cotes)===!i; }));
+  { const c50=carteAvec({x1:0, y1:0, x2:19.9, y2:5, h:0}, "bas"), l=rechCandidats(c50, Object.assign({}, s5, {essais:99})).filter(x=>x.cotes.n===1);
+    verifie("… et chacune se retouche dans une zone de 5 mm, de −15 à +25 %", l.length>=2&&l.every(x=>[4.7e9, 5.2e9, 6e9, 6.9e9].every(f=>rechAccorder(x, f, 5.5e9, c50, s5))),
+            JSON.stringify(l.map(x=>[x.cotes.Lx, x.cotes.ha].concat([4.7e9, 5.2e9, 6e9, 6.9e9].map(f=>!!rechAccorder(x, f, 5.5e9, c50, s5)))))); }
+  { const c50=carteAvec({x1:0, y1:0, x2:15, y2:5, h:0}, "bas"), x=rechCandidats(c50, s5)[0], y=rechAccorder(x, 1.6*5.5e9, 5.5e9, c50, s5);
+    verifie("… la zone ne loge pas toute la retouche : la moitié du chemin plutôt que rien", !!y&&Math.abs(y.cotes.kd/x.cotes.kd-1.3)<1e-3, y&&y.cotes.kd/x.cotes.kd); }
   verifie("MIFA à 2,4 GHz : formes inchangées, deux replis au moins", rechCandidats(carteAvec(ZONES.haut), spec({motifs:["mifa"], technos:["pcb"], essais:99})).every(x=>x.cotes.n>=2));
   verifie("… et refuse encore ce que la zone ne loge ni en profondeur ni en largeur", !!m5&&rechAccorder(m5, 5*5.5e9, 5.5e9, c5, s5)===null); }
 verifie("réaccord sans mesure : null", rechAccorder(ifa, 0, 2.44e9)===null&&rechAccorder(ifa, NaN, 2.44e9)===null);
@@ -428,11 +433,19 @@ for(const b of Object.keys(ZONES)){
 const cM=carteAvec(Object.assign({h:20}, ZONES.haut));
 const mono=rechCandidats(carteAvec({x1:5, y1:10, x2:55, y2:40}), spec({technos:["pcb"]})).find(x=>x.motif==="monopole");
 verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
+/* un F inversé se pousse vers le côté libre de la zone, quel que soit le bord ; il ne se colle pas à la masse d'une encoche */
+{ const p=(z, m)=>rechCandidats(carteAvec(Object.assign({h:0}, z)), spec({motifs:[m], technos:["pcb"], essais:99})).map(x=>x.place.pos);
+  const droite={x1:30, y1:30, x2:60, y2:40}, gauche={x1:0, y1:30, x2:30, y2:40}, encoche={x1:15, y1:30, x2:45, y2:40}, large={x1:0, y1:30, x2:60, y2:40};
+  const c=rechCandidats(carteAvec(Object.assign({h:0}, droite)), spec({motifs:["mifa"], technos:["pcb"]}))[0];
+  verifie("F inversés : au coin libre d'abord, jamais au bout d'une encoche", ["ifa", "mifa"].every(m=>p(droite, m)[0]==="fin"&&p(gauche, m)[0]==="debut"&&p(large, m)[0]==="debut"&&p(encoche, m)[0]==="debut"&&!p(encoche, m).includes("fin")&&!p(droite, m).includes("debut")&&!p(gauche, m).includes("fin"))&&/en bout de zone/.test(c.note),
+          JSON.stringify([droite, gauche, encoche, large].map(z=>["ifa", "mifa"].map(m=>p(z, m).join())))+c.note); }
 /* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est conseillée, l'ordre des essais ne change pas */
 { const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
   const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];
   const e=l(enc), c=l(coin);
   verifie("encoche profonde : la fente est conseillée, les candidats restent les mêmes", /Fente dans le plan de masse/.test(e.avis)&&e.map(x=>x.motif).join()===c.map(x=>x.motif).join(), e.avis);
+  const m5=z=>l(z, null, {f1:5.15e9, f2:5.85e9, motifs:["mifa"]}).avis;
+  verifie("encoche à 5 GHz : la fente est conseillée aussi pour un MIFA seul", /Fente dans le plan de masse/.test(m5({x1:20, y1:35, x2:35, y2:40}))&&!m5({x1:45, y1:35, x2:60, y2:40}));
   verifie("zone en coin, sans masse réelle d'un côté, fente déjà cochée, ou trop peu profonde pour un monopôle : rien à dire",
           !c.avis&&!l(enc, retrait).avis&&!l(enc, null, {technos:["pcb", "fente"]}).avis&&!l({x1:12, y1:30, x2:48, y2:40}).avis); }
 let refusPose="";

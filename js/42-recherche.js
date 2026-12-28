@@ -128,7 +128,7 @@ function rechPireS11(r, f1, f2){
      b > 0 : C = b/ω       b < 0 : L = −1/(ω·b)
    Puis le réseau est appliqué à TOUTE la courbe, ses éléments variant avec f
    (une inductance en f/fc, une capacité en fc/f), et l'on garde la solution au
-   meilleur pire S11 sur [f1,f2].
+   meilleur pire S11 sur [f1,f2], après avoir ajusté x et b pour lui tant qu'il est au-dessus de −20 dB.
 
    R0 n'est pas dans le résultat (depouillement.rs ne rend que z_re/z_im et
    s11_re/s11_im) : il en est RETIRÉ, Zref = Z·(1−S)/(1+S) au point de la grille
@@ -161,8 +161,7 @@ function rechAdapter(r, f1, f2){
   if(R<=R0)[1, -1].forEach(s=>sols.push({serie:true, x:s*Math.sqrt(R*(R0-R))-X, b:s*Math.sqrt((R0-R)/R)/R0}));
   if(G<=G0)[1, -1].forEach(s=>sols.push({serie:false, b:s*Math.sqrt(G*(G0-G))-B, x:s*R0*Math.sqrt((G0-G)/G)}));
   const inv=(a, b)=>{ const m=a*a+b*b; return [a/m, -b/m]; };
-  let mieux=null;
-  sols.forEach(function(q){
+  const juger=function(q){
     const s11=f.map(function(fk, k){
       const u=fk/fc, x=q.x>0?q.x*u:q.x/u, b=q.b>0?q.b*u:q.b/u;
       let z;
@@ -171,8 +170,23 @@ function rechAdapter(r, f1, f2){
       const g=Math.hypot(z[0]-R0, z[1])/Math.hypot(z[0]+R0, z[1]);
       return isFinite(g)?Math.max(-120, 20*Math.log10(g)):0;       // un point illisible ne flatte pas
     });
-    const pire=rechPireS11({f:f, s11_db:s11}, f1, f2);
-    if(pire!=null&&(!mieux||pire<mieux.pire))mieux={q:q, s11:s11, pire:pire};
+    return {q:q, s11:s11, pire:rechPireS11({f:f, s11_db:s11}, f1, f2)};
+  };
+  /* PUIS RÉGLÉ SUR TOUTE LA BANDE, pas à pas depuis chaque solution : un accord parfait au centre se paie aux bords.
+     Sur les 354 cartes du journal du 28/12/2026 (hors patchs), 283 tiennent −10 dB ainsi contre 264, à composants égaux. */
+  let mieux=null;
+  sols.forEach(function(q0){
+    let m=juger(q0);
+    if(m.pire==null)return;
+    for(let pas=0.32; m.pire>-20&&pas>0.005; pas/=2)
+      for(let bouge=true; bouge;){
+        bouge=false;
+        [[1,0], [-1,0], [0,1], [0,-1], [1,1], [-1,-1], [1,-1], [-1,1]].forEach(function([i, j]){
+          const n=juger(Object.assign({}, m.q, {x:m.q.x+i*pas*R0, b:m.q.b+j*pas*G0}));
+          if(n.pire<m.pire-0.01){ m=n; bouge=true; }
+        });
+      }
+    if(!mieux||m.pire<mieux.pire)mieux=m;
   });
   if(!mieux)return null;
   const w=2*Math.PI*fc, q=mieux.q;

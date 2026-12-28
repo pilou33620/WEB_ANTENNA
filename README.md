@@ -1960,7 +1960,7 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    comptées : on ne sait pas d'avance quels finalistes en auront besoin.
 4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
    à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
-   (boîtier, pile) est écarté avant d'être essayé. Dans une zone profonde
+   (boîtier, pile) est écarté avant d'être essayé. Dans une zone
    entourée de masse des deux côtés, où une antenne imprimée tient rarement la bande, « Chiffrer » conseille la fente. Les meilleurs sont réaccordés une fois (cote de
    résonance × f₀ mesurée / f visée) — déplacé de plus de 10 %, un motif est d'abord remesuré par un
    second essai rapide et réaccordé depuis là ; une MIFA dont les replis remplissent la profondeur s'élargit —

@@ -520,6 +520,12 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   a=rechAdapter(charge(30,10,75),SPEC.f1,SPEC.f2);
   verifie("port à 75 Ω : la référence est lue dans le résultat, l'adaptation se fait sur 75 Ω", proche(a.reseau.z0,75,1e-9)&&
           s11Avec(a.reseau.elements,30,10,75)<-40&&s11Avec(a.reseau.elements,30,10,50)>-20, a.reseau.z0);
+  /* antenne qui ne tient pas la bande : 20 Ω et une réactance qui file avec la fréquence */
+  { const f=[], zr=[], zi=[], re=[], im=[], db=[], fc=(SPEC.f1+SPEC.f2)/2, B=SPEC.f2-SPEC.f1;
+    for(let i=0;i<=80;i++){ const x=SPEC.f1-B/2+i*B/40, X=30*(x-fc)/(B/2), d=70*70+X*X, a=((20-50)*70+X*X)/d, b=(X*70-X*(20-50))/d; f.push(x); zr.push(20); zi.push(X); re.push(a); im.push(b); db.push(10*Math.log10(a*a+b*b)); }
+    const w=rechAdapter({f:f, z_re:zr, z_im:zi, s11_re:re, s11_im:im, s11_db:db}, SPEC.f1, SPEC.f2), s=w.s11_db, k=x=>f.reduce((m, v, i)=>Math.abs(v-x)<Math.abs(f[m]-x)?i:m, 0);
+    /* accord exact au centre : 20 + jX devient 50 Ω, |Γ| = 30/√(40²+30²) au bord, −4,4 dB */
+    verifie("réseau réglé sur toute la bande, non au centre : le pire S11 y gagne, le centre y perd", w.s11_pire_db<-5.2&&s[k(fc)]>-30&&w.reseau.elements.length===2, w.s11_pire_db+" / "+s[k(fc)]); }
   verifie("sans S11 complexe dans le résultat : 50 Ω par défaut", rechAdapter(charge(30,10,75,true),SPEC.f1,SPEC.f2).reseau.z0===50);
   verifie("sans impédance, R ≤ 0 ou bande non couverte : null", rechAdapter(r1,SPEC.f1,SPEC.f2)===null&&rechAdapter(null,1,2)===null&&
           rechAdapter(charge(0,10,50),SPEC.f1,SPEC.f2)===null&&rechAdapter(charge(20,0,50),1.0e9,2.4e9)===null);
