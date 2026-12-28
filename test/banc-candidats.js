@@ -366,6 +366,11 @@ verifie("réaccord qui sort de la zone en plan : null", rechAccorder(ifa, 6e9, 2
   const m5=rechCandidats(c5, s5).find(x=>x.motif==="mifa"), l5m=m5&&rechAccorder(m5, 6.7e9, 5.5e9, c5, s5);
   verifie("MIFA dont les dents remplissent la profondeur : l'empreinte s'élargit, la longueur visée est tenue",
           !!l5m&&l5m.cotes.Lx>m5.cotes.Lx&&Math.abs(l5m.cotes.kd/m5.cotes.kd-6.7/5.5)<1e-3&&!!rechTracer(c5, l5m, s5), m5?JSON.stringify(m5.cotes):"pas de candidat");
+  /* sur un substrat épais, une seule forme y était proposée : deux replis tassés sur 4,6 mm */
+  const f5=rechCandidats(c5, Object.assign({}, s5, {essais:99}));
+  verifie("MIFA vers 5 GHz : d'abord des bras hauts et larges à un repli, puis les anciennes formes",
+          f5.length>=4&&f5[0].cotes.n===1&&f5[0].cotes.ha>3&&f5[0].cotes.wb>1&&f5.some(x=>x.cotes.n===2), JSON.stringify(f5.map(x=>[x.cotes.Lx, x.cotes.n, x.cotes.ha])));
+  verifie("MIFA à 2,4 GHz : formes inchangées, deux replis au moins", rechCandidats(carteAvec(ZONES.haut), spec({motifs:["mifa"], technos:["pcb"], essais:99})).every(x=>x.cotes.n>=2));
   verifie("… et refuse encore ce que la zone ne loge ni en profondeur ni en largeur", !!m5&&rechAccorder(m5, 5*5.5e9, 5.5e9, c5, s5)===null); }
 verifie("réaccord sans mesure : null", rechAccorder(ifa, 0, 2.44e9)===null&&rechAccorder(ifa, NaN, 2.44e9)===null);
 const c12=carteAvec(Object.assign({h:12}, ZONES.haut));
@@ -420,17 +425,13 @@ for(const b of Object.keys(ZONES)){
 const cM=carteAvec(Object.assign({h:20}, ZONES.haut));
 const mono=rechCandidats(carteAvec({x1:5, y1:10, x2:55, y2:40}), spec({technos:["pcb"]})).find(x=>x.motif==="monopole");
 verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
-/* UNE ENCOCHE (de la masse des deux côtés de la zone) : le monopôle y rate, il passe après les F inversés */
-{ const sE=spec({technos:["pcb"], essais:99}), l=(z, m)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), sE);
-  const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, rangs=q=>q.map(x=>x.motif==="monopole"?1:0).join("");
-  const e=l(enc), c=l(coin), nu=l(enc, [{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}]);
-  verifie("encoche : tous les monopôles après tous les F inversés, aucun de perdu, et c'est dit",
-          /^0+1+$/.test(rangs(e))&&rangs(e).length===rangs(c).length&&/après les F inversés/.test(e.avis), rangs(e)+" "+rangs(c)+" "+e.avis);
-  verifie("zone en coin, ou sans masse réelle d'un côté : motifs alternés comme avant, rien à dire",
-          /10+1/.test(rangs(c))&&/10+1/.test(rangs(nu))&&!c.avis&&!nu.avis, rangs(c)+" "+rangs(nu));
-  const seul=rechCandidats(carteAvec(Object.assign({h:0}, enc)), spec({technos:["pcb"], motifs:["monopole"]}));
-  verifie("encoche, monopôle seul demandé : proposé quand même, et l'avis le dit", seul.length>0&&/seule antenne imprimée/.test(seul.avis), seul.avis);
-  verifie("encoche sans monopôle parmi les candidats : rien à dire", !rechCandidats(carteAvec(Object.assign({h:0}, enc)), spec({technos:["pcb"], motifs:["ifa"]})).avis); }
+/* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est conseillée, l'ordre des essais ne change pas */
+{ const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
+  const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];
+  const e=l(enc), c=l(coin);
+  verifie("encoche profonde : la fente est conseillée, les candidats restent les mêmes", /Fente dans le plan de masse/.test(e.avis)&&e.map(x=>x.motif).join()===c.map(x=>x.motif).join(), e.avis);
+  verifie("zone en coin, sans masse réelle d'un côté, fente déjà cochée, ou trop peu profonde pour un monopôle : rien à dire",
+          !c.avis&&!l(enc, retrait).avis&&!l(enc, null, {technos:["pcb", "fente"]}).avis&&!l({x1:12, y1:30, x2:48, y2:40}).avis); }
 let refusPose="";
 try{ rechPoser(cM, Object.assign({}, mono, {cotes:Object.assign({}, mono.cotes, {Lm:200})}), SPEC); }catch(e){ refusPose=e.message; }
 verifie("poser un candidat qui déborde lève une Error lisible", /profondeur/.test(refusPose), refusPose);

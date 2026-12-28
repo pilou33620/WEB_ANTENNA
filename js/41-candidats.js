@@ -835,6 +835,15 @@ function rechJeux(motif, carte, spec, c){
     const Lmax=R.a-2*RECH_JEU-d.wb-0.01, Lx0=+Math.min(d.Lx, Lmax).toFixed(3);
     const quart=CON_C0/(4*f*Math.sqrt(c.eeffAir));
     const Lx1=+Math.min(quart*0.55, Lmax).toFixed(3);
+    /* VERS 5 GHz (le gabarit y rend un seul repli : la piste est à son plancher), DEUX REPLIS SONT TROP TASSÉS : mesuré
+       sur 22 cartes, même recentrée la MIFA n'y tenait −10 dB que 11 fois derrière un réseau, l'IFA 10 fois sur 11.
+       D'abord donc un bras haut et large, qui ne garde qu'une amorce de repli (0,35 mm ; rechRegles en veut 0,3).
+       Simulé en essai rapide sur deux de ces cartes, une fois centrée, avec réseau : −3,6 → −10,8 dB et −4,5 → −6,5 (IFA : −6,4 et −8,3). */
+    if(d.n===1)[[1.6, "debut"], [1.3, "debut"], [1, "debut"], [1.3, "fin"]].forEach(function([k, pos]){
+      const wb=2*d.wb, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-0.35).toFixed(3), Lx=+(conMifaQuart(c)-d.sc-ha-2*CON_MIFA_DENT*0.35).toFixed(3);
+      jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
+          "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
+    });
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
      [Lx0, 4, 0.7, "centre"], [Lx1, 4, 0.5, "debut"]].forEach(function(v){
       const ha=+(d.ha*v[2]).toFixed(3);
@@ -979,7 +988,8 @@ function rechJeux(motif, carte, spec, c){
 
 /* LA ZONE EST-ELLE UNE ENCOCHE : de la masse des deux côtés, à 0,03 longueur d'onde d'elle ? Simulé (fabrique des
    27 et 28/12/2026, réseau d'adaptation compris, loin du métal) : le monopôle y tient −10 dB sur 5 cartes sur 16,
-   contre 28 sur 29 quand un côté est libre ; le centrer n'y change rien. Le F inversé y tient 9 fois sur 9.
+   contre 28 sur 29 quand un côté est libre ; le centrer n'y change rien. Quatre de ces cartes ratées resimulées : le
+   F inversé (droit ou à méandres) y rate aussi, la fente y tient −12 à −30 dB, sur les quatre.
    shortcut: un point sondé de chaque côté, à mi-profondeur ; en sonder plusieurs si une masse ajourée trompe. */
 function rechEncoche(carte, spec){
   const R=rechRepere(carte), e=0.03*2*CON_C0/(spec.f1+spec.f2);
@@ -1037,12 +1047,9 @@ function rechCandidats(carte, spec){
     });
     const file=[];
     for(let i=0; parMotif.some(l=>i<l.length); i++)parMotif.forEach(l=>{ if(i<l.length)file.push(l[i]); });
-    if(encoche&&file.some(c=>c.motif==="monopole")){
-      file.sort((a, b)=>(a.motif==="monopole")-(b.motif==="monopole"));      // en dernier, pas écarté : il y tient parfois
-      avis="Zone entourée de masse des deux côtés : le monopôle imprimé y tient rarement la bande, il "+
-           (file[0].motif==="monopole"?"est pourtant la seule antenne imprimée essayée ici":"ne sera essayé qu'après les F inversés")+
-           ". Il lui faut une zone dans un coin, ou sur toute la largeur de la carte.";
-    }
+    if(encoche&&technos.indexOf("fente")<0&&file.some(c=>c.motif==="monopole"))
+      avis="Zone profonde entourée de masse des deux côtés : une antenne imprimée y tient rarement la bande. Cochez aussi "+
+           "« Fente dans le plan de masse », qui y réussit, ou placez la zone dans un coin de la carte.";
     return file;
   });
   const out=[];
