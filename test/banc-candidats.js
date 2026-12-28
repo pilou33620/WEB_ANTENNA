@@ -420,6 +420,17 @@ for(const b of Object.keys(ZONES)){
 const cM=carteAvec(Object.assign({h:20}, ZONES.haut));
 const mono=rechCandidats(carteAvec({x1:5, y1:10, x2:55, y2:40}), spec({technos:["pcb"]})).find(x=>x.motif==="monopole");
 verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
+/* UNE ENCOCHE (de la masse des deux côtés de la zone) : le monopôle y rate, il passe après les F inversés */
+{ const sE=spec({technos:["pcb"], essais:99}), l=(z, m)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), sE);
+  const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, rangs=q=>q.map(x=>x.motif==="monopole"?1:0).join("");
+  const e=l(enc), c=l(coin), nu=l(enc, [{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}]);
+  verifie("encoche : tous les monopôles après tous les F inversés, aucun de perdu, et c'est dit",
+          /^0+1+$/.test(rangs(e))&&rangs(e).length===rangs(c).length&&/après les F inversés/.test(e.avis), rangs(e)+" "+rangs(c)+" "+e.avis);
+  verifie("zone en coin, ou sans masse réelle d'un côté : motifs alternés comme avant, rien à dire",
+          /10+1/.test(rangs(c))&&/10+1/.test(rangs(nu))&&!c.avis&&!nu.avis, rangs(c)+" "+rangs(nu));
+  const seul=rechCandidats(carteAvec(Object.assign({h:0}, enc)), spec({technos:["pcb"], motifs:["monopole"]}));
+  verifie("encoche, monopôle seul demandé : proposé quand même, et l'avis le dit", seul.length>0&&/seule antenne imprimée/.test(seul.avis), seul.avis);
+  verifie("encoche sans monopôle parmi les candidats : rien à dire", !rechCandidats(carteAvec(Object.assign({h:0}, enc)), spec({technos:["pcb"], motifs:["ifa"]})).avis); }
 let refusPose="";
 try{ rechPoser(cM, Object.assign({}, mono, {cotes:Object.assign({}, mono.cotes, {Lm:200})}), SPEC); }catch(e){ refusPose=e.message; }
 verifie("poser un candidat qui déborde lève une Error lisible", /profondeur/.test(refusPose), refusPose);

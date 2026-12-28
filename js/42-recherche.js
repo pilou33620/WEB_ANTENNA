@@ -648,11 +648,11 @@ async function rechEffortCalculer(cle, n){
   if(!d||!Object.keys(d.durees).length)return ouverture?"":"Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
   const plan=spec=>{
     const c=rechCandidats(d.carte, spec), m=rechMoyennes(c, d.durees);
-    return rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true));
+    return Object.assign(rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true)), {avis:c.avis});
   };
   // le détail : un essai rapide dure des secondes, le total en minutes bouge à peine quand on en ajoute
   const dire=p=>p.texte+" Détail : essais rapides ≈ "+rechDuree(p.rapide_s)+", finalistes ≈ "+rechDuree(p.complet_s)+
-    (p.reelle_s?", carte réelle ≈ "+rechDuree(p.reelle_s):"")+".";
+    (p.reelle_s?", carte réelle ≈ "+rechDuree(p.reelle_s):"")+"."+(p.avis?" "+p.avis:"");
   const p0=plan(s);
   if(!(s.budget_s>0)||(ouverture&&!p0.reduit&&!p0.depasse))return dire(p0);
   if(cle==="budget_min"){
@@ -687,7 +687,7 @@ async function rechChiffrer(){
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
   const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
-          texte:est.lignes.concat(plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
+          texte:est.lignes.concat(cands.avis||[], plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
                                   "technologie, corrigée de la part que ces calculs consomment d'ordinaire.").join("\n")};
 }
 

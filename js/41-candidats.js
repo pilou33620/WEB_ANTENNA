@@ -977,10 +977,23 @@ function rechJeux(motif, carte, spec, c){
   return out;
 }
 
+/* LA ZONE EST-ELLE UNE ENCOCHE : de la masse des deux côtés, à 0,03 longueur d'onde d'elle ? Simulé (fabrique des
+   27 et 28/12/2026, réseau d'adaptation compris, loin du métal) : le monopôle y tient −10 dB sur 5 cartes sur 16,
+   contre 28 sur 29 quand un côté est libre ; le centrer n'y change rien. Le F inversé y tient 9 fois sur 9.
+   shortcut: un point sondé de chaque côté, à mi-profondeur ; en sonder plusieurs si une masse ajourée trompe. */
+function rechEncoche(carte, spec){
+  const R=rechRepere(carte), e=0.03*2*CON_C0/(spec.f1+spec.f2);
+  return [-e, R.a+e].every(function(u){
+    const [x, y]=R.pt(u, R.p/2);
+    return x>=0&&x<=carte.L&&y>=0&&y<=carte.W&&rechSurMasse(carte, x, y);
+  });
+}
+
 function rechCandidats(carte, spec){
   const technos=(spec.technos||[]).filter(t=>RECH_MOTIFS[t]||rechPlus(t));
   const max=Math.max(0, Math.floor(+spec.essais||0));
-  const refus=[];
+  const refus=[], encoche=rechEncoche(carte, spec);
+  let avis="";
   /* Par techno, les jeux qui TIENNENT, motifs alternés : la variété d'abord. */
   const files=technos.map(function(techno){
     const plus=rechPlus(techno);
@@ -1024,11 +1037,18 @@ function rechCandidats(carte, spec){
     });
     const file=[];
     for(let i=0; parMotif.some(l=>i<l.length); i++)parMotif.forEach(l=>{ if(i<l.length)file.push(l[i]); });
+    if(encoche&&file.some(c=>c.motif==="monopole")){
+      file.sort((a, b)=>(a.motif==="monopole")-(b.motif==="monopole"));      // en dernier, pas écarté : il y tient parfois
+      avis="Zone entourée de masse des deux côtés : le monopôle imprimé y tient rarement la bande, il "+
+           (file[0].motif==="monopole"?"est pourtant la seule antenne imprimée essayée ici":"ne sera essayé qu'après les F inversés")+
+           ". Il lui faut une zone dans un coin, ou sur toute la largeur de la carte.";
+    }
     return file;
   });
   const out=[];
   for(let i=0; out.length<max&&files.some(l=>i<l.length); i++)
     files.forEach(l=>{ if(i<l.length&&out.length<max)out.push(l[i]); });
+  if(avis)out.avis=avis;
   out.forEach((cand, i)=>{ cand.id="c"+String(i+1).padStart(2, "0"); });
   const z=carte.zone, R=rechRepere(carte);
   const vides=technos.filter((t, i)=>!files[i].length);
