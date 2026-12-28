@@ -369,8 +369,10 @@ verifie("réaccord qui sort de la zone en plan : null", rechAccorder(ifa, 6e9, 2
   /* sur un substrat épais, une seule forme y était proposée : deux replis tassés sur 4,6 mm */
   const f5=rechCandidats(c5, Object.assign({}, s5, {essais:99}));
   verifie("MIFA vers 5 GHz : un bras long, un bras haut (tous deux larges, à un repli), puis l'ancienne forme",
-          f5.length>=4&&[f5[0], f5[1]].every(x=>x.cotes.n===1&&x.cotes.wb>1)&&f5[0].cotes.Lx>1.5*f5[1].cotes.Lx&&f5[1].cotes.ha>1.5*f5[0].cotes.ha&&f5.some(x=>x.cotes.n===2),
+          f5.length>=4&&[f5[0], f5[1]].every(x=>x.cotes.n===1&&x.cotes.wb>1)&&f5[0].cotes.Lx>f5[1].cotes.Lx&&f5[1].cotes.ha>1.5*f5[0].cotes.ha&&f5.some(x=>x.cotes.n===2),
           JSON.stringify(f5.map(x=>[x.cotes.Lx, x.cotes.n, x.cotes.ha])));
+  verifie("… repli au bout du bras long, au départ du bras haut, et une retouche ne le change pas de côté",
+          f5.slice(0, 2).every((x, i)=>{ const y=rechAccorder(x, 6.6e9, 5.5e9, c5, s5); return conMifaAuBout(x.cotes)===!i&&!!y&&conMifaAuBout(y.cotes)===!i; }));
   verifie("MIFA à 2,4 GHz : formes inchangées, deux replis au moins", rechCandidats(carteAvec(ZONES.haut), spec({motifs:["mifa"], technos:["pcb"], essais:99})).every(x=>x.cotes.n>=2));
   verifie("… et refuse encore ce que la zone ne loge ni en profondeur ni en largeur", !!m5&&rechAccorder(m5, 5*5.5e9, 5.5e9, c5, s5)===null); }
 verifie("réaccord sans mesure : null", rechAccorder(ifa, 0, 2.44e9)===null&&rechAccorder(ifa, NaN, 2.44e9)===null);

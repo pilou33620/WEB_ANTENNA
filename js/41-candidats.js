@@ -837,12 +837,15 @@ function rechJeux(motif, carte, spec, c){
     const Lx1=+Math.min(quart*0.55, Lmax).toFixed(3);
     /* VERS 5 GHz (le gabarit y rend un seul repli : la piste est à son plancher), DEUX REPLIS SONT TROP TASSÉS : mesuré
        sur 22 cartes, même recentrée la MIFA n'y tenait −10 dB que 11 fois derrière un réseau, l'IFA 10 fois sur 11.
-       D'abord donc un bras LONG et bas, l'alimentation loin du court-circuit (sa résonance monte d'autant : kd 133) ;
-       ensuite un bras HAUT, qui ne garde qu'une amorce de repli (0,35 mm ; rechRegles en veut 0,3). */
+       D'abord donc un bras LONG et bas, puis un bras HAUT qui ne garde qu'une amorce de repli (0,35 mm ; rechRegles
+       en veut 0,3), au départ du bras puisque l'alimentation est après lui (`d` au-delà du demi-bras, cf. conMifaAuBout) :
+       au bout, il tombait de 51 à 30 ohms sur un FR-4 de 0,2 mm. La résonance monte avec cet écart, d'où kd.
+       Simulé en complet, après retouches, sur 5 des cartes ratées (nu / avec réseau, en dB) : −13,5/−13, −12,7/−13,1,
+       −7,3/−6,5, −6,3/−5,8 avec le bras long ; −6,9/−14,3 avec le haut sur 0,2 mm. L'ancienne forme : −3 à −7,6. */
     if(d.n===1)[["long", 0.9, "debut"], ["haut", 1.6, "debut"], ["haut", 1.3, "debut"], ["long", 0.9, "fin"], ["haut", 1.3, "fin"]].forEach(function([forme, k, pos]){
-      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.35)).toFixed(3);
-      const Lx=+(long?Math.min(Q*0.83, Lmax):Q-d.sc-ha-2*CON_MIFA_DENT_BOUT*0.35).toFixed(3);
-      jeu(Object.assign({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, kd:CON_MIFA_KD*(long?1.33:1), Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, long?{d:+(Lx*0.45).toFixed(3)}:{}), pos,
+      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.25, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.35)).toFixed(3);
+      const Lx=+Math.min(long?Q*0.83:Q*kd-d.sc-ha-2*CON_MIFA_DENT*0.35, Lmax).toFixed(3);
+      jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, d:+(Lx*(long?0.45:0.55)).toFixed(3), kd:CON_MIFA_KD*kd, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
           "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
     });
     [[Lx0, 2, 1, "debut"], [Lx0, 3, 1, "debut"], [Lx1, 2, 1, "debut"], [Lx1, 3, 0.7, "fin"],
@@ -1331,7 +1334,9 @@ function rechAccorder(cand, f0, fcible, carte, spec){
     const Lx=n.motif==="mifa"?n.cotes.Lx:0;
     for(let i=1; !tient(); i++){
       if(!(Lx>0)||i>20)return null;
-      n.cotes.Lx=+(Lx*Math.pow(1.05, k>1?i:-i)).toFixed(3);
+      const e=Math.pow(1.05, k>1?i:-i);
+      n.cotes.Lx=+(Lx*e).toFixed(3);
+      if(n.cotes.n===1)n.cotes.d=+(cand.cotes.d*e).toFixed(3);       // le repli reste du même côté de l'alimentation
     }
     if(Lx&&n.cotes.Lx!==Lx)n.note+=", empreinte "+rechNb(Lx)+" → "+rechNb(n.cotes.Lx)+" mm";
   }
