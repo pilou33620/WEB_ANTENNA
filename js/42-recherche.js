@@ -928,12 +928,12 @@ function rechHorsBande(cand, q){
 
    LA COTE D'ADAPTATION, par motif. F inversé droit : l'écart d'alimentation (mesuré : × 2 →
    creux × 1,245, résistance inchangée — c'est le bras qui la règle). F à méandres : la hauteur,
-   son écart ne réglant rien (mesuré : × 2 → +3 %, 90 → 94 Ω). Fente : la place du port. Patch :
-   le décalage de la sonde. Un motif absent d'ici n'a que sa longueur. Rien n'est supposé de
+   son écart ne réglant rien (mesuré : × 2 → +3 %, 90 → 94 Ω). Fente : la place du port.
+   Un motif absent d'ici n'a que sa longueur. Rien n'est supposé de
    l'effet de cette cote : il est mesuré par un essai (× RECH_SONDE) avant de servir.
    shortcut: une cote d'adaptation par motif, et deux cibles — la largeur de bande n'en est pas
    une ; en déclarer une seconde si un motif tient fréquence et résistance sans tenir sa bande. */
-const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", patch:"ds", pifa:"ds", brin:"rec", helice:"rec"};
+const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", pifa:"ds", brin:"rec", helice:"rec"};
 const RECH_ADAPT_NOMS={cc:"court-circuit couché", d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"place de l'alimentation", rec:"avance du pied"};
 /* LE PAS EST BORNÉ À × 1,6 SUR CHAQUE COTE : au-delà, les sensibilités ne valent plus. Simulé
    (F inversé, 2,4 GHz, 36 Ω) : un pas à écart × 0,56 a bien remonté la résistance à 46 Ω, mais
@@ -1227,7 +1227,6 @@ function rechJournalLigne(phase, cand, fiche, r){
     courbe:f.map((x, i)=>i%pas?null:[Math.round(x/1e5)/10, +(+r.s11_db[i]).toFixed(2)]).filter(Boolean),      // [MHz, dB]
     s:rechJournalS(r)};
   if(cand.bande_large)ligne.bande_large=true;                    // reprise d'une résonance sortie de la bande (apprReprendreBord)
-  if(cand.motif==="patch"&&s.patch)ligne.patch=Object.assign({}, s.patch);      // le pavé céramique : sans lui, rien ne se repose
   const perdus=typeof ANT!=="undefined"?rechViasPerdus(ANT.modele):0;
   if(perdus)ligne.vias_perdus=perdus;                            // antenne incomplète aussi
   if(q.cuivre_ignore>0)ligne.cuivre_ignore=q.cuivre_ignore;      // l'antenne n'est pas entière : apprCreux l'écarte

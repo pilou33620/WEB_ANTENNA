@@ -34,13 +34,12 @@ let JOURNAL=[], EFFACES=[], RAPPORTS=[], CARTES_CHARGEES=[];
 global.PRJ_ROUTE="/api/projet";
 global.PRJ={dispo:true};
 global.OE_ROUTE="/api/openems";
-global.RECH_MOTIFS={pcb:["ifa", "mifa", "monopole"], fil:["brin", "helice"], cms:["cms"], fente:["fente"], patch:["patch"]};
+global.RECH_MOTIFS={pcb:["ifa", "mifa", "monopole"], fil:["brin", "helice"], cms:["cms"], fente:["fente"]};
 global.RECH_NOMS={ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)", monopole:"Monopôle imprimé",
-                  fente:"Fente quart d'onde dans la masse", brin:"Brin coudé (fil)", helice:"Hélice (fil)", patch:"Patch céramique"};
+                  fente:"Fente quart d'onde dans la masse", brin:"Brin coudé (fil)", helice:"Hélice (fil)"};
 global.RECH={
   spec:{s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, technos:["pcb"], protocole:"ble",
-        f1:2.4e9, f2:2.4835e9, stricte:false, piste_min:0, piste_max:0, essais:20, finalistes:5, budget_s:900,
-        patch:{L:25, W:25, H:4, er:20}},
+        f1:2.4e9, f2:2.4835e9, stricte:false, piste_min:0, piste_max:0, essais:20, finalistes:5, budget_s:900},
   zone:{x1:0, y1:30, x2:20, y2:40, h:0},
   carte:null, etat:null
 };
@@ -247,7 +246,7 @@ function journalActifIfa(){
       modeSimu="ok"; cartesVues.length=0;
       const r=await apprFabriquer(5, {graine:9, types:["ifa", "patch"], confirmer:false, pause_ms:0});
       vues.sort((x, y)=>x.id<y.id?-1:1);                          // tirées au hasard parmi celles au bord
-      verifie("résonance au bord : resimulée plus bas, et plus haut aussi si elle est partie par là, sur sa carte et avec la demande de son client ; ni le creux vu, ni un autre type, ni un patch sans pavé",
+      verifie("résonance au bord : resimulée plus bas, et plus haut aussi si elle est partie par là, sur sa carte et avec la demande de son client ; ni le creux vu, ni un autre type, ni un patch céramique d'un ancien journal",
               r.fait===5&&vues.map(q=>q.id).join()==="c01r,c03r"&&vues[0].bande.join()===[1.2e9, 2856].join()&&vues[1].bande[0]===1.2e9&&proche(vues[1].bande[1], 1.7*2.4835e9)&&
               vues.every(q=>q.carte===50&&q.main===4&&q.debut==="2026-12-21T10:00:00.000Z"), JSON.stringify([r, vues]));
       verifie("… et la fabrique rend toujours le cahier des charges", JSON.stringify(RECH.spec)===specAvant&&!RECH_C.enCours);
@@ -410,9 +409,9 @@ function journalActifIfa(){
     const lignesTest=JOURNAL.filter(l=>l.type==="simulation"&&l.salve&&l.salve.nom==="test");
     const lA=lignesTest.filter(l=>l.salve.passe==="A"), lB=lignesTest.filter(l=>l.salve.passe==="B");
     const lBCompPrem=lB.filter(l=>l.phase==="complet"&&!l.pas);
-    verifie("?salve=test&par_type=2 : 2 cartes testées sur le seul type actif (ifa), 6 types non testés listés avec leur raison",
+    verifie("?salve=test&par_type=2 : 2 cartes testées sur le seul type actif (ifa), 5 types non testés listés avec leur raison",
             out&&out.bilan&&out.bilan.par_type.length===1&&out.bilan.par_type[0].motif==="ifa"&&out.bilan.par_type[0].cartes===2&&
-            out.bilan.non_testes.length===6&&out.bilan.non_testes.every(t=>t.raison&&t.raison.length>0),
+            out.bilan.non_testes.length===5&&out.bilan.non_testes.every(t=>t.raison&&t.raison.length>0),
             out&&JSON.stringify([out.bilan.par_type.length, out.bilan.non_testes.length]));
     verifie("modèle FIGÉ pendant toute la salve de test : n reste exactement 60 malgré les nouvelles simulations",
             nPendantMin===nAvant&&nPendantMax===nAvant&&APPR.gele===false, JSON.stringify([nPendantMin, nPendantMax, APPR.gele]));

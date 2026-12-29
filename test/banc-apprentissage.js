@@ -122,8 +122,8 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     JOURNAL=[l("ifa", {v:3, id:"a"}), l("ifa", {v:APPR_MAILLE, id:"b"}), l("ifa", {v:APPR_MAILLE, id:"c", vias_perdus:1}), l("brin", {v:2, id:"d"}), l("brin", {v:APPR_MAILLE, id:"e"}),
              {type:"carte", v:1, id:"vieille", carte:{}}, l("fente", {v:APPR_MAILLE_AUTRES, id:"f"}), l("fente", {v:APPR_MAILLE, id:"g"}), l("patch", {v:APPR_MAILLE_AUTRES, id:"h"})];
     await apprCharger();
-    verifie("n'apprennent ni une ligne d'une ancienne maille, ni une antenne à qui il manque un via ; la maille 7 ne périme que les fentes",
-            APPR.lignes.map(q=>q.id).join()==="b,e,g,h", APPR.lignes.map(q=>q.id).join());
+    verifie("n'apprennent ni une ligne d'une ancienne maille, ni une antenne à qui il manque un via ; la maille 7 ne périme que les fentes ; ni un patch céramique, retiré de l'outil",
+            APPR.lignes.map(q=>q.id).join()==="b,e,g", APPR.lignes.map(q=>q.id).join());
     JOURNAL=garde; await apprCharger();
   }
   console.log("3 ter bis. La page de suivi");
@@ -137,21 +137,6 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
             /^✓ .*simulation complète · résonance à 2400 MHz, −9,0 dB · 2 min 05$/.test(evenement(Object.assign({f0:2.4e9}, l)).texte)&&
             evenement(Object.assign({f0:2e9}, l)).genre==="alerte"&&evenement(Object.assign({f0:0}, l)).genre==="rien"&&
             /reprise, bande élargie/.test(evenement(Object.assign({f0:2.4e9, bande_large:true}, l)).texte), evenement(Object.assign({f0:2.4e9}, l)).texte);
-  }
-  console.log("3 quater. Le pavé céramique d'un patch");
-  {
-    const a41=fs.readFileSync(path.join(__dirname, "..", "js", "41-candidats.js"), "utf8"), i=a41.indexOf("function rechPatchCote(");
-    global.rechPatchCote=(0, eval)("("+a41.slice(i, a41.indexOf("\n}\n", i)+2)+")");
-    const bandes=[[1.559e9, 1.61e9], [2.4e9, 2.4835e9], [5.15e9, 5.85e9]], faux=[];
-    const lignes=(b, H, er)=>[1, 0.95, 1.05].map(v=>({type:"simulation", phase:"rapide", motif:"patch", carte:"k0", f1:b[0], f2:b[1], cotes:{a:+(rechPatchCote((b[0]+b[1])/2, H, er)*v).toFixed(3), ds:1}, place:{pos:"centre"}}))
-      .concat({type:"simulation", phase:"complet", motif:"patch", carte:"k0", f1:b[0], f2:b[1], cotes:{a:9.876, ds:1}, place:{pos:"centre"}, f0:2.4e9, sans_resonance:false});
-    bandes.forEach(b=>APPR_PAVES.er.forEach(er=>APPR_PAVES.H.forEach(H=>{ const l=lignes(b, H, er); apprPaves(l); if(!l.every(q=>q.patch&&q.patch.H===H&&q.patch.er===er))faux.push([b[0], H, er]); })));
-    verifie("le pavé d'un ancien patch se retrouve par ses essais rapides, finaliste compris : les 27 cas, sans une erreur", faux.length===0, JSON.stringify(faux));
-    const l=lignes(bandes[1], 3, 30), x=(apprPaves(l), apprExemples(l, APPR.cartes, "patch"));
-    verifie("… et les modèles l'apprennent (épaisseur et permittivité)", x.length===1&&proche(x[0].x["ln H pave"], Math.log(3))&&proche(x[0].x["ln er pave"], Math.log(30)));
-    const n=lignes(bandes[1], 3, 30); n[0].cotes.a=8;
-    apprPaves(n);
-    verifie("un pavé introuvable n'est pas deviné : l'exemple ne sert pas", !n[0].patch&&apprExemples(n, APPR.cartes, "patch").length===0);
   }
   JOURNAL=journal(20, 4, 0.8);
   await apprCharger();
@@ -196,15 +181,15 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
   verifie("biais de signe tiré au hasard, que rien n'explique : corrigé, il ne fait pas mieux, il reste INACTIF et le dit",
           !m.actif&&/pas 20 % de moins que l'essai rapide seul/.test(m.raison), JSON.stringify([m.erreur, m.base, m.raison]));
   verifie("l'état, pour le panneau : le compte du journal, la règle, et chaque type d'antenne — même sans donnée",
-          /^Modèle appris : 90 simulation\(s\) au journal\. Un type d'antenne s'active à 60 finalistes simulés de 20 cartes, s'il corrige l'essai rapide\. ifa : inactif — corrigé, il reste.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; patch : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
+          /^Modèle appris : 90 simulation\(s\) au journal\. Un type d'antenne s'active à 60 finalistes simulés de 20 cartes, s'il corrige l'essai rapide\. ifa : inactif — corrigé, il reste.* ; mifa : 0 de 0 carte\(s\) ; monopole : 0 de 0 .* ; helice : 0 de 0 carte\(s\)\.$/.test(apprEtat()), apprEtat());
   m.actif=true;                                          // un F inversé qui a réussi son examen
   verifie("le type de la prochaine carte : à tour de rôle parmi ceux dont le modèle n'est pas actif (ici le F inversé l'est), le moins servi d'abord",
-          apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:1})==="monopole"&&apprTypeSuivant({mifa:1, monopole:1, fente:1, brin:1, helice:1, patch:1})==="mifa"&&
-          apprTypeSuivant({mifa:2, monopole:2, fente:1, brin:2, helice:2, patch:2})==="fente", apprTypeSuivant({mifa:1}));
+          apprTypeSuivant({})==="mifa"&&apprTypeSuivant({mifa:1})==="monopole"&&apprTypeSuivant({mifa:1, monopole:1, fente:1, brin:1, helice:1})==="mifa"&&
+          apprTypeSuivant({mifa:2, monopole:2, fente:1, brin:2, helice:2})==="fente", apprTypeSuivant({mifa:1}));
   verifie("… un type qui a 12 cartes d'avance sans s'activer cède son tour ; quand plus rien ne manque, le moins servi de tous",
-          apprTypeSuivant({mifa:0, monopole:12, fente:12, brin:12, helice:12, patch:12, ifa:0})==="mifa"&&
-          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:3})==="patch"&&
-          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:15})==="ifa", apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15, patch:15}));
+          apprTypeSuivant({mifa:0, monopole:12, fente:12, brin:12, helice:12, ifa:0})==="mifa"&&
+          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:3})==="helice"&&
+          apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15})==="ifa", apprTypeSuivant({ifa:3, mifa:15, monopole:15, fente:15, brin:15, helice:15}));
   global.prjAppel=async()=>{ throw new Error("pas de serveur"); };
   await apprCharger();
   verifie("journal injoignable : aucun modèle, rien ne casse", APPR.lignes.length===0&&Object.keys(APPR.modeles).length===0&&/0 simulation/.test(apprEtat()));
@@ -227,12 +212,11 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
       for(let i=0; i<100; i++){
         const c=apprCarteHasard(h, motif), z=c.zone, lam=299792458/((c.f1+c.f2)/2)*1000, p=z.y2-z.y1, Z=APPR_ZONES[motif];
         const ok=c.motif===motif&&z.x1>=0&&z.x2<=c.L+1e-9&&z.y2===c.W&&z.y1>0&&c.L<=110&&c.W<=110&&c.f1>=(Z.fmin||0)&&
-          (motif==="patch"?c.patch.L<=z.x2-z.x1&&c.patch.W+0.4<=p&&z.h>c.patch.H&&c.patch.L>=lam/(2*Math.sqrt(c.patch.er)):
-                           !c.patch&&(Z.h?z.h>=Z.h[0]:z.h===0)&&(Z.p[0]<=0.14||p>=Math.min(Z.p[0]*lam, 0.6*c.W)-0.11));
-        if(!ok){ bon=false; detail=motif+" "+JSON.stringify([z, c.L, c.W, c.patch, c.f1]); }
+          (Z.h?z.h>=Z.h[0]:z.h===0)&&(Z.p[0]<=0.14||p>=Math.min(Z.p[0]*lam, 0.6*c.W)-0.11);
+        if(!ok){ bon=false; detail=motif+" "+JSON.stringify([z, c.L, c.W, c.f1]); }
       }
     });
-    verifie("une carte taillée par type : zone profonde pour un monopôle, haute pour un fil, à la taille du pavé pour un patch (tiré avec elle), pas de bande trop basse",
+    verifie("une carte taillée par type : zone profonde pour un monopôle, haute pour un fil, pas de bande trop basse",
             bon, detail);
     /* la demande du client tirée avec la carte : chaque réponse sort assez pour être apprise, et reste possible */
     {
@@ -302,7 +286,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
     verifie("mulberry32 : même graine -> même suite dans [0, 1[, graine différente -> suite différente, graine 0 valide",
             s1.every((v, i)=>v===s2[i]&&v>=0&&v<1)&&s1.some((v, i)=>v!==s3[i])&&h0()!==Math.random&&apprAlea(null)===Math.random&&apprAlea("")===Math.random);
     verifie("apprTypesValides : filtre APPR_FABRIQUE, dédoublonne, replie sur tous si vide",
-            apprTypesValides("ifa, patch, ifa, inconnu").join()==="ifa,patch"&&apprTypesValides("").join()===APPR_FABRIQUE.join());
+            apprTypesValides("ifa, brin, ifa, patch, inconnu").join()==="ifa,brin"&&apprTypesValides("").join()===APPR_FABRIQUE.join());
 
     /* Interrupteur sansModele et gel (APPR.gele) */
     JOURNAL=journal(20, 4, 0.1);
@@ -331,7 +315,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
 
     /* apprTypeSuivant restreint à une liste de types */
     verifie("apprTypeSuivant avec sous-ensemble de types : ne sort pas de la liste",
-            apprTypeSuivant({}, ["fente", "patch"])==="fente"&&apprTypeSuivant({fente:1}, ["fente", "patch"])==="patch");
+            apprTypeSuivant({}, ["fente", "brin"])==="fente"&&apprTypeSuivant({fente:1}, ["fente", "brin"])==="brin");
 
     { const garde=APPR.modeles, plein={n:99, cartes:99};
       APPR.modeles={ifa:Object.assign({actif:false}, plein), mifa:Object.assign({actif:true}, plein)};

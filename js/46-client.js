@@ -30,7 +30,7 @@ const CLI_DEMO="test/patch-2450.xml";
 
 /* Les messages de rechSpecErreurs, rangés par étape d'après leurs mots.
    shortcut: rangement au texte des messages de 40-cahier.js ; à remplacer par un code par erreur si ces textes bougent souvent */
-const CLI_RE={zone:/zone/i, bande:/bande/i, lim:/S11|efficacit|directivit|gain/i, tech:/technologie|CMS|patch|piste/i,
+const CLI_RE={zone:/zone/i, bande:/bande/i, lim:/S11|efficacit|directivit|gain/i, tech:/technologie|CMS|piste/i,
               effort:/essais|finalistes|temps maxi/i};
 const CLI_RE_ETAPE={4:[CLI_RE.zone], 5:[CLI_RE.bande], 6:[CLI_RE.lim, CLI_RE.tech], 7:[CLI_RE.effort]};
 
@@ -187,7 +187,7 @@ function cliCorps(et, faire){
     '<div class="cliActions"><button class="tb" data-cli-act="v3d">🧊 Voir en 3D</button></div>'+l;
   if(n===4)return "<p>Dessinez sur la carte, à la souris ou au doigt, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
     "Si la place n'est pas un rectangle, prenez <b>Point par point</b> et cliquez chaque coin. "+
-    "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
+    "Pour une antenne en volume (fil, FPC, LDS…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
     cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+
       "5 mm pour un fil.")+
     "<p>Facultatif : dessinez aussi la <b>zone de la ligne d'excitation</b>, le rectangle où la piste qui amène le signal doit passer. "+

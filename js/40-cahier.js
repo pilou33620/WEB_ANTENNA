@@ -14,8 +14,8 @@
    LA ZONE EST EN MILLIMÈTRES, dans le repère de la carte affichée (V.bbox ×
    antKmm()). Elle doit toucher un bord de la carte : une antenne au milieu
    d'un plan de masse n'en est pas une. Elle se dessine en 2D, puis s'ÉTIRE EN
-   VOLUME pour les antennes qui montent (fil, hélice, film collé au boîtier,
-   patch) : `h` mm au-dessus de la face du dessus. Rien ne se pose sous la
+   VOLUME pour les antennes qui montent (fil, hélice, film collé au
+   boîtier) : `h` mm au-dessus de la face du dessus. Rien ne se pose sous la
    carte : l'ancienne profondeur `hb` est retirée, une zone relue avec l'ignore.
 
    CE QUI SURVIT À UN RECHARGEMENT : le cahier des charges et la zone, dans le
@@ -45,8 +45,7 @@ const RECH_TECHNOS=[
   {id:"cms",   nom:"Antenne CMS céramique (puce du commerce, à l'empreinte de sa fiche)"},
   {id:"fpc",   nom:"Film souple collé au boîtier (FPC)"},
   {id:"lds",   nom:"Métallisation du boîtier (LDS)"},
-  {id:"fente", nom:"Fente dans le plan de masse"},
-  {id:"patch", nom:"Patch céramique (GNSS surtout)"}
+  {id:"fente", nom:"Fente dans le plan de masse"}
 ];
 
 const RECH={
@@ -65,7 +64,6 @@ const RECH={
     cms:{L:3.2, W:1.6, H:1.1, er:20,   // mm, le corps de la puce
          degL:5, degW:3,               // dégagement de masse de la fiche (mm, le long du bord × profondeur)
          pastille:0.5},                // largeur de la pastille d'alimentation (mm)
-    patch:{L:25, W:25, H:4, er:20},    // mm, pavé céramique du patch
     client:rechClientVide(),           // les cinq questions sur le produit, chacune ignorable
     gain_portee:null                   // le gain mini que la portée a calculé (rechClientAppliquer), null : aucun
   },
@@ -133,11 +131,12 @@ function rechLire(){
 function rechReposer(d){
   if(!d||typeof d!=="object")return false;
   if(d.spec&&typeof d.spec==="object"){
-    const cms=Object.assign({}, RECH.spec.cms, d.spec.cms), patch=Object.assign({}, RECH.spec.patch, d.spec.patch);
+    const cms=Object.assign({}, RECH.spec.cms, d.spec.cms);
     const vide=rechClientVide(), dc=d.spec.client||{};
     const client=Object.fromEntries(Object.keys(vide).map(k=>[k, Object.assign(vide[k], dc[k])]));
-    Object.assign(RECH.spec, d.spec, {cms, patch, client});
-    if(!Array.isArray(RECH.spec.technos))RECH.spec.technos=[];
+    Object.assign(RECH.spec, d.spec, {cms, client});
+    // une technologie retirée de l'outil (le patch céramique) n'est pas reprise d'un ancien cahier
+    RECH.spec.technos=(Array.isArray(RECH.spec.technos)?RECH.spec.technos:[]).filter(t=>RECH_TECHNOS.some(x=>x.id===t));
   }
   const z=d.zone;
   // une zone gardée avant le volume n'a pas de h : elle est plane ; un ancien hb est laissé là
@@ -299,8 +298,6 @@ function rechSpecErreurs(){
   if(tech.includes("cms")&&!(pave(s.cms)&&s.cms.degL>0&&s.cms.degW>0&&s.cms.pastille>0))
     out.push("L'antenne CMS demande L, W, H positifs, un εr d'au moins 1, et le dégagement de masse et la "+
              "pastille de la fiche du fabricant (positifs).");
-  if(tech.includes("patch")&&!pave(s.patch))
-    out.push("Le patch céramique demande L, W, H positifs et un εr d'au moins 1.");
   return out;
 }
 
@@ -322,13 +319,6 @@ function rechSpecAvis(){
   if(z&&z.ligne&&tech.some(x=>x!=="pcb"&&x!=="fil"))
     out.push("La zone de la ligne d'excitation ne vaut que pour les antennes imprimées et en fil : les autres "+
              "technologies cochées gardent leur alimentation d'origine.");
-  const p=RECH.spec.patch;
-  if(z&&p&&tech.includes("patch")){
-    const dx=z.x2-z.x1, dy=z.y2-z.y1, t=0.02;
-    if(!((p.L<=dx+t&&p.W<=dy+t)||(p.W<=dx+t&&p.L<=dy+t))||!(p.H<=z.h+t))
-      out.push("Le pavé du patch ("+p.L+" × "+p.W+" × "+p.H+" mm) ne tient pas dans la zone ("+rechArr(dx)+" × "+
-               rechArr(dy)+" mm, hauteur "+z.h+" mm) : agrandissez ou étirez la zone, ou décochez « patch ».");
-  }
   return out;
 }
 
@@ -683,10 +673,7 @@ function rechBatir(box){
         rechChamp("cms.degW", "", "mm", "Dégagement de masse demandé par la fiche, en profondeur depuis le bord (mm)", ' min="0"')+
         rechChamp("cms.pastille", "Pastille", "mm", "Largeur de la pastille d'alimentation de l'empreinte", ' min="0"')+
       '</div><p class="rechNote">Le rayonnant reste un modèle générique ; un réseau d\'adaptation est calculé.</p></div>'+
-      '<div class="rechBloc" data-rech-patch><b>Patch céramique : le pavé</b><div class="rechLigne">'+
-        rechChamp("patch.L", "L", "mm", "Longueur du pavé céramique", ' min="0"')+rechChamp("patch.W", "W", "mm", "Largeur du pavé", ' min="0"')+
-        rechChamp("patch.H", "H", "mm", "Hauteur du pavé : il doit tenir sous la hauteur de la zone", ' min="0"')+rechChamp("patch.er", "εr", "", "Permittivité de la céramique (fiche du fabricant)", ' min="1"')+
-    "</div></div></fieldset>"+
+    "</fieldset>"+
     '<details data-rech-bloc="client" open><summary>Client expert : options du produit (facultatif)<b data-rech-actives></b></summary>'+
       '<p class="rechNote">Cinq questions de plus sur le produit. Chacune peut être ignorée : la recherche fait alors comme avant.</p>'+
       rechQuestion("regles", "Les règles du fabricant de circuits",
@@ -800,7 +787,7 @@ function rechChampLire(cle, texte){
   }
   else if(cle==="essais"||cle==="finalistes")s[cle]=Math.round(v);
   else if(cle==="budget_min")s.budget_s=Math.round(v*60);
-  else if(/^(cms|patch)\./.test(cle)){ const c=cle.split("."); s[c[0]][c[1]]=v; }
+  else if(cle.startsWith("cms.")){ const c=cle.split("."); s[c[0]][c[1]]=v; }
   else if(cle.startsWith("client.")){ const c=cle.split("."); s.client[c[1]][c[2]]=v; }
   else if(cle.startsWith("ligne.")){
     if(RECH.zone)RECH.zone.ligne=Object.assign({x1:0, y1:0, x2:0, y2:0, bout:"auto"}, RECH.zone.ligne, {[cle.slice(6)]:v});
@@ -815,7 +802,7 @@ function rechChampLire(cle, texte){
 function rechChampValeur(cle){
   const s=RECH.spec;
   const v=cle==="f1"||cle==="f2"?+(s[cle]/1e6).toFixed(4):cle==="budget_min"?+(s.budget_s/60).toFixed(2):
-          /^(cms|patch)\./.test(cle)?s[cle.split(".")[0]][cle.split(".")[1]]:
+          cle.startsWith("cms.")?s[cle.split(".")[0]][cle.split(".")[1]]:
           cle.startsWith("client.")?s.client[cle.split(".")[1]][cle.split(".")[2]]:
           cle==="ligne.bout"?(RECH.zone&&RECH.zone.ligne&&RECH.zone.ligne.bout||"auto"):
           cle.startsWith("ligne.")?(RECH.zone&&RECH.zone.ligne?RECH.zone.ligne[cle.slice(6)]:null):
@@ -847,7 +834,6 @@ function rechRendre(){
   const st=box.querySelector("[data-rech-case]");
   st.checked=!!s.stricte; st.disabled=court;
   box.querySelector("[data-rech-cms]").hidden=!s.technos.includes("cms");
-  box.querySelector("[data-rech-patch]").hidden=!s.technos.includes("patch");
   // ce que le budget a laissé (42-recherche.js l'écrit dans RECH.etat.plan)
   box.querySelector("[data-rech-plan]").textContent=!court&&RECH_UI.plan&&RECH_UI.plan.cle===rechSignature()&&RECH_UI.plan.texte||RECH.etat&&RECH.etat.plan&&RECH.etat.plan.texte||"";
   box.querySelector("[data-rech-appr]").textContent=typeof apprEtat==="function"?apprEtat():"";

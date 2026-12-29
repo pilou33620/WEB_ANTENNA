@@ -65,12 +65,11 @@ target/release/web_antenna --port 8733 --local --sans-navigateur --sans-maj --sa
 | `prjAppel(PRJ_ROUTE+"/journal")` | `js/28-projet.js` | Lit le journal : `{lignes:[…]}` |
 | `prjFermer()` | `js/28-projet.js` | Ferme le projet ouvert (une recherche écrirait dedans) |
 
-`apprCarteHasard` rend `{nom, motif, f1, f2, L, W, ep, er, patch, zone:{x1,y1,x2,y2,h}, xml}`.
+`apprCarteHasard` rend `{nom, motif, f1, f2, L, W, ep, er, zone:{x1,y1,x2,y2,h}, xml}`.
 Pour l'utiliser, `charger(new File([c.xml], c.nom+".xml", {type:"text/xml"}))`, puis poser
 `RECH.zone=c.zone`, `RECH.etat=null`, `RECH.carte=null`, et dans `RECH.spec` : `f1`, `f2`,
 `protocole:"libre"`, `budget_s:0` (sans limite de temps), `essais`, `finalistes`,
-`motifs:[motif]`, `technos:[la techno qui contient ce motif]` et, pour un patch,
-`patch:c.patch`. C'est exactement ce que fait `apprFabriquer` : la lire et la reprendre.
+`motifs:[motif]`, `technos:[la techno qui contient ce motif]`. C'est exactement ce que fait `apprFabriquer` : la lire et la reprendre.
 
 ### 2.4 Les routes du serveur utiles
 
@@ -93,7 +92,6 @@ La page appelle déjà ces routes ; une salve n'a normalement pas à les appeler
 | `fente` | `fente` | Fente quart d'onde dans la masse | oui |
 | `brin` | `fil` | Brin coudé (fil) | oui (≥ 1,5 GHz, zone haute de 6 à 20 mm) |
 | `helice` | `fil` | Hélice (fil) | oui (1,5 à 3 GHz) |
-| `patch` | `patch` | Patch céramique | oui (GNSS et 2,4 GHz ; pavé tiré avec la carte) |
 | `cms` | `cms` | Puce céramique CMS | **non** : son rayonnant est générique, pas celui de la fiche |
 | `fpc`, `lds` | `fpc`, `lds` | Antennes de boîtier | **non** : il leur faut le boîtier du produit |
 
@@ -155,8 +153,7 @@ Chacun de ces points a cassé une vraie nuit de calcul. Le code doit les tenir.
    d'adaptation qui les accorde). Leurs lignes ont souvent `sans_resonance:true` et n'apprennent rien.
    La salve doit le **dire** dans son rapport, pas le cacher, et ne pas boucler indéfiniment sur eux
    (règle existante : un type cède son tour après 12 cartes d'avance).
-6. **Patch à 5 GHz** : un pavé de 8 mm n'y résonnait pas (−0,7 dB) ; il est limité au GNSS et à 2,4 GHz.
-7. La **vérification sur carte réelle** est sautée en fabrique (`rechReelleRaison`) : une carte
+6. La **vérification sur carte réelle** est sautée en fabrique (`rechReelleRaison`) : une carte
    tirée au hasard n'a rien de plus que sa carte équivalente.
 8. Le cahier des charges de l'utilisateur (`RECH.spec`, `RECH.zone`) doit être **rendu tel quel**
    à la fin d'une salve, arrêtée ou non (voir le `finally` d'`apprFabriquer`).
@@ -168,7 +165,7 @@ Chacun de ces points a cassé une vraie nuit de calcul. Le code doit les tenir.
 ### 4.1 Rendre la salve de fabrication pilotable et reproductible
 
 - **Lancement par l'adresse de la page**, sans dépendance nouvelle :
-  `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice,patch`.
+  `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice`.
   À l'ouverture, la page lance la salve sans boîte de confirmation : c'est l'adresse qui vaut accord.
   Tous les paramètres sont optionnels :
   - `cartes` : 300 par défaut ;

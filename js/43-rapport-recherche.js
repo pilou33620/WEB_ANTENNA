@@ -71,8 +71,7 @@ const RR_TECHNOS={pcb:"Circuit imprimé", fil:"Fil ou métal embouti",
                   cms:"Composant CMS (empreinte du fabricant)",
                   fpc:"Film souple collé au boîtier (FPC)",
                   lds:"Métallisation du boîtier (LDS)",
-                  fente:"Fente dans le plan de masse",
-                  patch:"Patch céramique"};
+                  fente:"Fente dans le plan de masse"};
 function rrTechno(t){ return RR_TECHNOS[t]||String(t||"—"); }
 
 /* ---------- Lire l'état ---------- */
@@ -756,9 +755,7 @@ function rechRapportHtml(etat,spec,carte){
     a("cms")&&spec.cms?[rrLigne(["Antenne CMS : empreinte de la fiche du fabricant",
       "corps "+rrNbc(spec.cms.L,2)+" × "+rrNbc(spec.cms.W,2)+" × "+rrNbc(spec.cms.H,2)+" mm, εr = "+rrNbc(spec.cms.er,1)+
       (spec.cms.degL>0&&spec.cms.degW>0?" ; dégagement de masse "+rrNbc(spec.cms.degL,2)+" × "+rrNbc(spec.cms.degW,2)+" mm (le long du bord × profondeur)":"")+
-      (spec.cms.pastille>0?" ; pastille d'alimentation de "+rrNbc(spec.cms.pastille,2)+" mm":"")])]:[],
-    a("patch")&&spec.patch?[rrLigne(["Patch céramique : pavé",
-      rrNbc(spec.patch.L,2)+" × "+rrNbc(spec.patch.W,2)+" × "+rrNbc(spec.patch.H,2)+" mm, εr = "+rrNbc(spec.patch.er,1)])]:[]));
+      (spec.cms.pastille>0?" ; pastille d'alimentation de "+rrNbc(spec.cms.pastille,2)+" mm":"")])]:[]));
 
   /* ---- le verdict critère par critère ---- */
   if(comp){
@@ -859,7 +856,7 @@ function rechRapportHtml(etat,spec,carte){
     }
     h+='</div><p class="sous">Cuivre du dessus en orange, autres couches en bleu, port d\'alimentation au point cerclé. Origine au coin bas-gauche de la carte.'+
        (prims.length?' Ce qui est porté en hauteur est en brun (métal : fil, ruban, contact) et en violet (céramique) ; la vue de côté en donne la hauteur.':
-        cand&&/^(fil|fpc|lds|patch)$/.test(cand.techno)?' <b>Le cuivre porté en hauteur (fil, film, métallisation du boîtier, pavé) n\'est pas dessiné ici</b> : seul le cuivre de la carte l\'est.':'')+'</p>';
+        cand&&/^(fil|fpc|lds)$/.test(cand.techno)?' <b>Le cuivre porté en hauteur (fil, film, métallisation du boîtier) n\'est pas dessiné ici</b> : seul le cuivre de la carte l\'est.':'')+'</p>';
   }
   if(cand&&cand.cotes&&Object.keys(cand.cotes).length)
     h+=h2('Cotes du motif retenu')+rrTable(["Cote","#Valeur",""],Object.keys(cand.cotes).map(k=>

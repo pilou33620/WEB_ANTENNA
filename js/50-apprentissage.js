@@ -174,32 +174,7 @@ function apprTraits(carte, cand, s){
     const v=cand.cotes[k];
     if(typeof v==="number"&&isFinite(v))t["cote "+k]=v>0?Math.log(v):0;
   });
-  /* un patch résonne dans sa céramique : sans elle, l'exemple ne dit rien et la prédiction non plus */
-  if(cand.motif==="patch"){
-    const p=s&&s.patch;
-    if(!p||!(p.H>0)||!(p.er>0))throw new Error("patch sans son pavé céramique");
-    t["ln H pave"]=Math.log(p.H); t["ln er pave"]=Math.log(p.er);
-  }
   return t;
-}
-/* LE PAVÉ DES PATCHS D'AVANT : le journal ne le notait pas, mais les essais rapides d'une carte sont taillés
-   sur lui (rechPatchCote, × 1, 0,95 ou 1,05) et la fabrique n'en tire que neuf (APPR_PAVES), dont les
-   côtés diffèrent d'au moins 0,01 mm. Mesuré sur les 7 cartes patch du journal : un seul pavé convient, et
-   à toutes les cotes. `patch` {H, er}, sans L ni W, est ajouté aux lignes en mémoire ; un pavé qui ne se
-   retrouve pas laisse la ligne telle quelle, et elle ne sert pas. */
-const APPR_PAVES={er:[20, 30, 40], H:[2, 3, 4]};
-function apprPaves(lignes){
-  const sans=lignes.filter(l=>l.type==="simulation"&&l.motif==="patch"&&!l.patch&&l.cotes), par={};
-  if(!sans.length||typeof rechPatchCote!=="function")return;
-  sans.forEach(l=>{ if(l.phase==="rapide")(par[l.carte]=par[l.carte]||[]).push(l); });
-  Object.keys(par).forEach(function(k){
-    const f=(par[k][0].f1+par[k][0].f2)/2, bons=[];
-    APPR_PAVES.er.forEach(er=>APPR_PAVES.H.forEach(function(H){
-      const a=rechPatchCote(f, H, er);
-      if(par[k].every(l=>[1, 0.95, 1.05].some(v=>Math.abs(l.cotes.a-a*v)<0.0015)))bons.push({H:H, er:er});
-    }));
-    if(bons.length===1)sans.forEach(l=>{ if(l.carte===k)l.patch=bons[0]; });
-  });
 }
 
 /* MOINDRES CARRÉS AMORTIS sur des traits centrés-réduits. `X` : des objets {trait: valeur} ; `y` :
@@ -247,7 +222,7 @@ function apprExemples(lignes, cartes, motif){
 }
 /* UN CREUX PEU PROFOND RESTE UNE RÉSONANCE. `sans_resonance` juge si l'antenne est utilisable (S11 sous
    −3 dB) ; une hélice courte (5 à 20 Ω) n'y arrive pas, et sa fréquence se lit pourtant très bien :
-   12 hélices sur 20, 6 brins et 4 patchs étaient perdus pour l'apprentissage. Le creux compte s'il
+   12 hélices sur 20, 6 brins étaient perdus pour l'apprentissage. Le creux compte s'il
    est à APPR_CREUX_DB sous les deux côtés de la courbe. Mesuré sur 33 simulations complètes sans
    résonance : 0 à 0,28 dB pour une courbe plate ou un bord de bande, 0,52 à 2,4 pour un vrai creux.
    Sous −3 dB et `sans_resonance` quand même : du cuivre ignoré par openEMS, l'antenne n'est pas entière. */
@@ -484,7 +459,8 @@ function apprSansDoublons(lignes){
 const APPR_MAILLE=7;
 /* La 7 n'a déplacé que la maille des fentes (80 grilles comparées, 7 types) : les autres types gardent leurs lignes de la 6. */
 const APPR_MAILLE_AUTRES=6;
-function apprEntiere(l){ return l.v>=(l.motif==="fente"?APPR_MAILLE:APPR_MAILLE_AUTRES)&&!(l.vias_perdus>0); }
+/* … ni un patch céramique, retiré de l'outil : un ancien journal peut encore en porter. */
+function apprEntiere(l){ return l.motif!=="patch"&&l.v>=(l.motif==="fente"?APPR_MAILLE:APPR_MAILLE_AUTRES)&&!(l.vias_perdus>0); }
 async function apprCharger(){
   if(APPR.gele)return APPR;
   APPR.lignes=[]; APPR.cartes={}; APPR.modeles={};
@@ -493,7 +469,6 @@ async function apprCharger(){
     APPR.lignes=apprSansDoublons(((r&&r.lignes)||[]).filter(apprEntiere));
   }catch(_){ return APPR; }
   APPR.lignes.forEach(l=>{ if(l.type==="carte"&&l.carte)APPR.cartes[l.id]=l.carte; });
-  apprPaves(APPR.lignes);
   /* tous les types que la fabrique sait nourrir, puis ceux que le journal connaît en plus.
      UN TYPE N'EST RÉENTRAÎNÉ QUE SI SES LIGNES ONT CHANGÉ : la fabrique relit le journal à chaque
      carte, qui n'en nourrit qu'un. Et la page respire entre deux types. */
@@ -574,23 +549,20 @@ function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
    La fabrique de données
    ============================================================================ */
 /* LES TYPES D'ANTENNE QUE LA FABRIQUE NOURRIT, dans l'ordre où elle les sert, et la zone qu'il
-   faut à chacun : profondeur `p` et longueur `a` en longueurs d'onde, hauteur `h` en mm (un fil,
-   un pavé), fréquence la plus basse tirée `fmin` (en dessous, la carte dépasserait 110 mm), la plus haute
-   `fmax` (à 5 GHz une hélice n'a plus une spire et demie ; un patch céramique de 8 mm n'y
-   résonnait pas — mesuré, −0,7 dB : il reste au GNSS et à 2,4 GHz, son usage).
+   faut à chacun : profondeur `p` et longueur `a` en longueurs d'onde, hauteur `h` en mm (un fil),
+   fréquence la plus basse tirée `fmin` (en dessous, la carte dépasserait 110 mm), la plus haute
+   `fmax` (à 5 GHz une hélice n'a plus une spire et demie).
    N'Y SONT PAS : la puce CMS (son rayonnant est un modèle générique, pas celui de la fiche) et
    les antennes de boîtier, film collé et métallisation (il leur faut le boîtier du produit). */
-const APPR_FABRIQUE=["ifa", "mifa", "monopole", "fente", "brin", "helice", "patch"];
+const APPR_FABRIQUE=["ifa", "mifa", "monopole", "fente", "brin", "helice"];
 const APPR_ZONES={ifa:{p:[0.06, 0.14], a:[0.2, 0.45]}, mifa:{p:[0.06, 0.14], a:[0.2, 0.45]},
                   monopole:{p:[0.2, 0.3], a:[0.15, 0.4], fmin:2e9}, fente:{p:[0.08, 0.25], a:[0.2, 0.45]},
-                  brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20]}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmax:3e9},
-                  patch:{fmin:1.5e9, fmax:2.5e9}};
+                  brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20]}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmax:3e9}};
 const APPR_PAR_TYPE=12;       // l'avance, en cartes, au-delà de laquelle un type qui ne s'active pas cède son tour
 
 /* Une carte au hasard, en IPC-2581, TAILLÉE POUR UN TYPE D'ANTENNE (`motif`, F inversé à défaut) :
    deux couches FR-4, masse au dos — pleine, en retrait des bords, ou fendue près de l'antenne —,
-   une zone d'antenne sur le bord du haut. Pour un patch, le pavé céramique est tiré avec elle
-   (`patch`, à mettre au cahier des charges). `h` : un tirage dans [0, 1[ (Math.random, ou une
+   une zone d'antenne sur le bord du haut. `h` : un tirage dans [0, 1[ (Math.random, ou une
    suite fixe pour un banc).
    shortcut: des cartes rectangulaires, la zone sur un seul bord, FR-4 seulement ; élargir
    (cartes en L, autres bords, autres substrats) quand le modèle plafonne sur ces cas. */
@@ -600,17 +572,9 @@ function apprCarteHasard(h, motif){
   const Z=APPR_ZONES[motif]||APPR_ZONES.ifa, bandes=APPR_BANDES.filter(b=>b[0]>=(Z.fmin||0)&&b[0]<=(Z.fmax||Infinity));
   let t=h()*bandes.reduce((s, b)=>s+b[2], 0);
   const bande=bandes.find(b=>(t-=b[2])<0)||bandes[0], lam=299792458/((bande[0]+bande[1])/2)*1000;
-  let prof, long, haut=0, pave=null;
-  if(motif==="patch"){
-    /* le pavé : un carré un peu plus grand que la demi-onde dans la céramique */
-    const erp=APPR_PAVES.er[Math.floor(h()*3)], cote=Math.ceil(lam/(2*Math.sqrt(erp))*entre(1.15, 1.4));
-    pave={L:cote, W:cote, H:APPR_PAVES.H[Math.floor(h()*3)], er:erp};
-    prof=mm(cote+entre(3, 6)); long=mm(cote+entre(2, 10)); haut=mm(pave.H+entre(1, 4));
-  }else{
-    prof=mm(borne(entre(Z.p[0], Z.p[1])*lam, 5, 60)); long=mm(borne(entre(Z.a[0], Z.a[1])*lam, 8, 110));
-    if(Z.h)haut=mm(entre(Z.h[0], Z.h[1]));
-  }
-  const L=mm(borne(Math.max(entre(0.25, 0.7)*lam, long), 20, 110)), W=mm(borne(Math.max(entre(0.3, 0.8)*lam, prof*(Z.p&&Z.p[1]>0.14||pave?1.8:3)), 24, 110));
+  let prof=mm(borne(entre(Z.p[0], Z.p[1])*lam, 5, 60)), haut=0, long=mm(borne(entre(Z.a[0], Z.a[1])*lam, 8, 110));
+  if(Z.h)haut=mm(entre(Z.h[0], Z.h[1]));
+  const L=mm(borne(Math.max(entre(0.25, 0.7)*lam, long), 20, 110)), W=mm(borne(Math.max(entre(0.3, 0.8)*lam, prof*(Z.p[1]>0.14?1.8:3)), 24, 110));
   prof=Math.min(prof, mm(W*0.6)); long=Math.min(long, L);
   const x1=[0, mm((L-long)/2), mm(L-long)][Math.floor(h()*3)];
   /* L'EMPILAGE : une carte sur deux en deux couches, de 0,4 à 1,6 mm (le tableau 3 de la note Cypress
@@ -629,7 +593,7 @@ function apprCarteHasard(h, motif){
   const trous=genre>=0.8?[rect(retrait, mm(W-prof-entre(3, 10)), mm(L*entre(0.4, 0.7)), 0)]:[];
   trous.forEach(function(f){ f[2][1]=f[3][1]=mm(f[0][1]+1); });           // une fente de 1 mm
   const nom="HASARD-"+Math.floor(h()*1e9).toString(36).toUpperCase();
-  return {nom:nom, demande:apprDemandeHasard(h, motif||"ifa", haut, L, mm(W-prof), bande[0]), motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er, patch:pave,
+  return {nom:nom, demande:apprDemandeHasard(h, motif||"ifa", haut, L, mm(W-prof), bande[0]), motif:motif||"ifa", f1:bande[0], f2:bande[1], L:L, W:W, ep:ep, er:er,
     couches:pile.cu.length, empilage:pile.id,
     zone:{x1:x1, y1:mm(W-prof), x2:mm(x1+long), y2:W, h:haut},
     xml:apprCarteXml(nom, L, W, pile, er, masse, trous)};
@@ -744,7 +708,7 @@ async function apprPreparerCarte(c, motif){
   Object.assign(RECH.spec, {s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:null, stricte:false, piste_min:d.piste_min||0, piste_max:d.piste_max||0,
                             f1:c.f1, f2:c.f2, protocole:"libre", budget_s:0, essais:6, finalistes:3, motifs:[motif],
                             client:typeof rechClientVide==="function"?Object.assign(rechClientVide(), JSON.parse(JSON.stringify(d.client||{}))):undefined, gain_portee:null,
-                            technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)}, c.patch?{patch:c.patch}:{});
+                            technos:Object.keys(RECH_MOTIFS).filter(t=>RECH_MOTIFS[t].indexOf(motif)>=0)});
   if(typeof rechRendre==="function")rechRendre();
 }
 
@@ -765,22 +729,21 @@ function apprVarier(cands, carte, spec, h){
    haut, résonnait à 1854. Une simulation par carte de la fabrique, prise
    dans le journal, donc aussi celles d'avant. Même carte, mêmes cotes, même demande du client ; la
    nouvelle ligne (`bande_large`) porte la recherche et le numéro du finaliste d'origine. Une seule
-   reprise par antenne ; `vus` : celles déjà essayées dans ce lancement. Un patch dont le
-   journal ne donne pas le pavé entier (les lignes d'avant ce champ, apprPaves) ne se repose pas. → la ligne reprise, ou null.
+   reprise par antenne ; `vus` : celles déjà essayées dans ce lancement. → la ligne reprise, ou null.
    shortcut: deux fabriques peuvent encore tomber sur la même antenne, un exemple en double ; se partager la liste si cela pèse. */
 const APPR_BANDE_LARGE=[0.5, 1.7];
 async function apprReprendreBord(types, vus){
   const forme=l=>JSON.stringify([l.carte, l.cotes, l.place]), sims=(APPR.lignes||[]).filter(l=>l.type==="simulation"&&l.phase==="complet"&&!l.pas&&l.cotes);
   sims.forEach(l=>{ if(l.bande_large)vus.add(forme(l)); });
   const bords=sims.filter(l=>apprBord(l)&&!l.salve&&APPR.cartes[l.carte]&&!vus.has(forme(l))&&
-                       (!types||!types.length||types.indexOf(l.motif)>=0)&&(l.motif!=="patch"||l.patch&&l.patch.L>0));
+                       (!types||!types.length||types.indexOf(l.motif)>=0));
   const l=bords[Math.floor(Math.random()*bords.length)];         // au hasard : deux fabriques ensemble prendraient sinon la même
   if(!l)return null;
   vus.add(forme(l));
   const cote=apprBord(l), cand={id:l.id, nom:apprNom(l.motif), techno:l.techno, motif:l.motif, cotes:l.cotes, place:l.place, depart:l.depart, vise:l.vise, bande_large:true};
   RECH.carte=APPR.cartes[l.carte];
   Object.assign(RECH.spec, {f1:l.f1, f2:l.f2, piste_min:0, piste_max:0, stricte:false,
-                            client:Object.assign(typeof rechClientVide==="function"?rechClientVide():{}, l.client)}, l.patch?{patch:l.patch}:{});
+                            client:Object.assign(typeof rechClientVide==="function"?rechClientVide():{}, l.client)});
   RECH.etat={debut:l.recherche||new Date().toISOString(), fin:null, phase:"complet", k:0, tache:null, fiche:null, reprise:null, signature:null,
              plan:null, reelle:null, reelle_raison:null, essais:[], finalistes:[{cand:cand, rapide:null, complet:null}], meilleur:-1};
   RECH_C.enCours=true;

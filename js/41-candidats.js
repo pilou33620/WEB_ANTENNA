@@ -15,8 +15,8 @@
    de ce bord.
 
    TROIS MOTIFS SONT TRACÉS ICI, faute de gabarit (RECH_PROPRES) : la puce CMS
-   à l'empreinte de sa fiche, la fente quart d'onde dans la masse et le patch
-   sur pavé céramique. Leurs cotes de départ sont les formules d'usage, dites
+   à l'empreinte de sa fiche, la fente quart d'onde dans la masse et la tôle
+   pliée. Leurs cotes de départ sont les formules d'usage, dites
    à côté de chacune ; c'est le réaccord qui les rattrape.
 
    LES TECHNOLOGIES DES AUTRES FICHIERS (film collé, métallisation du boîtier :
@@ -40,7 +40,7 @@
    dessous d'autant — et ce qui ne peut pas l'être (fente qui sort de la zone,
    alimentation d'une puce CMS) est rejeté : `pied` vaut toujours 0.
 
-   LES PIÈCES. Ce qui dépasse de la carte (fil, bloc, pavé) est échantillonné
+   LES PIÈCES. Ce qui dépasse de la carte (fil, bloc) est échantillonné
    en points, et un candidat dont un point tombe DANS la matière d'une pièce
    est rejeté (rechCollision : parité des traversées, le boîtier est creux).
    shortcut: des points, pas des volumes — une paroi plus mince que le pas
@@ -56,8 +56,7 @@ const RECH_MOTIFS={
   pcb:["ifa", "mifa", "monopole"],
   fil:["brin", "helice", "pifa"],
   cms:["cms"],
-  fente:["fente"],
-  patch:["patch"]
+  fente:["fente"]
 };
 const RECH_PISTES_FINES=[0.5, 0.3, 0.2];   // mm : les largeurs des méandres d'une petite zone
 /* La longueur visée d'un méandre à court-circuit couché, en % du quart d'onde à la charge du substrat
@@ -69,9 +68,9 @@ const RECH_KD_COUCHE=79.6;
 const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA que cela tiennent
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
                  brin:"Brin coudé (fil)", helice:"Hélice (fil)", pifa:"Tôle pliée (PIFA)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
-                 fente:"Fente quart d'onde dans la masse", patch:"Patch céramique"};
+                 fente:"Fente quart d'onde dans la masse"};
 /* La cote que le réaccord multiplie par f0/f_cible : celle qui fixe la résonance. */
-const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", pifa:"Lp", cms:"Lm", fente:"Ls", patch:"a"};
+const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", pifa:"Lp", cms:"Lm", fente:"Ls"};
 /* Le pas, le long du bord, d'un motif glissé jusqu'à la masse de la carte (mm), et ce qu'il lui
    faut de masse de part et d'autre de son port et de ses vias. */
 const RECH_GLISSE=0.25, RECH_GLISSE_GARDE=0.4;
@@ -501,38 +500,6 @@ const RECH_PROPRES={
             port:{x:uf, y:m-la/2, w:q.wf, l:q.wf},
             trous:[{u1:0, v1:m, u2:q.ws, v2:R.p}, {u1:0, v1:m, u2:Lb, v2:m+q.ws}]};
   },
-  /* LE PATCH CÉRAMIQUE : le pavé posé sur un plan de masse de la face du dessus,
-     à son empreinte, cousu par des vias à la masse de la carte — qui reste
-     PLEINE dessous. Le patch est un carré de côté `a` sur le pavé, la sonde un
-     fil vertical décalé de `ds` du centre, qui traverse le plan du dessus par
-     une épargne et arrive sur une pastille : le port est sous elle.
-     Une découpe percerait aussi la pastille (elle retire TOUT le cuivre de sa
-     couche) : le plan du dessus est donc fait de quatre rectangles autour de
-     l'épargne. */
-  patch:function(R, q, spec){
-    const b=spec.patch||{};
-    if(!(b.L>0&&b.W>0&&b.H>0&&b.er>=1))throw new Error("pavé céramique mal défini (L, W, H, εr)");
-    if(!(q.a>0&&q.ds>=0))throw new Error("cote nulle ou négative");
-    const bu=q.tourne?b.W:b.L, bv=q.tourne?b.L:b.W, rs=0.4, pp=1.2, ep=pp/2+0.4;
-    if(bv>R.p-2*RECH_JEU)throw new Error("pavé de "+rechNb(bv)+" mm pour "+rechNb(R.p)+" mm de profondeur de zone");
-    if(q.a>Math.min(bu, bv))
-      throw new Error("patch de "+rechNb(q.a)+" mm de côté plus grand que le pavé de "+rechNb(b.L)+" × "+rechNb(b.W)+" mm : céramique trop petite pour cette bande");
-    if(q.ds+ep>q.a/2)throw new Error("sonde à "+rechNb(q.ds)+" mm du centre : hors d'un patch de "+rechNb(q.a)+" mm");
-    const v1=(R.p-bv)/2, v2=v1+bv, uc=bu/2, vc=(v1+v2)/2, vs=vc-q.ds;
-    const formes=[gRect("haut", "GND", 0, v1, uc-ep, v2), gRect("haut", "GND", uc+ep, v1, bu, v2),
-                  gRect("haut", "GND", uc-ep-0.1, v1, uc+ep+0.1, vs-ep), gRect("haut", "GND", uc-ep-0.1, vs+ep, uc+ep+0.1, v2),
-                  gRect("haut", "ANTENNE", uc-pp/2, vs-pp/2, uc+pp/2, vs+pp/2)];
-    /* La couture : un via tous les 6 mm au plus sur le pourtour du plan du dessus. */
-    const nu=Math.max(1, Math.ceil((bu-1.6)/6)), nv=Math.max(1, Math.ceil((bv-1.6)/6));
-    for(let i=0; i<=nu; i++)[v1+0.8, v2-0.8].forEach(v=>formes.push(gVia("GND", 0.8+(bu-1.6)*i/nu, v, 0.6)));
-    for(let j=1; j<nv; j++)[0.8, bu-0.8].forEach(u=>formes.push(gVia("GND", u, v1+0.8+(bv-1.6)*j/nv, 0.6)));
-    return {formes:formes, port:{x:uc, y:vs, w:pp, l:pp}, trous:[],
-            blocs:[{nom:"pavé céramique du patch", materiau:"dielectrique", er:+b.er, df:+b.df||0.001, priorite:5,
-                    u1:0, v1:v1, u2:bu, v2:v2, z1:0, z2:+b.H},
-                   {nom:"patch", materiau:"metal", er:1, df:0, priorite:20,
-                    u1:uc-q.a/2, v1:vc-q.a/2, u2:uc+q.a/2, v2:vc+q.a/2, z1:+b.H, z2:+b.H}],
-            sondes:[{nom:"sonde du patch", u:uc, v:vs, z1:0, z2:+b.H, r:rs}]};
-  },
   /* LA TÔLE PLIÉE (PIFA) : un toit de Lp × Wp à la hauteur H au-dessus de la masse, qui reste PLEINE dessous — c'est elle qui
      cache à l'antenne le métal ou le corps placés derrière la carte. À un bout, une joue soudée large de Ws ; la patte
      d'alimentation est à ds d'elle. Le toit est poussé vers le bord de la carte. */
@@ -627,7 +594,8 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
    ========================================================================== */
 function rechTracer(carte, cand, spec){
   const R=rechRepere(carte), z=carte.zone, q=cand.cotes, propre=RECH_PROPRES[cand.motif];
-  const g=propre?null:conGabarit(cand.motif);
+  // un motif que la recherche ne connaît pas (patch céramique d'un ancien projet) ne prend pas le gabarit du même nom
+  const g=propre||!RECH_ACCORD[cand.motif]?null:conGabarit(cand.motif);
   if(!propre&&!g)throw new Error("motif inconnu : "+cand.motif);
   const t=rechAvec(carte, spec, function(c){
     if(propre)return propre(R, q, spec, c);
@@ -802,14 +770,6 @@ function rechTracer(carte, cand, spec){
    Chacun part des `defauts()` du gabarit à la fréquence centrale, sur le
    substrat de la carte ; seules les cotes nommées ci-dessous varient.
    ========================================================================== */
-/* Le côté (mm) d'un patch demi-onde sur une céramique d'épaisseur H et de permittivité er (modèle de la
-   ligne de transmission, Hammerstad) : a = c / (2·f·√εe) − 2·ΔL, avec
-   εe = (εr+1)/2 + (εr−1)/2 · (1 + 12·H/a)^-½ et ΔL = 0,412·H·(εe+0,3)(a/H+0,264) / ((εe−0,258)(a/H+0,8)).
-   Relu à l'envers par apprPaves (50-apprentissage.js) : ne pas le changer sans garder l'ancien là-bas. */
-function rechPatchCote(f, H, er){
-  const c=2.99792458e11, a0=c/(2*f*Math.sqrt(er)), ee=(er+1)/2+(er-1)/2/Math.sqrt(1+12*H/a0);
-  return c/(2*f*Math.sqrt(ee))-2*0.412*H*(ee+0.3)*(a0/H+0.264)/((ee-0.258)*(a0/H+0.8));
-}
 function rechJeux(motif, carte, spec, c){
   const R=rechRepere(carte), h=carte.zone.h, f=c.f, out=[];
   const d=RECH_PROPRES[motif]?{}:conGabaritDefauts(conGabarit(motif), c);
@@ -1034,20 +994,6 @@ function rechJeux(motif, carte, spec, c){
       if(!tient)jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:1}, "debut", dit+", coudée en L pour rester dans la zone");
       jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:0}, "centre", dit+(tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));
     });
-  }else if(motif==="patch"){
-    /* Côté du patch : rechPatchCote. La sonde : R(d) = Rbord·sin²(π·d/a) compté du CENTRE, Rbord ≈ 250 Ω pris
-       pour une céramique à forte permittivité → 50 Ω vers d ≈ 0,15·a.
-       shortcut: pavé supposé infini pour εe ; un pavé à peine plus grand que le
-       patch résonne plus haut, c'est le réaccord qui le rattrape. */
-    const b=spec.patch||{}, H=+b.H, er=+b.er;
-    if(!(b.L>0&&b.W>0&&H>0&&er>=1)){ out.raison="pavé céramique mal défini (L, W, H, εr)"; return out; }
-    const a1=rechPatchCote(f, H, er);
-    const tourne=(b.L>R.a-2*RECH_JEU||b.W>R.p-2*RECH_JEU)?1:0;
-    [[1, 0.15], [1, 0.1], [1, 0.22], [0.95, 0.15], [1.05, 0.15], [0.95, 0.22]].forEach(function(v){
-      const a=+(a1*v[0]).toFixed(3), ds=+(a*v[1]).toFixed(3);
-      jeu({a:a, ds:ds, tourne:tourne}, "centre", "pavé "+rechNb(b.L)+" × "+rechNb(b.W)+" × "+rechNb(H)+" mm, εr "+rechNb(er)+
-          ", patch carré de "+rechNb(a)+" mm, sonde à "+rechNb(ds)+" mm du centre, masse pleine dessous");
-    });
   }
   return out;
 }
@@ -1188,7 +1134,7 @@ function rechTailleQuiVa(carte, spec){
    → au plus `n` candidats tracés sans refus, tirés avec `h` ([0, 1[), sans doublon.
    shortcut: cotes de forme seulement, une dizaine de tirages refusés tolérés par variante ; y ajouter
    le nombre de replis d'un MIFA si les modèles montrent qu'il compte. */
-const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds"], fente:["ws", "kp"], patch:["ds"]};
+const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds"], fente:["ws", "kp"]};
 function rechVariantes(carte, spec, motif, n, h){
   const techno=Object.keys(RECH_MOTIFS).find(t=>RECH_MOTIFS[t].indexOf(motif)>=0), cotes=RECH_FORMES[motif];
   if(!techno||!cotes||!(n>0))return [];
@@ -1371,7 +1317,7 @@ function rechPoser(carte, cand, spec){
     const cu=conCuivres(), uid={haut:cu[0].e.uid, bas:cu[1].e.uid}, zc=rechZHaut(CON.pile);
     t.elements.forEach(function(el){ el.cu=uid[el.cu]!=null?uid[el.cu]:uid.haut; CON.elements.push(el); });
     conPoser(t.port, t.ligne, null, t.fils);
-    /* Blocs, patch et sonde, posés sur la face du dessus. La céramique a sa priorité sous celle du cuivre : elle ne l'efface pas. */
+    /* Blocs et sondes, posés sur la face du dessus. La céramique a sa priorité sous celle du cuivre : elle ne l'efface pas. */
     t.prims.forEach(function(o){
       (o.pts||[o.a, o.b]).forEach(p=>{ p[2]=+(p[2]+zc).toFixed(4); });
       ANT.primitives.push(o);

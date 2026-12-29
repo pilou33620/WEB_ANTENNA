@@ -232,8 +232,8 @@ rend("dessin déjà déplié, carte absente",(function(){ const e=etatComplet();
 
 /* ---------- 3. le lot 2 ---------- */
 console.log("3. Carte réelle, réseau d'adaptation, budget, technologies nouvelles");
-const SPEC2=Object.assign({},SPEC,{technos:["pcb","fil","cms","fpc","lds","fente","patch"], stricte:true, budget_s:900,
-  cms:{L:3.2, W:1.6, H:1.1, er:20, degL:5, degW:3, pastille:0.5}, patch:{L:25, W:25, H:4, er:20}});
+const SPEC2=Object.assign({},SPEC,{technos:["pcb","fil","cms","fpc","lds","fente"], stricte:true, budget_s:900,
+  cms:{L:3.2, W:1.6, H:1.1, er:20, degL:5, degW:3, pastille:0.5}});
 const RAISON="pas de carte importée : la recherche est partie de la carte dessinée";
 /* La vérification réelle, à la forme du contrat : {resume,note,conforme,ecarts,erreur,resultat}. */
 function reelle(pire,conforme){
@@ -258,11 +258,11 @@ verifie("les deux cartes côte à côte, critère par critère", /<th class="n">
 verifie("la courbe de la carte réelle sur le graphe", h.includes('stroke="#c2410c" stroke-width="2.2"')&&t.includes("le même sur la carte réelle en orange"));
 verifie("la limite « carte équivalente » dit ce qui a été vérifié", t.includes("Seul le motif retenu a ensuite été injecté dans la carte réelle")&&
         !t.includes("La vérification sur la carte réelle n'a pas eu lieu"));
-verifie("cahier des charges du lot 2 : stricte, temps maxi, empreinte CMS, patch, sept technologies",
+verifie("cahier des charges du lot 2 : stricte, temps maxi, empreinte CMS, six technologies",
         t.includes("oui : tout le cuivre de l'antenne, pied d'alimentation compris")&&t.includes("Temps maxi de la recherche")&&t.includes("15 min")&&
-        t.includes("dégagement de masse 5 × 3 mm")&&t.includes("pastille d'alimentation de 0,5 mm")&&t.includes("25 × 25 × 4 mm, εr = 20")&&
+        t.includes("dégagement de masse 5 × 3 mm")&&t.includes("pastille d'alimentation de 0,5 mm")&&
         ["Circuit imprimé","Fil ou métal embouti","Composant CMS","Film souple collé au boîtier (FPC)","Métallisation du boîtier (LDS)",
-         "Fente dans le plan de masse","Patch céramique"].every(x=>t.includes(x)));
+         "Fente dans le plan de masse"].every(x=>t.includes(x)));
 verifie("le plan exécuté est dit égal au plan demandé", t.includes("le plan demandé, sans réduction (demandé : 20 motifs, 5 finalistes)"));
 let px=JSON.parse(h.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
 verifie(".s1p et .csv du rapport : ceux de la carte réelle, et l'en-tête le dit", px.s1p.nom.endsWith("-carte-reelle.s1p")&&
@@ -371,9 +371,9 @@ verifie("budget 0 : « sans limite » ; plan lacunaire : les nombres du cahier d
 
 const NOTES={fpc:"méandre à 3 replis sur film ; le film de 25-50 µm et sa colle ne sont pas maillés",
              lds:"F inversé sur la paroi intérieure du boîtier ; la courbure de la paroi est ignorée.",
-             fente:"fente coudée en L, port à 30 % de la longueur", patch:"patch de 22 mm, sonde décalée de 4 mm"};
-const NOMS={fpc:"Film souple collé au boîtier (FPC)", lds:"Métallisation du boîtier (LDS)", fente:"Fente dans le plan de masse", patch:"Patch céramique"};
-for(const k of ["fpc","lds","fente","patch"]){
+             fente:"fente coudée en L, port à 30 % de la longueur"};
+const NOMS={fpc:"Film souple collé au boîtier (FPC)", lds:"Métallisation du boîtier (LDS)", fente:"Fente dans le plan de masse"};
+for(const k of ["fpc","lds","fente"]){
   const e=avec(x=>{ x.reelle_raison=RAISON; Object.assign(x.finalistes[0].cand,{techno:k, motif:k, nom:"Motif "+k, note:NOTES[k]}); });
   h=SORTIES["techno_"+k]=rend("retenu en « "+k+" »",e,SPEC2,CARTE);
   t=plat(h);

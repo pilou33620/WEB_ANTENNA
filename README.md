@@ -1964,7 +1964,6 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    | film collé au boîtier (FPC) | un ruban replié à la hauteur de la zone, sur contact vertical |
    | métallisation du boîtier (LDS) | le même ruban, sur la face intérieure du boîtier trouvée au-dessus de la zone |
    | fente dans la masse | fente quart d'onde ouverte sur le bord, droite ou coudée |
-   | patch céramique | patch sur pavé céramique, sonde décalée (GNSS surtout) |
 
 3. **Le temps maxi.** « Chiffrer » estime la durée sur le poste. Si elle dépasse le temps donné,
    l'outil réduit de lui-même les essais, puis les finalistes (jamais moins de 3 et 1), et l'écrit.
@@ -2031,7 +2030,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   passe entre les lignes du maillage, et un F inversé perd alors son court-circuit. Avant chaque
   calcul, la maille se resserre par pas de 10 % jusqu'à ce que chaque via soit vu (cartes de 40 vias
   au plus) ; s'il en reste, la ligne le dit (`vias_perdus`) et n'apprend rien. Pour les types à vias
-  (F inversé, à méandres, fente, patch), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
+  (F inversé, à méandres, fente), les lignes `v` 1 et 2 non contrôlées étaient ignorées.
   Depuis le 25/12/2026, `v` est **la version de la maille, écrite par le moteur** (`v: 7` depuis le 28/12, fentes de masse calées sur leurs bords ; `MAILLE`,
   modele/src/modele/maillage.rs) : seules les lignes de la maille actuelle apprennent, tous types
   confondus, sauf que la 7 ne périme que les fentes, seules à avoir changé de grille (les autres gardent la 6). Tout changement qui déplace les lignes d'une grille doit augmenter ce nombre.
@@ -2047,9 +2046,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   bande (`vise`, noté au journal). Un creux peu profond compte s'il est net (0,4 dB sous les deux
   côtés de la courbe) : une hélice courte n'atteint pas −3 dB, mais sa fréquence se lit. Un
   minimum au bord de la bande simulée n'est que le flanc d'un creux parti plus loin : la fabrique
-  resimule cette antenne avec une bande plus large, une par carte, d'après le journal. Pour un patch,
-  la loi voit aussi l'épaisseur et la permittivité du pavé céramique (`patch` au journal ; retrouvées
-  par les cotes des essais rapides sur les lignes plus anciennes). Un
+  resimule cette antenne avec une bande plus large, une par carte, d'après le journal. Un
   finaliste que la recherche n'a pas réaccordé se compare à son propre essai rapide, pas à la
   bande demandée. Prédire la fréquence entière, sans partir de l'essai rapide,
   a été essayé : 33 % d'erreur sur une carte inconnue, contre 7,5 % pour l'essai rapide seul.
@@ -2113,18 +2110,17 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   à moins de 3 mm de la zone, ligne d'excitation, puce CMS et antennes de boîtier (FPC, LDS).
 * **La fabrique de données** (bouton « Fabriquer des données… » du panneau de recherche, ou
   lancement direct par l'adresse :
-  `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice,patch`).
+  `http://localhost:8733/?salve=fabrique&cartes=150&graine=1&types=ifa,mifa,monopole,fente,brin,helice`).
   Elle tire des cartes au hasard — deux couches FR-4, 868 MHz à 5,8 GHz, masse pleine, en retrait ou
   fendue, zone sur le bord du haut —, **chacune taillée pour un type d'antenne** : zone profonde
-  pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice, à la taille d'un pavé
-  céramique tiré avec elle pour un patch. Sur chaque carte, une recherche entière de ce seul
+  pour un monopôle, haute de 6 à 20 mm pour un brin ou une hélice. Sur chaque carte, une recherche entière de ce seul
   type, sans limite de temps (6 essais rapides, dont une moitié de variantes de forme tirées au
   hasard — des formes toujours les mêmes n'apprendraient rien au choix des essais —, 3 finalistes, aucune retouche — le modèle n'apprend que du premier calcul
   d'un finaliste, et les retouches prenaient la moitié du temps : il faut des cartes différentes
   plus que des finalistes). Chaque carte porte aussi une **demande de client** tirée au hasard
   (`apprDemandeHasard`) : boîtier plastique une fois sur trois (une sur six à 5 GHz), usage (main, corps, métal, métal arrêté avant l'antenne) 55 %, puce
   hors 50 Ω une sur quatre, pile du catalogue ou blindage métallique à 3–18 mm de la zone (dessus ou
-  dessous) trois sur dix, largeur de piste imposée une antenne imprimée sur trois. Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice, patch — sont
+  dessous) trois sur dix, largeur de piste imposée une antenne imprimée sur trois. Les types — F inversé, F inversé à méandres, monopôle, fente, brin, hélice — sont
   servis **à tour de rôle**, ceux dont le modèle est actif sautant leur tour : une fabrique
   interrompue tôt laisse des données pour chacun. Un type qui ne s'active pas (ses cartes ne
   résonnent pas) cède son tour après 12 cartes d'avance ; quand tous sont actifs, elle continue
@@ -2152,8 +2148,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   serveur de moins de 2 minutes est encaissée sans perdre la carte ; au-delà, la carte est sautée
   sans compter. « Arrêter » interrompt la salve et rend le cahier des charges de l'utilisateur.
   La puce CMS (son rayonnant est générique) et les antennes de boîtier (il leur faut le boîtier
-  du produit) n'y sont pas ; l'hélice ne sort pas au-dessus de 3 GHz, le patch reste au GNSS et à
-  2,4 GHz, son usage. Mesuré : 5 à 20 minutes par carte (essais rapides,
+  du produit) n'y sont pas ; l'hélice ne sort pas au-dessus de 3 GHz. Mesuré : 5 à 20 minutes par carte (essais rapides,
   simulations complètes et leurs retouches), une seule simulation à la fois — 40 à 100 cartes
   par nuit. Le brin et l'hélice ne résonnent presque jamais seuls en essai rapide (8 à 10 Ω au
   port : c'est le réseau d'adaptation qui les accorde) ; ils nourrissent donc leur modèle plus
@@ -2265,7 +2260,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   maillé, ruban plan au point bas de la face du boîtier, contact sans inductance.
 * **Les collisions se testent par points** (tous les 0,5 mm le long d'un fil, au millimètre sur un
   bloc) : une paroi plus mince peut passer entre deux points.
-* Les longueurs de départ de la fente, du patch, du FPC et du LDS sont des formules d'usage, non
+* Les longueurs de départ de la fente, du FPC et du LDS sont des formules d'usage, non
   recalées sur openEMS : c'est le réaccord qui rattrape l'écart.
 
 ## Claude, par le MCP de web_suite — un relecteur, et rien de plus

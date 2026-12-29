@@ -593,7 +593,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
       verifie("F inversé trop long : résonance parallèle estimée à 520 MHz, creux d'adaptation 1,32 fois plus haut", proche(rechHorsBande({motif:"mifa"}, long), 520e6*RECH_CREUX_F, 7e6)&&long.panne===""&&/hors bande/.test(long.alerte), long.alerte);
       verifie("monopôle trop court : estimée au-dessus (1 734 MHz) ; trop long : en dessous (520 MHz)",
               proche(rechHorsBande({motif:"monopole"}, court2), 1734e6, 5e6)&&proche(rechHorsBande({motif:"brin"}, mlong), 520e6, 5e6));
-      verifie("la lecture suit le motif, et un patch n'en reçoit aucune", rechHorsBande({motif:"mifa"}, mlong)>1.3e9&&rechHorsBande({motif:"patch"}, mlong)===null);
+      verifie("la lecture suit le motif, et une puce CMS n'en reçoit aucune", rechHorsBande({motif:"mifa"}, mlong)>1.3e9&&rechHorsBande({motif:"cms"}, mlong)===null);
     }
     verifie("self droite (vrai court-circuit) : aucune résonance estimée", antResonanceAuDessus({f:fm, z_im:[2.49, 2.94, 3.4]})===null&&court.f_estimee===undefined);
     const bord=rechResume({f:fb, s11_db:fb.map(()=>-0.4), f0:1000.5e6, s11_min_db:-0.41, z0_re:40, z0_im:-159}, SPEC);

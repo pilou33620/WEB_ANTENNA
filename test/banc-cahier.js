@@ -41,9 +41,9 @@ verifie("les valeurs d'usine du contrat",
         RECH.spec.f2===2.4835e9&&RECH.spec.essais===20&&RECH.spec.finalistes===5&&
         RECH.spec.cms.er===20&&RECH.spec.stricte===false&&RECH.spec.budget_s===900&&
         RECH.spec.cms.degL===5&&RECH.spec.cms.degW===3&&RECH.spec.cms.pastille===0.5&&
-        JSON.stringify(RECH.spec.patch)==='{"L":25,"W":25,"H":4,"er":20}'&&RECH.zone===null&&RECH.carte===null&&RECH.etat===null);
+        !("patch" in RECH.spec)&&RECH.zone===null&&RECH.carte===null&&RECH.etat===null);
 verifie("les sept technologies, chacune avec son libellé",
-        RECH_TECHNOS.map(t=>t.id).join()==="pcb,fil,cms,fpc,lds,fente,patch"&&RECH_TECHNOS.every(t=>t.nom.length>10));
+        RECH_TECHNOS.map(t=>t.id).join()==="pcb,fil,cms,fpc,lds,fente"&&RECH_TECHNOS.every(t=>t.nom.length>10));
 verifie("chaque protocole a un id unique et une bande à l'endroit",
         new Set(RECH_PROTOCOLES.map(p=>p.id)).size===RECH_PROTOCOLES.length&&
         RECH_PROTOCOLES.every(p=>p.nom&&p.f1>0&&p.f1<p.f2));
@@ -95,10 +95,6 @@ raz(); RECH.spec.cms.degW=0;
 verifie("CMS sans dégagement de masse : refus", a(/CMS/));
 raz(); RECH.spec.cms.pastille=NaN;
 verifie("CMS sans pastille : refus", a(/CMS/));
-raz(); RECH.spec.patch.H=0;
-verifie("pavé du patch incomplet : sans effet tant que « patch » n'est pas coché", !a(/patch/));
-RECH.spec.technos=["patch"];
-verifie("… et refus quand il l'est", a(/patch/));
 raz(); RECH.spec.technos=["fpc","lds","fente"];
 verifie("les technologies nouvelles seules suffisent à lancer", rechSpecErreurs().length===0, rechSpecErreurs().join(" | "));
 raz(); RECH.spec.budget_s=-60;
@@ -174,16 +170,6 @@ verifie("… plus avec un boîtier", rechSpecAvis().length===0);
 RECH.zone.h=0;
 verifie("LDS avec boîtier mais zone plane : averti", av(/film collé/));
 ANT.pieces=[];
-raz(); RECH.spec.technos=["patch"]; RECH.zone={x1:10,y1:0,x2:40,y2:25,h:4};
-verifie("patch 25 × 25 × 4 dans une zone 30 × 25 × 4 : rien à dire", rechSpecAvis().length===0, rechSpecAvis().join(" | "));
-RECH.zone.h=3;
-verifie("zone trop basse pour le pavé : averti", av(/pavé du patch/));
-RECH.zone={x1:30,y1:0,x2:40,y2:25,h:4};
-verifie("zone trop étroite pour le pavé : averti", av(/pavé du patch/));
-RECH.spec.patch={L:25,W:8,H:4,er:20};
-verifie("un pavé 25 × 8 tient tourné dans une zone 10 × 25", rechSpecAvis().length===0);
-raz();
-verifie("patch non coché : la zone étroite ne dit rien du pavé", !av(/pavé/));
 
 console.log("5. La saisie");
 raz();
@@ -200,10 +186,10 @@ rechChampLire("dir_max_dbi","");
 verifie("un champ vidé rend « sans limite »", RECH.spec.dir_max_dbi===null&&rechChampValeur("dir_max_dbi")==="");
 rechChampLire("essais","12.4"); rechChampLire("cms.er","38");
 verifie("essais entier, cote du bloc CMS", RECH.spec.essais===12&&RECH.spec.cms.er===38);
-rechChampLire("cms.degL","6,5"); rechChampLire("cms.pastille","0.8"); rechChampLire("patch.L","18");
-verifie("dégagement, pastille et pavé du patch se saisissent et se relisent",
-        RECH.spec.cms.degL===6.5&&RECH.spec.cms.pastille===0.8&&RECH.spec.patch.L===18&&RECH.spec.patch.W===25&&
-        rechChampValeur("cms.degL")==="6.5"&&rechChampValeur("patch.L")==="18");
+rechChampLire("cms.degL","6,5"); rechChampLire("cms.pastille","0.8");
+verifie("dégagement et pastille se saisissent et se relisent",
+        RECH.spec.cms.degL===6.5&&RECH.spec.cms.pastille===0.8&&
+        rechChampValeur("cms.degL")==="6.5");
 rechChampLire("piste_min","0,8"); rechChampLire("piste_max","0,3");
 verifie("piste maxi plus petite que la mini : refusé", RECH.spec.piste_min===0.8&&a(/piste maxi/));
 rechChampLire("piste_max","1");
@@ -219,24 +205,24 @@ verifie("un champ de zone crée la zone à partir de l'emprise de la carte",
         RECH.zone&&RECH.zone.x1===32&&RECH.zone.x2===40&&RECH.zone.y2===25&&RECH.zone.h===0);
 
 console.log("6. La garde et la relecture");
-raz(); RECH.spec.s11_db=-6; RECH.spec.technos=["fil","patch"]; RECH.spec.cms.er=9.8; RECH.zone.h=12;
-RECH.spec.stricte=true; RECH.spec.budget_s=300; RECH.spec.cms.degL=7; RECH.spec.patch.H=2;
+raz(); RECH.spec.s11_db=-6; RECH.spec.technos=["fil","fente"]; RECH.spec.cms.er=9.8; RECH.zone.h=12;
+RECH.spec.stricte=true; RECH.spec.budget_s=300; RECH.spec.cms.degL=7;
 RECH.zone.ligne={x1:26,y1:5,x2:30,y2:9,bout:"gauche"};
 rechGarder();
 verifie("gardé sous la clé du contrat", "antenne.recherche.spec" in STOCK);
 const garde=JSON.stringify({spec:RECH.spec, zone:RECH.zone});
 raz(); RECH.zone=null;
 verifie("relu à l'identique", rechLire()===true&&JSON.stringify({spec:RECH.spec, zone:RECH.zone})===garde);
-STOCK["antenne.recherche.spec"]=JSON.stringify({spec:{s11_db:-15, technos:["pcb","cms"], cms:{er:30}}, zone:{x1:30,y1:0,x2:40,y2:25,hb:3}});
+STOCK["antenne.recherche.spec"]=JSON.stringify({spec:{s11_db:-15, technos:["pcb","cms","patch"], cms:{er:30}}, zone:{x1:30,y1:0,x2:40,y2:25,hb:3}});
 raz(); rechLire();
 verifie("un cahier ancien est complété des valeurs d'usine",
         RECH.spec.s11_db===-15&&RECH.spec.essais===20&&RECH.spec.cms.er===30&&RECH.spec.cms.L===3.2);
-verifie("… des champs du lot 2 aussi (zone stricte, temps maxi, dégagement, pastille, patch)",
+verifie("… des champs du lot 2 aussi (zone stricte, temps maxi, dégagement, pastille), et le patch céramique retiré n'est pas repris",
         RECH.spec.stricte===false&&RECH.spec.budget_s===900&&RECH.spec.cms.degL===5&&RECH.spec.cms.degW===3&&
-        RECH.spec.cms.pastille===0.5&&RECH.spec.patch.L===25&&RECH.spec.patch.er===20&&RECH.spec.technos.join()==="pcb,cms");
+        RECH.spec.cms.pastille===0.5&&RECH.spec.technos.join()==="pcb,cms");
 verifie("une zone relue sans h est plane, son ancien hb est ignoré", RECH.zone.h===0&&!("hb" in RECH.zone));
 verifie("rechReposer : le même chemin pour un cahier venu du projet",
-        rechReposer({spec:{budget_s:0}, zone:null})===true&&RECH.spec.budget_s===0&&RECH.spec.patch.H===4&&RECH.zone===null&&
+        rechReposer({spec:{budget_s:0}, zone:null})===true&&RECH.spec.budget_s===0&&RECH.zone===null&&
         rechReposer(null)===false);
 { /* la portée voulue (question du client) : le gain réalisé mini, par Friis */
   Object.assign(RECH.spec, {f1:2.4e9, f2:2.48e9, gain_min_dbi:null, gain_portee:null});
