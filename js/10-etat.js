@@ -624,10 +624,11 @@ function antDocument(){
     arret:{energie:ANT.arret.energie, nmax:ANT.arret.nmax},
     /* LE LOBE COMPLET : douze plans de coupe au lieu de deux, tous les 5°.
        De quoi tendre une surface en 3D autour du produit (14-apercu3d.js). */
-    nf2ff:ANT.nf2ff.complet
+    /* `cible` (la recherche) : lu à la fréquence demandée, adaptée ou non ; sans lui le serveur se rabat sur la résonance. */
+    nf2ff:Object.assign(ANT.nf2ff.cible?{f:[ANT.bande.fcible]}:{}, ANT.nf2ff.complet
       ? {actif:ANT.nf2ff.actif, phi:Array.from({length:12},(_,i)=>15*i),
          theta:Array.from({length:73},(_,i)=>-180+5*i)}
-      : {actif:ANT.nf2ff.actif},
+      : {actif:ANT.nf2ff.actif}),
     pertes:{mode:ANT.pertes.mode, f_kappa:ANT.pertes.f_kappa},
     masse:{cachee:!!ANT.masseCachee},
     primitives:ANT.primitives,
@@ -812,7 +813,7 @@ function antReglagesLire(){
   if(j.maillage)ANT.maillage.tiers=!!j.maillage.tiers;
   if(typeof j.substratCarte==="boolean")ANT.substratCarte=j.substratCarte;
   if(j.arret)Object.assign(ANT.arret,j.arret);
-  if(j.nf2ff){ ANT.nf2ff.actif=!!j.nf2ff.actif; ANT.nf2ff.complet=!!j.nf2ff.complet; }
+  if(j.nf2ff){ ANT.nf2ff.actif=!!j.nf2ff.actif; ANT.nf2ff.complet=!!j.nf2ff.complet; ANT.nf2ff.cible=!!j.nf2ff.cible; }
   if(j.portR>0)ANT.port.R=j.portR;
   if(j.pertes&&(j.pertes.mode==="kappa"||j.pertes.mode==="debye"))
     ANT.pertes={mode:j.pertes.mode, f_kappa:+j.pertes.f_kappa||0};

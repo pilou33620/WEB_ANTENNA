@@ -1839,7 +1839,7 @@ function conGabaritDebut(f,L,W){
   ANT.bande.f1=f*0.85;
   ANT.bande.f2=f*1.15;
   ANT.bande.fcible=f;
-  ANT.nf2ff.actif=true;
+  ANT.nf2ff.actif=true; ANT.nf2ff.cible=false;
 }
 
 /* La virgule décimale, comme partout ailleurs dans l'outil. Elle est posée

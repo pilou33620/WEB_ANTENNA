@@ -194,6 +194,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   { const g=RECH.spec.rendement_db; RECH.spec.rendement_db=null; rechReglages("rapide"); RECH.spec.rendement_db=g; }
   verifie("rapide : pas d'efficacité demandée, champ lointain éteint", ANT.nf2ff.actif===false);
   rechReglages("complet");
+  verifie("complet : l'efficacité est lue dans la bande demandée ; rapide : à la résonance", ANT.nf2ff.cible===true&&(rechReglages("rapide"), ANT.nf2ff.cible===false)&&(rechReglages("complet"), true));
   verifie("complet : les réglages d'usine", ANT.arret.energie===-40&&ANT.arret.nmax===0&&ANT.nf2ff.actif===true&&
           ANT.maillage.res_air===0&&ANT.maillage.res_die===0);
 
@@ -557,6 +558,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("sans adapte : jugé sur le brut (−7,36 dB), non conforme", proche(n.ecarts[0].obtenu,brut,1e-9)&&n.conforme===false&&rechResume(rc,SPEC).reseau===undefined);
   n=rechNote(rc,SPEC,"rapide",true);
   a=rechAdapter(rc,SPEC.f1,SPEC.f2);
+  { const g=rechResume(Object.assign({}, rc, {nf2ff:{f:FC, rendement:0.8, gain_dbi:2, gain_realise_dbi:0.5}}),SPEC,true);
+    verifie("gain réalisé derrière le réseau, comme le S11 : la désadaptation brute n'y est plus", g.gain_realise_dbi>0.5&&g.gain_realise_dbi<=2, g.gain_realise_dbi); }
   let q=rechResume(rc,SPEC,true);
   verifie("adapte : jugé sur le pire S11 adapté, conforme ; la note est sa marge", n.ecarts[0].obtenu===a.s11_pire_db&&n.conforme===true&&
           proche(n.note,SPEC.s11_db-a.s11_pire_db,1e-9), n.note);

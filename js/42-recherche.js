@@ -69,6 +69,9 @@ const RECH_ACTIVES=["rapide", "accord", "complet", "reelle"];
    Les réglages de chaque phase
    ========================================================================== */
 function rechReglages(phase){
+  /* On juge l'antenne DANS LA BANDE : mesuré, un brin adapté par un réseau à 2440 MHz était jugé conforme sur l'efficacité lue à
+     sa résonance, 2700 MHz. L'essai rapide la lit à la résonance : il sera réaccordé. */
+  ANT.nf2ff.cible=phase!=="rapide";
   ANT.arret.nmax=0;                               // le garde-fou reste au modèle
   if(phase==="rapide"){
     /* BANDE LARGE POUR TRIER : un motif mal dimensionné résonne à 20–40 % de la cible, et un
@@ -326,7 +329,11 @@ function rechResume(r, spec, adapte){
            rendement:n(nf.rendement), dmax_dbi:n(nf.dmax_dbi),
            gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
   const a=adapte&&r&&!rechSansReseau(spec)?rechAdapter(r, spec.f1, spec.f2):null;
-  if(a){ q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau; }
+  if(a){
+    q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau;
+    const i=nf.f>0?r.f.reduce((m, v, k)=>Math.abs(v-nf.f)<Math.abs(r.f[m]-nf.f)?k:m, 0):-1;
+    if(i>=0&&q.gain_dbi!=null)q.gain_realise_dbi=q.gain_dbi+10*Math.log10(Math.max(1e-9, 1-Math.pow(10, a.s11_db[i]/10)));      // derrière le réseau, comme le S11
+  }
   if(r){
     const rc=rechRecentre(r, spec), tol=rechTolerance(a?{f:r.f, s11_db:a.s11_db}:r, spec);
     if(rc)q.recentre=rc;                 // de l'antenne NUE : c'est le cuivre qu'on retouche
