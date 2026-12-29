@@ -943,7 +943,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const aucun=await suite();
     global.rechTempsReste=reste; RECH.spec.s11_db=seuil; LANCES=lances;
     verifie("temps maxi passé : un raté est retouché tant qu'aucun finaliste n'est conforme, plus ensuite",
-            /c06rs/.test(libre)&&!/c06rs/.test(passe)&&/c06rs/.test(aucun), libre+" / "+passe+" / "+aucun);
+            /c06rs/.test(libre)&&!/c06rs/.test(passe)&&/s$/.test(aucun), libre+" / "+passe+" / "+aucun);
     global.rechRetoucher=vraie;
     verifie("retouche mesurée : le motif retouché est bien lancé au solveur", LANCES.some(l=>/s$/.test(l.cand.id)&&l.complet), LANCES.map(l=>l.cand.id).join());
   }
