@@ -1920,6 +1920,11 @@ De même, une hélice debout est aussi proposée **étirée** jusqu'en haut de l
 serrée, elle ne montait qu'à 7 mm. Simulations complètes retouchées, 2,4 GHz, zones de 14 mm de haut : pire S₁₁ sans réseau de
 −7,0 à −12,4 dB et de −4,5 à −8,1 dB ; derrière un réseau, de −9,1 à −13,4 dB et de −8,3 à −14,5 dB.
 
+**Le pied avancé au large.** Dans une zone moins profonde que le fil n'est long, le brin était couché contre la masse, à 8 Ω.
+Son pied, et celui de l'hélice, est maintenant aussi essayé au bout d'une pastille allongée, loin de la masse. Zones de 15 à
+20 mm de profondeur, pire S₁₁ du brin sans réseau : Bluetooth −3,9 → −18,0 dB, GPS −2,2 → −18,1 dB (simulations complètes, sauf le « avant »).
+À 868 MHz, l'hélice est resserrée pour tenir sous 15 mm.
+
 **Les petites zones.** Quand la piste du gabarit (un vingtième du quart d'onde : 0,9 mm à 2,44 GHz, 2,7 mm
 à 868 MHz) ne laisse pas la place des replis, le F inversé à méandres est proposé en piste de 0,5, 0,3
 puis 0,2 mm, sans jamais descendre sous la piste mini du cahier des charges, et avec un **court-circuit
@@ -1946,7 +1951,7 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    | technologie | ce qui est essayé |
    |---|---|
    | imprimée | monopôle, IFA, MIFA |
-   | fil ou métal embouti | brin coudé (couché, incliné, vertical), hélice |
+   | fil ou métal embouti | brin coudé (couché, incliné, vertical), hélice, et contre du métal ou un corps une tôle pliée (PIFA) |
    | CMS céramique | l'empreinte de la fiche du fabricant (corps, dégagement de masse, pastille) ; le dégagement varie, un réseau d'adaptation est calculé |
    | film collé au boîtier (FPC) | un ruban replié à la hauteur de la zone, sur contact vertical |
    | métallisation du boîtier (LDS) | le même ruban, sur la face intérieure du boîtier trouvée au-dessus de la zone |
@@ -1965,7 +1970,7 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
 4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
    à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
    (boîtier, pile) est écarté avant d'être essayé. Dans une zone
-   entourée de masse des deux côtés, où une antenne imprimée tient rarement la bande, « Chiffrer » conseille la fente. Les meilleurs sont réaccordés une fois (cote de
+   entourée de masse des deux côtés, où une antenne imprimée tient rarement la bande, des fentes sont ajoutées d'office aux antennes imprimées, sans sortir de la zone. Les meilleurs sont réaccordés une fois (cote de
    résonance × f₀ mesurée / f visée) — déplacé de plus de 10 %, un motif est d'abord remesuré par un
    second essai rapide et réaccordé depuis là ; une MIFA dont les replis remplissent la profondeur s'élargit —
    puis resimulés aux réglages d'usine, champ lointain compris.
@@ -2214,7 +2219,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
     carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 %. Le tissu
     (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché. À moins de 0,055 longueur
     d'onde du métal (7 mm à 2,4 GHz), l'antenne y tient rarement sa bande : l'estimation le dit, avec la distance
-    qu'il faut. « L'antenne dépassant du métal » arrête la plaque au ras de la zone d'antenne ; la
+    qu'il faut. Une tôle pliée (PIFA) au-dessus de sa propre masse est alors essayée d'abord, si « Fil ou métal
+    embouti » est coché. Une carte longue d'une demi-onde résonne elle-même contre le métal : c'est dit aussi. « L'antenne dépassant du métal » arrête la plaque au ras de la zone d'antenne ; la
     version vissée relie en plus la masse à la plaque par deux vis de 3 mm, aux deux bouts du bord de masse ;
   - **portée** : puissance, sensibilité, gain d'en face et marge donnent le gain réalisé minimal par
     Friis en espace libre, comparé au gain simulé ;
