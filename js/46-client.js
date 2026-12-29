@@ -23,7 +23,7 @@
    Les panneaux : le mode client a sa disposition à lui, tenue en mémoire
    (wsSave ne l'écrit pas) ; celle de l'expert est rendue telle quelle au retour.
    ============================================================================= */
-const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:"", empOk:false, sansBoitier:false, dit:""};
+const CLI={etape:1, sous:null, courbes:false, fini:false, ws:null, haut:"", bas:"", empOk:false, sansBoitier:false, dit:"", autre:false};
 const CLI_ETAPES=["La carte", "L'empilage", "Le boîtier", "La zone", "La bande", "Les exigences", "Le lancement", "Le résultat"];
 const CLI_COURT=["Carte", "Empilage", "Boîtier", "Zone", "Bande", "Exigences", "Lancement", "Résultat"];
 const CLI_DEMO="test/patch-2450.xml";
@@ -36,11 +36,34 @@ const CLI_RE_ETAPE={4:[CLI_RE.zone], 5:[CLI_RE.bande], 6:[CLI_RE.lim, CLI_RE.tec
 
 function cliActif(){ return document.body.classList.contains("client"); }
 
+/* UNE RECHERCHE FINIE NE VAUT QUE POUR SA DEMANDE. Changer la bande, la zone, une exigence ou la carte laissait
+   « ✔ Conforme » à l'écran. L'effort (essais, finalistes, temps) n'y compte pas, il se
+   recalcule seul à l'étape 7 ; ni le nom du protocole, la bande est dans f1 et f2. */
+function cliPareil(a, b){
+  if(a==null||b==null)return a==null&&b==null;
+  return typeof a!=="object"?a===b:typeof b==="object"&&(!Array.isArray(a)||a.length===b.length)&&Object.keys(a).every(k=>cliPareil(a[k], b[k]));
+}
+function cliPerime(){
+  const e=RECH.etat, d=e&&e.phase==="fini"&&e.signature?rechDemande(e):null;
+  if(!d)return false;
+  const s=Object.assign({}, d[1], {essais:RECH.spec.essais, finalistes:RECH.spec.finalistes, budget_s:RECH.spec.budget_s, protocole:RECH.spec.protocole});
+  return CLI.autre||!cliPareil(d[0], RECH.zone)||!cliPareil(RECH.zone, d[0])||!cliPareil(s, RECH.spec);
+}
+/* La carte du client (empilage, boîtier) est-elle encore celle de la recherche finie ? Relu à chaque geste, et
+   seulement quand c'est elle qui est à l'écran, pas l'un de nos essais. */
+function cliCarteVue(){
+  const e=RECH.etat;
+  if(!e||e.phase!=="fini"||!e.carte_id||CON.actif||!V.modele||(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0)return;
+  try{ CLI.autre=rechEmpreinte(rechCarteCapturer())!==e.carte_id; }catch(_){ CLI.autre=true; }
+}
+/* Un autre fichier est ouvert (06-ouverture.js) : ce qui avait été coché l'était pour la carte d'avant. */
+function cliNouvelleCarte(){ CLI.empOk=false; CLI.sansBoitier=false; cliCarteVue(); cliRendre(); }
+
 /* La liste « à faire » de chaque étape : [libellé, fait, facultatif]. */
 function cliFaire(){
   const carte=!!(typeof V!=="undefined"&&V&&V.modele), err=carte?rechSpecErreurs():[];
   const sans=re=>carte&&!err.some(m=>re.test(m));
-  const e=RECH.etat, fini=!!(e&&e.phase==="fini"), cours=rechEnCours();
+  const e=RECH.etat, fini=!!(e&&e.phase==="fini")&&!cliPerime(), cours=rechEnCours();
   const man=carte?ltManques():null, z=RECH.zone, pieces=ANT.pieces||[];
   const contour=carte&&V.modele.contour&&V.modele.contour.o;
   return [
@@ -51,7 +74,7 @@ function cliFaire(){
     [["Au moins une pièce, ou « pas de boîtier » coché", carte&&(pieces.length>0||CLI.sansBoitier)],
      ["Chaque pièce a une matière simulée (pas « ignorée »)", pieces.every(p=>p.corps.some(c=>c.matiere!=="ignore"))]],
     [["Zone dessinée sur la carte", carte&&!!z],
-     ["Il tient dans la carte et touche un bord, sans la couvrir", !!z&&sans(CLI_RE.zone)],
+     ["Elle tient dans la carte et touche un bord, avec de la masse en face", !!z&&sans(CLI_RE.zone)],
      ["Hauteur donnée, pour une antenne en volume", !!z&&z.h>0, true],
      ["Zone de la ligne d'excitation dessinée, si le routage l'impose", !!z&&!!z.ligne, true]],
     [["Bande donnée : f1 < f2, en MHz", sans(CLI_RE.bande)]],
@@ -63,14 +86,14 @@ function cliFaire(){
   ];
 }
 
-/* L'état des huit étapes : "faite", "cours" ou "vide". */
+/* L'état des huit étapes : "faite", "cours", "vide", ou "perime" (un résultat, mais d'une autre demande). */
 function cliEtats(){
-  const cours=rechEnCours();
-  return cliFaire().map((l, i)=>i===6&&cours?"cours":l.every(x=>x[1]||x[2])?"faite":"vide");
+  const cours=rechEnCours(), perime=cliPerime();
+  return cliFaire().map((l, i)=>i===6&&cours?"cours":i>5&&perime?"perime":l.every(x=>x[1]||x[2])?"faite":"vide");
 }
 
 /* Une étape s'ouvre quand celles d'avant sont faites ; une recherche finie ouvre tout. */
-function cliOuverte(n, et){ return et[7]==="faite"||et.slice(0, n-1).every(s=>s==="faite"); }
+function cliOuverte(n, et){ return et[7]!=="vide"||et.slice(0, n-1).every(s=>s==="faite"); }
 
 /* Le verdict d'une recherche finie : le retenu, jugé sur la carte réelle quand
    elle a été simulée, sinon sur la carte équivalente. null tant que rien n'est fini.
@@ -188,7 +211,9 @@ function cliCorps(et, faire){
   if(!v)return "<p>Pas encore de résultat : lancez la recherche à l'étape 7.</p>";
   if(!v.nom)return '<div class="cliVerdict ko"><b>Aucune antenne trouvée</b><span>Aucun candidat n\'a rendu de résultat exploitable : '+
     "agrandissez la zone ou permettez d'autres technologies.</span></div>";
-  return '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
+  return (cliPerime()?'<div class="cliVerdict ko"><b>⚠ Résultat d\'une autre demande</b><span>La carte, la zone, la bande ou les exigences ont changé depuis ce calcul : '+
+      "relancez la recherche à l'étape 7.</span></div>":"")+
+    '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small>"+
       (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
@@ -205,7 +230,8 @@ function cliCorps(et, faire){
 function cliRendre(){
   const box=document.getElementById("client");
   if(!box||!cliActif())return;
-  const faire=cliFaire(), et=cliEtats(), fini=et[7]==="faite";
+  if(rechEnCours())CLI.autre=false;
+  const faire=cliFaire(), et=cliEtats(), fini=et[7]!=="vide";
   // la recherche vient de finir sous les yeux : on passe au résultat
   if(fini&&!CLI.fini&&CLI.etape===7){ CLI.etape=8; cliPanneaux(); }
   CLI.fini=fini;
@@ -218,7 +244,7 @@ function cliRendre(){
   const haut='<div class="cliTete"><b>Recherche d\'antenne</b><button class="tb mini" data-cli-act="expert" '+
       'title="Retrouver tous les outils ; rien n\'est perdu">Mode expert</button></div><ol class="cliPas">'+
     CLI_COURT.map((t, i)=>'<li><button class="'+et[i]+(i+1===CLI.etape?" on":"")+'" data-cli-pas="'+(i+1)+'"'+
-      (cliOuverte(i+1, et)?"":" disabled")+' title="'+CLI_ETAPES[i]+'"><i>'+(et[i]==="faite"?"✓":et[i]==="cours"?"…":i+1)+"</i>"+t+
+      (cliOuverte(i+1, et)?"":" disabled")+' title="'+CLI_ETAPES[i]+'"><i>'+(et[i]==="faite"?"✓":et[i]==="cours"?"…":et[i]==="perime"?"!":i+1)+"</i>"+t+
       "</button></li>").join("")+"</ol>"+
     '<div class="cliCorps"><h3>Étape '+CLI.etape+" sur 8 — "+CLI_ETAPES[CLI.etape-1]+"</h3>"+cliCorps(et, faire)+"</div>";
   const suite=CLI.etape<8&&et[CLI.etape-1]==="faite";
@@ -277,6 +303,7 @@ function cliClic(ev){
   else if(a==="v3d")document.getElementById("bVue3d").click();
   else if(a==="courbes")CLI.courbes=!CLI.courbes;
   if(CLI.etape!==2)CLI.sous=null;
+  cliCarteVue();
   cliPanneaux();
   cliRendre();
   rechRendre();
@@ -302,6 +329,7 @@ function cliChange(ev){
     if(mat.er){ c.er=mat.er; c.df=mat.df; }
   }
   cliPiecesMaj();
+  cliCarteVue();
   cliRendre();
 }
 
@@ -328,9 +356,10 @@ function cliMode(m){
       document.body.classList.add("client");
       rechOuvrir();
       col.querySelector("#cliRech").appendChild(document.getElementById("recherche"));
+      cliCarteVue();
       const et=cliEtats();
-      CLI.etape=et[7]==="faite"?8:et[6]==="cours"?7:Math.max(1, et.indexOf("vide")+1);
-      CLI.sous=null; CLI.courbes=false; CLI.fini=et[7]==="faite";
+      CLI.etape=et[7]==="faite"?8:et[6]==="cours"?7:et.findIndex(s=>s!=="faite")+1;
+      CLI.sous=null; CLI.courbes=false; CLI.fini=et[7]!=="vide";
     }else{
       WS=CLI.ws; CLI.ws=null;
       document.body.classList.remove("client");

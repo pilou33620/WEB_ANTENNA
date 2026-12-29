@@ -262,6 +262,8 @@ function rechSpecErreurs(){
       if(!bords.length)out.push("La zone d'antenne ne touche aucun bord de la carte : une antenne "+
                                 "entourée de masse ne rayonne pas.");
       if(bords.length===4)out.push("La zone d'antenne couvre toute la carte : il ne reste pas de masse.");
+      else if(bords.length&&bords.every(x=>bords.includes({haut:"bas", bas:"haut", gauche:"droite", droite:"gauche"}[x])))
+        out.push("La zone d'antenne va d'un bord à l'autre de la carte : il ne reste pas de masse en face. Laissez du cuivre de masse d'un côté.");
     }
   }
   const l=z&&z.ligne;
@@ -279,6 +281,7 @@ function rechSpecErreurs(){
     out.push("La hauteur de la zone au-dessus de la carte doit être un nombre positif ou nul.");
   if(!(s.f1>0)||!(s.f2>0)||!fini(s.f1)||!fini(s.f2))out.push("La bande n'est pas renseignée (f1 et f2, en MHz).");
   else if(s.f1>=s.f2)out.push("La bande est à l'envers : f1 doit être inférieure à f2.");
+  else if(s.f1<20e6||s.f2>100e9)out.push("La bande sort de ce que l'outil sait traiter (20 MHz à 100 GHz) : f1 et f2 se donnent en MHz, 2400 pour 2,4 GHz.");
   if(!(s.s11_db<0))out.push("Le S11 à tenir doit être négatif (−10 dB par exemple).");
   if(!(s.rendement_db<=0))out.push("L'efficacité mini se donne en dB, 0 au plus (−3 dB = 50 %).");
   if(s.dir_max_dbi!=null&&!fini(s.dir_max_dbi))out.push("La directivité maximale n'est pas un nombre.");
@@ -310,6 +313,9 @@ function rechSpecAvis(){
   if(z&&(tech.includes("fpc")||tech.includes("lds"))&&!(z.h>0))
     out.push("La zone est plane (hauteur 0 au-dessus) : un film collé ou une métallisation du boîtier se "+
              "tient AU-DESSUS de la carte. Étirez la zone jusqu'au boîtier, ou décochez « FPC » et « LDS ».");
+  if(z&&tech.includes("cms")&&RECH.spec.cms.H>(z.h||0))
+    out.push("La puce CMS fait "+rechArr(RECH.spec.cms.H)+" mm de haut, la zone "+rechArr(z.h||0)+" mm : aucune antenne CMS ne sera essayée. "+
+             "Donnez au moins cette hauteur à la zone, ou décochez « CMS ».");
   if(tech.includes("lds")&&!(typeof ANT!=="undefined"&&ANT.pieces&&ANT.pieces.length))
     out.push("« LDS » est coché mais aucune pièce n'est posée : sans boîtier à métalliser, cette "+
              "technologie ne donnera aucun candidat. Posez le boîtier, ou décochez « LDS ».");

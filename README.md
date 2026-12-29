@@ -1853,9 +1853,11 @@ maillage) et mène la recherche en huit étapes, dans une colonne à gauche :
 
 Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; **« Suivant » reste
 éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
-recherche finie les ouvre toutes). La carte d'exemple est `test/patch-2450.xml`, le seul fichier
+recherche finie les ouvre toutes). **Un résultat ne vaut que pour sa demande** : changer ensuite la bande,
+la zone, une exigence, l'empilage, le boîtier ou la carte fait passer les étapes 7 et 8 en jaune
+(« ! »), et l'étape 8 dit de relancer ; le rapport garde le cahier des charges du calcul. La carte d'exemple est `test/patch-2450.xml`, le seul fichier
 de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » s'enregistrent avec le
-projet, comme les pièces.
+projet, comme les pièces ; ouvrir une autre carte les décoche.
 
 Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
 gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle
@@ -2215,7 +2217,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
   « Les exigences » du mode client, où il est replié ; son titre dit combien d'options sont actives ; chacune a sa case **Ignorer**, cochée tant qu'on n'y répond
   pas, et la recherche fait alors comme avant). Ce que la simulation en fait :
   - **règles du fabricant** : les vias de l'antenne sont percés au diamètre minimal ; un motif dont
-    deux cuivres sont plus proches que l'écart minimal est refusé (`rechEcartMin`) ;
+    deux cuivres sont plus proches que l'écart minimal est refusé (`rechEcartMin`) ; deux vias voisins du
+    même net sont d'abord percés plus fin, ou réduits à un seul, pour tenir cet écart ;
   - **réseau d'adaptation** : la résistance de sortie de la puce est celle du port simulé (carte
     équivalente et carte réelle) ; sans place prévue, l'antenne est jugée nue ;
   - **usage** : la main (bloc de tissu sous la partie tenue), le corps (dalle de tissu) ou le métal

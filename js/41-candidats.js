@@ -771,6 +771,14 @@ function rechTracer(carte, cand, spec){
   const rg=typeof rechClient==="function"?rechClient(spec, "regles"):null;
   if(rg&&rg.via>0)elements.forEach(el=>{ if(el.type==="via"&&!(el.d>=rg.via))el.d=rg.via; });
   if(rg&&rg.ecart>0){
+    /* Deux vias voisins du même net (le court-circuit d'un F inversé, 0,1 mm entre leurs trous) : percés plus fin, ou un
+       seul quand le perçage mini ne le permet pas. Refusés, ils ôtaient tous les F inversés de la recherche. */
+    const vias=elements.filter(el=>el.type==="via");
+    vias.forEach((a, i)=>vias.slice(i+1).forEach(function(b){
+      const d=Math.hypot(a.x-b.x, a.y-b.y)-rg.ecart;
+      if(a.net!==b.net||d>=(a.d+b.d)/2||elements.indexOf(a)<0||elements.indexOf(b)<0)return;
+      if(d>=Math.max(rg.via||0, 0.2))a.d=b.d=Math.min(a.d, b.d, +d.toFixed(3)); else elements.splice(elements.indexOf(b), 1);
+    }));
     const e=rechEcartMin(elements);
     if(e!=null&&e<rg.ecart-1e-6)throw new Error(nom+" : deux cuivres à "+rechNb(e)+" mm l'un de l'autre, sous l'écart mini du fabricant ("+rechNb(rg.ecart)+" mm)");
   }

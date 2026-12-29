@@ -3529,7 +3529,7 @@ extraire("28-projet.js","prjRechAppliquer");
 const postes=[];
 global.prjPost=async(route,doc)=>{ postes.push({route,doc}); return {}; };
 global.RECH={spec:{f1:1}, zone:{x1:0,y1:0,x2:5,y2:5,h:0}, carte:{L:40}, etat:{phase:"complet", essais:[{}], finalistes:[]}};
-global.rechRapportHtml=e=>"<html>"+e.phase+"</html>";
+global.rechRapportHtml=e=>"<html>"+e.phase+"</html>"; global.rechSpecDe=()=>RECH.spec;
 PRJ.dispo=true; PRJ.nom="";
 verifie("recherche : sans projet ouvert, rechProjetGarder ne fait rien",
         await rechProjetGarder()===null&&postes.length===0);

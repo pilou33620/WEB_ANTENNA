@@ -283,6 +283,9 @@ function rechExportDxf(fin){
   return {nom:rrNomFichier(fin,".dxf"), contenu:l.join("\r\n")+"\r\n", mime:"application/dxf"};
 }
 
+/* [zone, cahier des charges] d'une recherche, tels qu'au lancement : RECH.zone et RECH.spec ont pu changer depuis. null si on ne sait pas. */
+function rechDemande(e){ try{ return JSON.parse(e.signature); }catch(_){ return null; } }
+function rechSpecDe(e){ return (rechDemande(e)||[])[1]||RECH.spec; }
 function rrJson(etat,spec,carte){
   return {nom:"recherche-antenne.json", mime:"application/json",
           contenu:JSON.stringify({
@@ -318,7 +321,7 @@ function rrDiagTexte(etat,spec){
 }
 function rechExportJson(){
   const R=typeof RECH!=="undefined"?RECH:{};
-  return rrJson(R.etat,R.spec,R.carte);
+  return rrJson(R.etat,rechSpecDe(R.etat),R.carte);
 }
 
 function rechTelecharger(x){
@@ -941,7 +944,7 @@ function rechRapportHtml(etat,spec,carte){
    part en téléchargement : on ne perd pas le rapport pour un bloqueur. */
 function rechRapportOuvrir(){
   const R=typeof RECH!=="undefined"?RECH:{};
-  const html=rechRapportHtml(R.etat,R.spec,R.carte);
+  const html=rechRapportHtml(R.etat,rechSpecDe(R.etat),R.carte);
   const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
   if(!window.open(url,"_blank"))
     rechTelecharger({nom:"recherche-antenne-rapport.html", contenu:html, mime:"text/html;charset=utf-8"});

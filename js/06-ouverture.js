@@ -120,6 +120,7 @@ async function charger(fichier){
     const modele=await apiCharger(fichier);
     if(modele.copieProjet){ await prjReprendreCopie(modele); return; }
     poser(modele,fichier.name);
+    if(typeof cliNouvelleCarte==="function")cliNouvelleCarte();
     let dit="« "+V.fichier+" » ouvert : "+mdlEntier(modele.stats.composants)
       +" composant(s), "+mdlEntier(modele.stats.pistes)+" piste(s).";
     /* CE QUI MANQUE À L'EMPILAGE SE DIT À L'OUVERTURE, et non au moment du

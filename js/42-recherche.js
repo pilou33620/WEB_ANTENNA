@@ -659,10 +659,11 @@ async function rechEffortCalculer(cle, n){
   if(rechSpecErreurs().length)return "";
   const d=await rechEffortDevis();
   if(n!==RECH_C.nEffort)return null;
+  if(d&&!Object.keys(d.durees).length){ const r=rechCandidats(d.carte, s).raison; if(r)return r; }
   if(!d||!Object.keys(d.durees).length)return ouverture?"":"Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
   const plan=spec=>{
     const c=rechCandidats(d.carte, spec), m=rechMoyennes(c, d.durees);
-    return Object.assign(rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true)), {avis:c.avis});
+    return Object.assign(rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true)), {avis:[c.avis, c.raison].filter(Boolean).join(" ")});
   };
   // le détail : un essai rapide dure des secondes, le total en minutes bouge à peine quand on en ajoute
   const dire=p=>p.texte+" Détail : essais rapides ≈ "+rechDuree(p.rapide_s)+", finalistes ≈ "+rechDuree(p.complet_s)+
@@ -701,7 +702,7 @@ async function rechChiffrer(){
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
   const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
-          texte:est.lignes.concat(cands.avis||[], plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
+          texte:est.lignes.concat(cands.avis||[], cands.raison||[], plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
                                   "technologie, corrigée de la part que ces calculs consomment d'ordinaire.").join("\n")};
 }
 
@@ -759,10 +760,10 @@ async function rechLancer(neuve){
      toujours les mêmes n'apprendraient rien de l'effet d'une cote (54-bayes.js). */
   if(typeof APPR!=="undefined"&&APPR.fabrique&&APPR.fabrique.alea)cands=apprVarier(cands, carte, spec, APPR.fabrique.alea);
   RECH.etat={debut:new Date().toISOString(), fin:null, phase:"rapide", k:0, tache:null, fiche:null,
-             reprise:null, signature:rechSignature(), plan:plan, reelle:null, reelle_raison:null,
+             reprise:null, signature:rechSignature(), carte_id:rechEmpreinte(carte), plan:plan, reelle:null, reelle_raison:null,
              essais:cands.map(c=>({cand:c, rapide:null})), finalistes:[], meilleur:-1};
   rechEtatGarder(); rechProjet();
-  const ligneCarte={type:"carte", v:typeof APPR_MAILLE==="number"?APPR_MAILLE:1, date:RECH.etat.debut, id:rechEmpreinte(carte), carte:carte,
+  const ligneCarte={type:"carte", v:typeof APPR_MAILLE==="number"?APPR_MAILLE:1, date:RECH.etat.debut, id:RECH.etat.carte_id, carte:carte,
                     cuivre:typeof apprCuivre==="function"?apprCuivre(carte):null};
   if(typeof APPR!=="undefined"&&APPR.salve)ligneCarte.salve=Object.assign({}, APPR.salve);
   rechJournalEcrire([ligneCarte]);

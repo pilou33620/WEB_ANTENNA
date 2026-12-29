@@ -140,13 +140,25 @@ verifie("les bords touchés", rechZoneBords({x1:30,y1:0,x2:40,y2:25}, B).join()=
         rechZoneBords({x1:5,y1:5,x2:6,y2:6}, B).length===0);
 
 console.log("4. Le volume et les avertissements");
-raz();
+raz(); RECH.spec.technos=["pcb","fil"];
 verifie("fil permis sur une zone plane : un avertissement, pas un refus",
         rechSpecAvis().length===1&&/plane/.test(rechSpecAvis()[0])&&rechSpecErreurs().length===0);
 RECH.zone.h=8;
 verifie("zone étirée au-dessus : plus d'avertissement", rechSpecAvis().length===0);
-raz(); RECH.spec.technos=["pcb","cms"];
+raz(); RECH.spec.technos=["pcb"];
 verifie("sans le fil, une zone plane ne dit rien", rechSpecAvis().length===0);
+raz(); RECH.spec.technos=["pcb","cms"];
+verifie("puce CMS plus haute que la zone : averti, pas refusé", rechSpecAvis().length===1&&/puce CMS/.test(rechSpecAvis()[0])&&rechSpecErreurs().length===0);
+RECH.zone.h=RECH.spec.cms.H;
+verifie("… plus à sa hauteur", rechSpecAvis().length===0);
+{ const refus=re=>rechSpecErreurs().some(e=>re.test(e));
+  raz(); RECH.spec.f1=2.4; RECH.spec.f2=2.5;
+  verifie("une bande tapée en GHz est refusée", refus(/en MHz/));
+  raz(); verifie("… pas celle en MHz", !refus(/en MHz/));
+  RECH.zone={x1:15, y1:0, x2:25, y2:25, h:0};
+  verifie("une zone d'un bord à l'autre est refusée", refus(/d'un bord à l'autre/));
+  RECH.zone={x1:15, y1:0, x2:40, y2:25, h:0};
+  verifie("… pas celle qui laisse de la masse d'un côté", !refus(/d'un bord à l'autre/), rechSpecErreurs().join(" | ")); }
 raz(); rechChampLire("zone.h","6.5");
 const h65=RECH.zone.h; rechChampLire("zone.h","-4");
 verifie("le champ de hauteur : 6,5 gardé, un négatif ramené à 0", h65===6.5&&RECH.zone.h===0);

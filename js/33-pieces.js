@@ -488,7 +488,7 @@ function antPieceId(){ return "p"+Date.now().toString(36)+(ANT_PIECE_NO++); }
 
 function antPieceNeuve(nom,source,corps){
   return {id:antPieceId(), nom:nom, source:source||"",
-          position:[0,0,0], rotation:[0,0,0], corps:corps};
+          position:[0,0,0], rotation:[0,0,0], corps:corps, masque:false};
 }
 
 function antPiecePile(type){

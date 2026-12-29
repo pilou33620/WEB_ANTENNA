@@ -216,6 +216,10 @@ for(const b of Object.keys(ZONES)){
   const l=rechCandidats(c, SPEC).filter(x=>x.techno==="pcb"), gros=spec({client:{regles:{ignore:false, ecart:1.5, via:0}}});
   const refuses=l.filter(x=>{ try{ rechTracer(c, x, gros); return false; }catch(e){ return /écart mini du fabricant/.test(e.message); } });
   verifie("écart mini de 1,5 mm : les motifs imprimés plus serrés sont refusés, avec la raison", refuses.length>0, refuses.length+"/"+l.length);
+  { const l=rechCandidats(c, SPEC).filter(x=>x.motif==="ifa"), regle=via=>l.map(x=>{ try{ return rechTracer(c, x, spec({client:{regles:{ignore:false, ecart:0.15, via:via}}})).elements.filter(e=>e.type==="via"); }catch(e){ return null; } });
+    const fins=regle(0.3), seuls=regle(0.6), n=l.map(x=>rechTracer(c, x, SPEC).elements.filter(e=>e.type==="via").length);
+    verifie("écart de 0,15 mm par défaut : le court-circuit des F inversés passe, vias plus fins, ou un seul si le perçage mini l'interdit",
+            l.length>0&&n.every(k=>k===2)&&fins.every(v=>v&&v.length===2&&v[0].d>=0.3&&v[0].d<0.6)&&seuls.every(v=>v&&v.length===1&&v[0].d>=0.6), JSON.stringify([n, fins, seuls])); }
   verifie("la sortie RF de la puce fait la résistance du port ; 50 Ω sans réponse",
           rechRPort(spec({client:{reseau:{ignore:false, place:"oui", z:100}}}))===100&&rechRPort(SPEC)===50);
   const u=(ou, bord)=>rechClientPrims({L:60, W:40, bord:bord, pile:[{k:"cu"}, {k:"die", ep:0.2}, {k:"cu"}, {k:"die", ep:1}, {k:"cu"}], zone:{x1:0, y1:30, x2:20, y2:40}}, spec({client:{usage:{ignore:false, ou:ou, dist:3}}}));

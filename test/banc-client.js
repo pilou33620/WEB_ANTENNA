@@ -48,6 +48,23 @@ ok(cliOuverte(8, cliEtats()), false, "le résultat attend la fin");
 enCours=false; RECH.etat={phase:"fini"}; CLI.empOk=false;
 ok(cliEtats().slice(6), E("faite", "faite"), "recherche finie");
 ok(cliOuverte(8, cliEtats()), true, "une recherche finie ouvre tout, même un empilage non revu");
+/* Un résultat ne vaut que pour sa demande : bande, zone, exigences et carte ; pas l'effort, ni l'ordre des clés. */
+global.rechDemande=e=>JSON.parse(e.signature); global.rechCarteCapturer=()=>carte; global.rechEmpreinte=x=>x; global.CON={actif:false}; global.RECH_NET_ANTENNE="ANT";
+let carte="A";
+const zone0=RECH.zone; RECH.zone={x1:0, y1:0, x2:1, y2:1, h:0}; RECH.spec={f1:1, f2:2, essais:6, technos:["pcb"]};
+RECH.etat={phase:"fini", carte_id:"A", signature:JSON.stringify([RECH.zone, {technos:["pcb"], essais:6, f2:2, f1:1, boitier:null}])};
+CLI.empOk=true; cliCarteVue();
+ok(cliEtats().slice(6), E("faite", "faite"), "même demande");
+RECH.spec.essais=20; RECH.spec.protocole="libre";
+ok(cliPerime(), false, "ni l'effort ni le nom du protocole ne périment");
+RECH.spec.f2=3;
+ok([cliEtats().slice(6), cliOuverte(8, cliEtats())], [E("perime", "perime"), true], "autre bande : périmé, mais lisible");
+RECH.spec.f2=2; RECH.spec.technos=["pcb", "fil"]; ok(cliPerime(), true, "autre techno"); RECH.spec.technos=["pcb"];
+RECH.zone.pts=[[0, 0]]; ok(cliPerime(), true, "autre contour de zone"); delete RECH.zone.pts;
+carte="B"; cliCarteVue(); ok(cliPerime(), true, "autre carte");
+CON.actif=true; carte="A"; cliCarteVue(); ok(cliPerime(), true, "un essai à l'écran ne juge pas la carte");
+CON.actif=false; cliCarteVue(); ok(cliPerime(), false, "la carte d'avant revient");
+RECH.zone=zone0;
 V.modele=null;
 ok(cliEtats()[3], "vide", "une zone sans carte ne compte pas");
 
@@ -76,7 +93,7 @@ ok([v.compacte, cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"m",
 const src=fs.readFileSync(path.join(__dirname, "..", "js", "40-cahier.js"), "utf8");
 const corps=src.slice(src.indexOf("function rechSpecErreurs"), src.indexOf("\n}\n", src.indexOf("function rechSpecErreurs")));
 const msgs=[...corps.matchAll(/out\.push\(\s*"([^"]+)"/g)].map(m=>m[1]).filter(m=>!/^Aucune carte/.test(m));
-assert(msgs.length>=15, "messages trouvés : "+msgs.length);
+assert(msgs.length>=17, "messages trouvés : "+msgs.length);
 for(const m of msgs){
   const bacs=Object.keys(CLI_RE).filter(k=>CLI_RE[k].test(m));
   ok(bacs.length, 1, "« "+m+" » → "+bacs.join(","));

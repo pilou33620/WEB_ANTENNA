@@ -634,7 +634,7 @@ async function prjRechEcrire(){
   const doc={nom:PRJ.nom, recherche:prjRecherche()};
   const e=doc.recherche&&doc.recherche.etat;
   if(e&&e.phase==="fini"&&typeof rechRapportHtml==="function")
-    doc.rapport=rechRapportHtml(e,RECH.spec,RECH.carte);
+    doc.rapport=rechRapportHtml(e,rechSpecDe(e),RECH.carte);
   return prjPost(PRJ_ROUTE+"/recherche",doc);
 }
 
