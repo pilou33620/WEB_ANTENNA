@@ -254,6 +254,11 @@ verifie("technos = pcb seul : rien d'autre", rechCandidats(cH, spec({technos:["p
 verifie("technos = fil seul : brin et hélice",
         (l=>l.length>0&&l.every(x=>x.techno==="fil")&&l.some(x=>x.motif==="helice")&&l.some(x=>x.motif==="brin"))
         (rechCandidats(cH, spec({technos:["fil"]}))));
+{ const hel=h=>rechCandidats(carteAvec(Object.assign({h:h}, ZONES.haut)), spec({technos:["fil"], motifs:["helice"]})), et=l=>l.filter(x=>/étirée/.test(x.note));
+  const l=et(hel(18)), q=l.length?l[0].cotes:{};
+  verifie("hélice debout : une forme étirée prend la hauteur de la zone (18 mm), sans en sortir ; dans 7,5 mm, il n'y a rien à étirer",
+          l.length>0&&q.h+q.N*q.p>14&&q.h+q.N*q.p<18&&q.p<=1.4*q.D+1e-9&&hel(7.5).length>0&&et(hel(7.5)).length===0, JSON.stringify(l.map(x=>x.cotes)));
+}
 verifie("plusieurs jeux de cotes par motif",
         (l=>["ifa", "mifa"].every(m=>l.filter(x=>x.motif===m).length>=3))(rechCandidats(cH, spec({technos:["pcb"]}))));
 { /* L'IFA haut : proposé en deuxième quand la zone loge 1,3 fois la hauteur classique, jamais sinon. */

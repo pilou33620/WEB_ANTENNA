@@ -975,9 +975,10 @@ function rechRetoucher(cand, q, carte, spec, points, reste){
   /* LA RÉSISTANCE EST À REPRENDRE ET LA COTE D'ADAPTATION N'EST PAS MESURÉE : on l'essaie, dans un
      sens puis l'autre, dès que la longueur l'est (ou que la fréquence est juste) — le pas
      calculé reprendra fréquence et résistance ensemble. Simulé : deux retouches de longueur
-     d'affilée ne laissaient plus de quoi essayer, et le motif restait à 74 Ω. */
+     d'affilée ne laissaient plus de quoi essayer, et le motif restait à 74 Ω. Une longueur déjà retouchée suffit, même
+     si sa mesure n'est pas sûre (pas de 2 à 3 %) : sinon elle se rejouait seule jusqu'au bout, à 100 Ω (MIFA, 5,5 GHz). */
   const mesure=" (creux mesuré à "+nb(q.f0/1e6)+" MHz"+(R>0?", "+Math.round(R)+" Ω":"")+(dans&&fOff?", bande recentrée":"");
-  if(c2&&!J.b&&ROff&&reste>0&&(!fOff||ja)){
+  if(c2&&!J.b&&ROff&&reste>0&&(!fOff||ja||(points||[]).length>1)){
     /* le court-circuit couché, lui, a un sens connu : plus court, la résistance monte (simulé à 2,4 GHz : 32, 39, 39, 54 Ω
        pour 6,0, 4,6, 3,7 et 2,3 mm) */
     const n=fini(c2==="cc"&&eR>0?[-1, 1]:[1, -1], 0, Math.log(RECH_SONDE), c2, mesure+" ; essai de sensibilité)", true);
