@@ -272,8 +272,10 @@ function rechReelleDocument(motif, carte){
 
   /* La référence : le premier cuivre sous le dessus qui porte la masse sous le port. */
   const port={x:motif.port.x*s, y:motif.port.y*s, w:motif.port.w*s, l:motif.port.l*s};
+  /* Un film ou une métallisation apporte sa langue de masse sous le port, dans la zone dégagée : on cherche à son départ. */
+  const langue=els.find(el=>el.type==="piste"&&el.cu==="bas"&&el.net==="GND"&&el.pts), [mx, my]=langue?langue.pts[0]:[port.x, port.y];
   const masseEn=ci=>doc.plans.some(g=>g.c===ci&&g.n===iMasse&&(g.g||[]).some(ct=>
-    mdlDansPoly(ct.o, port.x, port.y)&&!(ct.t||[]).some(t=>mdlDansPoly(t, port.x, port.y))));
+    mdlDansPoly(ct.o, mx, my)&&!(ct.t||[]).some(t=>mdlDansPoly(t, mx, my))));
   const reference=cu.slice(1).find(masseEn);
   if(reference==null)
     throw new Error("Sous le port de l'antenne (x "+rechNb(motif.port.x)+", y "+rechNb(motif.port.y)+" mm), aucune couche de « "+

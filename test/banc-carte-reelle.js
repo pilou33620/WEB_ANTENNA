@@ -50,6 +50,7 @@ global.RECH={spec:{s11_db:-10, technos:["pcb", "fil", "cms"], f1:2.4e9, f2:2.483
                    cms:{L:3.2, W:1.6, H:1.1, er:20}},
              zone:null, carte:null, etat:null};
 charger("41-candidats.js");
+charger("44-antennes-boitier.js");
 charger("45-carte-reelle.js");
 
 /* Doublure de `poser` (06, 19, 20) : sortir de conception, charger, remettre ANT à neuf. */
@@ -220,6 +221,16 @@ verifie("carte équivalente d'une autre carte : refus, et rechReellePossible le 
         /n'est pas celle de cette recherche/.test(leve(()=>rechReelleDocument(motif, Object.assign({}, RECH.carte, {origine:[0, 0]}))))&&
         (RECH.carte.origine=[0, 0], !rechReellePossible()));
 verifie("motif sans éléments : refus", (recherche("ifa"), /ne se laisse pas extraire/.test(leve(()=>rechReelleDocument(null, RECH.carte)))));
+{ /* un film collé au boîtier : sa langue de masse, dans la zone dégagée, se raccorde à la masse de la carte */
+  const technos=RECH.spec.technos; RECH.spec.technos=["fpc"];
+  carteReelle(); rechReelleCapturer();
+  const cb=recherche("fpc-ruban"), mb=cb&&rechMotifSeul(RECH.carte, cb, RECH.spec);
+  let rb=null; const refus=leve(()=>{ rb=rechReelleDocument(mb, RECH.carte); }), iG=rb?rb.doc.nets.indexOf("GND"):-1;
+  verifie("FPC sur la carte réelle : référence en couche 2, la langue de masse passe sous le port",
+          !!rb&&rb.reference===noms[1]&&rb.doc.pistes.some(p=>rb.doc.couches[p.c]===noms[1]&&p.n===iG&&mdlDansPoly(conContour({type:"rect", x1:Math.min(p.p[0], p.p[2])-p.w/2, y1:Math.min(p.p[1], p.p[3])-p.w/2,
+            x2:Math.max(p.p[0], p.p[2])+p.w/2, y2:Math.max(p.p[1], p.p[3])+p.w/2}), rb.port.x, rb.port.y)), refus||JSON.stringify(rb&&[rb.reference, rb.port]));
+  RECH.spec.technos=technos; carteReelle(); rechReelleCapturer(); recherche("ifa");
+}
 verifie("sans candidat : refus", /Aucun candidat/.test(leve(()=>rechReellePoser(null))));
 
 console.log("4. Un fichier en pouces");
