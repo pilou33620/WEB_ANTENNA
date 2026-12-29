@@ -972,8 +972,11 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const rz=charge(20,0,50); rz.nf2ff={rendement:0.9, dmax_dbi:2, gain_dbi:1.5, gain_realise_dbi:1.4};
     const fr=Object.assign({resultat:rz}, rechNote(rz,RECH.spec,"complet",false), {resume:rechResume(rz,RECH.spec,false)});
     const dejaAdapte={id:"x", techno:"pcb", adapte:true};      // retenu derrière un réseau sur la carte équivalente
-    verifie("le réseau en dernier recours vaut pour une fiche de carte réelle jugée nue, une seule fois, et pour l'imprimé seulement",
-            fr.conforme===false&&rechAdapterFiche({id:"f", techno:"fil"}, fr)===false&&rechAdapterFiche(dejaAdapte, fr)===true&&fr.conforme===true&&
+    const helice={id:"f", techno:"fil", motif:"helice"}, fh=Object.assign({}, fr);
+    verifie("une hélice qui ne tient pas seule est jugée derrière le réseau, comme une imprimée",
+            fh.conforme===false&&rechAdapterFiche(helice, fh)===true&&fh.conforme===true&&helice.adapte===true&&fh.resume.reseau.elements.length===2, JSON.stringify([fh.conforme, fh.note]));
+    verifie("le réseau en dernier recours vaut pour une fiche de carte réelle jugée nue, une seule fois",
+            fr.conforme===false&&rechAdapterFiche(dejaAdapte, fr)===true&&fr.conforme===true&&
             fr.resume.reseau.elements.length===2&&fr.resume.s11_pire_db<-10&&rechAdapterFiche(dejaAdapte, fr)===false, JSON.stringify([fr.conforme, fr.note]));
 
     /* une antenne imprimée dont la carte réelle fait une charge de 20 Ω, sans creux à déplacer */

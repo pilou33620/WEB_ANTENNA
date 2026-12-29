@@ -1017,14 +1017,14 @@ function rechTempsReste(){
   return (Date.now()-Date.parse(e.debut))/1000+p.complet_s/Math.max(1, p.finalistes)<=p.budget_s;
 }
 
-/* Une antenne IMPRIMÉE qui ne tient pas seule le S11 est jugée derrière un réseau d'adaptation de
+/* Une antenne qui ne tient pas seule le S11, imprimée ou non, est jugée derrière un réseau d'adaptation de
    deux composants, comme une antenne CMS : le rapport en donne les valeurs. La fiche est rejugée
    sur le même résultat, sans nouveau calcul. */
-function rechAdapterImprime(x){ return rechAdapterFiche(x.cand, x.complet); }
+function rechAdapterFinaliste(x){ return rechAdapterFiche(x.cand, x.complet); }
 /* `f` : la fiche à rejuger — la simulation complète, ou la vérification sur la carte réelle. */
 function rechAdapterFiche(cand, f){
   const s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
-  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||cand.techno!=="pcb"||!s11||s11.ok!==false||rechSansReseau(RECH.spec))return false;
+  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||!s11||s11.ok!==false||rechSansReseau(RECH.spec))return false;
   const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
   if(!r.reseau||!(autre.note>f.note))return false;
   ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
@@ -1303,7 +1303,7 @@ async function rechReelle(){
     if(raison)return true;
   }
   let rejete=false;
-  const nue=c=>c.techno==="pcb"?false:c.adapte;
+  const nue=c=>c.techno==="cms"&&c.adapte;       // seule la puce CMS est faite pour son réseau : les autres sont retouchées nues
   for(;;){
     const essai=e.reelle_essai, avant=e.reelle;
     const fiche=await rechCalcul(async function(){
@@ -1425,7 +1425,7 @@ async function rechDerouler(){
           }
         }
         if(arret)break;
-        rechAdapterImprime(x);
+        rechAdapterFinaliste(x);
       }
       e.tache=null; e.fiche=null; e.k++;
       rechEtatGarder();
