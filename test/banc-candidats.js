@@ -370,6 +370,7 @@ verifie("h = 5 : pas de fil plus haut que la zone, mais des fils couchés", l5.l
   }
   const serre=carteAvec({x1:0, y1:20, x2:60, y2:40, h:14}), hx=rechCandidats(serre, spec({technos:["fil"], essais:99})).find(y=>y.motif==="helice"&&/étirée/.test(y.note)), hr=rechAccorder(hx, 1.08, 1, serre, SPEC);
   verifie("réaccord d'une hélice qui remplit la hauteur : plus de spires, même hauteur", !!hr&&hr.cotes.N>hx.cotes.N&&Math.abs(hr.cotes.N*hr.cotes.p-hx.cotes.N*hx.cotes.p)<0.05, hr&&JSON.stringify(hr.cotes));
+  verifie("brin avancé : proposé aussi dans une zone peu profonde, où le recul va au fond", rechCandidats(carteAvec({x1:10, y1:25, x2:50, y2:40, h:10}), spec({technos:["fil"], essais:99})).some(y=>y.motif==="brin"&&y.cotes.rec>10));
   verifie("brin avancé : le recul est compté dans le quart d'onde", (([p, q])=>Math.abs(p.L+p.h+p.rec-q.L-q.h)<0.01)([true, false].map(v=>l.find(y=>y.motif==="brin"&&!y.cotes.incl&&!!y.cotes.rec===v).cotes)));
 }
 /* la tôle pliée : contre du métal ou un corps, d'abord ; ailleurs, seulement si on la demande. Sa masse reste pleine */
@@ -379,6 +380,8 @@ verifie("h = 5 : pas de fil plus haut que la zone, mais des fils couchés", l5.l
   const x=l("metal")[0], t=rechTracer(c, x, SPEC), q=x.cotes, d=t.prims.find(p=>/toit/.test(p.nom));
   verifie("contre du métal : la tôle est essayée la première, au-dessus d'une masse pleine", x.motif==="pifa"&&!t.trous.length&&t.prims.length===3&&d.b[2]<=8&&Math.abs(q.Lp+q.Wp-q.Ws+q.H-CON_C0/2/(SPEC.f1+SPEC.f2))<0.05, JSON.stringify(q));
   verifie("métal assez loin pour la fréquence : les antennes ordinaires y tiennent, pas de tôle", !rechCandidats(c, spec({technos:["fil"], f1:5.15e9, f2:5.85e9, essais:99, client:{usage:{ignore:false, ou:"metal", dist:3}}})).some(y=>y.motif==="pifa"));
+  const res=W=>rechCarteResonne({f1:1.559e9, f2:1.61e9}, {L:50, W:W}, 5);
+  verifie("carte longue d'une demi-onde contre du métal : dit ; plus courte, rien", /80 mm résonne/.test(res(80))&&res(60)==="", res(80));
   verifie("sans métal ni corps : pas de tôle", !l().some(y=>y.motif==="pifa")&&l("corps")[0].motif==="pifa");
 }
 
@@ -418,7 +421,7 @@ verifie("réaccord qui sort de la zone en plan : null", rechAccorder(ifa, 6e9, 2
   verifie("… et refuse encore ce que la zone ne loge ni en profondeur ni en largeur", !!m5&&rechAccorder(m5, 5*5.5e9, 5.5e9, c5, s5)===null); }
 verifie("réaccord sans mesure : null", rechAccorder(ifa, 0, 2.44e9)===null&&rechAccorder(ifa, NaN, 2.44e9)===null);
 const c12=carteAvec(Object.assign({h:12}, ZONES.haut));
-const incline=rechCandidats(c12, spec({technos:["fil"]})).find(x=>x.motif==="brin"&&x.cotes.incl>0);
+const incline=rechCandidats(c12, spec({technos:["fil"]})).find(x=>x.motif==="brin"&&x.cotes.incl>0&&!x.cotes.rec);
 verifie("un brin incliné jusqu'en haut de la zone (h = 12)", !!incline);
 verifie("réaccord qui dépasse h : null", !!incline&&rechAccorder(incline, 2.44e9*1.3, 2.44e9, c12, SPEC)===null);
 verifie("le même, raccourci, reste posable", !!incline&&!!rechAccorder(incline, 2.44e9*0.95, 2.44e9, c12, SPEC));
@@ -454,8 +457,8 @@ for(const b of Object.keys(ZONES)){
             doc.plans.some(p=>p.g[0].t.length>0));
     const fils=ANT.primitives.filter(o=>o.motif&&o.type==="fil"), blocs=ANT.primitives.filter(o=>o.motif&&o.type==="boite");
     if(x.techno==="fil")
-      verifie(b+" / "+m+" : un fil, soudé au port, dans le volume",
-              fils.length===1&&Math.abs(fils[0].pts[0][0]-ANT.port.x)<1e-3&&Math.abs(fils[0].pts[0][1]-ANT.port.y)<1e-3&&
+      verifie(b+" / "+m+" : un fil, soudé au port ou au bout de sa pastille, dans le volume",
+              fils.length===1&&Math.abs(Math.hypot(fils[0].pts[0][0]-ANT.port.x, fils[0].pts[0][1]-ANT.port.y)-(x.cotes.rec||0))<1e-3&&
               fils[0].pts.every(p=>dans({x1:p[0], y1:p[1], x2:p[0], y2:p[1]}, c.zone, 1e-6)&&p[2]-fils[0].pts[0][2]<=20));
     else if(m==="cms")
       verifie(b+" / cms : un bloc diélectrique εr 20 aux cotes du cahier, dans la zone, marqué motif",

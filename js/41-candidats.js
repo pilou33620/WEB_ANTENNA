@@ -935,7 +935,7 @@ function rechJeux(motif, carte, spec, c){
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
        pied et l'inclinaison, jusqu'à ce que la hauteur de la zone permet. */
-    const r=d.d/2, T=d.L+d.h, Lg=d.wp+5, fond=R.p-RECH_JEU-d.wp/2-r-0.05;
+    const r=d.d/2, T=d.L+d.h, Lg=d.wp+5, fond=R.p-RECH_JEU-d.wp-0.05;
     /* LE LONG DU BORD, LE PIED AVANCÉ AU LARGE (`rec`) : une zone moins profonde que le fil n'est long le couchait contre la masse,
        à 8 Ω quelle que soit la forme. Le recul est compté dans le quart d'onde. */
     const brin=function(hp, incl, pos, note){
@@ -1068,11 +1068,17 @@ function rechMasseCotes(carte, spec){
    shortcut: un seuil unique pour tous les motifs ; un par motif quand le journal en aura assez. */
 const RECH_METAL_MIN=0.055;
 function rechMetalMin(spec){ return Math.ceil(RECH_METAL_MIN*2*CON_C0/(spec.f1+spec.f2)); }
-function rechAvisMetal(spec, zone){
-  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, min=rechMetalMin(spec);
+/* LA CARTE EN FACE DU MÉTAL EST ELLE-MÊME UNE ANTENNE PLAQUÉE : longue d'une demi-onde (bords compris), elle coupe la bande en deux
+   creux. Simulé à 1,58 GHz, métal à 5 mm : 80 mm de carte, deux creux et 6 Ω au milieu ; 60 mm, un seul creux. */
+function rechCarteResonne(spec, carte, dist){
+  const demi=CON_C0/(spec.f1+spec.f2), d=[carte.L, carte.W].find(x=>Math.abs((x+2*dist)/demi-1)<0.1);
+  return d?" Votre carte de "+rechNb(d)+" mm résonne elle-même contre ce métal à cette fréquence : 15 mm de plus ou de moins l'évitent.":"";
+}
+function rechAvisMetal(spec, carte){
+  const zone=carte.zone, u=typeof rechClient==="function"?rechClient(spec, "usage"):null, min=rechMetalMin(spec);
   return !u||u.ou!=="metal"||+u.dist>=min?"":"Métal à "+rechNb(+u.dist||0)+" mm sous l'antenne : trop près, la bande y est rarement tenue. "+
     (spec.technos.indexOf("fil")<0||!(+zone.h>=5)?"Cochez « Fil ou métal embouti » et donnez 5 mm de hauteur ou plus à la zone : une tôle pliée (PIFA) supporte ce métal. Sinon, laissez":"Une tôle pliée (PIFA), qui supporte ce métal, est essayée d'abord. Sinon, laissez")+
-    " l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins.";
+    " l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins."+rechCarteResonne(spec, carte, +u.dist||0);
 }
 
 function rechCandidats(carte, spec){
@@ -1137,7 +1143,7 @@ function rechCandidats(carte, spec){
   const out=[];
   for(let i=0; out.length<max&&files.some(l=>i<l.length); i++)
     files.forEach(l=>{ if(i<l.length&&out.length<max)out.push(l[i]); });
-  avis=[avis, rechAvisMetal(spec, carte.zone)].filter(Boolean).join(" ");
+  avis=[avis, rechAvisMetal(spec, carte)].filter(Boolean).join(" ");
   if(avis)out.avis=avis;
   out.forEach((cand, i)=>{ cand.id="c"+String(i+1).padStart(2, "0"); });
   const z=carte.zone, R=rechRepere(carte);
