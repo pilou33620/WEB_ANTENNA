@@ -2210,7 +2210,8 @@ Ce qu'elle ne fait pas, et le rapport le redit :
     carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 %. Le tissu
     (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché. À moins de 0,055 longueur
     d'onde du métal (7 mm à 2,4 GHz), l'antenne y tient rarement sa bande : l'estimation le dit, avec la distance
-    qu'il faut. « L'antenne dépassant du métal » arrête la plaque au ras de la zone d'antenne ;
+    qu'il faut. « L'antenne dépassant du métal » arrête la plaque au ras de la zone d'antenne ; la
+    version vissée relie en plus la masse à la plaque par deux vis de 3 mm, aux deux bouts du bord de masse ;
   - **portée** : puissance, sensibilité, gain d'en face et marge donnent le gain réalisé minimal par
     Friis en espace libre, comparé au gain simulé ;
   - **antennes voisines** : dites au rapport, non simulées — il faudrait la géométrie de l'autre

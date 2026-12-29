@@ -565,7 +565,7 @@ function rrClientLignes(spec, esc){
       :k==="reseau"?(b.place==="non"?"pas de place : <b>l'antenne est jugée nue</b>, sans réseau d'adaptation":"place prévue : un réseau peut être proposé")+
                      " ; sortie RF de la puce "+n(b.z)+" Ω : le port de la simulation est à cette valeur"
       :k==="usage"?esc((typeof RECH_USAGES!=="undefined"&&RECH_USAGES[b.ou])||b.ou)+(b.ou==="table"?"":", à "+n(b.dist)+" mm sous la carte — simulé ("+
-                     (b.ou==="metal"?"plaque de métal":b.ou==="metal_bord"?"plaque de métal arrêtée au ras de la zone d'antenne":"bloc de tissu εr 40, σ 1,5 S/m, <b>approché</b> : maillé au pas de la carte")+") ; la tenue est jugée sur la courbe glissée de ± 5 %")
+                     (b.ou==="metal"?"plaque de métal":/^metal/.test(b.ou)?"plaque de métal arrêtée au ras de la zone d'antenne"+(b.ou==="metal_vis"?", et deux vis de 3 mm entre elle et la masse, aux deux bouts du bord de masse : <b>à prévoir sur la carte</b>":""):"bloc de tissu εr 40, σ 1,5 S/m, <b>approché</b> : maillé au pas de la carte")+") ; la tenue est jugée sur la courbe glissée de ± 5 %")
       :k==="liaison"?n(b.portee_m)+" m, "+n(b.pe_dbm)+" dBm émis, sensibilité "+n(b.sens_dbm)+" dBm, antenne d'en face "+n(b.gain_face_dbi)+" dBi, marge "+n(b.marge_db)+
                      " dB → gain réalisé ≥ "+(spec.gain_portee!=null?n(spec.gain_portee):"—")+" dBi (Friis, espace libre)"
       :esc(b.quoi||"non précisées")+", isolation voulue "+n(b.isol_db)+" dB — <b>non simulé</b> (un seul port)";

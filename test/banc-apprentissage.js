@@ -236,7 +236,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
             bon, detail);
     /* la demande du client tirée avec la carte : chaque réponse sort assez pour être apprise, et reste possible */
     {
-      const n={main:0, corps:0, metal:0, metal_bord:0, boitier:0, puce:0, mini:0, maxi:0, dessus:0, dessous:0}; bon=true;
+      const n={main:0, corps:0, metal:0, metal_bord:0, metal_vis:0, boitier:0, puce:0, mini:0, maxi:0, dessus:0, dessous:0}; bon=true;
       for(let i=0; i<1000; i++){
         const c=apprCarteHasard(h, i%2?"ifa":"brin"), d=c.demande, u=d.client.usage, b=d.boitier, q=d.metal;
         if(u)n[u.ou]++; if(b)n.boitier++; if(d.client.reseau)n.puce++; if(d.piste_min)n.mini++; if(d.piste_max)n.maxi++;
@@ -244,7 +244,7 @@ function journal(nCartes, parCarte, biais, auHasard, creux){
         if((b&&(b.dessus<=c.zone.h||u&&u.dist<b.dessous+b.ep-1e-9))||(d.piste_min&&d.piste_max)||(c.motif==="brin"&&(d.piste_min||d.piste_max)))bon=false;
       }
       verifie("1000 demandes tirées : main, corps, métal, boîtier, pile ou blindage, puce hors 50 Ω et largeurs de piste sortent toutes ; la pile tient sur la carte à 3 mm au moins de la zone, le boîtier la loge avec l'antenne, la main reste dehors",
-              bon&&Math.min(n.main, n.corps, n.metal)>100&&n.metal_bord>60&&n.boitier>200&&n.puce>180&&n.mini>60&&n.maxi>30&&n.dessus>120&&n.dessous>40, JSON.stringify(n));
+              bon&&Math.min(n.main, n.corps, n.metal)>100&&Math.min(n.metal_bord, n.metal_vis)>30&&n.boitier>200&&n.puce>180&&n.mini>60&&n.maxi>30&&n.dessus>120&&n.dessous>40, JSON.stringify(n));
       const x=apprTraitsDemande({pieces:[{corps:[{matiere:"abs"}, {matiere:"metal"}]}], zone:{ligne:{}}}, {client:{usage:{ignore:false, ou:"metal", dist:0}, reseau:{ignore:false, z:25}}});
       verifie("les traits de la demande : métal au contact 1, puce ln(25/50), boîtier, pièce métallique, ligne tracée ; rien de demandé, rien que des zéros",
               x.metal===1&&x.main===0&&proche(x["ln R port"], Math.log(0.5))&&x.boitier===1&&x["piece metal"]===1&&x.ligne===1&&Object.values(apprTraitsDemande({zone:{}}, {})).every(v=>v===0), JSON.stringify(x));

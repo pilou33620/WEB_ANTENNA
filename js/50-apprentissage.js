@@ -115,7 +115,7 @@ function apprTraitsCarte(carte, place){
    technologie, les largeurs de piste et les règles du fabricant bornent les formes elles-mêmes
    (rechVariantes, rechTracer).
    shortcut: un boîtier est là ou non, sans sa distance ni sa matière ; les ajouter si l'examen plafonne. */
-const APPR_DEMANDES=["main", "corps", "metal", "metal_bord", "ln R port", "boitier", "piece metal", "metal taille", "ligne"];
+const APPR_DEMANDES=["main", "corps", "metal", "metal_bord", "metal_vis", "ln R port", "boitier", "piece metal", "metal taille", "ligne"];
 /* LA PIÈCE MÉTALLIQUE LA PLUS PROCHE DE L'ANTENNE (pile, blindage, vis) : [1 contre la zone, 0 au loin ;
    sa plus grande longueur à plat / 50 mm]. Un boîtier métallique entoure la zone : 1, ce que la
    fabrique ne simule jamais — les modèles se taisent.
@@ -636,7 +636,7 @@ function apprCarteHasard(h, motif){
 }
 /* LA DEMANDE DU CLIENT, tirée avec la carte : sans elle les modèles n'apprendraient que des cartes nues,
    et se tairaient dès qu'un client parle d'une main ou d'un boîtier (apprInconnues). Une carte sur trois
-   a un boîtier plastique, 55 % un usage (main, corps, métal, métal sauf sous l'antenne), une sur quatre une puce qui n'est pas à
+   a un boîtier plastique, 55 % un usage (main, corps, métal, métal que l'antenne dépasse, avec ou sans vis), une sur quatre une puce qui n'est pas à
    50 Ω, une antenne imprimée sur trois une largeur de piste imposée, et trois sur dix une pile ou un
    blindage métallique. `haut` : la hauteur de la zone ; `L`, `y1` : la carte sous la zone, en mm.
    Deux fois moins de boîtiers au-dessus de 4 GHz (`f1`) : mesuré, il y triple les cellules (6 millions). */
@@ -646,7 +646,7 @@ function apprDemandeHasard(h, motif, haut, L, y1, f1){
   d.boitier=b;
   const u=h();
   /* la main est au plus près contre la paroi du boîtier */
-  if(u<0.55)d.client.usage={ignore:false, ou:["main", "corps", "metal", "metal_bord"][Math.floor(u/0.15)], dist:+((b?b.dessous+b.ep:1)+8*h()).toFixed(1)};
+  if(u<0.55)d.client.usage={ignore:false, ou:["main", "corps", "metal"][Math.floor(u/0.15)]||(u<0.5?"metal_bord":"metal_vis"), dist:+((b?b.dessous+b.ep:1)+8*h()).toFixed(1)};
   if(h()<0.25)d.client.reseau={ignore:false, place:"oui", z:[25, 35, 75, 100][Math.floor(h()*4)]};
   if(h()<0.3)d.metal=apprMetalHasard(h, motif, L, y1, !!d.client.usage);
   if(b&&d.metal)b[d.metal.cote]=Math.max(b[d.metal.cote], d.metal.h+1.5);

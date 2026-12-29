@@ -1015,14 +1015,14 @@ function rechMasseCotes(carte, spec){
 /* DU MÉTAL SOUS L'ANTENNE : la carte et lui font une cavité, qui décide de la réponse à la place de l'antenne. Journal du
    28/12/2026, réseau compris, tous motifs : à moins de 0,055 longueur d'onde, 4 cartes sur 26 tiennent la bande ; au-delà, 18 sur 28.
    Resimulé en essai rapide sur 6 cartes ratées, métal arrêté au ras de la zone d'antenne, à 1,3–8 mm : −2 → −14 dB,
-   −3 → −19, −7 → −11, −8 → −11, −7 → −10, et −8 → −7 (à réaccorder). Des vis entre la masse et le métal déplacent la cavité au hasard : −11 dB
-   avec quatre, −4 avec deux, sur la même carte.
+   −3 → −19, −7 → −11, −8 → −11, −7 → −10, et −8 → −7. Des vis, SANS que l'antenne dépasse, déplacent la cavité au
+   hasard : −11 dB avec quatre, −4 avec deux, sur la même carte.
    shortcut: un seuil unique pour tous les motifs ; un par motif quand le journal en aura assez. */
 const RECH_METAL_MIN=0.055;
 function rechAvisMetal(spec){
   const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, min=Math.ceil(RECH_METAL_MIN*2*CON_C0/(spec.f1+spec.f2));
   return !u||u.ou!=="metal"||+u.dist>=min?"":"Métal à "+rechNb(+u.dist||0)+" mm sous l'antenne : trop près, la bande y est rarement tenue. "+
-    "Laissez l'antenne dépasser du métal (usage « "+RECH_USAGES.metal_bord+" »), ou éloignez la carte d'au moins "+min+" mm.";
+    "Laissez l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins.";
 }
 
 function rechCandidats(carte, spec){
@@ -1250,7 +1250,7 @@ function rechEcartMin(elements){
 
 /* CE QUE LE CLIENT A DIT DE L'USAGE (40-cahier.js), POSÉ SOUS LA CARTE, à `dist` mm de sa face du
    dessous (z = 0) : une plaque de métal débordant de 10 mm, ou arrêtée au ras de la zone d'antenne
-   (« metal_bord ») ; le corps, une dalle de tissu de 20 mm
+   (« metal_bord »), avec au besoin deux vis de masse (« metal_vis ») ; le corps, une dalle de tissu de 20 mm
    débordant de 10 mm ; la main, un bloc de tissu de 15 mm sous la partie de la carte hors de la zone
    d'antenne (on tient le produit par là). Le tissu : εr 40, σ 1,5 S/m — peau et muscle vers 2,4 GHz.
    shortcut: un seul tissu pour toutes les bandes, et maillé au pas de la carte (λ/20 dans le FR-4,
@@ -1265,10 +1265,21 @@ function rechClientPrims(carte, spec){
   const boite=(nom, mat, r, ep, er, df)=>({nom:nom, type:"boite", materiau:mat, er:er, df:df, priorite:mat==="metal"?20:5, motif:true, client:true,
                                            a:[n4(r[0]), n4(r[1]), n4(z-ep)], b:[n4(r[2]), n4(r[3]), n4(z)]});
   const zn=carte.zone;
-  if(u.ou==="metal"||u.ou==="metal_bord"){
+  if(/^metal/.test(u.ou)){
     const r=[-10, -10, L+10, W+10], [i, v]={haut:[3, zn.y1], bas:[1, zn.y2], gauche:[0, zn.x2], droite:[2, zn.x1]}[carte.bord]||[];
-    if(u.ou==="metal_bord"&&i!=null)r[i]=v;
-    return [boite("plaque de métal (usage du client)", "metal", r, 1, 1, 0)];
+    if(u.ou!=="metal"&&i!=null)r[i]=v;
+    const l=[boite("plaque de métal (usage du client)", "metal", r, 1, 1, 0)];
+    /* Deux vis de 3 mm aux deux bouts du bord de masse, jusqu'au plan de masse (la carte est percée là). Simulé, essai rapide : une
+       carte d'une demi-onde résonnait contre la plaque, −7 dB quelle que soit la forme ; −17 dB avec elles, −20 avec quatre.
+       shortcut: posées sans regarder les pistes de la carte réelle ; les y chercher si l'une tombe sur un signal. */
+    if(u.ou==="metal_vis"&&i!=null){
+      const zm=rechZHaut(carte.pile.slice(carte.pile.findIndex(e=>e.k==="cu")+1)), w=i>1?v-3:v+3;
+      (i%2?[[3, w], [L-3, w]]:[[w, 3], [w, W-3]]).forEach(function(p, k){
+        const o=boite("vis de masse "+(k+1)+" (usage du client)", "metal", [p[0]-1.5, p[1]-1.5, p[0]+1.5, p[1]+1.5], 0, 1, 0);
+        o.b[2]=zm; l.push(o);
+      });
+    }
+    return l;
   }
   const f=(spec.f1+spec.f2)/2, df=+Math.min(RECH_TISSU.sigma/(2*Math.PI*f*8.854e-12*RECH_TISSU.er), 2).toFixed(3);
   if(u.ou==="corps")return [boite("corps (usage du client)", "dielectrique", [-10, -10, L+10, W+10], 20, RECH_TISSU.er, df)];

@@ -101,7 +101,8 @@ function rechClientVide(){
 /* La réponse du client à la question `k`, ou null s'il l'a ignorée. */
 function rechClient(s, k){ const b=s&&s.client&&s.client[k]; return b&&!b.ignore?b:null; }
 const RECH_USAGES={table:"posé sur une table, loin du corps", main:"tenu en main", corps:"porté sur le corps", metal:"posé ou fixé sur du métal",
-                   metal_bord:"fixé sur du métal, l'antenne dépassant du métal"};
+                   metal_bord:"fixé sur du métal, l'antenne dépassant du métal",
+                   metal_vis:"vissé sur du métal, l'antenne dépassant du métal, deux vis de masse à ses côtés"};
 /* Le gain réalisé mini que la portée demande, au centre de la bande (Friis, espace libre) :
    sensibilité + marge − puissance émise − gain de l'antenne d'en face + affaiblissement de parcours. */
 function rechGainPortee(s){

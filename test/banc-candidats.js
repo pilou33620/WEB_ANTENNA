@@ -218,7 +218,7 @@ for(const b of Object.keys(ZONES)){
   verifie("écart mini de 1,5 mm : les motifs imprimés plus serrés sont refusés, avec la raison", refuses.length>0, refuses.length+"/"+l.length);
   verifie("la sortie RF de la puce fait la résistance du port ; 50 Ω sans réponse",
           rechRPort(spec({client:{reseau:{ignore:false, place:"oui", z:100}}}))===100&&rechRPort(SPEC)===50);
-  const u=(ou, bord)=>rechClientPrims({L:60, W:40, bord:bord, zone:{x1:0, y1:30, x2:20, y2:40}}, spec({client:{usage:{ignore:false, ou:ou, dist:3}}}));
+  const u=(ou, bord)=>rechClientPrims({L:60, W:40, bord:bord, pile:[{k:"cu"}, {k:"die", ep:0.2}, {k:"cu"}, {k:"die", ep:1}, {k:"cu"}], zone:{x1:0, y1:30, x2:20, y2:40}}, spec({client:{usage:{ignore:false, ou:ou, dist:3}}}));
   const m=u("metal", "haut")[0], co=u("corps", "haut")[0], ma=u("main", "haut")[0];
   verifie("usage : métal, plaque débordante sous la carte à 3 mm ; corps, dalle de tissu de 20 mm ; main, sous la carte hors de la zone ; table ou ignoré, rien",
           m.materiau==="metal"&&m.b[2]===-3&&m.a[2]===-4&&m.a[0]===-10&&m.b[0]===70&&
@@ -229,10 +229,13 @@ for(const b of Object.keys(ZONES)){
   const bords=["haut", "bas", "gauche", "droite"].map(b=>{ const p=u("metal_bord", b)[0]; return [].concat(p.a.slice(0, 2), p.b.slice(0, 2)).join(); });
   verifie("antenne dépassant du métal : la plaque s'arrête au ras de la zone, du côté du bord",
           bords.join(" ")==="-10,-10,70,30 -10,40,70,50 20,-10,70,50 -10,-10,0,50", bords.join(" "));
-  global.RECH_USAGES=global.RECH_USAGES||{metal_bord:"l'antenne dépassant du métal"};
+  const vis=["haut", "bas", "gauche", "droite"].map(b=>u("metal_vis", b).slice(1).map(o=>[(o.a[0]+o.b[0])/2, (o.a[1]+o.b[1])/2]).join("/"));
+  const v1=u("metal_vis", "haut")[1];
+  verifie("vis de masse : deux, au bord de la masse, de la plaque jusqu'au plan de masse (ici à l'intérieur de la carte)",
+          vis.join(" ")==="3,27/57,27 3,43/57,43 23,3/23,37 -3,3/-3,37"&&v1.a[2]===-3&&v1.b[2]===1&&v1.materiau==="metal", vis.join(" ")+JSON.stringify(v1));
   const am=(ou, dist)=>rechCandidats(c, spec({client:{usage:{ignore:false, ou:ou, dist:dist}}})).avis||"";
   verifie("métal trop près sous l'antenne : dit avant le calcul, avec la distance qu'il faut ; assez loin, ou l'antenne dépassant, rien",
-          /dépassant du métal.*au moins 7 mm/.test(am("metal", 3))&&!am("metal", 7)&&!am("metal_bord", 3)&&!am("corps", 3), am("metal", 3));
+          /dépasser du métal.*à 7 mm au moins/.test(am("metal", 3))&&!am("metal", 7)&&!am("metal_bord", 3)&&!am("metal_vis", 3)&&!am("corps", 3), am("metal", 3));
 }
 
 console.log("3. Le cahier des charges borne la liste");
