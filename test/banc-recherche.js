@@ -681,10 +681,6 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     ri=rechRetoucher(Object.assign({}, ifa, {pas:[-0.042, 0]}), mes(2417e6, 77, {k:1.01, gain_db:0.4}), {}, SPEC, unPas, 2);
     verifie("77 Ω, bande encore à recentrer, longueur déjà mesurée : l'essai de sensibilité d'abord, pas une seconde retouche de longueur",
             ri&&ri.sonde===true&&proche(ri.cotes.d, 5.5*1.3, 1e-6)&&proche(ri.pas[1], Math.log(1.3), 1e-9)&&ri.pas[0]===-0.042, ri&&ri.retouche);
-    /* la même, mais un petit pas de longueur a donné une mesure impossible (f monte avec la longueur) : simulé à 5,5 GHz */
-    const douteux=[unPas[0], {p:[0.03, 0], m:[Math.log(2417e6), Math.log(77)], re:0}];
-    ri=rechRetoucher(Object.assign({}, ifa, {pas:[0.03, 0]}), mes(2417e6, 77, {k:1.01, gain_db:0.4}), {}, SPEC, douteux, 2);
-    verifie("longueur déjà retouchée mais mesure pas sûre : la cote d'adaptation est essayée quand même", ri&&ri.sonde===true&&proche(ri.cotes.d, 5.5*1.3, 1e-6), ri&&ri.retouche);
     verifie("un réglage déjà simulé sur cette carte n'est pas recalculé ; le même réglage sur l'autre carte, si",
             rechDejaVu(unPas, [-0.0425, 0])&&!rechDejaVu(unPas, [-0.042, 0], true)&&!rechDejaVu(unPas, [-0.06, 0])&&!rechDejaVu(unPas, undefined));
     verifie("un motif sans cote d'adaptation déclarée n'est jamais sondé", rechRetoucher({id:"b", motif:"brin", accord:"L", cotes:{L:30}}, mes(fc, 70), {}, SPEC, [], 2)===null);

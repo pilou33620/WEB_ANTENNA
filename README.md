@@ -1916,6 +1916,10 @@ Quand la zone le loge, un F inversé est aussi proposé **plus haut** (1,6 fois 
 bras inchangé) : c'est le remède d'une résistance trop basse. Simulé à 5,5 GHz sur FR-4 0,8 mm : le
 pire S₁₁ sur 5,15–5,85 GHz passe de −5,3 à −10,5 dB, rendement 94 %.
 
+De même, une hélice debout est aussi proposée **étirée** jusqu'en haut de la zone (pas de 1,4 fois le diamètre au plus) :
+serrée, elle ne montait qu'à 7 mm. Essais rapides à 2,4 GHz, cinq zones de 14 à 18 mm de haut : de 1 à 4 dB de mieux sur le
+pire S₁₁ sans réseau, sur les cinq ; deux y tiennent −10 dB seules.
+
 **Les petites zones.** Quand la piste du gabarit (un vingtième du quart d'onde : 0,9 mm à 2,44 GHz, 2,7 mm
 à 868 MHz) ne laisse pas la place des replis, le F inversé à méandres est proposé en piste de 0,5, 0,3
 puis 0,2 mm, sans jamais descendre sous la piste mini du cahier des charges, et avec un **court-circuit

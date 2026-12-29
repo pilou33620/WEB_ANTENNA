@@ -943,7 +943,8 @@ function rechJeux(motif, carte, spec, c){
         const cotes={N:N, D:D, p:p, h:+hp.toFixed(3), incl:incl, Lg:Lg};
         const note=rechNb(N)+" spires ⌀ "+D+" mm, "+(incl?"debout, haute de "+rechNb(hp+N*p):"couchée, longue de "+rechNb(N*p))+" mm";
         /* ÉTIRÉE jusqu'en haut de la zone : la hauteur donne la résistance et la bande, et l'hélice serrée n'en prenait
-           que 7 mm sur 18. Le pas est borné à 1,4 D, au-delà ce n'est plus qu'un fil ondulé. */
+           que 7 mm sur 18. Essais rapides à 2,4 GHz, cinq zones de 14 à 18 mm : 1 à 4 dB de mieux nue sur les cinq, 4 à 6 dB
+           derrière un réseau. Le pas est borné à 1,4 D, au-delà ce n'est plus qu'un fil ondulé. */
         const pe=+Math.min(1.4*D, (h-hp-r-0.1)/N/1.05).toFixed(3);
         if(incl&&pe>1.3*p)jeu(Object.assign({}, cotes, {p:pe}), "centre", rechNb(N)+" spires ⌀ "+D+" mm, debout, étirée sur "+rechNb(hp+N*pe)+" mm");
         jeu(cotes, "centre", incl?note:note+", vers le bord de la carte");
