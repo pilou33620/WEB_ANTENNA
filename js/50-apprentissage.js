@@ -583,7 +583,7 @@ function apprNom(k){ return (typeof RECH_NOMS!=="undefined"&&RECH_NOMS[k])||k; }
 const APPR_FABRIQUE=["ifa", "mifa", "monopole", "fente", "brin", "helice", "patch"];
 const APPR_ZONES={ifa:{p:[0.06, 0.14], a:[0.2, 0.45]}, mifa:{p:[0.06, 0.14], a:[0.2, 0.45]},
                   monopole:{p:[0.2, 0.3], a:[0.15, 0.4], fmin:2e9}, fente:{p:[0.08, 0.25], a:[0.2, 0.45]},
-                  brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20], fmin:1.5e9}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmin:1.5e9, fmax:3e9},
+                  brin:{p:[0.1, 0.3], a:[0.3, 0.5], h:[6, 20]}, helice:{p:[0.08, 0.2], a:[0.2, 0.4], h:[8, 20], fmax:3e9},
                   patch:{fmin:1.5e9, fmax:2.5e9}};
 const APPR_PAR_TYPE=12;       // l'avance, en cartes, au-delà de laquelle un type qui ne s'active pas cède son tour
 

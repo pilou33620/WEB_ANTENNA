@@ -54,7 +54,7 @@ const RECH_BORD_PRES=1.5;    // mm : une zone tirée à la main aussi près du b
 const RECH_BORDS=["haut", "bas", "gauche", "droite"];
 const RECH_MOTIFS={
   pcb:["ifa", "mifa", "monopole"],
-  fil:["brin", "helice"],
+  fil:["brin", "helice", "pifa"],
   cms:["cms"],
   fente:["fente"],
   patch:["patch"]
@@ -68,10 +68,10 @@ const RECH_PISTES_FINES=[0.5, 0.3, 0.2];   // mm : les largeurs des méandres d'
 const RECH_KD_COUCHE=79.6;
 const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA que cela tiennent
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
-                 brin:"Brin coudé (fil)", helice:"Hélice (fil)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
+                 brin:"Brin coudé (fil)", helice:"Hélice (fil)", pifa:"Tôle pliée (PIFA)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
                  fente:"Fente quart d'onde dans la masse", patch:"Patch céramique"};
 /* La cote que le réaccord multiplie par f0/f_cible : celle qui fixe la résonance. */
-const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", cms:"Lm", fente:"Ls", patch:"a"};
+const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", pifa:"Lp", cms:"Lm", fente:"Ls", patch:"a"};
 /* Le pas, le long du bord, d'un motif glissé jusqu'à la masse de la carte (mm), et ce qu'il lui
    faut de masse de part et d'autre de son port et de ses vias. */
 const RECH_GLISSE=0.25, RECH_GLISSE_GARDE=0.4;
@@ -532,6 +532,21 @@ const RECH_PROPRES={
                    {nom:"patch", materiau:"metal", er:1, df:0, priorite:20,
                     u1:uc-q.a/2, v1:vc-q.a/2, u2:uc+q.a/2, v2:vc+q.a/2, z1:+b.H, z2:+b.H}],
             sondes:[{nom:"sonde du patch", u:uc, v:vs, z1:0, z2:+b.H, r:rs}]};
+  },
+  /* LA TÔLE PLIÉE (PIFA) : un toit de Lp × Wp à la hauteur H au-dessus de la masse, qui reste PLEINE dessous — c'est elle qui
+     cache à l'antenne le métal ou le corps placés derrière la carte. À un bout, une joue soudée large de Ws ; la patte
+     d'alimentation est à ds d'elle. Le toit est poussé vers le bord de la carte. */
+  pifa:function(R, q){
+    if(!(q.Lp>0&&q.Wp>0&&q.Ws>0&&q.ds>0&&q.H>0))throw new Error("cote nulle ou négative");
+    const w=1.2, v2=R.p-RECH_JEU-0.05-(q.rb||0), v1=v2-q.Wp;
+    if(q.Ws>q.Wp)throw new Error("joue de "+rechNb(q.Ws)+" mm plus large que le toit de "+rechNb(q.Wp)+" mm");
+    if(q.ds<w+0.4||q.ds+w/2>q.Lp)throw new Error("patte d'alimentation à "+rechNb(q.ds)+" mm de la joue : hors du toit, ou contre elle");
+    const vf=v2-q.Ws/2, nv=Math.max(1, Math.ceil((q.Ws-0.8)/3)), formes=[gRect("haut", "GND", 0, v2-q.Ws, w, v2), gRect("haut", "ANTENNE", q.ds-w/2, vf-w/2, q.ds+w/2, vf+w/2)];
+    for(let i=0; i<=nv; i++)formes.push(gVia("GND", w/2, v2-0.4-(q.Ws-0.8)*i/nv, 0.5));
+    const tole=(nom, u1, a, u2, b, z1)=>({nom:nom, materiau:"metal", er:1, df:0, priorite:20, u1:u1, v1:a, u2:u2, v2:b, z1:z1, z2:q.H});
+    return {formes:formes, port:{x:q.ds, y:vf, w:w, l:w}, trous:[],
+            blocs:[tole("toit de la tôle", 0, v1, q.Lp, v2, q.H), tole("joue de la tôle", 0, v2-q.Ws, 0, v2, 0)],
+            sondes:[{nom:"patte d'alimentation", u:q.ds, v:vf, z1:0, z2:q.H, r:0.4}]};
   }
 };
 
@@ -649,8 +664,11 @@ function rechTracer(carte, cand, spec){
     if(!el.trou){ const b=conBoite(el); etend(b.x1, b.y1, b.x2, b.y2); }
     return el;
   });
+  /* LE PIED D'UN FIL AVANCÉ DANS LA ZONE (`rec`) : la pastille s'allonge en piste jusqu'à lui, la masse et le port ne bougent pas. */
+  const rec=t.fils&&q.rec>0?q.rec:0;
+  if(rec)loc.forEach(function(el){ el.y2+=rec; const b=conBoite(el); etend(b.x1, b.y1, b.x2, b.y2); });
   const fils=(t.fils||[]).map(function(gen){
-    gen.pied=[gen.pied[0], gen.pied[1]+dy, 0];
+    gen.pied=[gen.pied[0], gen.pied[1]+dy+rec, 0];
     /* Debout, l'hélice s'enroule à côté de son pied : on la tourne pour que ce soit vers la zone. */
     gen.azim=(gen.type==="helice"&&gen.incl>=45)?0:90;
     /* Un fil peut aussi courir LE LONG du bord de masse, quand la zone est large et peu profonde. */
@@ -690,7 +708,7 @@ function rechTracer(carte, cand, spec){
   if(t.fils&&B.v1<0)throw new Error(nom+" : le fil déborde de la zone côté masse");
   if(-B.v1>R.masse-RECH_JEU)
     throw new Error(nom+" : l'alimentation entre de "+rechNb(Math.max(-B.v1, v0))+" mm dans la masse, qui n'en a que "+rechNb(R.masse));
-  if(spec.stricte&&B.v1<-1e-6)
+  if((spec.stricte||cand.place&&cand.place.stricte)&&B.v1<-1e-6)
     throw new Error(nom+" : zone stricte, et le motif sortirait de la zone de "+rechNb(-B.v1)+" mm côté masse");
   const pos=(cand.place&&cand.place.pos)||"centre";
   let du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
@@ -917,10 +935,13 @@ function rechJeux(motif, carte, spec, c){
   }else if(motif==="brin"){
     /* Pied + brin = le quart d'onde mesuré du gabarit. Ce qui varie : la hauteur du
        pied et l'inclinaison, jusqu'à ce que la hauteur de la zone permet. */
-    const r=d.d/2, T=d.L+d.h, Lg=d.wp+5;
+    const r=d.d/2, T=d.L+d.h, Lg=d.wp+5, fond=R.p-RECH_JEU-d.wp/2-r-0.05;
+    /* LE LONG DU BORD, LE PIED AVANCÉ AU LARGE (`rec`) : une zone moins profonde que le fil n'est long le couchait contre la masse,
+       à 8 Ω quelle que soit la forme. Le recul est compté dans le quart d'onde. */
     const brin=function(hp, incl, pos, note){
-      const cotes={L:+(T-hp).toFixed(3), h:+hp.toFixed(3), incl:incl, Lg:Lg};
+      const cotes={L:+(T-hp).toFixed(3), h:+hp.toFixed(3), incl:incl, Lg:Lg}, rec=+Math.min(fond, (T-hp)/2).toFixed(3);
       jeu(cotes, pos, note+", vers le bord de la carte, pied "+rechNb(hp)+" mm, fil de "+rechNb(T)+" mm");
+      if(incl<90&&rec>=2)jeu(Object.assign({}, cotes, {L:+(T-hp-rec).toFixed(3), rec:rec}), "debut", note+", le long du bord, pied avancé de "+rechNb(rec)+" mm au large de la masse, pied "+rechNb(hp)+" mm", "long");
       if(incl<90)jeu(cotes, "debut", note+", le long du bord de masse, pied "+rechNb(hp)+" mm, fil de "+rechNb(T)+" mm", "long");
     };
     const hp=Math.min(d.h, h-r-0.05), L=T-hp;
@@ -947,9 +968,31 @@ function rechJeux(motif, carte, spec, c){
            mieux nue, 4 à 6 dB derrière un réseau. Le pas est borné à 1,4 D, au-delà ce n'est plus qu'un fil ondulé. */
         const pe=+Math.min(1.4*D, (h-hp-r-0.1)/N/1.05).toFixed(3);
         if(incl&&pe>1.3*p)jeu(Object.assign({}, cotes, {p:pe}), "centre", rechNb(N)+" spires ⌀ "+D+" mm, debout, étirée sur "+rechNb(hp+N*pe)+" mm");
+        /* … ou resserrée pour tenir dessous : à 868 MHz, sept spires au pas type montaient à 18 mm dans une zone de 15 */
+        else if(incl&&pe<p&&pe>=1.5*d.d)jeu(Object.assign({}, cotes, {p:pe}), "centre", rechNb(N)+" spires ⌀ "+D+" mm, debout, resserrée sur "+rechNb(hp+N*pe)+" mm");
         jeu(cotes, "centre", incl?note:note+", vers le bord de la carte");
+        /* LE PIED AVANCÉ AU LARGE DE LA MASSE, comme pour le brin : ce qu'il prend au quart d'onde, les spires le rendent */
+        const sp=conHeliceSpire(D, f), rec=+Math.min(R.p-RECH_JEU-d.wp/2-D-r-0.05, (N-1.6)*sp).toFixed(3), Nr=+(N-rec/sp).toFixed(2);
+        if(rec>=2){
+          const pr=incl?+Math.max(p, Math.min(1.4*D, (h-hp-r-0.1)/Nr/1.05)).toFixed(3):p;
+          jeu(Object.assign({}, cotes, {N:Nr, p:pr, rec:rec}), incl?"centre":"debut", rechNb(Nr)+" spires ⌀ "+D+" mm, "+(incl?"debout, haute de "+rechNb(hp+Nr*pr):"couchée le long du bord, longue de "+rechNb(Nr*pr))+
+              " mm, pied avancé de "+rechNb(rec)+" mm au large de la masse", incl?"":"long");
+        }
         if(!incl)jeu(cotes, "debut", note+", le long du bord de masse", "long");
       });
+    });
+  }else if(motif==="pifa"){
+    /* Toit + joue = un quart d'onde : Lp + (Wp − Ws) + H. Haut et large d'abord, c'est la bande ; une joue plus étroite
+       raccourcit le toit quand la zone est courte. */
+    const Lq=CON_C0/(4*f), H=+Math.min(h-0.1, 0.09*4*Lq).toFixed(2), W0=R.p-2*RECH_JEU-0.1;
+    /* `rb` : la joue se soude à la masse, qui s'arrête souvent 0,5 à 3 mm avant le bord de la carte */
+    let rb=0;
+    while(rb<R.p/2&&!rechSurMasse(carte, ...R.pt(R.a/2, R.p-RECH_JEU-0.05-rb)))rb+=0.5;
+    if(H<2){ out.raison="hauteur de zone "+rechNb(h)+" mm : pas de place pour une tôle"; return out; }
+    [[1, 1], [1, 0.5], [0.7, 1], [1, 0.25], [0.7, 0.5], [0.5, 1], [0.5, 0.3]].forEach(function(v){
+      const Wp=+Math.min(W0-rb, 0.6*Lq*v[0]).toFixed(2), Ws=+Math.max(1.5, Wp*v[1]).toFixed(2), Lp=+(Lq-H-(Wp-Ws)).toFixed(3);
+      [0.15, 0.25].forEach(k=>jeu({Lp:Lp, Wp:Wp, Ws:Ws, H:H, rb:rb, ds:+Math.max(1.7, k*Lp).toFixed(3)}, "debut",
+        "toit de "+rechNb(Lp)+" × "+rechNb(Wp)+" mm à "+rechNb(H)+" mm au-dessus de la masse, joue de "+rechNb(Ws)+" mm, patte à "+rechNb(Math.max(1.7, k*Lp))+" mm"));
     });
   }else if(motif==="cms"){
     /* Ce qui varie est le DÉGAGEMENT DE MASSE de la fiche : ×1, ×1,25, ×1,5 en
@@ -1024,16 +1067,21 @@ function rechMasseCotes(carte, spec){
    hasard : −11 dB avec quatre, −4 avec deux, sur la même carte.
    shortcut: un seuil unique pour tous les motifs ; un par motif quand le journal en aura assez. */
 const RECH_METAL_MIN=0.055;
-function rechAvisMetal(spec){
-  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, min=Math.ceil(RECH_METAL_MIN*2*CON_C0/(spec.f1+spec.f2));
+function rechMetalMin(spec){ return Math.ceil(RECH_METAL_MIN*2*CON_C0/(spec.f1+spec.f2)); }
+function rechAvisMetal(spec, zone){
+  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, min=rechMetalMin(spec);
   return !u||u.ou!=="metal"||+u.dist>=min?"":"Métal à "+rechNb(+u.dist||0)+" mm sous l'antenne : trop près, la bande y est rarement tenue. "+
-    "Laissez l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins.";
+    (spec.technos.indexOf("fil")<0||!(+zone.h>=5)?"Cochez « Fil ou métal embouti » et donnez 5 mm de hauteur ou plus à la zone : une tôle pliée (PIFA) supporte ce métal. Sinon, laissez":"Une tôle pliée (PIFA), qui supporte ce métal, est essayée d'abord. Sinon, laissez")+
+    " l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins.";
 }
 
 function rechCandidats(carte, spec){
   const technos=(spec.technos||[]).filter(t=>RECH_MOTIFS[t]||rechPlus(t));
   const max=Math.max(0, Math.floor(+spec.essais||0));
-  const refus=[], encoche=rechEncoche(carte, spec);
+  const refus=[], encoche=rechEncoche(carte, spec), usage=typeof rechClient==="function"?rechClient(spec, "usage"):null;
+  /* CONTRE DU MÉTAL OU UN CORPS, la tôle d'abord : sa masse les lui cache. Ailleurs elle ne ferait que prendre la place d'essais plus sûrs.
+     EN ENCOCHE, la fente est ajoutée aux imprimées sans attendre qu'on la coche, tant qu'elle reste dans la zone (`stricte`). */
+  const cache=!!usage&&/^(metal|corps)$/.test(usage.ou)&&+usage.dist<rechMetalMin(spec), fenteEn=encoche&&technos.indexOf("fente")<0;
   let avis="";
   /* Par techno, les jeux qui TIENNENT, motifs alternés : la variété d'abord. */
   const files=technos.map(function(techno){
@@ -1045,7 +1093,8 @@ function rechCandidats(carte, spec){
       return l.map(x=>Object.assign(x, {techno:techno}));
     }
     /* `spec.motifs` : la fabrique de données (50-apprentissage.js) ne demande qu'un motif par carte */
-    const parMotif=RECH_MOTIFS[techno].filter(m=>!spec.motifs||spec.motifs.indexOf(m)>=0).map(function(motif){
+    const liste=RECH_MOTIFS[techno].filter(m=>m!=="pifa"||cache||spec.motifs).sort((a, b)=>(b==="pifa")-(a==="pifa")).concat(techno==="pcb"&&fenteEn?["fente"]:[]);
+    const parMotif=liste.filter(m=>!spec.motifs||spec.motifs.indexOf(m)>=0).map(function(motif){
       let jeux=[];
       try{ jeux=rechAvec(carte, spec, c=>rechJeux(motif, carte, spec, c)); }
       catch(e){ refus.push(RECH_NOMS[motif]+" : "+e.message); return []; }
@@ -1061,6 +1110,7 @@ function rechCandidats(carte, spec){
         for(const [miroir, deporte] of couloir?[[false, false], [true, false], [false, true], [true, true]]:[[false, false]]){
           const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes,
                       place:(miroir||deporte)?Object.assign({}, j.place, miroir?{miroir:true}:{}, deporte?{deporte:true}:{}):j.place, accord:RECH_ACCORD[motif], note:j.note};
+          if(motif==="fente"&&techno==="pcb")cand.place=Object.assign({}, cand.place, {stricte:true});
           if(motif==="cms")cand.adapte=true;       // le S11 se juge derrière un réseau d'adaptation (42-recherche.js)
           try{
             const tr=rechTracer(carte, cand, spec);
@@ -1079,14 +1129,15 @@ function rechCandidats(carte, spec){
     const file=[];
     for(let i=0; parMotif.some(l=>i<l.length); i++)parMotif.forEach(l=>{ if(i<l.length)file.push(l[i]); });
     if(encoche&&technos.indexOf("fente")<0&&file.some(c=>c.motif==="monopole"||c.motif==="mifa"&&spec.f1>4e9))
-      avis="Zone entourée de masse des deux côtés : une antenne imprimée y tient rarement la bande. Cochez aussi "+
-           "« Fente dans le plan de masse », qui y réussit, ou placez la zone dans un coin de la carte.";
+      avis="Zone entourée de masse des deux côtés : une antenne imprimée y tient rarement la bande. "+(file.some(c=>c.motif==="fente")
+          ?"Des fentes dans le plan de masse, qui y réussissent, sont essayées aussi."
+          :"Cochez aussi « Fente dans le plan de masse », qui y réussit mais déborde ici de la zone, ou placez la zone dans un coin de la carte.");
     return file;
   });
   const out=[];
   for(let i=0; out.length<max&&files.some(l=>i<l.length); i++)
     files.forEach(l=>{ if(i<l.length&&out.length<max)out.push(l[i]); });
-  avis=[avis, rechAvisMetal(spec)].filter(Boolean).join(" ");
+  avis=[avis, rechAvisMetal(spec, carte.zone)].filter(Boolean).join(" ");
   if(avis)out.avis=avis;
   out.forEach((cand, i)=>{ cand.id="c"+String(i+1).padStart(2, "0"); });
   const z=carte.zone, R=rechRepere(carte);
@@ -1123,7 +1174,7 @@ function rechTailleQuiVa(carte, spec){
    → au plus `n` candidats tracés sans refus, tirés avec `h` ([0, 1[), sans doublon.
    shortcut: cotes de forme seulement, une dizaine de tirages refusés tolérés par variante ; y ajouter
    le nombre de replis d'un MIFA si les modèles montrent qu'il compte. */
-const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h"], helice:["p"], fente:["ws", "kp"], patch:["ds"]};
+const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds"], fente:["ws", "kp"], patch:["ds"]};
 function rechVariantes(carte, spec, motif, n, h){
   const techno=Object.keys(RECH_MOTIFS).find(t=>RECH_MOTIFS[t].indexOf(motif)>=0), cotes=RECH_FORMES[motif];
   if(!techno||!cotes||!(n>0))return [];
@@ -1144,7 +1195,7 @@ function rechVariantes(carte, spec, motif, n, h){
       q[c]=+x.toFixed(3);
       if(motif==="ifa"&&c==="ha")q.La=+(q.La+(avant-q[c])*CON_IFA_K_BRAS).toFixed(3);
       if(motif==="ifa"&&c==="wb")q.wf=q[c];
-      if(motif==="brin"&&c==="h")q.L=+(q.L+avant-q[c]).toFixed(3);
+      if(motif==="brin")q.L=+(q.L+avant-q[c]).toFixed(3);
       dits.push(conSymbole({id:c})+" × "+rechNb(q[c]/avant));
     });
     if(!(q[v.accord]>0)||(motif==="ifa"&&q.d<q.wb))continue;
@@ -1367,7 +1418,11 @@ function rechAccorder(cand, f0, fcible, carte, spec, moitie){
   if(!cand.cotes||cand.cotes[cand.accord]==null)return null;
   const n=rechClone(cand);
   n.id=cand.id+"r";
-  n.cotes[n.accord]=+(cand.cotes[cand.accord]*k).toFixed(3);
+  /* CE QUI COMPTE DANS LE QUART D'ONDE SANS ÊTRE LA COTE : le pied avancé d'un fil, la joue d'une tôle. Sans lui, un brin dont la
+     moitié est dans son pied n'allait qu'à mi-chemin (simulé : 0,86 → 0,89 fois la cible). */
+  const q=cand.cotes, fixe=q.rec>0?(q.h+q.rec)/(cand.motif==="helice"?conHeliceSpire(q.D, spec?(spec.f1+spec.f2)/2:2.4e9):1):cand.motif==="pifa"?q.H+q.Wp-q.Ws:0;
+  n.cotes[n.accord]=+((q[cand.accord]+fixe)*k-fixe).toFixed(3);
+  if(!(n.cotes[n.accord]>0))return null;
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){
@@ -1377,6 +1432,8 @@ function rechAccorder(cand, f0, fcible, carte, spec, moitie){
        L'empreinte s'élargit donc (ou se resserre, quand il ne reste plus de dents) du moins qu'il faut ;
        la longueur visée, kd, ne change pas : les dents rendent ce que l'empreinte prend. Par pas de 1 % : à 5 %, on
        sautait par-dessus la seule empreinte possible dans une zone de 5 mm, et la retouche se refusait. */
+    /* Une hélice qui remplit sa zone prend ses spires en plus dans la même longueur : le pas ne règle presque pas la fréquence. */
+    if(n.motif==="helice"&&k>1&&!tient())n.cotes.p=+Math.max(1.5*q.d, q.p*q.N/n.cotes.N).toFixed(3);
     const Lx=n.motif==="mifa"?n.cotes.Lx:0;
     for(let i=1; !tient(); i++){
       if(!(Lx>0)||moitie&&i>100)return null;

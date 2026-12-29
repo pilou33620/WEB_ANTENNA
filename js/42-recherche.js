@@ -876,8 +876,8 @@ function rechHorsBande(cand, q){
    l'effet de cette cote : il est mesuré par un essai (× RECH_SONDE) avant de servir.
    shortcut: une cote d'adaptation par motif, et deux cibles — la largeur de bande n'en est pas
    une ; en déclarer une seconde si un motif tient fréquence et résistance sans tenir sa bande. */
-const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", patch:"ds"};
-const RECH_ADAPT_NOMS={cc:"court-circuit couché", d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"décalage de la sonde"};
+const RECH_ADAPT={ifa:"d", mifa:"ha", fente:"kp", patch:"ds", pifa:"ds", brin:"rec", helice:"rec"};
+const RECH_ADAPT_NOMS={cc:"court-circuit couché", d:"écart d'alimentation", ha:"hauteur", kp:"place du port", ds:"place de l'alimentation", rec:"avance du pied"};
 /* LE PAS EST BORNÉ À × 1,6 SUR CHAQUE COTE : au-delà, les sensibilités ne valent plus. Simulé
    (F inversé, 2,4 GHz, 36 Ω) : un pas à écart × 0,56 a bien remonté la résistance à 46 Ω, mais
    déplacé le creux de 3,4 % que le calcul n'annonçait pas. */

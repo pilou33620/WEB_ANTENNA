@@ -109,7 +109,7 @@ verifie("zone relue avec hb : ignoré", (z=>z.h===3&&!("hb" in z))(carteAvec(Obj
   const L2=[[5, 40], [55, 40], [55, 36], [35, 36], [35, 20], [5, 20]], c2=carteAvec(zone(L2)), l2=rechCandidats(c2, SPEC);
   verifie("équerre au pan plus grand : l'antenne prend le pan, le bandeau à côté est dégagé aussi",
           [c2.zone.x1, c2.zone.y1, c2.zone.x2, c2.zone.y2].join()==="5,20,35,40"&&Math.abs(aire(c2.zone.pts)-680)<0.01, JSON.stringify(c2.zone));
-  const horsZone=l2.filter(x=>x.techno==="pcb").filter(function(x){
+  const horsZone=l2.filter(x=>x.techno==="pcb"&&x.motif!=="fente").filter(function(x){
     const t=rechTracer(c2, x, SPEC);
     return !(t.trous.length===1&&t.trous[0].pts&&dans(t.emprise, c2.zone, 1e-6)&&dedans(c2.zone.pts, t.emprise.x1+0.01, t.emprise.y1+0.01));
   });
@@ -361,9 +361,30 @@ const l20=rechCandidats(cH, spec({technos:["fil"]})), l5=rechCandidats(carteAvec
 verifie("h = 20 : des fils debout ou inclinés exploitent la hauteur", l20.some(x=>x.cotes.incl>0));
 verifie("h = 5 : pas de fil plus haut que la zone, mais des fils couchés", l5.length>0&&l5.every(x=>x.motif!=="brin"||x.cotes.incl<15));
 
+/* un fil couché contre la masse ne faisait que 8 Ω : son pied avance au large, la masse et le port ne bougent pas */
+{ const c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:10}), l=rechCandidats(c, spec({technos:["fil"], essais:99}));
+  for(const m of ["brin", "helice"]){
+    const x=l.find(y=>y.motif===m&&y.cotes.rec>0), n=x&&rechClone(x); if(n)n.cotes.rec=0;
+    const a=x&&rechTracer(c, x, SPEC), b=n&&rechTracer(c, n, SPEC), y=t=>t.fils[0].pied[1];
+    verifie(m+" : pied avancé de `rec` dans la zone, port et masse inchangés", !!x&&Math.abs(y(a)-y(b)-x.cotes.rec)<0.01&&a.port.y===b.port.y&&JSON.stringify(a.trous)===JSON.stringify(b.trous), x&&x.note);
+  }
+  const serre=carteAvec({x1:0, y1:20, x2:60, y2:40, h:14}), hx=rechCandidats(serre, spec({technos:["fil"], essais:99})).find(y=>y.motif==="helice"&&/étirée/.test(y.note)), hr=rechAccorder(hx, 1.08, 1, serre, SPEC);
+  verifie("réaccord d'une hélice qui remplit la hauteur : plus de spires, même hauteur", !!hr&&hr.cotes.N>hx.cotes.N&&Math.abs(hr.cotes.N*hr.cotes.p-hx.cotes.N*hx.cotes.p)<0.05, hr&&JSON.stringify(hr.cotes));
+  verifie("brin avancé : le recul est compté dans le quart d'onde", (([p, q])=>Math.abs(p.L+p.h+p.rec-q.L-q.h)<0.01)([true, false].map(v=>l.find(y=>y.motif==="brin"&&!y.cotes.incl&&!!y.cotes.rec===v).cotes)));
+}
+/* la tôle pliée : contre du métal ou un corps, d'abord ; ailleurs, seulement si on la demande. Sa masse reste pleine */
+{ const c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:8}), l=u=>rechCandidats(c, spec({technos:["fil"], essais:99, client:u?{usage:{ignore:false, ou:u, dist:3}}:{}}));
+  const a=rechAccorder(l("metal")[0], 1.02, 1, c, SPEC), o=q=>q.Lp+q.H+q.Wp-q.Ws;
+  verifie("réaccord d'une tôle : la joue compte dans le quart d'onde", !!a&&Math.abs(o(a.cotes)/o(l("metal")[0].cotes)-1.02)<1e-3, a&&JSON.stringify(a.cotes));
+  const x=l("metal")[0], t=rechTracer(c, x, SPEC), q=x.cotes, d=t.prims.find(p=>/toit/.test(p.nom));
+  verifie("contre du métal : la tôle est essayée la première, au-dessus d'une masse pleine", x.motif==="pifa"&&!t.trous.length&&t.prims.length===3&&d.b[2]<=8&&Math.abs(q.Lp+q.Wp-q.Ws+q.H-CON_C0/2/(SPEC.f1+SPEC.f2))<0.05, JSON.stringify(q));
+  verifie("métal assez loin pour la fréquence : les antennes ordinaires y tiennent, pas de tôle", !rechCandidats(c, spec({technos:["fil"], f1:5.15e9, f2:5.85e9, essais:99, client:{usage:{ignore:false, ou:"metal", dist:3}}})).some(y=>y.motif==="pifa"));
+  verifie("sans métal ni corps : pas de tôle", !l().some(y=>y.motif==="pifa")&&l("corps")[0].motif==="pifa");
+}
+
 console.log("5. Le réaccord");
 RECH.carte=cH;
-const lH=rechCandidats(cH, SPEC);
+const lH=rechCandidats(cH, spec({essais:40}));
 for(const m of ["ifa", "mifa", "brin", "helice", "cms"]){
   // le premier qui a la place de s'allonger de 2,5 % : le tout premier MIFA remplit sa zone
   const x=lH.find(y=>y.motif===m&&!(y.cotes.incl>0)&&rechAccorder(y, 2.5e9, 2.44e9));
@@ -454,11 +475,13 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
   const c=rechCandidats(carteAvec(Object.assign({h:0}, droite)), spec({motifs:["mifa"], technos:["pcb"]}))[0];
   verifie("F inversés : au coin libre d'abord, jamais au bout d'une encoche", ["ifa", "mifa"].every(m=>p(droite, m)[0]==="fin"&&p(gauche, m)[0]==="debut"&&p(large, m)[0]==="debut"&&p(encoche, m)[0]==="debut"&&!p(encoche, m).includes("fin")&&!p(droite, m).includes("debut")&&!p(gauche, m).includes("fin"))&&/en bout de zone/.test(c.note),
           JSON.stringify([droite, gauche, encoche, large].map(z=>["ifa", "mifa"].map(m=>p(z, m).join())))+c.note); }
-/* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est conseillée, l'ordre des essais ne change pas */
+/* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est essayée d'office si elle tient dans la zone */
 { const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
   const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];
   const e=l(enc), c=l(coin);
-  verifie("encoche profonde : la fente est conseillée, les candidats restent les mêmes", /Fente dans le plan de masse/.test(e.avis)&&e.map(x=>x.motif).join()===c.map(x=>x.motif).join(), e.avis);
+  const sans=l=>l.map(x=>x.motif).filter(m=>m!=="fente").join();
+  verifie("encoche profonde : des fentes sont ajoutées, toutes dans la zone, les autres candidats restent les mêmes", /Des fentes dans le plan de masse/.test(e.avis)&&e.some(x=>x.motif==="fente")&&
+          e.filter(x=>x.motif==="fente").every(x=>rechTracer(carteAvec(Object.assign({h:0}, enc)), x, SPEC).trous.every(t=>t.y1>=enc.y1-1e-6))&&!c.some(x=>x.motif==="fente")&&sans(e)===sans(c), e.avis);
   const m5=z=>l(z, null, {f1:5.15e9, f2:5.85e9, motifs:["mifa"]}).avis;
   verifie("encoche à 5 GHz : la fente est conseillée aussi pour un MIFA seul", /Fente dans le plan de masse/.test(m5({x1:20, y1:35, x2:35, y2:40}))&&!m5({x1:45, y1:35, x2:60, y2:40}));
   verifie("zone en coin, sans masse réelle d'un côté, fente déjà cochée, ou trop peu profonde pour un monopôle : rien à dire",
@@ -667,7 +690,7 @@ verifie("la doublure est mêlée aux autres, techno par techno, ids donnés par 
         lPlus.length===8&&lPlus.filter(x=>x.techno==="fpc").length===3&&lPlus[0].techno==="pcb"&&lPlus[1].techno==="fpc"&&
         lPlus.every((x, i)=>x.id==="c"+String(i+1).padStart(2, "0")), lPlus.map(x=>x.id+":"+x.techno).join(" "));
 verifie("une techno du crochet sans candidat : sa raison remonte", /lds/.test(lPlus.raison||"")&&/aucune pièce au-dessus/.test(lPlus.raison||""), lPlus.raison);
-verifie("une techno de 41 n'est jamais prise au crochet", lPlus.filter(x=>x.techno==="pcb").every(x=>RECH_MOTIFS.pcb.includes(x.motif)));
+verifie("une techno de 41 n'est jamais prise au crochet", lPlus.filter(x=>x.techno==="pcb").every(x=>RECH_MOTIFS.pcb.concat("fente").includes(x.motif)));
 const dbl=lPlus.find(x=>x.techno==="fpc");
 ANT.port.msl=true;      // un choix d'avant la recherche ne doit pas y entrer
 CON.actif=false; ANT.primitives=[{nom:"vieux", type:"boite", motif:true, a:[0, 0, 0], b:[1, 1, 1]}, {nom:"câble", type:"fil", pts:[[0, 0, 0], [1, 1, 1]], r:0.2}];
