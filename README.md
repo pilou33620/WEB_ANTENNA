@@ -1927,7 +1927,7 @@ Son pied, et celui de l'hélice, est maintenant aussi essayé au bout d'une past
 seule, −18,1 dB derrière un réseau, rendement 96 %. L'hélice : −12,7 dB seule en Bluetooth, −13,5 dB en GPS.
 
 **Contre du métal**, la tôle pliée tient derrière un réseau : Bluetooth −2,5 → −20,4 dB, LoRa 868 −29,7 dB (complètes, métal à
-quelques millimètres). Elle ne suffit pas en GPS ni en LTE 800 et 1800 MHz (−6 à −10 dB en essai rapide) : la bande y est trop large pour la hauteur.
+quelques millimètres). Elle ne suffit pas en GPS ni en LTE 800 et 1800 MHz (−6 à −10 dB en essai rapide) : bande large, et en GPS la carte de 80 mm essayée résonnait elle-même contre le métal.
 
 **Les petites zones.** Quand la piste du gabarit (un vingtième du quart d'onde : 0,9 mm à 2,44 GHz, 2,7 mm
 à 868 MHz) ne laisse pas la place des replis, le F inversé à méandres est proposé en piste de 0,5, 0,3
