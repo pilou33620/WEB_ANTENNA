@@ -166,9 +166,12 @@ verifie("antenne dans une pièce : candidats rejetés, la pièce est nommée dan
 verifie("  plus bas, hors de la pièce : candidats gardés", FPC.candidats(carteAvec(Object.assign({h:3}, ZONES.haut)), SPEC).length>0);
 if(vraie)global.rechCollision=vraie; else delete global.rechCollision;
 if(vraie){
-  /* Le vrai test de 41 : un film à 6 mm sous un couvercle dont la face est à 5 mm est DANS la paroi. */
-  const dedans=FPC.candidats(carteAvec(Object.assign({h:6}, ZONES.haut), [plaque("Couvercle", -2, -2, 62, 42, 5)]), SPEC);
-  verifie("vrai rechCollision : film à 6 mm dans la paroi (face à 5 mm) rejeté", dedans.length===0&&/« Couvercle »/.test(dedans.raison||""), dedans.raison);
+  /* Zone de 6 mm sous un couvercle dont la face est à 5 mm : le film s'y colle ; mis de force à 6 mm, il est DANS la paroi. */
+  const c6=carteAvec(Object.assign({h:6}, ZONES.haut), [plaque("Couvercle", -2, -2, 62, 42, 5)]), colle=FPC.candidats(c6, SPEC);
+  verifie("FPC sous un couvercle plus bas que la zone : collé dessous, au lieu de le traverser", colle.length>=5&&colle.every(x=>x.cotes.H===5), colle.raison);
+  let coupe6=""; const force=rechClone(colle[0]); force.cotes.H=6; CON.actif=false;
+  try{ rechPoserBase(c6, SPEC); FPC.poser(c6, force, SPEC); }catch(e){ coupe6=e.message; }
+  verifie("vrai rechCollision : film mis à 6 mm dans la paroi (face à 5 mm) rejeté", /coupe la pièce « Couvercle »/.test(coupe6), coupe6);
   const dessous=LDS.candidats(carteAvec(Object.assign({h:6}, ZONES.haut), [plaque("Couvercle", -2, -2, 62, 42, 5)]), SPEC);
   verifie("vrai rechCollision : la métallisation SUR la face n'est pas une collision", dessous.length>0, dessous.raison);
 }

@@ -1961,7 +1961,7 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    | imprimée | monopôle, IFA, MIFA |
    | fil ou métal embouti | brin coudé (couché, incliné, vertical), hélice, et contre du métal ou un corps une tôle pliée (PIFA) |
    | CMS céramique | l'empreinte de la fiche du fabricant (corps, dégagement de masse, pastille) ; le dégagement varie, un réseau d'adaptation est calculé |
-   | film collé au boîtier (FPC) | un ruban replié à la hauteur de la zone, sur contact vertical |
+   | film collé au boîtier (FPC) | un ruban replié sous le boîtier, ou à la hauteur de la zone s'il est plus haut, sur contact vertical |
    | métallisation du boîtier (LDS) | le même ruban, sur la face intérieure du boîtier trouvée au-dessus de la zone |
    | fente dans la masse | fente quart d'onde ouverte sur le bord, droite ou coudée |
 

@@ -241,6 +241,9 @@ function rechBoitierCandidats(techno, carte, spec){
                  " mm de la carte, au-dessus de la zone haute de "+rechbNb(z.h)+" mm — montez la zone jusqu'à elle";
       return out;
     }
+  }else{
+    const sous=rechbFace(carte);          // le film se colle sous le boîtier quand il est plus bas que le haut de la zone, au lieu de le traverser
+    if(sous.H<H)H=sous.H;
   }
   const Ld0=RECHB_K[techno]*299792458e3/(4*f), dF=+Math.max(0.12*Ld0, 3).toFixed(2);
   const ou={debut:"au début de la zone", centre:"au milieu de la zone", fin:"en bout de zone"};
