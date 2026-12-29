@@ -849,6 +849,16 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   RECH.spec.budget_s=900; DUREE={rapide:30, complet:60};
   d=await rechChiffrer();
   verifie("le devis compte la vérification réelle quand elle aura lieu (18 essais au lieu de 20)", d.plan.essais===18&&d.reelle_s===60&&d.total_s===900, d.texte);
+  {
+    const prep=global.oePreparer;                         // la vraie carte : maille plus fine, 5 fois le devis
+    global.oePreparer=async()=>(ANT.modele={estimation:{duree_s:CON.actif?(await prep()).estimation.duree_s:300}});
+    d=await rechChiffrer();
+    verifie("elle est comptée au devis de la VRAIE carte, pas de l'équivalente (300 s, donc 10 essais)", d.reelle_s===300&&d.plan.essais===10&&d.total_s===900, d.texte);
+    reelleErreur="refusée";
+    d=await rechChiffrer();
+    verifie("vraie carte refusée au devis : une simulation complète, comme avant", d.reelle_s===60&&d.plan.essais===18, d.texte);
+    reelleErreur=null; ANT.modele=null; global.oePreparer=prep;
+  }
   RECH.spec.budget_s=0;
 
   reelleErreur="le net de masse est introuvable\ndétail";

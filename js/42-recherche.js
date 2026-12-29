@@ -583,6 +583,17 @@ function rechPart(phase, r){
   return p[phase];
 }
 
+/* Le devis de la vérification, sur la VRAIE carte : ses perçages et ses découpes resserrent la maille — mesuré
+   sur une 4 couches, 48 min pour 2 annoncées d'après la carte équivalente. 0 : pas de carte réelle, ou refusée. */
+async function rechDevisReel(cand){
+  if(rechReelleRaison()!==null)return 0;
+  try{
+    await rechReellePoser({cand:cand});
+    rechReglages("complet");
+    await rechControler();                         // la maille qu'il resserre fait partie du prix
+    return +ANT.modele.estimation.duree_s||0;
+  }catch(_){ return 0; }
+}
 async function rechEstimer(cands){
   const lignes=[], durees={}, devis={cle:rechEffortCle(), carte:RECH.carte, empreinte:rechEmpreinte(RECH.carte), durees:durees};
   for(const techno of [...new Set(cands.map(c=>c.techno))]){
@@ -593,7 +604,7 @@ async function rechEstimer(cands){
       rechReglages("complet");
       const brut=(await oePreparer()).estimation.duree_s, c=brut*rechPart("complet");
       if(!(r>0)||!(c>0))throw new Error("le serveur n'a pas rendu de durée");
-      durees[techno]={rapide:brutR, complet:brut};
+      durees[techno]={rapide:brutR, complet:brut, reelle:await rechDevisReel(groupe[0])||brut};
       lignes.push(techno+" ("+groupe.length+" essai(s)) : ≈ "+rechDuree(r)+" l'essai rapide, ≈ "+
                   rechDuree(c)+" la simulation complète");
     }catch(e){ lignes.push(techno+" : REFUSÉ — "+String(e.message||e).split("\n")[0]); }
@@ -603,20 +614,19 @@ async function rechEstimer(cands){
 }
 /* Les durées moyennes de ces candidats, d'après le devis de chaque techno (celles qu'il a chiffrées). */
 function rechMoyennes(cands, durees){
-  let rapide=0, nRapide=0, sommeC=0, brutC=0, nC=0;
+  let rapide=0, nRapide=0, sommeC=0, brutV=0, nC=0;
   for(const techno of new Set(cands.map(c=>c.techno))){
     const d=durees[techno], n=cands.filter(c=>c.techno===techno).length;
     if(!d)continue;
-    rapide+=d.rapide*rechPart("rapide")*n; nRapide+=n; sommeC+=d.complet*rechPart("complet"); brutC+=d.complet; nC++;
+    rapide+=d.rapide*rechPart("rapide")*n; nRapide+=n; sommeC+=d.complet*rechPart("complet"); brutV+=d.reelle; nC++;
   }
-  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, brutC:nC?brutC/nC:0};
+  return {moyR:nC?rapide/nRapide:0, moyC:nC?sommeC/nC:0, brutV:nC?brutV/nC:0};
 }
 
 /* CE QUE LE BUDGET LAISSE. `n` candidats trouvés, `moyR`/`moyC` les durées
    moyennes (0 : non chiffré), `reelle` : la vérification sur la carte réelle
-   aura lieu — elle est comptée comme UNE simulation complète (la carte réelle
-   est d'ordinaire plus lourde que l'équivalente : c'est un plancher) ; un NOMBRE
-   est sa durée, en secondes (le devis complet, corrigé de rechPart("reelle")).
+   aura lieu, comptée comme UNE simulation complète ; un NOMBRE est sa durée, en
+   secondes (le devis de la vraie carte, rechDevisReel, corrigé de rechPart("reelle")).
    LES RETOUCHES N'Y SONT PAS : jusqu'à RECH_RETOUCHES par finaliste non conforme, deux sur la carte
    réelle — on ne sait pas d'avance lesquels en auront besoin. Le temps maxi borne le plan,
    pas elles ; seule la retouche d'un finaliste DÉJÀ conforme lui est soumise (rechTempsReste).
@@ -697,7 +707,7 @@ async function rechEffortCalculer(cle, n){
   if(!d||!Object.keys(d.durees).length)return ouverture?"":"Cliquez sur « Chiffrer » : le temps, les essais et les finalistes se suivront ensuite.";
   const plan=spec=>{
     const c=rechCandidats(d.carte, spec), m=rechMoyennes(c, d.durees);
-    return Object.assign(rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutC*rechPart("reelle")||true)), {avis:[c.avis, c.raison].filter(Boolean).join(" ")});
+    return Object.assign(rechPlan(spec, c.length, m.moyR, m.moyC, rechReelleRaison()===null&&(m.brutV*rechPart("reelle")||true)), {avis:[c.avis, c.raison].filter(Boolean).join(" ")});
   };
   // le détail : un essai rapide dure des secondes, le total en minutes bouge à peine quand on en ajoute
   const dire=p=>p.texte+" Détail : essais rapides ≈ "+rechDuree(p.rapide_s)+", finalistes ≈ "+rechDuree(p.complet_s)+
@@ -734,7 +744,7 @@ async function rechChiffrer(){
   try{ est=await rechEstimer(cands); }
   finally{ if(typeof rechReelleRevenir==="function")rechReelleRevenir(); }
   if(!est.moyC)return rien(est.lignes.concat(cands.raison||"Aucune technologie n'a pu être chiffrée.").join("\n"));
-  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
+  const plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutV*rechPart("reelle")||true));
   return {rapide_s:plan.rapide_s, complet_s:plan.complet_s, reelle_s:plan.reelle_s, total_s:plan.total_s, plan:plan,
           texte:est.lignes.concat(cands.avis||[], cands.raison||[], plan.texte, "Une estimation, extrapolée du premier candidat de chaque "+
                                   "technologie, corrigée de la part que ces calculs consomment d'ordinaire.").join("\n")};
@@ -786,7 +796,7 @@ async function rechLancer(neuve){
   RECH_C.enCours=true; RECH_C.stop=false;
   try{
     const est=rechBudget(spec)?await rechEstimer(cands):{moyR:0, moyC:0};
-    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutC*rechPart("reelle")||true));
+    plan=rechPlan(spec, cands.length, est.moyR, est.moyC, rechReelleRaison()===null&&(est.brutV*rechPart("reelle")||true));
     if(plan.essais<cands.length){
       // redemandés à 41-candidats.js plutôt que tronqués : la répartition par techno est la sienne
       const moins=rechCandidats(carte, Object.assign({}, spec, {essais:plan.essais}));

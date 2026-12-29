@@ -1914,7 +1914,7 @@ Un essai rapide dont le creux tient le S₁₁ demandé et que la zone laisse r�
 S₁₁ dans la bande : la fréquence se corrige, la profondeur du creux non (un écart de 4 % coûte
 1 dB). Et le devis du serveur étant un plafond, la recherche garde sur le poste **la part que ses
 calculs en consomment vraiment** (20 à 70 % mesurés) et planifie avec ; la vérification sur la
-carte réelle reste comptée à son devis entier.
+carte réelle est chiffrée sur la vraie carte, dont les détails resserrent la maille.
 
 Quand la zone le loge, un F inversé est aussi proposé **plus haut** (1,6 fois la hauteur classique,
 bras inchangé) : c'est le remède d'une résistance trop basse. Simulé à 5,5 GHz sur FR-4 0,8 mm : le
