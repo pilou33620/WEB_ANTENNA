@@ -1973,7 +1973,8 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    client le premier chiffrage se fait seul ; en mode expert, il faut avoir cliqué « Chiffrer ». Le devis du serveur est un plafond : chaque calcul fini note la part qu'il
    en a réellement consommée (18 à 39 % mesurés ; 40 % supposés avant la première mesure), par phase — essais rapides, simulations
    complètes, carte réelle —, et le chiffrage suivant s'en sert. Les retouches n'y sont pas
-   comptées : on ne sait pas d'avance quels finalistes en auront besoin.
+   comptées : on ne sait pas d'avance quels finalistes en auront besoin. Le temps maxi passé, elles
+   s'arrêtent dès qu'un finaliste est conforme.
 4. **Lancer la recherche.** Les motifs passent en simulation rapide — arrêt
    à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande et, si une efficacité est demandée,
    sur celle que l'essai mesure : 10 points de moins par dB manquant, aucune retouche ne la rattrapant (produit

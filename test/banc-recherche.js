@@ -934,6 +934,16 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const vraie=rechRetoucher;
     global.rechRetoucher=cand=>/s$/.test(cand.id)?null:Object.assign({},cand,{id:cand.id+"s", retouche:"longueur × 0,9"});
     raz(); await rechLancer(true);
+    /* le temps maxi passé : plus de retouche dès qu'un finaliste est conforme, toujours sinon */
+    const lances=LANCES, reste=global.rechTempsReste, seuil=RECH.spec.s11_db;
+    const suite=async()=>{ raz(); await rechLancer(true); return LANCES.map(l=>l.cand.id).filter(id=>/s$/.test(id)).join(); };
+    RECH.spec.s11_db=-10;                // c06r manque l'efficacité, c09r est conforme avant lui
+    const libre=await suite(); global.rechTempsReste=()=>false;
+    const passe=await suite(); RECH.spec.s11_db=-60;
+    const aucun=await suite();
+    global.rechTempsReste=reste; RECH.spec.s11_db=seuil; LANCES=lances;
+    verifie("temps maxi passé : un raté est retouché tant qu'aucun finaliste n'est conforme, plus ensuite",
+            /c06rs/.test(libre)&&!/c06rs/.test(passe)&&/c06rs/.test(aucun), libre+" / "+passe+" / "+aucun);
     global.rechRetoucher=vraie;
     verifie("retouche mesurée : le motif retouché est bien lancé au solveur", LANCES.some(l=>/s$/.test(l.cand.id)&&l.complet), LANCES.map(l=>l.cand.id).join());
   }

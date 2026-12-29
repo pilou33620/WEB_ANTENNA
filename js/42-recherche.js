@@ -629,7 +629,7 @@ function rechMoyennes(cands, durees){
    secondes (le devis de la vraie carte, rechDevisReel, corrigé de rechPart("reelle")).
    LES RETOUCHES N'Y SONT PAS : jusqu'à RECH_RETOUCHES par finaliste non conforme, deux sur la carte
    réelle — on ne sait pas d'avance lesquels en auront besoin. Le temps maxi borne le plan,
-   pas elles ; seule la retouche d'un finaliste DÉJÀ conforme lui est soumise (rechTempsReste).
+   pas elles, tant qu'aucun finaliste n'est conforme ; dès qu'un l'est, il les borne aussi (rechTempsReste).
    coût = essais·moyR + finalistes·moyC + réelle. S'il dépasse spec.budget_s :
      1. les ESSAIS descendent, sans passer sous max(3, finalistes) ;
      2. puis les FINALISTES descendent, sans passer sous 1 ;
@@ -662,7 +662,7 @@ function rechPlan(spec, n, moyR, moyC, reelle){
       " ; il est réduit à "+dit(n, nf)+duree+".":
     "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
     (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"")+
-    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps ; s'il ne lui manque que l'efficacité, une autre antenne est essayée à la place.":"");
+    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps tant qu'aucun n'est conforme ; s'il ne lui manque que l'efficacité, une autre antenne est essayée à la place.":"");
   return p;
 }
 
@@ -1075,8 +1075,8 @@ function rechRetoucher(cand, q, carte, spec, points, reste){
   return null;
 }
 
-/* Le temps maxi laisse-t-il encore une simulation complète ? Pour la retouche d'un finaliste
-   DÉJÀ conforme, qui ne vaut pas de dépasser. shortcut: compté depuis le lancement, pauses
+/* Le temps maxi laisse-t-il encore une simulation complète ? Pour les retouches une fois qu'UN finaliste
+   est conforme : la sienne ou celle d'un autre ne vaut pas de dépasser. shortcut: compté depuis le lancement, pauses
    comprises ; une recherche reprise le lendemain n'a plus de retouche de confort. */
 function rechTempsReste(){
   const e=RECH.etat, p=e&&e.plan;
@@ -1467,7 +1467,7 @@ async function rechDerouler(){
         const retouches=typeof APPR!=="undefined"&&APPR.fabrique?0:RECH_RETOUCHES;
         for(let passe=0; passe<retouches&&rechInsuffisant(x[phase])&&!rechIrremediable(x[phase]); passe++){
           const avant=x[phase];
-          if(avant.conforme&&!rechTempsReste())break;
+          if(liste.some(y=>y.complet&&y.complet.conforme)&&!rechTempsReste())break;
           const n=rechRetoucher(x.cand, avant.resume, null, null, x.points, RECH_RETOUCHES-1-passe);
           if(!n||rechDejaVu(x.points, n.pas))break;
           e.tache=null;   // sinon rechCalcul « reprend le suivi » du calcul fini au lieu de simuler la retouche
