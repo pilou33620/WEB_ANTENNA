@@ -887,22 +887,22 @@ function rechRapportHtml(etat,spec,carte){
 
   /* ---- 9. les essais rapides ---- */
   const finIds={};
-  for(const f of finalistes)finIds[String(f.cand.id).replace(/r$/,"")]=1;
+  for(const f of finalistes)finIds[String(f.cand.id).replace(/[a-z]+$/,"")]=1;
   h+=h2('Essais rapides ('+essais.length+')');
-  h+=essais.length?rrTable(["#N°","Motif","Technologie","Ce qui le distingue","#f₀","#S11 min","#S11 pire en bande","#Note","Finaliste"],
+  h+=essais.length?rrTable(["#N°","Motif","Technologie","Ce qui le distingue","#f₀","#S11 min","#S11 pire en bande","#Efficacité","#Note","Finaliste"],
     essais.map(function(e,i){
       const r=e.rapide, s=rrResume(r), f=finIds[e.cand.id];
       const tete=[[i+1],esc(e.cand.nom||e.cand.id)+' <span class="sous">'+esc(e.cand.id)+'</span>',esc(rrTechno(e.cand.techno)),esc(e.cand.note||"")];
       if(!r||r.erreur)
-        return rrLigne(tete.concat(['<span class="sous">'+(r?"échec : "+esc(r.erreur):"non simulé")+'</span>',["—"],["—"],["—"],""]));
-      return rrLigne(tete.concat([[rrHz(s.f0)],[rrDb(s.s11_min_db)],[rrDb(s.s11_pire_db)],[rrNb(r.note,2)],f?"oui":""]),f?"fin":"");
-    }))+'<p class="sous">Simulation rapide : champ lointain éteint, arrêt à −25 dB, maillage grossier. La note ne juge ici que le S11.</p>'
+        return rrLigne(tete.concat(['<span class="sous">'+(r?"échec : "+esc(r.erreur):"non simulé")+'</span>',["—"],["—"],["—"],["—"],""]));
+      return rrLigne(tete.concat([[rrHz(s.f0)],[rrDb(s.s11_min_db)],[rrDb(s.s11_pire_db)],[s.rendement>0?rrDb(10*Math.log10(s.rendement)):"—"],[rrNb(r.note,2)],f?"oui":""]),f?"fin":"");
+    }))+'<p class="sous">Simulation rapide : arrêt à −25 dB, maillage grossier. La note juge le S11, moins 10 par dB d\'efficacité manquante quand elle est demandée et mesurée.</p>'
     :'<p>Aucun essai n\'a été simulé.</p>';
 
   /* ---- 10. les réglages ---- */
   const bande=dessin&&dessin.bande;
   h+=h2('Réglages de simulation')+rrTable(["Phase","Arrêt","Maillage","Champ lointain","Sert à"],[
-    rrLigne(["Rapide","−25 dB","grossier","éteint","trier les "+essais.length+" motifs sur leur S11"]),
+    rrLigne(["Rapide","−25 dB","grossier",essais.some(e=>e.rapide&&e.rapide.resume&&e.rapide.resume.rendement>0)?"calculé (NF2FF)":"éteint","trier les "+essais.length+" motifs sur leur S11 et leur efficacité"]),
     rrLigne(["Complète","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)","juger les finalistes sur tous les critères"])]
     .concat(etat&&(etat.reelle||etat.phase==="reelle")?[rrLigne(["Carte réelle","−40 dB","celui du mailleur (réglages d'usine)","calculé (NF2FF)",
       "vérifier le seul motif retenu dans la carte importée"])]:[]))+

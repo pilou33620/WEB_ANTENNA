@@ -89,3 +89,12 @@ body.client:not([data-cli="4"]):not([data-cli="7"]) #recherche .rechMsg,
 body.client:not([data-cli="7"]):not([data-cli="8"]) #rechSuivi,
 body.client #recherche .rechErreurs,
 body.client:is([data-cli="1"],[data-cli="2"],[data-cli="3"],[data-cli="8"]) #recherche .rechAvis{display:none}
+
+/* Téléphone : la colonne prenait toute la largeur et la vue tombait à 0 px, sans carte ni zone à dessiner. La vue passe au-dessus. */
+@media (max-width:760px){
+  body.client{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 38vh minmax(0,1fr)}
+  body.client>header,body.client>main,body.client>footer,body.client>#client{grid-column:1}
+  body.client>#client{grid-row:3;border-right:0;border-top:1px solid var(--border2)}
+  body.client>footer{grid-row:4}
+  body.client #vueHint{display:none}
+}

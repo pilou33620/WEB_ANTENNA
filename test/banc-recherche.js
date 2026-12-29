@@ -100,7 +100,7 @@ function resultat(cand,complet){
   let i0=0; s.forEach((v,k)=>{ if(v<s[i0])i0=k; });
   const r=ZCHARGE?charge(ZCHARGE[0],ZCHARGE[1],50):{f, s11_db:s, f0:f[i0], s11_min_db:s[i0]};
   if(ZPORT&&!ZCHARGE){ r.z0_re=ZPORT; r.z0_im=0; }
-  if(complet){
+  if(complet||ANT.nf2ff.actif){
     const rend=RENDEMENT[cand.id]||0.5;
     r.nf2ff={rendement:rend, dmax_dbi:2.1, gain_dbi:2.1+10*Math.log10(rend), gain_realise_dbi:2.0+10*Math.log10(rend), e_norm:[[1,0.5]]};
   }
@@ -108,7 +108,7 @@ function resultat(cand,complet){
 }
 let LANCES=[], SUIVIS=[], COURANT=null, nTache=0, surSuivi=null, nArrets=0;
 global.oeLancer=async()=>{
-  COURANT={cand:POSE, complet:ANT.nf2ff.actif, reglages:JSON.parse(JSON.stringify({a:ANT.arret,m:ANT.maillage,n:ANT.nf2ff}))};
+  COURANT={cand:POSE, complet:ANT.arret.energie===-40, reglages:JSON.parse(JSON.stringify({a:ANT.arret,m:ANT.maillage,n:ANT.nf2ff}))};
   LANCES.push(COURANT);
   ANT.tache={id:"t"+(++nTache), etat:"en cours", lignes:[]}; ANT.resultat=null;
   return ANT.tache;
@@ -130,7 +130,7 @@ let DUREE={rapide:30, complet:200};
 let nPrepare=0;
 /* nPrepare compte le CHIFFRAGE, pas le contrôle d'avant chaque essai (rechControler, doublé plus bas). */
 let enControle=false;
-global.oePreparer=async()=>({estimation:(enControle||nPrepare++,0)||{duree_s:ANT.nf2ff.actif?DUREE.complet:DUREE.rapide}});
+global.oePreparer=async()=>({estimation:(enControle||nPrepare++,0)||{duree_s:ANT.arret.energie===-40?DUREE.complet:DUREE.rapide}});
 let nResRendus=0;
 global.antResultatsRendre=()=>{ nResRendus++; };
 
@@ -188,9 +188,11 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   rechReglages("rapide");
   verifie("rapide : bande élargie à 0,75–1,3 fois la bande visée", proche(ANT.bande.f1, RECH.spec.f1*0.75, 1)&&proche(ANT.bande.f2, RECH.spec.f2*1.3, 1));
   { const g=RECH.spec.f1; RECH.spec.f1=0; ANT.bande.f2=2.85e9; rechReglages("rapide"); RECH.spec.f1=g; }   // le pas, à une bande connue
-  verifie("rapide : arrêt −25 dB, champ lointain éteint, garde-fou au modèle", ANT.arret.energie===-25&&ANT.arret.nmax===0&&ANT.nf2ff.actif===false);
+  verifie("rapide : arrêt −25 dB, champ lointain allumé (efficacité demandée), garde-fou au modèle", ANT.arret.energie===-25&&ANT.arret.nmax===0&&ANT.nf2ff.actif===true);
   verifie("rapide : pas d'air λ/12 à f2 (8,766 mm), fond λ/12/√4,4 (4,179 mm)", proche(ANT.maillage.res_air,8.7659,1e-3)&&
           proche(ANT.maillage.res_die,4.179,1e-3)&&ANT.maillage.tiers===true, JSON.stringify(ANT.maillage));
+  { const g=RECH.spec.rendement_db; RECH.spec.rendement_db=null; rechReglages("rapide"); RECH.spec.rendement_db=g; }
+  verifie("rapide : pas d'efficacité demandée, champ lointain éteint", ANT.nf2ff.actif===false);
   rechReglages("complet");
   verifie("complet : les réglages d'usine", ANT.arret.energie===-40&&ANT.arret.nmax===0&&ANT.nf2ff.actif===true&&
           ANT.maillage.res_air===0&&ANT.maillage.res_die===0);
@@ -215,7 +217,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("un essai refusé à la pose est noté et n'arrête rien", e.essais[2].rapide.erreur==="le motif sort de la zone"&&
           e.essais[2].rapide.note===RECH_NOTE_NULLE&&e.essais[3].rapide.erreur===null);
   verifie("un calcul échoué est noté et n'arrête rien", /^echoue — le solveur a divergé$/.test(e.essais[6].rapide.erreur)&&e.essais[7].rapide.resume.f0>0);
-  verifie("phase rapide lancée aux réglages rapides", LANCES.filter(l=>!l.complet).every(l=>l.reglages.a.energie===-25&&!l.reglages.n.actif&&l.reglages.m.res_air>0));
+  verifie("phase rapide lancée aux réglages rapides", LANCES.filter(l=>!l.complet).every(l=>l.reglages.a.energie===-25&&l.reglages.n.actif&&l.reglages.m.res_air>0));
   verifie("phase complète lancée aux réglages d'usine", LANCES.filter(l=>l.complet).every(l=>l.reglages.a.energie===-40&&l.reglages.n.actif&&l.reglages.m.res_air===0));
   const notes=e.essais.map(x=>x.rapide.note);
   const attendu=e.essais.map((x,i)=>i).filter(i=>!e.essais[i].rapide.erreur).sort((a,b)=>notes[b]-notes[a]).slice(0,5).map(i=>e.essais[i].cand.id);
@@ -924,6 +926,23 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   }
 
   /* ----------------------------------------------------------------------- */
+  console.log("11 bis. L'efficacité cherchée avec le S11");
+  { const fin0=RECH.spec.finalistes, reelle0=reellePossible; RECH.spec.finalistes=1; reellePossible=false;
+    verifie("efficacité manquante : 38 % pour −3 dB demandés, 0,9 dB au-delà du jeu ; tenue ou pas demandée, 0",
+            proche(rechManqueEff({rendement:0.38}, SPEC), 0.902, 1e-3)&&rechManqueEff({rendement:0.6}, SPEC)===0&&rechManqueEff({rendement:0.1}, {rendement_db:null})===0);
+    raz(); await rechLancer(true);
+    let e=RECH.etat;
+    verifie("finaliste au S11 tenu mais à 40 % : pas retouché, la relève prend le suivant qui tient l'efficacité",
+            ids(e.finalistes)==="c10r c09r"&&e.releves===1&&e.finalistes[e.meilleur].cand.id==="c09r"&&e.finalistes[e.meilleur].complet.conforme===true&&
+            LANCES.filter(l=>l.complet).length===2, ids(e.finalistes)+" "+LANCES.filter(l=>l.complet).length);
+    RENDEMENT.c10=0.3; raz(); await rechLancer(true); delete RENDEMENT.c10;
+    e=RECH.etat;
+    verifie("mesurée à 30 % dès l'essai rapide : elle ne passe plus en simulation complète", e.finalistes[0].cand.id==="c09r"&&!e.releves, ids(e.finalistes));
+    e.essais.forEach(x=>{ if(x.rapide.resume)x.rapide.resume.rendement=0.3; }); e.releves=0; e.finalistes=[{cand:{id:"c10r"}, complet:{conforme:false, ecarts:[{id:"s11", ok:true}], resume:{rendement:0.4}}}];
+    verifie("aucun essai ne tient l'efficacité : pas de relève", rechReleve()===false&&e.finalistes.length===1);
+    RECH.spec.finalistes=fin0; reellePossible=reelle0; }
+
+  /* ----------------------------------------------------------------------- */
   console.log("12. La recorrection sur la carte réelle");
   {
     /* La carte réelle déplace la résonance : `decale` multiplie le f0 du motif posé. `sourde` : elle
@@ -1027,8 +1046,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     global.PRJ={dispo:true}; global.PRJ_ROUTE="/api/projet";
     global.prjPost=(route, doc)=>{ JOURNAL.push([route, JSON.parse(JSON.stringify(doc))]); return Promise.resolve({}); };
     reellePossible=false; ZPORT=60;
+    RENDEMENT.c10r=0.47;          // à peine sous les 50 % : à 0,4, seule l'efficacité manque et il n'est plus retouché
     raz(); await rechLancer(true);
-    global.rechRetoucher=vraie; ZPORT=0;
+    global.rechRetoucher=vraie; ZPORT=0; RENDEMENT.c10r=0.4;
     const e=RECH.etat, x=e.finalistes[0], id0=x.cand.id.replace(/s$/, "");
     verifie("un essai de sensibilité qui ne fait pas mieux n'arrête pas la retouche : il laisse son point, et le pas suivant s'en sert",
             vus.slice(0, 3).map(v=>v.join(":")).join()===[id0+":1:3", id0+":2:2", id0+"s:3:1"].join()&&x.cand.id===id0+"s"&&!x.cand.sonde&&

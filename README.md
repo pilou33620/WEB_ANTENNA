@@ -1855,7 +1855,8 @@ Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; 
 éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
 recherche finie les ouvre toutes). **Un résultat ne vaut que pour sa demande** : changer ensuite la bande,
 la zone, une exigence, l'empilage, le boîtier ou la carte fait passer les étapes 7 et 8 en jaune
-(« ! »), et l'étape 8 dit de relancer ; le rapport garde le cahier des charges du calcul. Une recherche arrêtée
+(« ! »), et l'étape 8 dit de relancer ; le rapport garde le cahier des charges du calcul. Sur un téléphone, la carte passe
+au-dessus des étapes et la zone se dessine au doigt. Une recherche arrêtée
 puis la page rechargée : rouvrir la même carte et « Lancer » la reprend où elle en était. La carte d'exemple est `test/patch-2450.xml`, le seul fichier
 de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » s'enregistrent avec le
 projet, comme les pièces ; ouvrir une autre carte les décoche.
@@ -1974,13 +1975,17 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    en a réellement consommée (18 à 39 % mesurés ; 40 % supposés avant la première mesure), par phase — essais rapides, simulations
    complètes, carte réelle —, et le chiffrage suivant s'en sert. Les retouches n'y sont pas
    comptées : on ne sait pas d'avance quels finalistes en auront besoin.
-4. **Lancer la recherche.** Les motifs passent en simulation rapide — champ lointain éteint, arrêt
-   à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande. Un motif qui coupe une pièce
+4. **Lancer la recherche.** Les motifs passent en simulation rapide — arrêt
+   à −25 dB, maillage à λ/12 —, notés sur leur pire S₁₁ dans la bande et, si une efficacité est demandée,
+   sur celle que l'essai mesure : 10 points de moins par dB manquant, aucune retouche ne la rattrapant (produit
+   tenu en main : 38 % pour un F inversé en rapide comme en complet, 64 % pour un brin). Un motif qui coupe une pièce
    (boîtier, pile) est écarté avant d'être essayé. Dans une zone
    entourée de masse des deux côtés, où une antenne imprimée tient rarement la bande, des fentes sont ajoutées d'office aux antennes imprimées, sans sortir de la zone. Les meilleurs sont réaccordés une fois (cote de
    résonance × f₀ mesurée / f visée) — déplacé de plus de 10 %, un motif est d'abord remesuré par un
    second essai rapide et réaccordé depuis là ; une MIFA dont les replis remplissent la profondeur s'élargit —
    puis resimulés aux réglages d'usine, champ lointain compris.
+   Un finaliste au S₁₁ tenu à qui il ne manque que l'efficacité n'est pas retouché : si aucun autre n'est conforme,
+   l'essai suivant qui promet l'efficacité est simulé à sa place (deux fois au plus).
    Le retenu est le mieux noté parmi ceux qui tiennent tous les critères ; à défaut, le moins
    éloigné, et il est dit non conforme.
 5. **La vérification sur la carte réelle.** Quand la recherche est partie d'une carte importée, le

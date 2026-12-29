@@ -369,7 +369,7 @@ function journalActifIfa(){
     };
     global.rechPoser=(carte, cand)=>{ candPose=cand; CON.actif=true; };
     global.oeLancer=async()=>{
-      phasePose=ANT.nf2ff.actif?"complet":"rapide";
+      phasePose=ANT.arret.energie===-40?"complet":"rapide";
       tacheCourante={id:"sim-"+(++simId), etat:"calcule", lignes:[]};
       ANT.tache=tacheCourante; ANT.resultat=null;
       return tacheCourante;

@@ -185,7 +185,7 @@ function cliCorps(et, faire){
   if(n===3)return "<p>Ajoutez ce qui entoure la carte, pièce par pièce, et donnez à chacune sa matière : un boîtier plastique "+
     "désaccorde l'antenne, une pile métallique lui coupe une part de son rayonnement.</p>"+cliPieces(carte)+
     '<div class="cliActions"><button class="tb" data-cli-act="v3d">🧊 Voir en 3D</button></div>'+l;
-  if(n===4)return "<p>Dessinez sur la carte, à la souris, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
+  if(n===4)return "<p>Dessinez sur la carte, à la souris ou au doigt, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
     "Si la place n'est pas un rectangle, prenez <b>Point par point</b> et cliquez chaque coin. "+
     "Pour une antenne en volume (fil, FPC, patch…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
     cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+

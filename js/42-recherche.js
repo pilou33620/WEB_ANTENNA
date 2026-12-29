@@ -76,7 +76,9 @@ function rechReglages(phase){
        étroite, 0,75–1,15, à chaque pose : les phases complètes la gardent.) */
     if(RECH.spec&&RECH.spec.f1>0){ ANT.bande.f1=RECH.spec.f1*RECH_RAPIDE.bande[0]; ANT.bande.f2=RECH.spec.f2*RECH_RAPIDE.bande[1]; }
     ANT.arret.energie=RECH_RAPIDE.energie;
-    ANT.nf2ff.actif=false;
+    /* L'efficacité dès le tri, si elle est demandée : elle vient de la forme et de ce qui l'entoure, aucune retouche ne la
+       rattrape. Mesuré (carte tenue en main, demandé 50 %) : F inversé 38 % en rapide comme en complet, brin 64 %, pour 1 s de plus. */
+    ANT.nf2ff.actif=!!(RECH.spec&&RECH.spec.rendement_db!=null)&&!(typeof APPR!=="undefined"&&APPR.fabrique);
     const er=Math.max.apply(null, [1].concat((typeof CON!=="undefined"&&CON.pile||[])
                                                .map(c=>+c.er).filter(x=>x>0)));
     const lam=299792458/ANT.bande.f2*1000/RECH_RAPIDE.cellules_par_lambda;      // mm
@@ -252,6 +254,18 @@ function rechFragile(f, spec){
 }
 /* Ce qui vaut encore une retouche : non conforme, ou conforme sans tenir les tolérances. */
 function rechInsuffisant(f){ return !!f&&!!f.resultat&&(!f.conforme||rechFragile(f)); }
+/* L'EFFICACITÉ QUI MANQUE, en dB, au-delà de ce qu'un réaccord peut encore changer (RECH_EFF_JEU ; 38 à 41 % mesurés
+   pour un même motif retouché de 7 % en fréquence). 0 : tenue, pas demandée ou pas mesurée. */
+const RECH_EFF_JEU=0.3, RECH_POIDS_EFF=10;
+function rechManqueEff(q, spec){
+  return q&&q.rendement>0&&spec.rendement_db!=null?Math.max(0, spec.rendement_db-10*Math.log10(q.rendement)-RECH_EFF_JEU):0;
+}
+/* Le S11 est tenu, il ne manque que l'efficacité : retoucher la longueur n'y peut rien (cinq retouches et 13 min mesurées
+   sans gain). C'est un autre motif qu'il faut, voir rechReleve. */
+function rechIrremediable(f){
+  const s=f&&!f.conforme&&(f.ecarts||[]).find(e=>e.id==="s11");
+  return !!s&&s.ok===true&&rechManqueEff(f.resume, RECH.spec)>0;
+}
 /* SUR LA CARTE RÉELLE, UN RECENTRAGE QUI PROMET GROS VAUT UN CALCUL, même conforme et solide :
    c'est la carte qui sera fabriquée, et il n'y a qu'un motif à resimuler. Mesuré (carte en L,
    2,4 GHz) : retenu conforme à −13,8 dB, creux 3 % trop haut, 7 dB à gagner en le recentrant. */
@@ -358,8 +372,8 @@ function rechResume(r, spec, adapte){
 }
 
 /* → {note, conforme, ecarts}. Plus grande = meilleure.
-   RAPIDE  : note = (spec.s11_db − pire S11) − 100·|f0−fc|/fc, en dB ; seul le
-             S11 est mesuré, `conforme` ne dit que lui.
+   RAPIDE  : note = (spec.s11_db − pire S11) − 100·|f0−fc|/fc − 10·(efficacité manquante, rechManqueEff), en dB ;
+             `conforme` ne dit que le S11.
    COMPLET : pour chaque critère RENSEIGNÉ, marge normalisée m = marge en dB /
              RECH_ECHELLE ; un critère demandé mais non mesuré vaut m = −1.
              conforme ⇔ tous les m ≥ 0. note = Σ m si conforme (≥ 0), sinon
@@ -393,7 +407,7 @@ function rechNote(resultat, spec, phase, adapte){
   if(q.f0==null||q.s11_pire_db==null)return {note:RECH_NOTE_NULLE, conforme:false, ecarts:ecarts};
   if(!complet){
     const fc=(spec.f1+spec.f2)/2;
-    return {note:ecarts[0].marge_db-RECH_POIDS_F0*Math.abs(q.f0-fc)/fc, conforme:conforme, ecarts:ecarts};
+    return {note:ecarts[0].marge_db-RECH_POIDS_F0*Math.abs(q.f0-fc)/fc-RECH_POIDS_EFF*rechManqueEff(q, spec), conforme:conforme, ecarts:ecarts};
   }
   return {note:conforme?somme:deficit, conforme:conforme, ecarts:ecarts};
 }
@@ -412,7 +426,7 @@ function rechJugerCreux(x){
   let n=null;
   /* court-circuit couché : l'écart de fréquence est celui de l'essai rapide (rechFinalistes), rien à loger */
   try{ n=x.cand.cotes&&x.cand.cotes.cc>0?x.cand:rechAccorder(x.cand, q.f0, fc); }catch(_){}
-  if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc;
+  if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc-RECH_POIDS_EFF*rechManqueEff(q, spec);
 }
 
 /* Les rangs d'une liste de fiches {note, conforme, erreur} (ou null), du
@@ -631,7 +645,7 @@ function rechPlan(spec, n, moyR, moyC, reelle){
       " ; il est réduit à "+dit(n, nf)+duree+".":
     "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
     (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"")+
-    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps.":"");
+    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps ; s'il ne lui manque que l'efficacité, une autre antenne est essayée à la place.":"");
   return p;
 }
 
@@ -800,39 +814,56 @@ function rechRevu(x, fiche){
   const n=rechAccorder(x.cand, q.f0, vise);
   if(n){ n.id=x.cand.id; x.cand=n; }
 }
+/* L'essai `x`, réaccordé sur la bande : ce qui part en simulation complète. */
+function rechReaccorde(x){
+  const spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
+  let cand=null;
+  const q=x.rapide.resume;
+  /* Un méandre à court-circuit couché ne se réaccorde pas sur l'essai rapide : sa maille lit ces pistes
+     fines 14 à 15 % trop haut (réaccordés sur lui pour 2440 et 867 MHz, ils ont donné 2106 et 739). Sa longueur de départ est
+     calée sur des simulations complètes (RECH_KD_COUCHE), et la retouche mesurée prend la suite. */
+  if(x.cand.cotes&&x.cand.cotes.cc>0)return {cand:x.cand, rapide:x.rapide, complet:null};
+  /* Le réaccord d'après l'essai rapide, vers une visée. Sans résonance, f0 n'est qu'un bord de
+     bande : on allonge d'après le creux estimé hors bande (rechHorsBande) ; si la zone ne le
+     loge pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
+  const accorder=function(vise){
+    if(!q.sans_resonance)return rechAccorder(x.cand, q.f0, vise);
+    const fh=rechHorsBande(x.cand, q);
+    if(fh)for(const part of [1, 0.75, 0.5, 0.25]){ const c=rechAccorder(x.cand, vise+(fh-vise)*part, vise); if(c)return c; }
+    return null;
+  };
+  try{
+    /* LE MODÈLE APPRIS D'ABORD, s'il a fait ses preuves pour ce motif (apprAccorder, null sinon) :
+       il corrige la visée du biais qu'il a appris de l'essai rapide. */
+    if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec, accorder);
+    if(!cand)cand=accorder(fc);
+  }catch(_){}
+  const loin=cand&&(q.sans_resonance||Math.abs(Math.log((cand.vise||fc)/q.f0))>RECH_REVOIR);
+  return Object.assign({cand:cand||x.cand, rapide:x.rapide, complet:null}, loin?{revoir:true}:{});
+}
+/* LA RELÈVE : tous les finalistes sont simulés, aucun n'est conforme, et l'un tient le S11 sans l'efficacité. On ajoute le
+   meilleur essai dont le rapide TIENT l'efficacité, à la place des retouches qu'on ne fait plus. RECH_RELEVES en tout. */
+const RECH_RELEVES=2;
+function rechReleve(){
+  const e=RECH.etat, base=c=>String(c.id).replace(/[a-z]+$/, "");
+  if((e.releves||0)>=RECH_RELEVES||e.finalistes.some(x=>x.complet&&x.complet.conforme)||!e.finalistes.some(x=>rechIrremediable(x.complet)))return false;
+  const pris=e.finalistes.map(x=>base(x.cand));
+  const i=rechClasser(e.essais.map(x=>x.rapide)).find(function(n){
+    const x=e.essais[n], q=x.rapide.resume;
+    return !pris.includes(base(x.cand))&&q&&q.rendement>0&&rechManqueEff(q, RECH.spec)===0;
+  });
+  if(i==null)return false;
+  e.releves=(e.releves||0)+1;
+  e.finalistes.push(rechReaccorde(e.essais[i]));
+  return true;
+}
 /* Les finalistes : les `plan.finalistes` meilleurs essais rapides, chacun
    réaccordé une fois. Un réaccord refusé (null : il sortirait de la zone)
    garde le candidat tel quel. */
 function rechFinalistes(){
-  const e=RECH.etat, spec=RECH.spec, fc=(spec.f1+spec.f2)/2;
+  const e=RECH.etat, spec=RECH.spec;
   e.phase="accord";
-  const combien=Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0);
-  const reaccorde=function(i){
-    const x=e.essais[i];
-    let cand=null;
-    const q=x.rapide.resume;
-    /* Un méandre à court-circuit couché ne se réaccorde pas sur l'essai rapide : sa maille lit ces pistes
-       fines 14 à 15 % trop haut (réaccordés sur lui pour 2440 et 867 MHz, ils ont donné 2106 et 739). Sa longueur de départ est
-       calée sur des simulations complètes (RECH_KD_COUCHE), et la retouche mesurée prend la suite. */
-    if(x.cand.cotes&&x.cand.cotes.cc>0)return {cand:x.cand, rapide:x.rapide, complet:null};
-    /* Le réaccord d'après l'essai rapide, vers une visée. Sans résonance, f0 n'est qu'un bord de
-       bande : on allonge d'après le creux estimé hors bande (rechHorsBande) ; si la zone ne le
-       loge pas, des trois quarts, de la moitié, du quart de l'écart — mieux que de ne rien faire. */
-    const accorder=function(vise){
-      if(!q.sans_resonance)return rechAccorder(x.cand, q.f0, vise);
-      const fh=rechHorsBande(x.cand, q);
-      if(fh)for(const part of [1, 0.75, 0.5, 0.25]){ const c=rechAccorder(x.cand, vise+(fh-vise)*part, vise); if(c)return c; }
-      return null;
-    };
-    try{
-      /* LE MODÈLE APPRIS D'ABORD, s'il a fait ses preuves pour ce motif (apprAccorder, null sinon) :
-         il corrige la visée du biais qu'il a appris de l'essai rapide. */
-      if(typeof apprAccorder==="function")cand=apprAccorder(x.cand, RECH.carte, spec, accorder);
-      if(!cand)cand=accorder(fc);
-    }catch(_){}
-    const loin=cand&&(q.sans_resonance||Math.abs(Math.log((cand.vise||fc)/q.f0))>RECH_REVOIR);
-    return Object.assign({cand:cand||x.cand, rapide:x.rapide, complet:null}, loin?{revoir:true}:{});
-  };
+  const combien=Math.max(1, (e.plan?e.plan.finalistes:spec.finalistes)|0), reaccorde=i=>rechReaccorde(e.essais[i]);
   const rangs=rechClasser(e.essais.map(x=>x.rapide));
   /* LE MODÈLE DE LA COURBE, s'il a fait ses preuves : les finalistes sont ceux dont la simulation
      complète PROMET le meilleur pire S11 (polPrevoir), et non ceux dont l'essai rapide plaît. Un
@@ -842,6 +873,7 @@ function rechFinalistes(){
   const vus=prevoir?tous.map(f=>polPrevoir(RECH.carte, f.cand, f.rapide.resume, spec)):[];
   if(vus.some(v=>v!=null)){
     const cle=tous.map((f, i)=>vus[i]!=null?vus[i]:f.rapide.resume.potentiel_db!=null?f.rapide.resume.potentiel_db:0);
+    tous.forEach((x, i)=>{ cle[i]+=RECH_POIDS_EFF*rechManqueEff(x.rapide.resume, spec); });
     e.finalistes=tous.map((_, i)=>i).sort((a, b)=>cle[a]-cle[b]||a-b).slice(0, combien).map(function(i){
       const f=tous[i];
       if(vus[i]!=null)f.cand=Object.assign({}, f.cand, {prevu_db:+vus[i].toFixed(1), note:(f.cand.note||"")+" — "+rechNb(vus[i]).replace("-", "−")+" dB prévus au pire de la bande par le modèle appris"});
@@ -1353,7 +1385,7 @@ async function rechReelle(){
       }
     }
     const passe=essai?essai.passe:0;
-    if(!(rechInsuffisant(e.reelle)||rechARecentrer(e.reelle))||passe>=RECH_REELLE_RETOUCHES)break;
+    if(rechIrremediable(e.reelle)||!(rechInsuffisant(e.reelle)||rechARecentrer(e.reelle))||passe>=RECH_REELLE_RETOUCHES)break;
     const n=rechRetoucher(fin.cand, e.reelle.resume, null, null, fin.points, RECH_REELLE_RETOUCHES-1-passe);
     if(!n||rechDejaVu(fin.points, n.pas, true))break;
     e.reelle_essai={cand:n, passe:passe+1};
@@ -1417,7 +1449,7 @@ async function rechDerouler(){
         /* La fabrique de données ne retouche pas : le modèle n'apprend que du premier calcul de chaque
            finaliste (apprExemples), et les retouches prenaient la moitié du temps d'une carte. */
         const retouches=typeof APPR!=="undefined"&&APPR.fabrique?0:RECH_RETOUCHES;
-        for(let passe=0; passe<retouches&&rechInsuffisant(x[phase]); passe++){
+        for(let passe=0; passe<retouches&&rechInsuffisant(x[phase])&&!rechIrremediable(x[phase]); passe++){
           const avant=x[phase];
           if(avant.conforme&&!rechTempsReste())break;
           const n=rechRetoucher(x.cand, avant.resume, null, null, x.points, RECH_RETOUCHES-1-passe);
@@ -1445,6 +1477,7 @@ async function rechDerouler(){
         if(arret)break;
         rechAdapterFinaliste(x);
       }
+      if(complet&&e.k===liste.length-1)rechReleve();
       e.tache=null; e.fiche=null; e.k++;
       rechEtatGarder();
       rechAvance(true);
