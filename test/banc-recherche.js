@@ -40,7 +40,7 @@ global.V={unite:"mm", modele:null, fichier:"client.xml"};
 global.antKmm=()=>1;
 global.ANT={arret:{energie:-40,nmax:7}, maillage:{res_air:0,res_die:0,tiers:true}, nf2ff:{actif:true},
             bande:{f1:2.4e9,f2:2.5e9,n:401,fcible:2.45e9}, tache:null, resultat:null, ports:[{x:1,y:2}]};
-global.CON={actif:false, elements:[], pile:[{nom:"cuivre"},{nom:"FR-4",er:4.4,ep:1.5},{nom:"cuivre"}]};
+global.RECH_NET_ANTENNE="ANTENNE_RECH"; global.CON={actif:false, elements:[], pile:[{nom:"cuivre"},{nom:"FR-4",er:4.4,ep:1.5},{nom:"cuivre"}]};
 global.conEtatDessin=()=>JSON.stringify({el:CON.elements, pile:CON.pile, ports:ANT.ports});
 
 function charger(nom){
@@ -409,6 +409,19 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   surSuivi=null; RECH.spec.s11_db=-10; raz();
   await rechLancer();
   verifie("cahier des charges changé après un arrêt : recherche neuve, pas une reprise", RECH.etat.phase==="fini"&&LANCES.filter(l=>!l.complet).length===19);
+  { /* la page rechargée relit la zone avec un `ligne:null` de plus et ses clés dans un autre ordre (rechReposer) */
+    const etat0=RECH.etat, zone0=RECH.zone, V0=global.V, actif0=CON.actif, revenue0=RECH_C.revenue, carte0=RECH.carte;
+    const la={h:0, x1:1, y1:2, x2:3, y2:4};
+    RECH.etat={phase:"arrete", signature:JSON.stringify([la, RECH.spec]), carte_id:"id0"}; RECH.carte=RECH.carte||{};
+    RECH.zone={x1:1, y1:2, x2:3, y2:4, h:0, ligne:null}; RECH_C.revenue=null; CON.actif=false; global.V={modele:null};
+    verifie("zone relue du stockage, clés rangées autrement : la recherche arrêtée se reprend", rechInachevee()===true);
+    global.V={modele:{nets:[]}};
+    verifie("… pas si la carte rouverte est une autre", rechInachevee()===false);
+    RECH.etat.carte_id=rechEmpreinte(rechCarteCapturer());
+    verifie("… et oui si c'est la même", rechInachevee()===true);
+    RECH.zone.x2=5;
+    verifie("… plus si la zone a bougé", rechInachevee()===false);
+    RECH.etat=etat0; RECH.zone=zone0; RECH.carte=carte0; global.V=V0; CON.actif=actif0; RECH_C.revenue=revenue0; }
 
   /* ----------------------------------------------------------------------- */
   console.log("7. Le devis");

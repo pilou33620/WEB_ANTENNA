@@ -460,6 +460,18 @@ function rechEtatLire(){
    ========================================================================== */
 /* Ce qui fait qu'une recherche arrêtée est encore LA MÊME : le cahier des charges et la zone. */
 function rechSignature(){ return JSON.stringify([RECH.zone, RECH.spec]); }
+/* Tout ce que porte `a` se retrouve dans `b`, null et absent confondus, dans n'importe quel ordre : relue du
+   stockage, la zone a un `ligne:null` de plus et ses clés rangées autrement, et la comparaison des
+   textes refusait de reprendre après un rechargement. */
+function rechPareil(a, b){
+  if(a==null||b==null)return a==null&&b==null;
+  return typeof a!=="object"?a===b:typeof b==="object"&&(!Array.isArray(a)||a.length===b.length)&&Object.keys(a).every(k=>rechPareil(a[k], b[k]));
+}
+/* La carte du client à l'écran est-elle une autre que celle d'empreinte `id` ? null : on ne sait pas, l'écran montre l'un de nos essais ou rien. */
+function rechAutreCarte(id){
+  if(!id||CON.actif||typeof V==="undefined"||!V||!V.modele||(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0)return null;
+  try{ return rechEmpreinte(rechCarteCapturer())!==id; }catch(_){ return true; }
+}
 function rechZoneCle(){ return JSON.stringify([RECH.zone, typeof V!=="undefined"&&V?V.fichier||"":""]); }
 
 /* La carte équivalente. Reprise telle quelle si l'écran montre déjà l'un de
@@ -618,7 +630,8 @@ function rechPlan(spec, n, moyR, moyC, reelle){
     p.reduit?"Temps maxi de "+rechDuree(budget)+" : le plan demandé ("+dit(n0, f0)+") prendrait ≈ "+rechDuree(cout(n0, f0))+
       " ; il est réduit à "+dit(n, nf)+duree+".":
     "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
-    (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"");
+    (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"")+
+    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps.":"");
   return p;
 }
 
@@ -719,10 +732,12 @@ function rechDuree(s){
    ========================================================================== */
 function rechInachevee(){
   const e=RECH.etat;
-  /* La carte du client est revenue à l'écran (rechReelleRevenir) et son empilage ou son boîtier a
-     changé depuis : la recherche arrêtée portait sur une autre carte. */
-  if(RECH_C.revenue&&!CON.actif)try{ if(rechEmpreinte(rechCarteCapturer())!==RECH_C.revenue)return false; }catch(_){}
-  return !!e&&e.phase!=="fini"&&e.signature===rechSignature()&&!!RECH.carte;
+  if(!e||e.phase==="fini"||!RECH.carte||!e.signature)return false;
+  const la=JSON.parse(e.signature), ici=[RECH.zone, RECH.spec];
+  if(!rechPareil(la, ici)||!rechPareil(ici, la))return false;
+  /* La carte du client est revenue à l'écran (rechReelleRevenir, ou rouverte après un rechargement) et son
+     empilage ou son boîtier a changé depuis : la recherche arrêtée portait sur une autre carte. */
+  return !rechAutreCarte(RECH_C.revenue||e.carte_id);
 }
 
 /* Lance une recherche neuve, ou REPREND celle qui a été arrêtée ou coupée si

@@ -1855,7 +1855,8 @@ Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; 
 éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
 recherche finie les ouvre toutes). **Un résultat ne vaut que pour sa demande** : changer ensuite la bande,
 la zone, une exigence, l'empilage, le boîtier ou la carte fait passer les étapes 7 et 8 en jaune
-(« ! »), et l'étape 8 dit de relancer ; le rapport garde le cahier des charges du calcul. La carte d'exemple est `test/patch-2450.xml`, le seul fichier
+(« ! »), et l'étape 8 dit de relancer ; le rapport garde le cahier des charges du calcul. Une recherche arrêtée
+puis la page rechargée : rouvrir la même carte et « Lancer » la reprend où elle en était. La carte d'exemple est `test/patch-2450.xml`, le seul fichier
 de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » s'enregistrent avec le
 projet, comme les pièces ; ouvrir une autre carte les décoche.
 

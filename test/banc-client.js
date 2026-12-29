@@ -14,6 +14,9 @@ global.rechEnCours=()=>enCours;
 // sans « use strict » et avec des `var` : l'évaluation indirecte rend alors tout global
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "js", "46-client.js"), "utf8").replace('"use strict";', "").replace(/^const /gm, "var "));
 
+const s42=fs.readFileSync(path.join(__dirname, "..", "js", "42-recherche.js"), "utf8");
+for(const f of ["rechPareil", "rechAutreCarte"]){ const i=s42.indexOf("function "+f+"("); (0, eval)(s42.slice(i, s42.indexOf("\n}", i)+2)); }
+
 let n=0; const ok=(a, b, nom)=>{ assert.deepStrictEqual(a, b, nom); n++; };
 
 const E=(...l)=>l;

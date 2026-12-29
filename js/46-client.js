@@ -39,22 +39,17 @@ function cliActif(){ return document.body.classList.contains("client"); }
 /* UNE RECHERCHE FINIE NE VAUT QUE POUR SA DEMANDE. Changer la bande, la zone, une exigence ou la carte laissait
    « ✔ Conforme » à l'écran. L'effort (essais, finalistes, temps) n'y compte pas, il se
    recalcule seul à l'étape 7 ; ni le nom du protocole, la bande est dans f1 et f2. */
-function cliPareil(a, b){
-  if(a==null||b==null)return a==null&&b==null;
-  return typeof a!=="object"?a===b:typeof b==="object"&&(!Array.isArray(a)||a.length===b.length)&&Object.keys(a).every(k=>cliPareil(a[k], b[k]));
-}
 function cliPerime(){
   const e=RECH.etat, d=e&&e.phase==="fini"&&e.signature?rechDemande(e):null;
   if(!d)return false;
   const s=Object.assign({}, d[1], {essais:RECH.spec.essais, finalistes:RECH.spec.finalistes, budget_s:RECH.spec.budget_s, protocole:RECH.spec.protocole});
-  return CLI.autre||!cliPareil(d[0], RECH.zone)||!cliPareil(RECH.zone, d[0])||!cliPareil(s, RECH.spec);
+  return CLI.autre||!rechPareil(d[0], RECH.zone)||!rechPareil(RECH.zone, d[0])||!rechPareil(s, RECH.spec);
 }
 /* La carte du client (empilage, boîtier) est-elle encore celle de la recherche finie ? Relu à chaque geste, et
    seulement quand c'est elle qui est à l'écran, pas l'un de nos essais. */
 function cliCarteVue(){
-  const e=RECH.etat;
-  if(!e||e.phase!=="fini"||!e.carte_id||CON.actif||!V.modele||(V.modele.nets||[]).indexOf(RECH_NET_ANTENNE)>=0)return;
-  try{ CLI.autre=rechEmpreinte(rechCarteCapturer())!==e.carte_id; }catch(_){ CLI.autre=true; }
+  const e=RECH.etat, autre=e&&e.phase==="fini"?rechAutreCarte(e.carte_id):null;
+  if(autre!=null)CLI.autre=autre;
 }
 /* Un autre fichier est ouvert (06-ouverture.js) : ce qui avait été coché l'était pour la carte d'avant. */
 function cliNouvelleCarte(){ CLI.empOk=false; CLI.sansBoitier=false; cliCarteVue(); cliRendre(); }
