@@ -1923,7 +1923,11 @@ serrée, elle ne montait qu'à 7 mm. Simulations complètes retouchées, 2,4 GHz
 **Le pied avancé au large.** Dans une zone moins profonde que le fil n'est long, le brin était couché contre la masse, à 8 Ω.
 Son pied, et celui de l'hélice, est maintenant aussi essayé au bout d'une pastille allongée, loin de la masse. Zones de 15 à
 20 mm de profondeur, pire S₁₁ du brin sans réseau : Bluetooth −3,9 → −18,0 dB, GPS −2,2 → −18,1 dB (simulations complètes, sauf le « avant »).
-À 868 MHz, l'hélice est resserrée pour tenir sous 15 mm.
+À 868 MHz, l'hélice est resserrée pour tenir sous 15 mm. Simulation complète, 863–870 MHz : −7,0 dB
+seule, −18,1 dB derrière un réseau, rendement 96 %. L'hélice : −12,7 dB seule en Bluetooth, −13,5 dB en GPS.
+
+**Contre du métal**, la tôle pliée tient derrière un réseau : Bluetooth −2,5 → −20,4 dB, LoRa 868 −29,7 dB (complètes, métal à
+quelques millimètres). Elle ne suffit pas en GPS ni en LTE 800 et 1800 MHz (−6 à −10 dB en essai rapide) : la bande y est trop large pour la hauteur.
 
 **Les petites zones.** Quand la piste du gabarit (un vingtième du quart d'onde : 0,9 mm à 2,44 GHz, 2,7 mm
 à 868 MHz) ne laisse pas la place des replis, le F inversé à méandres est proposé en piste de 0,5, 0,3
