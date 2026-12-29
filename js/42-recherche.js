@@ -749,6 +749,8 @@ async function rechLancer(neuve){
   if(RECH_C.enCours)return;
   if(!neuve&&rechInachevee()){
     if(RECH.etat.phase==="arrete"){ RECH.etat.phase=RECH.etat.reprise||"rapide"; RECH.etat.reprise=null; }
+    // la page a été rechargée puis la même carte rouverte : remise de côté, sans quoi la vérification réelle serait sautée
+    if(rechAutreCarte(RECH.etat.carte_id)===false&&typeof rechReelleCapturer==="function")try{ if(rechReelleCapturer())RECH_C.deReelle=true; }catch(_){}
     return rechDerouler();
   }
   const err=typeof rechSpecErreurs==="function"?rechSpecErreurs():[];

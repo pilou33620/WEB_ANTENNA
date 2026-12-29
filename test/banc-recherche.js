@@ -419,6 +419,11 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("… pas si la carte rouverte est une autre", rechInachevee()===false);
     RECH.etat.carte_id=rechEmpreinte(rechCarteCapturer());
     verifie("… et oui si c'est la même", rechInachevee()===true);
+    { const derouler=global.rechDerouler, capturer=global.rechReelleCapturer; let mis=0;
+      global.rechDerouler=async()=>{}; global.rechReelleCapturer=()=>{ mis++; return true; }; RECH_C.deReelle=null;
+      await rechLancer();
+      verifie("… la carte rouverte est remise de côté pour la vérification réelle", mis===1&&RECH_C.deReelle===true);
+      global.rechDerouler=derouler; global.rechReelleCapturer=capturer; }
     RECH.zone.x2=5;
     verifie("… plus si la zone a bougé", rechInachevee()===false);
     RECH.etat=etat0; RECH.zone=zone0; RECH.carte=carte0; global.V=V0; CON.actif=actif0; RECH_C.revenue=revenue0; }
