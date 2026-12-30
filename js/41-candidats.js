@@ -803,7 +803,7 @@ function rechJeux(motif, carte, spec, c){
       /* L'IFA DROIT AU COIN, tourné lui aussi : 5 % trop haut sur 0,8 mm à 2,45 GHz, 8 % sur 1,6 mm, 17 % à 5,5 GHz. L'autre sens,
          lui, allait de −17 % à 868 MHz à +11 % à 5,5 GHz, pour le même S11 une fois recentré. */
       else{
-        const La=+(q.La+(q.La+q.ha+q.sc-q.wb/2)*(0.01+1.3*(c.hAnt||c.h)*4*f/CON_C0)).toFixed(3);
+        const La=+(q.La+(q.La+d.ha+q.sc-q.wb/2)*(0.01+0.95*(c.hAnt||c.h)*4*f/CON_C0)).toFixed(3);
         j.note=j.note.replace("bras "+rechNb(q.La)+" mm", "bras "+rechNb(La)+" mm"); q.La=La;
       }
     }

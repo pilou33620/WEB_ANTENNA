@@ -137,7 +137,8 @@ const nue=LDS.candidats(carteAvec(zH), SPEC);
 verifie("sans pièce : aucun candidat, et la raison", nue.length===0&&/aucune pièce/.test(nue.raison||""), nue.raison);
 const cL=carteAvec(zH, [plaque("Couvercle", -2, -2, 62, 42, 4)]);
 /* [brins, H mm, profondeur mm, creux simulé MHz, développé mm], ruban de 1 mm */
-verifie("film souple : sept creux simulés, à 6 % près", [[1,6,10,2760,29.06], [1,3,10,2661,29.06], [2,6,10,3085,29.06], [2,10,10,3023,29.06], [3,6,12,3201,29.06], [2,8,20,1195,82.03], [1,3,8,5552,12.95]]
+verifie("film souple : douze creux simulés, à 6 % près", [[1,6,10,2760,29.06], [1,3,10,2661,29.06], [2,6,10,3085,29.06], [2,10,10,3023,29.06], [3,6,12,3201,29.06], [2,8,20,1195,82.03], [1,3,8,5552,12.95],
+        [1,8,20,886,82.03], [1,5,10,2264,32.31], [2,6,12,2546,37.33], [1,6,10,2379,32.71], [1,4,8,5500,13.44]]
         .every(([n, H, p, creux, Ld])=>Math.abs(rechbDeveloppe("fpc", 299792.458/(4*creux), H, n, 1, p)/Ld-1)<0.06));
 const lds=LDS.candidats(cL, SPEC);
 verifie("couvercle à 4 mm : des candidats, plan À 4 mm (et non à la hauteur de la zone), pièce nommée dans la note",

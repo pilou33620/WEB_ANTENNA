@@ -47,14 +47,14 @@ const RECHB_H_MIN=0.5;       // mm : en dessous, ce n'est plus une antenne en ha
 const RECHB_W_MIN=0.8;       // mm : ruban (et contact) plus étroit = cellules-copeaux
 const RECHB_RETRAIT=0.05;    // mm sous la face : les points d'essai de collision ne sont pas SUR la paroi
 const RECHB_PLAT=0.5;        // mm : au-delà, la face intérieure n'est plus dite plane
-/* LE DÉVELOPPÉ qui résonne à la fréquence visée, film à H mm de la carte, sans boîtier : simulé (30/12/2026). Un brin
-   replié s'annule en partie avec son voisin (0,45 de sa longueur), le ressort compte peu. Au quart d'onde × 0,95 d'avant,
-   le creux tombait 9 à 38 % trop haut à 868 MHz et 2,45 GHz.
+/* LE DÉVELOPPÉ qui résonne à la fréquence visée, film nu au-dessus de la carte : un quart d'onde dans l'air, plus ce que des
+   brins repliés s'annulent entre voisins (0,69 de leur longueur). Treize simulations à 6 % près (868 MHz à 5,5 GHz, 1 à 3 brins,
+   3 à 10 mm de haut, 30/12/2026) ; à 0,95 quart d'onde, replié ou non, le creux tombait jusqu'à 38 % trop haut.
    shortcut: LDS raccourci de 7 % pour le plastique qui le porte, non simulé ; à recaler sur un vrai boîtier. */
-const RECHB_K={fpc:1, lds:0.93};
+const RECHB_K={fpc:1.01, lds:0.94};
 function rechbDeveloppe(techno, l4, H, n, w, p){
-  const pl=rechbPlis(p, n, w), g=0.45*(n-1)/n;
-  return RECHB_K[techno]*(1.089*l4+0.4*H-3-g*(H+pl.v0-w/2+(n-1)*pl.s))/(1-g);
+  const pl=rechbPlis(p, n, w), g=0.69*(n-1)/n;
+  return (RECHB_K[techno]*l4-g*(H+pl.v0-w/2+(n-1)*pl.s))/(1-g);
 }
 /* Les brins, le dernier contre le bord de la carte, les autres en retrait d'un pas `s` ; v0 : le premier. */
 function rechbPlis(p, n, w){
