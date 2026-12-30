@@ -589,6 +589,19 @@ Contrôles : −4 à +4 % (replié), −8 à +2 % (un brin, selon que le contact
 résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout. La deuxième proposition devient plus courte (× 0,65) : −12,9 dB au pire dans la bande sur 40 × 45 mm (−6 en
 longueur classique), mais −5,6 dB sur 60 × 60 mm et −6,2 dB sur FR-4 0,8 mm.
 
+**Contrôle d'ensemble** (`verif_gabarits.py --candidats`, seize premières antennes, formules définitives) : dix à moins de 3 %, cinq de 4 à 7 %,
+une hors tolérance.
+
+| | écart |
+|---|---|
+| IFA au coin 868 / 2450 / 5500 MHz, 0,8 mm | −0,4 / −0,6 / −0,4 %, −2,0 % |
+| MIFA au coin 868 / 2450 / 5500 MHz, carte de 20 × 25 mm | +0,3 / −2,0 / −2,9 %, 0,0 % |
+| monopôle 2450 / 5500 MHz | +0,3 / **−15,2 %** |
+| fente droite 1,6 / 0,8 mm, coudée | +3,9 / +4,1 %, −6,9 % |
+| film souple droit, replié à 2450 / 868 MHz | +5,9 %, −0,6 / −0,4 % |
+
+La fente coudée bouge de −7 à +6 % selon la zone qu'on lui laisse (même carte : −6,9 % en 1,6 mm, 0,0 % en 0,8 mm) : aucune formule n'est juste partout.
+
 **Cinq recherches complètes en mode client**, carte de 70 × 70 mm, toutes conformes sur la carte réelle :
 
 | recherche | retenue | S₁₁ au pire | efficacité | durée |

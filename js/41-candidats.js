@@ -758,7 +758,7 @@ function rechTracer(carte, cand, spec){
 /* LA LONGUEUR D'UNE FENTE, en quarts d'onde (εeff = (εr + 1)/2) : 22 simulations sur FR-4 de 1,6 mm (30/12/2026), à 6 % près
    de 1,5 à 5,5 GHz, 8 % trop longue à 868 MHz. À un quart d'onde nu, elle résonnait 10 à 30 % trop haut. Au-delà de
    kp = 0,35, le creux s'envole : 11 % d'écart à 0,45. Sur une carte plus mince, une fente droite résonne plus haut (6 à 16 % à 0,8 mm,
-   24 % à 0,4), une coudée non. */
+   24 % à 0,4). Une coudée bouge de −7 à +6 % selon la zone, sans biais moyen : la recherche finit le réglage. */
 function rechFenteK(coude, kp, h){ return coude?1.13+1.05*kp:0.98*(1+kp)*(1+0.15*Math.max(0, 1.6-h)); }
 
 /* ==========================================================================
