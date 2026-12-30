@@ -144,5 +144,6 @@ target/
 # Cache le lanceur Windows sous Linux (ecrit par demarrer_*.sh)
 .hidden
 scripts/verif_gabarits/rapport.txt
+scripts/verif_candidats/rapport.txt
 scripts/validation_fabricants/rapport.txt
 __pycache__/

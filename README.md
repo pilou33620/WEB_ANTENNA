@@ -2594,6 +2594,14 @@ Z = 0,0 + 5,0j Ω — exactement l'impédance d'une ligne de 1,5 mm
 court-circuitée à son bout. Le dégagement est depuis un polygone, comme les
 découpes de versement l'ont toujours été.
 
+### Les premières antennes de la recherche, toutes d'un coup
+
+`python3 scripts/verif_gabarits.py --candidats` redessine, avec les formules du jour, la première antenne que la recherche propose
+sur seize cartes de contrôle (coins, cartes minces ou petites, films souples, de 868 MHz à 5,5 GHz), les simule et dit de combien
+chacune s'écarte de sa fréquence : OK sous 3 %, « à recaler » jusqu'à 10 %, « MAL DIMENSIONNÉ » au-delà. Une à deux heures.
+**À relancer après tout changement d'une formule de longueur** : les bancs `test/` ne simulent rien et ne voient pas ces écarts.
+Il faut Node et Playwright pour redessiner ; sans eux, le script simule les dessins du dépôt et le dit.
+
 ### La simulation contre des cartes mesurées par leur fabricant
 
 `python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas

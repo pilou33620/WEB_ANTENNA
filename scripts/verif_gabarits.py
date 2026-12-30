@@ -5,6 +5,8 @@
     python3 scripts/verif_gabarits.py --tout       les mêmes à 433, 868 et 5800 MHz aussi (plusieurs heures)
     python3 scripts/verif_gabarits.py mifa-868 ifa-2450     seulement ceux-là
     python3 scripts/verif_gabarits.py --fabricants   des antennes dont la mesure est publiée (heures)
+    python3 scripts/verif_gabarits.py --candidats    ce que la recherche propose en premier : coins, cartes minces ou
+                                                     petites, films souples (1 à 2 h). À relancer après tout changement de formule.
 
 Ne touche ni au serveur déjà ouvert ni à vos projets : le script lance SA copie du serveur sur un
 autre port (8733), avec un dossier de projets temporaire, et l'arrête à la fin. Les documents
@@ -20,6 +22,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 CAS = os.path.join(ICI, "verif_gabarits")
 FABRICANTS = os.path.join(ICI, "validation_fabricants")
+CANDIDATS = os.path.join(ICI, "verif_candidats")
 PORT = int(os.environ.get("VERIF_PORT", "8733"))
 BASE = f"http://127.0.0.1:{PORT}/api/openems"
 # Qui résonne en parallèle au port (pied de court-circuit) : la résonance est là où la réactance
@@ -156,8 +159,8 @@ def comparer_gain(nom, mesure, g, r, nf, contour=None):
             f"{mesuree:.1f} dB, {prad - mesuree:+.1f} dB {note(prad - mesuree, TOL_GAIN)}{alerte}")
 
 
-def simuler(nom, mesure=None):
-    doc = json.load(open(os.path.join(FABRICANTS if mesure else CAS, nom + ".json"), encoding="utf-8"))
+def simuler(nom, mesure=None, dossier=CAS):
+    doc = json.load(open(os.path.join(dossier, nom + ".json"), encoding="utf-8"))
     cible = 0.0 if mesure else float(nom.split("-")[1])
     debut = time.time()
     r = calculer(nom, doc)
@@ -239,9 +242,10 @@ def main():
         return essai()
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     mesures = json.load(open(os.path.join(FABRICANTS, "mesures.json"), encoding="utf-8")) if "--fabricants" in sys.argv else {}
-    dossier = FABRICANTS if mesures else CAS
-    tous = sorted(mesures) or sorted(n[:-5] for n in os.listdir(CAS) if n.endswith(".json"))
-    noms = args or [n for n in tous if mesures or "--tout" in sys.argv or n.endswith("-2450")]
+    candidats = "--candidats" in sys.argv
+    dossier = FABRICANTS if mesures else CANDIDATS if candidats else CAS
+    tous = sorted(mesures) or sorted(n[:-5] for n in os.listdir(dossier) if n.endswith(".json"))
+    noms = args or [n for n in tous if mesures or candidats or "--tout" in sys.argv or n.endswith("-2450")]
     inconnus = [n for n in noms if n not in tous]
     if inconnus:
         sys.exit(f"Cas inconnu(s) : {' '.join(inconnus)}. Disponibles : {' '.join(tous)}")
@@ -261,9 +265,17 @@ def main():
                 time.sleep(0.5)
         else:
             sys.exit(f"Le serveur de vérification ne répond pas sur le port {PORT} (déjà pris ? VERIF_PORT=8734 pour en changer).")
+        if candidats:                            # redessinés par l'outil : sans cela on vérifierait les formules d'hier
+            try:
+                refaits = subprocess.run(["node", os.path.join(CANDIDATS, "documents.js"), f"http://127.0.0.1:{PORT}"]).returncode == 0
+            except OSError:
+                refaits = False
+            if not refaits:
+                lignes.append("ATTENTION : antennes non redessinées (il faut Node et Playwright), celles du dépôt sont peut-être d'avant le dernier changement.")
+                print(lignes[-1])
         for nom in noms:
             try:
-                ligne = simuler(nom, mesures.get(nom))
+                ligne = simuler(nom, mesures.get(nom), dossier)
             except Exception as e:               # un cas qui échoue n'arrête pas les autres
                 ligne = f"{nom:15s} ERREUR : {e}"
             print(ligne)
