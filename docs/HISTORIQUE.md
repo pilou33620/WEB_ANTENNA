@@ -589,7 +589,7 @@ Contrôles : −4 à +4 % (replié), −8 à +2 % (un brin, selon que le contact
 résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout. La deuxième proposition devient plus courte (× 0,65) : −12,9 dB au pire dans la bande sur 40 × 45 mm (−6 en
 longueur classique), mais −5,6 dB sur 60 × 60 mm et −6,2 dB sur FR-4 0,8 mm.
 
-**Contrôle d'ensemble** (`verif_gabarits.py --candidats`, seize premières antennes, formules définitives) : dix à moins de 3 %, cinq de 4 à 7 %,
+**Contrôle d'ensemble** (`verif_gabarits.py --candidats`, seize premières antennes, formules définitives) : onze à moins de 3 %, quatre de 4 à 7 %,
 une hors tolérance.
 
 | | écart |
