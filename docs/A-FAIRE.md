@@ -14,7 +14,7 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Recette de la recherche automatique sur un vrai openEMS** (15/12/2026) : tout le lot
   (`js/40` à `js/45`) n'a tourné qu'avec le faux solveur. À mesurer sur une vraie recherche : la
   durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et les longueurs de
-  départ de la fente, du FPC et du LDS, qui sont des formules d'usage non recalées.
+  départ du FPC et du LDS, qui sont des formules d'usage non recalées (la fente l'est depuis le 30/12/2026).
 
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant a été vidé,
   aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
@@ -45,8 +45,8 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   (`patchRbord`), quatre stratifiés, 433 MHz à 5,8 GHz : −14 dB à 433 MHz, −18 dB ou mieux ailleurs.
 - [x] **MIFA, longueur de départ** (30/12/2026) : `conMifaElec`, calée sur 42 simulations, à 2,4 % près de 433 MHz à
   3,5 GHz ; un MIFA étalé résonnait 7 à 18 % trop haut. Vérifiée sur Rogers, FR-4 0,8 mm et polyimide (3,5 % au pire).
-  L'adaptation vient du court-circuit couché, étendu aux pistes larges. Reste : une antenne dans un coin de carte part 6 à
-  11 % trop haut, ce qui coûte une retouche.
+  L'adaptation vient du court-circuit couché, étendu aux pistes larges. Dans un coin de carte, à 4 % près (30/12/2026).
+  Reste : le bras haut à 5,5 GHz (+13 %) et l'IFA droit (−6 à +8 %) au coin.
 - [x] **Facteurs du dipôle, du monopôle et de l'IFA** (26/12/2026) : recalés sur FR-4 1,53 mm de 433 MHz à
   5,8 GHz, à 2,4 % près ([HISTORIQUE.md](HISTORIQUE.md), « Campagne du 26/12/2026 »). Sur un autre stratifié, seul
   le patch est vérifié ; un monopôle sur FR-4 0,8 mm sort 3,1 % trop bas.

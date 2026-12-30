@@ -551,8 +551,49 @@ L'adaptation baisse quand on étale (15 à 20 Ω au creux) : le court-circuit co
 | exemple, 70 × 70 mm, zone de 24,5 × 8,4 mm | −14,9 dB, sans réseau | 91 % | conforme, 14 min |
 | 20 × 20 mm, zone de 20 × 9 mm | −7,3 dB (creux −14,8 dB à 2438 MHz) | 60 % | non conforme : bande trop étroite pour une si petite masse |
 
-Le premier jet tombe 6 à 11 % trop haut dans un coin de carte ; la première retouche le ramène (2661 → 2407 MHz). L'essai rapide n'y sert pas de
-référence : il lit 3 à 12 % trop bas ces deux antennes.
+Le premier jet tombait 6 à 11 % trop haut dans un coin de carte ; la première retouche le ramenait (2661 → 2407 MHz). Corrigé depuis,
+ci-dessous. L'essai rapide n'y sert pas de référence : il lit 3 à 12 % trop bas ces deux antennes.
+
+**Le MIFA dans un coin de carte.** Le bout libre se tourne vers le coin (court-circuit au coin : S₁₁ au pire de −7 dB dans la bande, contre
+−14), et l'antenne s'allonge de l'épaisseur du substrat, ou de 18 % en un seul repli (5,5 GHz). FR-4 1,6 mm sauf mention :
+
+| MIFA au coin, première proposition | avant | après |
+|---|---|---|
+| 868 MHz, carte de 50 mm | | −0,9 % |
+| 1575 MHz | +4,3 % | −0,4 % |
+| 2,45 GHz, zone de 24,5 mm (à droite) | +4,6 % | −2,0 % |
+| 2,45 GHz, carte de 70 × 70 mm | +8,8 % | +1,0 % |
+| 2,45 GHz, zone de 11,5 × 7,5 mm | +10 à +11,5 % | +3,4 % |
+| 2,45 GHz, FR-4 0,8 mm | +2,8 % | −0,4 % |
+| 5,5 GHz, zone de 14 × 6 mm | +11,1 % | −2,6 % |
+| 5,5 GHz, FR-4 0,8 mm | +12,2 % (18 % non appliqués) | +4,1 % |
+
+Pas réglé : à 5,5 GHz, le bras **haut** (deuxième proposition) sort encore à +13 % ; l'IFA droit au coin, +7,7 % (bout au coin) ou −6,0 %
+(court-circuit au coin), bons S₁₁ dans les deux sens.
+
+**La fente.** Elle partait d'un quart d'onde nu, port à 15 % du fond : 10 à 30 % trop haut, S₁₁ de −6 à −7 dB. Longueur (`rechFenteK`) et place du port
+(35 % pour une fente droite, 10 % pour une coudée) sont calées sur 22 simulations. Contrôle sur les fentes dessinées par la recherche :
+
+| fente, première proposition | avant | après |
+|---|---|---|
+| droite, 2,45 GHz | +11,5 %, −6,7 dB | +3,9 %, −22 dB |
+| droite, 5,5 GHz | +10,4 %, −6,6 dB | +3,4 %, −14,5 dB |
+| coudée, 2,45 GHz | +30 %, −14,6 dB | +0,3 %, −28 dB |
+| coudée, 3,5 GHz | +29 %, −10,7 dB | +0,5 %, −19 dB |
+| droite, 2,45 GHz, carte de 70 × 70 mm | | +6,1 %, −15 dB |
+| droite, 2,45 GHz, FR-4 0,8 mm | | +15,6 % (bande large : −10,2 dB au pire dans 2400–2483,5 MHz quand même) |
+| 2,45 GHz, carte de 20 × 20 mm | | −4,2 %, −6 dB : la carte est trop petite |
+
+**La bande des très petites cartes**, 2400–2483,5 MHz, S₁₁ au pire si le creux est bien centré. Jusqu'à 30 mm, la recherche propose d'abord une piste et une hauteur × 1,4 :
+
+| carte | piste du gabarit | × 1,4 |
+|---|---|---|
+| 20 × 20 mm | −8,0 dB | −8,4 dB |
+| 20 × 25 mm | −9,2 dB | −11,9 dB |
+| 30 × 30 mm | | −14,7 dB |
+
+En 20 × 20 mm, rien d'essayé ne tient −10 dB : piste repliée −4,5 dB, fente −6 dB, réseau à deux composants négligeable, antenne au plus grand −9,5 dB.
+Cinq millimètres de carte de plus en profondeur suffisent.
 
 **La carte Cypress de 20 × 9,5 mm** (creux mesuré à 2450 MHz), onze variantes :
 
