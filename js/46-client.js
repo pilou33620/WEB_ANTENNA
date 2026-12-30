@@ -41,7 +41,7 @@ function cliActif(){ return document.body.classList.contains("client"); }
    recalcule seul à l'étape 7 ; ni le nom du protocole, la bande est dans f1 et f2. */
 function cliPerime(){
   const e=RECH.etat, d=e&&e.phase==="fini"&&e.signature?rechDemande(e):null;
-  if(!d||nfcOui(RECH.spec))return false;
+  if(!d)return false;
   const s=Object.assign({}, d[1], {essais:RECH.spec.essais, finalistes:RECH.spec.finalistes, budget_s:RECH.spec.budget_s, protocole:RECH.spec.protocole});
   return CLI.autre||!rechPareil(d[0], RECH.zone)||!rechPareil(RECH.zone, d[0])||!rechPareil(s, RECH.spec);
 }
@@ -61,8 +61,7 @@ function cliFaire(){
   const e=RECH.etat, fini=!!(e&&e.phase==="fini")&&!cliPerime(), cours=rechEnCours();
   const man=carte?ltManques():null, z=RECH.zone, pieces=ANT.pieces||[];
   const contour=carte&&V.modele.contour&&V.modele.contour.o;
-  const nfc=nfcOui(RECH.spec), bobine=nfc&&carte&&!!z&&sans(CLI_RE.zone)&&!nfcCalculer().err;
-  const l=[
+  return [
     [["Fichier de la carte ouvert", carte],
      ["Contour de la carte lu (sinon : le rectangle de son cuivre)", !!(contour&&contour.length>=6), true]],
     [["Épaisseurs, permittivités et pertes toutes renseignées", !!man&&!man.total&&!man.aucunPlan],
@@ -80,12 +79,6 @@ function cliFaire(){
      ["Recherche lancée", cours||fini], ["Recherche finie", fini]],
     [["Résultat disponible", fini]]
   ];
-  if(nfc){                                       // la bobine se calcule seule, dès que la zone est là
-    l[3]=[["Zone dessinée sur la carte", carte&&!!z], ["Elle tient dans la carte", !!z&&sans(CLI_RE.zone)]];
-    l[5]=l[6]=[["Rien à régler pour le NFC", bobine]];
-    l[7]=[["Bobine calculée", bobine]];
-  }
-  return l;
 }
 
 /* L'état des huit étapes : "faite", "cours", "vide", ou "perime" (un résultat, mais d'une autre demande). */
@@ -193,11 +186,7 @@ function cliCorps(et, faire){
   if(n===3)return "<p>Ajoutez ce qui entoure la carte, pièce par pièce, et donnez à chacune sa matière : un boîtier plastique "+
     "désaccorde l'antenne, une pile métallique lui coupe une part de son rayonnement.</p>"+cliPieces(carte)+
     '<div class="cliActions"><button class="tb" data-cli-act="v3d">🧊 Voir en 3D</button></div>'+l;
-  const nfc=nfcOui(RECH.spec), caseNfc='<label class="cliCk"><input type="checkbox" data-cli-act="nfc"'+(nfc?" checked":"")+
-    "> Antenne NFC (13,56 MHz) : une étiquette qu'un téléphone vient lire</label>";
-  if(n===4&&nfc)return caseNfc+"<p>Dessinez le rectangle de la bobine. Le plus grand possible : c'est sa surface qui fait la distance de lecture.</p>"+
-    cliAide("<b>Exemple</b> : 40 × 30 mm contre un bord de la carte, sans composant, sans piste et sans masse, sur aucune couche.")+l+corriger;
-  if(n===4)return caseNfc+"<p>Dessinez sur la carte, à la souris ou au doigt, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
+  if(n===4)return "<p>Dessinez sur la carte, à la souris ou au doigt, le rectangle où l'antenne peut aller : il doit toucher un bord. "+
     "Si la place n'est pas un rectangle, prenez <b>Point par point</b> et cliquez chaque coin. "+
     "Pour une antenne en volume (fil, FPC, LDS…), donnez une hauteur, ou tirez la face du dessus dans la vue 3D.</p>"+
     cliAide("<b>Exemple</b> : 15 × 6 mm dans un coin de la carte, sans composant ni piste ; hauteur 0 pour une antenne imprimée, "+
@@ -214,7 +203,6 @@ function cliCorps(et, faire){
   if(n===7)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
     "vérification sur la carte réelle. La page passe seule au résultat.</p>"+
     cliAide("<b>Exemple</b> : 12 essais et 3 finalistes pour un premier tour ; le devis dit la durée attendue.")+l+corriger;
-  if(nfc)return nfcHtml(nfcCalculer());
   const v=cliVerdict(RECH.etat), m=v&&RECH.etat.mesure?rechMesureDire(RECH.etat.mesure, RECH.etat, rechSpecDe(RECH.etat)):null;
   if(!v)return "<p>Pas encore de résultat : lancez la recherche à l'étape 7.</p>";
   if(!v.nom)return '<div class="cliVerdict ko"><b>Aucune antenne trouvée</b><span>Aucun candidat n\'a rendu de résultat exploitable : '+
@@ -247,7 +235,6 @@ function cliRendre(){
   if(fini&&!CLI.fini&&CLI.etape===7){ CLI.etape=8; cliPanneaux(); }
   CLI.fini=fini;
   document.body.dataset.cli=CLI.etape;
-  document.body.classList.toggle("nfc", nfcOui(RECH.spec));
   // à l'étape 7, les essais, les finalistes et le temps affichés vont déjà ensemble ; ceux d'une
   // recherche arrêtée restent les siens, sans quoi « Lancer » ne la reprendrait pas
   if(CLI.etape===7&&!rechEnCours()&&!RECH_C.enCours&&et[5]==="faite"&&(!RECH_UI.plan||RECH_UI.plan.cle!==rechSignature())&&!rechInachevee())rechEffortSaisi();
@@ -297,7 +284,6 @@ function cliClic(ev){
   const a=b.dataset.cliAct;
   if(b.dataset.cliPas)CLI.etape=+b.dataset.cliPas;
   else if(a==="prec"||a==="suiv")CLI.etape=Math.min(8, Math.max(1, CLI.etape+(a==="suiv"?1:-1)));
-  if(nfcOui(RECH.spec)&&(CLI.etape===6||CLI.etape===7))CLI.etape=a==="prec"?5:8;      // ni exigences ni lancement pour une bobine
   else if(a==="expert"){ cliMode("expert"); return; }
   if(["empilage", "importer", "boitier", "pile", "suppr"].includes(a))rechReelleRevenir();      // on change la carte du client, pas l'essai affiché
   if(a==="ouvrir")document.getElementById("bOuvrir").click();
@@ -307,11 +293,6 @@ function cliClic(ev){
     if(CLI.sous){ ANT.etape=ANT_ETAPES.findIndex(e=>e.id===a); antAssistantRendre(true); }
   }
   else if(a==="empok")CLI.empOk=!CLI.empOk;
-  else if(a==="nfc"){
-    if(b.checked)CLI.proto=RECH.spec.protocole;
-    rechProtocoleChoisir(b.checked?"nfc":CLI.proto&&CLI.proto!=="nfc"&&CLI.proto!=="libre"?CLI.proto:"ble"); rechGarder();
-  }
-  else if(a==="nfcdxf")rechTelecharger(rechExportDxf(nfcFin(nfcCalculer())));
   else if(a==="sansboitier")CLI.sansBoitier=b.checked;
   else if(a==="importer"){ CLI.dit=""; const f=document.getElementById("cliPieceFichier"); f.value=""; f.click(); }
   else if(a==="boitier"){ ANT.pieces.push(antPieceBoitier()); cliPiecesMaj(); }

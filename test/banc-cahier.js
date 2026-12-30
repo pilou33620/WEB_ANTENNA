@@ -27,7 +27,7 @@ global.V={unite:"mm", bbox:{x1:0,y1:0,x2:40,y2:25}, vue:{scale:10,ox:0,oy:0,flip
 global.ANT={pieces:[]};
 global.antKmm=()=>V.unite==="in"?25.4:V.unite==="um"?1e-3:1;
 
-for(const f of ["57-nfc.js","40-cahier.js"])(0,eval)(fs.readFileSync(path.join(JS,f),"utf8")
+(0,eval)(fs.readFileSync(path.join(JS,"40-cahier.js"),"utf8")
   .replace(/^"use strict";/,"").replace(/^(const|let) /gm,"var "));
 
 const USINE=JSON.stringify(RECH.spec);
@@ -251,24 +251,6 @@ RECH.etat={phase:"arrete"};  const r4=rechEnCours();
 verifie("en cours en rapide/accord/complet/reelle, plus après « fini » ou « arrete »", r1&&r2&&r5&&!r3&&!r4);
 verifie("le fichier ne fait rien au chargement qu'attendre DOMContentLoaded",
         (ECOUTE.DOMContentLoaded||[]).length===1&&Object.keys(ECOUTE).length===1);
-
-/* LE NFC : une bobine n'a besoin ni d'un bord, ni de masse en face, ni de technologies. */
-{ raz(); global.cliActif=()=>true; global.CON={actif:false}; global.LT={cu:[{nom:"TOP", ep:0.035}, {nom:"BOT", ep:0.035}]};
-  for(const f of ["42-recherche.js","22-antennes.js"]){ const t=fs.readFileSync(path.join(JS,f),"utf8");
-    if(f[0]==="4")(0,eval)(t.match(/^const RECH_E24=.*$/m)[0].replace("const","var"));
-    else for(const n of ["gRect","gPiste","gVia"]){ const k=t.indexOf("function "+n+"("); (0,eval)(t.slice(k,t.indexOf("\n}",k)+2)); } }
-  rechProtocoleChoisir("nfc"); RECH.zone={x1:8, y1:3, x2:32, y2:22, h:0}; RECH.spec.technos=[];
-  verifie("NFC : une zone au milieu de la carte, sans technologie, convient", rechSpecErreurs().length===0&&rechSpecAvis().length===0, rechSpecErreurs().join());
-  let q=nfcCalculer();
-  verifie("NFC : bobine posée dans sa zone, sur deux faces", !q.err&&q.el[0].pts.every(p=>p[0]>8&&p[0]<32&&p[1]>3&&p[1]<22)&&q.el[1].cu===2, JSON.stringify(q.err||q.el[0].pts));
-  verifie("NFC : l'anneau de masse possible est dit", /anneau de masse/.test(q.avis.join()), q.avis.join());
-  RECH.zone={x1:15, y1:0, x2:40, y2:25, h:0}; q=nfcCalculer();
-  verifie("NFC : au bord, rien à dire, et les bornes côté carte", q.avis.length===0&&q.bornes.every(p=>p[0]<16.5), JSON.stringify([q.avis,q.bornes]));
-  ANT.pieces=[{corps:[{matiere:"metal"}]}]; verifie("NFC : une pièce en métal prévient", /ferrite/.test(nfcCalculer().avis.join())); ANT.pieces=[];
-  LT.cu.pop(); verifie("NFC : une seule couche refusée", /deux couches/.test(nfcCalculer().err));
-  RECH.zone={x1:0, y1:0, x2:41, y2:25, h:0}; verifie("NFC : hors de la carte refusé", /sort de la carte/.test(rechSpecErreurs().join()));
-  RECH.zone={x1:15, y1:0, x2:40, y2:25, h:0}; global.cliActif=()=>false; verifie("NFC : le mode expert renvoie au mode client", /mode client/.test(rechSpecErreurs().join()));
-  rechProtocoleChoisir("ble"); raz(); }
 
 console.log("\n"+ok+" ok, "+ko.length+" RATE"+(ko.length?" : "+ko.join(" ; "):""));
 process.exit(ko.length?1:0);

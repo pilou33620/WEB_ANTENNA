@@ -179,7 +179,6 @@ sont hors du dépôt (voir « Où vivent les données ») : une mise à jour n'y
 │   ├── 44-antennes-boitier.js  les antennes portées par le boîtier : film collé (FPC), métallisation (LDS)
 │   ├── 45-carte-reelle.js  le motif retenu injecté dans la carte importée, pour la vérification finale
 │   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
-│   ├── 57-nfc.js          l'antenne NFC d'une étiquette (13,56 MHz) : une bobine calculée, sans simulation
 │   ├── 47-smith.js         l'abaque de Smith et le réseau d'adaptation (L, Pi, T ; valeurs E24 ; curseurs en direct)
 │   ├── 48-radar.js         le repérage des points d'alimentation : connecteurs RF, points de test, passifs en bout de ligne
 │   ├── 49-progression.js   la progression à deux niveaux : l'ensemble (recherche, balayage, tableau S) et la simulation en cours
@@ -209,7 +208,6 @@ sont hors du dépôt (voir « Où vivent les données ») : une mise à jour n'y
 │   │   banc-salve.js, banc-antennes-boitier.js, banc-carte-reelle.js  la recherche automatique et ses salves, fichier par fichier
 │   │   banc-modeles.js, banc-reference.js  les modèles de la courbe et du choix, les antennes de référence et Richardson
 │   │   banc-client.js      le mode client : état des étapes, verdict par critère
-│   │   banc-nfc.js         la bobine NFC : inductance et résistance contre FastHenry, écarts, règles de gravure
 │   │   banc-interface-simple.js  rien de l'interface classique ne manque dans la simple
 │   │   banc-smith.js, banc-radar.js, banc-combinaison.js, banc-progression.js  l'adaptation, le repérage des ports, la combinaison du tableau S, la progression
 │   ├── banc-port-points.js  le port en deux points, le via isolé, la mesure et l'impédance d'une ligne coplanaire
@@ -2595,21 +2593,6 @@ lisible, la géométrie avait l'air juste, et le résultat disait
 Z = 0,0 + 5,0j Ω — exactement l'impédance d'une ligne de 1,5 mm
 court-circuitée à son bout. Le dégagement est depuis un polygone, comme les
 découpes de versement l'ont toujours été.
-
-### L'antenne NFC d'une étiquette
-
-En mode client, étape 4, cochez **Antenne NFC (13,56 MHz)** et dessinez le rectangle de la bobine : la réponse est immédiate, sans openEMS.
-L'outil donne le nombre de tours, la piste, l'écart, l'inductance, la capacité d'accord (puce comprise) et un `.dxf` : la bobine dessus, son
-pont dessous, deux bornes côte à côte. La puce n'est pas demandée : la bobine reste sous 2,45 µH, ce qui laisse accorder toute puce jusqu'à
-50 pF avec un condensateur en parallèle.
-
-Inductance vérifiée à 1,6 % près contre FastHenry, pont compris, de 12 × 12 à 150 × 100 mm ; résistance à 11 % près. **Limites** : une étiquette
-seulement, pas un lecteur ; l'effet d'un métal voisin n'est pas calculé ; l'accord final se règle sur la vraie carte.
-La **distance de lecture** par un téléphone est une estimation : le couplage est calculé, mais la sensibilité du téléphone et de la puce est
-calée sur des distances publiées (Serialio, forum ST). 40 × 30 mm : 4,5 à 6 cm ; 20 × 20 mm : 2,5 à 3,5 cm. Deux tailles publiées par Seritag,
-hors du calage, sont retrouvées : 39-52 mm pour 50-60, et 17-29 mm pour 20.
-La masse, calculée avec FastHenry autour d'une bobine de 39 × 29 mm : à côté, −1 % d'inductance ; en anneau fermé à 1 mm, −21 % ; sous la
-bobine à 1,6 mm, −54 %.
 
 ### Les premières antennes de la recherche, toutes d'un coup
 

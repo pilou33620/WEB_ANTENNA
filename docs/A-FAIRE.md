@@ -20,8 +20,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant a été vidé,
   aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
-- [x] **Antenne NFC d'une étiquette** (30/12/2026) : `js/57-nfc.js`, en mode client, vérifiée contre FastHenry. Reste, si besoin : le lecteur
-  (filtre et adaptation), un métal ou une ferrite derrière la bobine, une mesure sur une vraie carte (accord, et distance de lecture : aujourd'hui une estimation).
+- [x] **Antennes NFC : abandonnées** (30/12/2026). Faites en mode client puis retirées à la demande de l'utilisateur ; le code reste dans
+  l'historique git (commits ced7fae et 3536cf1).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026). Onze variantes (30/12/2026) : aucune cause
