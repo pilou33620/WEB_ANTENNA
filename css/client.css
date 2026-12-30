@@ -99,3 +99,9 @@ body.client:is([data-cli="1"],[data-cli="2"],[data-cli="3"],[data-cli="8"]) #rec
   body.client>footer{grid-row:4}
   body.client #vueHint{display:none}
 }
+
+/* La bobine NFC (js/57-nfc.js) : rien de la recherche à l'étape du résultat */
+body.client.nfc[data-cli="8"] #cliRech,body.client.nfc #cliRech :is(.rechBloc,[data-rech-tracer-points]),
+body.client.nfc #cliRech label:has(:is([data-rech="f1"],[data-rech="f2"],[data-rech="zone.h"],[data-rech-case])){display:none}
+#client .nfcDessin{background:#fff;color:#111;border-radius:8px;margin:8px 0;font-size:12px}
+#client .nfcDessin svg{display:block;width:100%;height:auto}

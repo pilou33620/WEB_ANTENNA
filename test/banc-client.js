@@ -12,6 +12,7 @@ global.ltManques=()=>manques;
 global.rechSpecErreurs=()=>erreurs;
 global.rechEnCours=()=>enCours;
 // sans « use strict » et avec des `var` : l'évaluation indirecte rend alors tout global
+(0, eval)(fs.readFileSync(path.join(__dirname, "..", "js", "57-nfc.js"), "utf8").replace('"use strict";', "").replace(/^const /gm, "var "));
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "js", "46-client.js"), "utf8").replace('"use strict";', "").replace(/^const /gm, "var "));
 
 const s42=fs.readFileSync(path.join(__dirname, "..", "js", "42-recherche.js"), "utf8");
@@ -67,6 +68,12 @@ RECH.zone.pts=[[0, 0]]; ok(cliPerime(), true, "autre contour de zone"); delete R
 carte="B"; cliCarteVue(); ok(cliPerime(), true, "autre carte");
 CON.actif=true; carte="A"; cliCarteVue(); ok(cliPerime(), true, "un essai à l'écran ne juge pas la carte");
 CON.actif=false; cliCarteVue(); ok(cliPerime(), false, "la carte d'avant revient");
+/* LE NFC : la bobine est faite dès la zone, sans exigences ni lancement, et l'ancien résultat ne périme rien. */
+{ const calc=nfcCalculer, proto=RECH.spec.protocole; RECH.spec.protocole="nfc"; let r={};
+  nfcCalculer=()=>r;
+  ok(cliEtats().slice(3), E("faite", "faite", "faite", "faite", "faite"), "NFC : tout suit la zone");
+  r={err:"trop petite"}; ok(cliEtats().slice(3), E("faite", "faite", "vide", "vide", "vide"), "NFC : zone trop petite, pas de résultat");
+  nfcCalculer=calc; RECH.spec.protocole=proto; }
 RECH.zone=zone0;
 V.modele=null;
 ok(cliEtats()[3], "vide", "une zone sans carte ne compte pas");

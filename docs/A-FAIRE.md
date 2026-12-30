@@ -20,10 +20,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant a été vidé,
   aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
-- [ ] **Antennes NFC, pour plus tard** (demandé le 30/12/2026) : 13,56 MHz est refusé et l'outil n'a aucune bobine. Une fonction à
-  part, sans openEMS : la zone et la puce (sa capacité interne) donnent le nombre de tours, la piste, l'écart, l'inductance et le
-  condensateur d'accord ; la bobine se dessine et s'exporte comme les autres motifs. À demander d'abord : la puce, la zone, le métal
-  ou la batterie derrière. L'accord final se mesure sur la vraie carte.
+- [x] **Antenne NFC d'une étiquette** (30/12/2026) : `js/57-nfc.js`, en mode client, vérifiée contre FastHenry. Reste, si besoin : le lecteur
+  (filtre et adaptation), un métal ou une ferrite derrière la bobine, la distance de lecture, une mesure sur une vraie carte.
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026). Onze variantes (30/12/2026) : aucune cause

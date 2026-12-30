@@ -36,7 +36,8 @@ const RECH_PROTOCOLES=[
   {id:"lte-b28", nom:"LTE-M / NB-IoT bande 28 (700 MHz)",  f1:703e6,     f2:803e6},
   {id:"lte-b3",  nom:"LTE-M / NB-IoT bande 3 (1800 MHz)",  f1:1.71e9,    f2:1.88e9},
   {id:"uwb5",    nom:"UWB canal 5 (6,5 GHz)",              f1:6.24e9,    f2:6.7392e9},
-  {id:"uwb9",    nom:"UWB canal 9 (8 GHz)",                f1:7.7376e9,  f2:8.2368e9}
+  {id:"uwb9",    nom:"UWB canal 9 (8 GHz)",                f1:7.7376e9,  f2:8.2368e9},
+  {id:"nfc",     nom:"NFC 13,56 MHz (étiquette)",          f1:13.553e6,  f2:13.567e6}       // une bobine, calculée sans simulation (57-nfc.js)
 ];
 
 const RECH_TECHNOS=[
@@ -251,6 +252,7 @@ function rechSpecErreurs(){
     if(z.x1<b.x1-t||z.y1<b.y1-t||z.x2>b.x2+t||z.y2>b.y2+t)
       out.push("La zone d'antenne sort de la carte ("+rechArr(b.x1)+" … "+rechArr(b.x2)+" × "+
                rechArr(b.y1)+" … "+rechArr(b.y2)+" mm).");
+    else if(nfcOui(s)){ if(!rechUtile(z))out.push("La zone d'antenne dessinée point par point ne loge aucun rectangle : tracez un rectangle."); }
     else if(z.pts){
       const u=rechUtile(z);
       if(u&&u.x2-u.x1>=0.5&&u.y2-u.y1>=0.5)z=u;
@@ -280,7 +282,11 @@ function rechSpecErreurs(){
     out.push("La hauteur de la zone au-dessus de la carte doit être un nombre positif ou nul.");
   if(!(s.f1>0)||!(s.f2>0)||!fini(s.f1)||!fini(s.f2))out.push("La bande n'est pas renseignée (f1 et f2, en MHz).");
   else if(s.f1>=s.f2)out.push("La bande est à l'envers : f1 doit être inférieure à f2.");
-  else if(s.f1<20e6||s.f2>100e9)out.push("La bande sort de ce que l'outil sait traiter (20 MHz à 100 GHz) : f1 et f2 se donnent en MHz, 2400 pour 2,4 GHz.");
+  else if(nfcOui(s)){
+    if(!cliActif())out.push("La bande NFC se calcule en mode client : le mode expert n'a rien à y simuler.");
+    return out;                                  // une bobine n'a ni S11, ni technologie, ni essais
+  }
+  else if(s.f1<20e6||s.f2>100e9)out.push("La bande sort de ce que l'outil sait traiter (20 MHz à 100 GHz) : f1 et f2 se donnent en MHz, 2400 pour 2,4 GHz. Le NFC a son protocole.");
   if(!(s.s11_db<0))out.push("Le S11 à tenir doit être négatif (−10 dB par exemple).");
   if(!(s.rendement_db<=0))out.push("L'efficacité mini se donne en dB, 0 au plus (−3 dB = 50 %).");
   if(s.dir_max_dbi!=null&&!fini(s.dir_max_dbi))out.push("La directivité maximale n'est pas un nombre.");
@@ -303,6 +309,7 @@ function rechSpecErreurs(){
 
 /* Ce qui n'empêche pas de lancer, mais qu'il vaut mieux savoir avant. */
 function rechSpecAvis(){
+  if(nfcOui(RECH.spec))return [];                // ses avis à elle sont dans nfcCalculer
   const z=rechUtile(RECH.zone), tech=RECH.spec.technos||[], out=[];
   if(z&&tech.includes("fil")&&!(z.h>0))
     out.push("La zone est plane (hauteur 0 au-dessus) : les antennes en fil n'auront pas "+
