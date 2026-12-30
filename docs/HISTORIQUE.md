@@ -537,7 +537,22 @@ Cause : l'alimentation est ramenée sur un montant de dent, donc elle recule qua
 
 Sur la carte d'exemple (70 × 70 mm, zone de 24,5 × 8,4 mm), le premier MIFA proposé tombe à +5,9 %, au lieu de 14 à 16 % : la
 masse plus grande que celle du gabarit n'est pas dans la loi, et le réaccord de la recherche rattrape ce reste.
-L'adaptation baisse toujours quand on étale : 15 à 20 Ω au creux.
+L'adaptation baisse quand on étale (15 à 20 Ω au creux) : le court-circuit couché, plus bas, la rend.
+
+**Autres matériaux**, même loi, à 2,45 GHz (cotes d'usine, puis étalé) : FR-4 0,8 mm +0,5 et +1,2 % ; RO4350B 0,762 mm −0,6, −0,4 et
+−0,6 % ; RO4003C 1,524 mm −1,3 et −1,1 % ; polyimide 0,2 mm −1,1, −2,2 et −3,5 %. Rien n'est changé.
+
+**Le court-circuit couché en piste large.** Il était réservé aux pistes fines ; sur vingt MIFA étalés, creux du S₁₁ de −14 à −37 dB
+à 0,15 quart d'onde (R 37 à 54 Ω), −13 à −18 dB à 0,23, −11 dB à 0,30. Sa longueur électrique suit une seule loi, pistes fines comprises (25 cas,
+à 2,1 %). La recherche le propose en premier. Recherche complète par le mode client, MIFA seul, 2400–2483,5 MHz :
+
+| carte | S₁₁ au pire dans la bande | efficacité | |
+|---|---|---|---|
+| exemple, 70 × 70 mm, zone de 24,5 × 8,4 mm | −14,9 dB, sans réseau | 91 % | conforme, 14 min |
+| 20 × 20 mm, zone de 20 × 9 mm | −7,3 dB (creux −14,8 dB à 2438 MHz) | 60 % | non conforme : bande trop étroite pour une si petite masse |
+
+Le premier jet tombe 6 à 11 % trop haut dans un coin de carte ; la première retouche le ramène (2661 → 2407 MHz). L'essai rapide n'y sert pas de
+référence : il lit 3 à 12 % trop bas ces deux antennes.
 
 **La carte Cypress de 20 × 9,5 mm** (creux mesuré à 2450 MHz), onze variantes :
 

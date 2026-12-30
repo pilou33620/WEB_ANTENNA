@@ -2856,7 +2856,7 @@ cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC
 * **Un méandre serré est dimensionné par une mesure, pas par une théorie** : ses
   dents comptent pour un cinquième à un quart de leur longueur, le bras d'après la place de
   l'alimentation (`conMifaElec`), et la charge du substrat suit une loi ajustée sur openEMS
-  (`conMifaQuart`, js/22-antennes.js), du 433 MHz au 5,5 GHz sur du FR-4 seulement. Sur un autre stratifié, c'est une hypothèse : simulez,
+  (`conMifaQuart`, js/22-antennes.js), du 433 MHz au 5,5 GHz sur du FR-4, vérifiée à 2,45 GHz sur Rogers et polyimide. Sur un autre stratifié, c'est une hypothèse : simulez,
   puis retouchez `kd`.
 * **La résonance annoncée par une fiche de motif n'est pas une mesure** : elle
   sort de la même formule que les cotes, relue à l'envers. Elle dit dans quel

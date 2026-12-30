@@ -47,8 +47,9 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   « 📋 Campagne » (`index.html`), `js/39-campagne.js`, son style (`css/antenne.css`), sa
   section du banc (`test/banc-interface.js`, « Campagne de mesures ») et du README.
 - [x] **MIFA, longueur de départ** (30/12/2026) : `conMifaElec`, calée sur 42 simulations, à 2,4 % près de 433 MHz à
-  3,5 GHz ; un MIFA étalé résonnait 7 à 18 % trop haut. Reste : un autre stratifié que le FR-4, et l'adaptation, qui
-  baisse quand on étale (15 à 20 Ω au creux).
+  3,5 GHz ; un MIFA étalé résonnait 7 à 18 % trop haut. Vérifiée sur Rogers, FR-4 0,8 mm et polyimide (3,5 % au pire).
+  L'adaptation vient du court-circuit couché, étendu aux pistes larges. Reste : une antenne dans un coin de carte part 6 à
+  11 % trop haut, ce qui coûte une retouche.
 - [x] **Facteurs du dipôle, du monopôle et de l'IFA** (26/12/2026) : recalés sur FR-4 1,53 mm de 433 MHz à
   5,8 GHz, à 2,4 % près ([HISTORIQUE.md](HISTORIQUE.md), « Campagne du 26/12/2026 »). Sur un autre stratifié, seul
   le patch est vérifié ; un monopôle sur FR-4 0,8 mm sort 3,1 % trop bas.

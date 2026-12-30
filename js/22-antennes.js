@@ -693,7 +693,7 @@ function conMifaPied(p){
    Tient aussi hors du FR-4 1,5 mm (10 simulations) : FR-4 0,8 mm, RO4350B, RO4003C à 1,3 %, polyimide 0,2 mm à 3,5 %.
    COURT-CIRCUIT COUCHÉ (`cc`) : l'alimentation est au bout, la première dent compte presque en entier. 25 simulations,
    868 MHz et 2,45 GHz, pistes de 0,5 à 2,65 mm, 2 à 4 replis : à 2,1 % près. Sa longueur n'y joue pas.
-   shortcut: la masse du gabarit ; sur la carte d'un client, 5 à 8 % trop haut encore. */
+   shortcut: la masse du gabarit ; dans un coin de carte, 6 à 11 % trop haut encore (moins de substrat autour), que la retouche mesurée rattrape. */
 function conMifaLoi(c,p){
   const n=Math.max(1,Math.round(p.n));
   const h=c.hAnt||c.h, fine=Math.max(0,Math.log(CON_C0/(80*c.f*Math.sqrt(c.eeffAir))/p.wb));
