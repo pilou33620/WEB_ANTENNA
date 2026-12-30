@@ -659,7 +659,7 @@ function conIfaClassique(c){
    modeste (Z ≈ 33 + 19j), un croisement plus fin la gagnerait. */
 const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
 /* LA LONGUEUR ÉLECTRIQUE DU MIFA, mesurée sur openEMS : le creux du S11 tombe au quart d'onde de
-   conMifaElec. À UN SEUL REPLI, OU COURT-CIRCUIT COUCHÉ (11 variantes, 868 MHz à 5,5 GHz, FR-4 1,6 mm) :
+   conMifaElec. À UN SEUL REPLI (868 MHz à 5,5 GHz, FR-4 1,6 mm) :
    Le = sc + ha + Lx + 0,24 × dents, conMifaDent. À DEUX REPLIS ET PLUS : conMifaElec, recalée le 30/12/2026.
    - Le substrat charge d'autant moins qu'il est mince devant l'onde : εe = 1 + (εr−1)/2 × g,
      g = 1 − exp(−((h/(λ₀/4))/0,050)^0,62). Recalé le 24/12/2026 sur la maille calée sur les arêtes :
@@ -673,7 +673,6 @@ const CON_MIFA_KD=100, CON_MIFA_DENT=0.24;
    (5 cartes à 5,5 GHz, FR-4 de 0,2 à 1,6 mm). Avec 0,24, une retouche de 10 % déplaçait la résonance de 25 %. */
 const CON_MIFA_DENT_BOUT=0.74;
 function conMifaAuBout(p){ return Math.round(p.n)===1&&!(+p.cc>0)&&p.d<=p.Lx/2; }
-/* Le court-circuit couché garde 0,24 : RECH_KD_COUCHE est mesuré avec. */
 function conMifaDent(p){ return conMifaAuBout(p)?CON_MIFA_DENT_BOUT:CON_MIFA_DENT; }
 /* Où le brin d'alimentation touche le bras. Sous le sommet d'une dent il n'y a pas de cuivre à sa hauteur : il
    resterait en l'air (mesuré : Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus proche —
@@ -691,14 +690,17 @@ function conMifaPied(p){
    - La dent du bout s'annule moins que les autres (0,46) ; une piste fine moins qu'une large (0,064·ln) ;
      un substrat épais devant l'onde les annule davantage (0,5·h/quart).
    - La hauteur du bras n'y est pas : ce qu'elle allonge, l'adaptation le rend.
-   shortcut: un seul matériau (FR-4), la masse du gabarit ; sur la carte d'un client, 5 à 8 % trop haut encore. */
+   Tient aussi hors du FR-4 1,5 mm (10 simulations) : FR-4 0,8 mm, RO4350B, RO4003C à 1,3 %, polyimide 0,2 mm à 3,5 %.
+   COURT-CIRCUIT COUCHÉ (`cc`) : l'alimentation est au bout, la première dent compte presque en entier. 25 simulations,
+   868 MHz et 2,45 GHz, pistes de 0,5 à 2,65 mm, 2 à 4 replis : à 2,1 % près. Sa longueur n'y joue pas.
+   shortcut: la masse du gabarit ; sur la carte d'un client, 5 à 8 % trop haut encore. */
 function conMifaLoi(c,p){
   const n=Math.max(1,Math.round(p.n));
-  if(n===1||+p.cc>0)return {fixe:p.sc+p.ha+p.Lx, parHm:2*n*conMifaDent(p)};
-  const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
-  const h=c.hAnt||c.h;
+  const h=c.hAnt||c.h, fine=Math.max(0,Math.log(CON_C0/(80*c.f*Math.sqrt(c.eeffAir))/p.wb));
+  if(+p.cc>0)return {fixe:1.21*p.Lx-1.87*p.wb+1.37*h, parHm:1.82+0.164*n+0.87*fine};
+  if(n===1)return {fixe:p.sc+p.ha+p.Lx, parHm:2*conMifaDent(p)};
   return {fixe:p.sc+1.2*p.Lx-1.6*conMifaPied(p)+1.85*h,
-          parHm:2*n*(0.205-0.5*h/conMifaQuart(c)+0.064*Math.max(0,Math.log(large/p.wb)))+0.46};
+          parHm:2*n*(0.205-0.5*h/conMifaQuart(c)+0.064*fine)+0.46};
 }
 function conMifaElec(c,p,hm){ const l=conMifaLoi(c,p); return l.fixe+l.parHm*hm; }
 /* La hauteur des dents qui met le MIFA à sa longueur visée (kd) ; négative : l'empreinte suffit déjà. */

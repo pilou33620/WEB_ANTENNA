@@ -860,7 +860,7 @@ function rechReaccorde(x){
   const q=x.rapide.resume;
   /* Un méandre à court-circuit couché ne se réaccorde pas sur l'essai rapide : sa maille lit ces pistes
      fines 14 à 15 % trop haut (réaccordés sur lui pour 2440 et 867 MHz, ils ont donné 2106 et 739). Sa longueur de départ est
-     calée sur des simulations complètes (RECH_KD_COUCHE), et la retouche mesurée prend la suite. */
+     calée sur des simulations complètes (conMifaLoi), et la retouche mesurée prend la suite. */
   if(x.cand.cotes&&x.cand.cotes.cc>0)return {cand:x.cand, rapide:x.rapide, complet:null};
   /* Le réaccord d'après l'essai rapide, vers une visée. Sans résonance, f0 n'est qu'un bord de
      bande : on allonge d'après le creux estimé hors bande (rechHorsBande) ; si la zone ne le

@@ -333,7 +333,9 @@ verifie("plusieurs jeux de cotes par motif",
   verifie("11,5 × 7,5 mm à 2,44 GHz et 50 × 15 mm à 868 MHz : des MIFA en piste fine, court-circuit couché", tient(inf)&&tient(lora), inf.l.raison||lora.l.raison);
   verifie("  aucun cuivre à moins de 1,2 largeur de piste d'un autre, couché et dents compris",
           [inf, lora].every(e=>e.l.every(x=>rechEcartMin(rechTracer(e.c, x, e.sp).elements)>=1.2*x.cotes.wb)), [inf, lora].map(e=>e.l.map(x=>rechEcartMin(rechTracer(e.c, x, e.sp).elements)+"/"+x.cotes.wb)).join(" "));
-  verifie("  zone large : la piste du gabarit suffit, aucune piste fine", large.l.length>0&&large.l.every(x=>!x.cotes.cc), large.l.length);
+  verifie("  zone large : la piste du gabarit suffit, aucune piste fine ; court-circuit couché d'abord (−14 dB ou mieux simulés), droit ensuite",
+          large.l.every(x=>!(x.cotes.wb<0.9))&&large.l.filter(x=>x.motif==="mifa").map(x=>x.cotes.cc>0).join().startsWith("true,true,false")&&
+          large.l.every(x=>!x.cotes.cc||rechEcartMin(rechTracer(large.c, x, large.sp).elements)>=0.4), large.l.map(x=>x.cotes.cc||0).join());
   verifie("  piste mini de 0,8 mm au cahier des charges : jamais plus fin", z(11.5, 7.5, {piste_min:0.8}).l.every(x=>x.cotes.wb>=0.8));
   const vrai=global.rechClient;
   verifie("  écart mini du fabricant tenu", (global.rechClient=(s, k)=>k==="regles"?{ecart:0.7}:null, z(11.5, 7.5).l.every(x=>rechEcartMin(rechTracer(inf.c, x, inf.sp).elements)>=0.7)));
@@ -482,6 +484,8 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
   const c=rechCandidats(carteAvec(Object.assign({h:0}, droite)), spec({motifs:["mifa"], technos:["pcb"]}))[0];
   verifie("F inversés : au coin libre d'abord, jamais au bout d'une encoche", ["ifa", "mifa"].every(m=>p(droite, m)[0]==="fin"&&p(gauche, m)[0]==="debut"&&p(large, m)[0]==="debut"&&p(encoche, m)[0]==="debut"&&!p(encoche, m).includes("fin")&&!p(droite, m).includes("debut")&&!p(gauche, m).includes("fin"))&&/en bout de zone/.test(c.note),
           JSON.stringify([droite, gauche, encoche, large].map(z=>["ifa", "mifa"].map(m=>p(z, m).join())))+c.note); }
+{ const cP=carteAvec(ZONES.haut), f=()=>rechAvec(cP, SPEC, ()=>CON.fcible), avant=f(); global.rechPetiteK=()=>1.04;
+  verifie("très petite carte : l'antenne est dessinée pour la fréquence calculée 4 % plus bas", Math.abs(f()*1.04/avant-1)<1e-9); delete global.rechPetiteK; }
 /* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est essayée d'office si elle tient dans la zone */
 { const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
   const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];

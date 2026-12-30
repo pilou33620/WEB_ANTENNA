@@ -59,12 +59,6 @@ const RECH_MOTIFS={
   fente:["fente"]
 };
 const RECH_PISTES_FINES=[0.5, 0.3, 0.2];   // mm : les largeurs des méandres d'une petite zone
-/* La longueur visée d'un méandre à court-circuit couché, en % du quart d'onde à la charge du substrat
-   d'un brin droit (conChargeSubstrat) : ces pistes fines la suivent, pas la loi du MIFA large. SIMULÉ en
-   phase complète, maille calée sur les arêtes (24/12/2026) : 2,44 GHz (zone de 11,5 × 7,5 mm) 2485 MHz à
-   78 et 2193 à 83,6 ; 868 MHz (50 × 15 mm) 907 MHz à 78 — puis, à 79, 2421 pour 2440 et 895 pour 868. 79,6 partage l'écart (attendu à ±2 %).
-   shortcut: à 868 MHz, 1,4 cellule seulement par piste de 0,5 mm (budget), à revoir si ce budget monte. */
-const RECH_KD_COUCHE=79.6;
 const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA que cela tiennent
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
                  brin:"Brin coudé (fil)", helice:"Hélice (fil)", pifa:"Tôle pliée (PIFA)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
@@ -345,7 +339,7 @@ function rechRepere(carte){
    rien poser : `conContexte` lit CON, on le lui prête le temps du calcul. */
 function rechAvec(carte, spec, fn){
   const garde={pile:CON.pile, f:CON.fcible};
-  CON.pile=carte.pile; CON.fcible=(spec.f1+spec.f2)/2;
+  CON.pile=carte.pile; CON.fcible=(spec.f1+spec.f2)/2/(typeof rechPetiteK==="function"?rechPetiteK(carte):1);      // la fréquence CALCULÉE qui tombera, corrigée, au centre
   try{ return fn(conContexte()); }
   finally{ CON.pile=garde.pile; CON.fcible=garde.f; }
 }
@@ -849,7 +843,16 @@ function rechJeux(motif, carte, spec, c){
        imposée ne laisse pas deux largeurs entre ses quatre brins), et le nombre de replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
        gardent deux largeurs de piste entre eux. Plus bas sur la masse = plus de place pour
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
-    const Q=conMifaQuart(c), kdCouche=+(RECH_KD_COUCHE*conMifaQuart(c, conChargeSubstrat(c))/Q).toFixed(1);
+    const Q=conMifaQuart(c);
+    /* Le moins de replis qui loge les dents dans `haut`, deux largeurs de piste entre brins au moins : simulé à 1,3
+       largeur, leur couplage remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. 0 : rien. */
+    const replis=function(q, haut){
+      for(let n=2; q.Lx/n/2-q.wb>=2*q.wb; n++){
+        const hm=conMifaHm(c, Object.assign({n:n}, q));
+        if(hm<=haut)return haut>0.3&&hm>0?n:0;
+      }
+      return 0;
+    };
     /* PISTES FINES : la largeur du gabarit (quart/20 : 0,94 mm à 2,44 GHz, 2,65 mm à 868 MHz) ne laisse
        pas de place aux replis d'une petite zone — à 868 MHz, 50 × 15 mm était refusé. Ensuite donc
        0,5 (celle de la note AN91445), 0,3 et 0,2 mm, marquées `fin` : rechCandidats ne les prend
@@ -867,30 +870,27 @@ function rechJeux(motif, carte, spec, c){
       const court=+Math.min(Q*0.7, Math.max(Math.max(ua, ub)-m, R.a-Math.min(ua, ub)-m)+d.d-RECH_JEU-2*wz-1).toFixed(3);
       if(court>0&&court<pleine)empreintes.push([court, d.d]);
     }
-    /* LE COURT-CIRCUIT COUCHÉ, pour tout méandre en piste fine. Simulé : avec le court-circuit droit, un
+    /* LE COURT-CIRCUIT COUCHÉ, pour tout méandre. EN PISTE LARGE (30/12/2026) : −14 à −37 dB à 0,15 quart d'onde, à 868 MHz
+       comme à 2,45 GHz, là où le court-circuit droit d'un MIFA étalé ne donne que −5 à −8 ; −13 dB à 0,23, −11 à 0,30.
+       Il lui faut la hauteur du gabarit. EN PISTE FINE, simulé : avec le court-circuit droit, un
        méandre serré présente 18 à 20 Ω (−5 à −6 dB au mieux), et écarter l'alimentation l'empire. Couché
        sur 0,15 quart d'onde (l'air), 39 Ω et −18 dB à 2,4 GHz ; l'optimum est plat (−17 dB à 0,12, −13 à
        0,19) mais se perd en dessous (868 MHz, essais rapides : 15 Ω et −4 dB à 0,11, −16 à −22 dB entre
        0,15 et 0,23). Le bras au plus haut d'abord (celui de la note : 3 mm à 2,44 GHz) : à 2,4 mm, 30 Ω
        et 58 MHz de bande seulement. */
-    if(wz<0.6*d.wb)empreintes.forEach(([Lp])=>[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]].forEach(function([k, kc]){
-      const Lx2=+Math.min(Lp, Q*0.55).toFixed(3);          // au-delà, il ne reste plus de longueur pour les dents
+    const fine=wz<0.6*d.wb;
+    if(fine||d.n>1)empreintes.forEach(([Lp])=>(fine?[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]]:[[1, 0.15], [1, 0.2]]).forEach(function([k, kc]){
+      const Lx2=fine?+Math.min(Lp, Q*0.55).toFixed(3):Lp;
       const ha=+(d.ha*k).toFixed(3), hc=+Math.max(ha/3, 1.5*wz).toFixed(3), cc=+Math.max(lambda4*kc, wz/2+d.gd+d.dVia/2+0.3).toFixed(3);   // hors du décroché de l'alimentation
-      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q*kdCouche/100-ha-d.sc-Lx2)/CON_MIFA_DENT;
-      if(!(haut>0.3)||!(dents>0))return;
-      const n=Math.max(2, Math.ceil(dents/(2*haut)));
-      if(Lx2/n/2-wz<2*wz)return;
-      jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:kdCouche, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
-          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste fine de "+rechNb(wz)+" mm", null, iw>0);
+      const n=replis({Lx:Lx2, ha:ha, cc:cc, sc:d.sc, wb:wz}, R.p-RECH_JEU-ha-wz-0.05);
+      if(!n)return;
+      jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
+          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste "+(fine?"fine ":"")+"de "+rechNb(wz)+" mm, "+ou.debut, null, iw>0);
     }));
     if(!iw)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
-      const haut=R.p-RECH_JEU-ha-wz-0.05, dent=n=>conMifaHm(c, {Lx:Lx2, n:n, ha:ha, d:dd, sc:d.sc, wb:wz});
-      /* Deux largeurs de piste entre brins, pas moins : simulé à 1,3 largeur, le couplage entre
-         dents remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. */
-      let n=2;
-      while(dent(n)>haut&&Lx2/n/2-wz>=2*wz)n++;
-      if(!(haut>0.3)||Lx2/n/2-wz<2*wz||!(dent(n)>0))return;
+      const n=replis({Lx:Lx2, ha:ha, d:dd, sc:d.sc, wb:wz}, R.p-RECH_JEU-ha-wz-0.05);
+      if(!n)return;
       jeu({Lx:Lx2, n:n, ha:ha, d:dd, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone"+(dd>d.d?", pied à "+rechNb(dd)+" mm du court-circuit":""));
     }));

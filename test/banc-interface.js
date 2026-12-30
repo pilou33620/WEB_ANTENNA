@@ -501,8 +501,12 @@ const MIFA_MESURES=[[1575,20.462,2.0,5.262,1.462,2.558,0.8,1.53,8.691,1788],
 verifie("longueur electrique d'un MIFA a deux replis et plus : neuf creux simules, de 868 MHz a 3,5 GHz, a 2 % pres",
         MIFA_MESURES.every(([F,Lx,n,ha,wb,d,sc,h,hm,creux])=>{ const c={f:F*1e6,h:h,eeffAir:2.65};
           return Math.abs(conMifaElec(c,{Lx:Lx,n:n,ha:ha,wb:wb,d:d,sc:sc},hm)/conMifaQuart(Object.assign({},c,{f:creux*1e6}))-1)<0.02; }));
-verifie("court-circuit couche : la loi d'origine, 0,24 par dent",
-        Math.abs(conMifaElec({f:2.45e9,h:1.53,eeffAir:2.65},{Lx:8,n:2,ha:3,wb:0.4,d:1.6,sc:0.8,cc:3},5)-(8+3+0.8+0.24*20))<1e-9);
+/* Court-circuit couche : [visee MHz, Lx, n, wb, hm, creux MHz simule]. */
+verifie("court-circuit couche : sept creux simules, pistes fines et larges, a 1,6 % pres",
+        [[2450,10.524,2,0.94,4.885,2258],[2450,15.128,3,0.94,2.754,2126],[2450,13.154,4,0.5,1.971,2313],[868,42.699,2,2.652,7.439,902],
+         [868,29.703,2,2.652,14.01,911],[2440,10.09,2,0.5,3.08,2421],[868,36.851,4,0.5,4.71,895]].every(([F,Lx,n,wb,hm,creux])=>{
+          const c={f:F*1e6,h:1.53,eeffAir:2.65};
+          return Math.abs(conMifaElec(c,{Lx:Lx,n:n,wb:wb,cc:5},hm)/conMifaQuart(Object.assign({},c,{f:creux*1e6}))-1)<0.016; }));
 { const g=f=>{ const q=conMifaQuart({f:f, h:1.6, eeffAir:2.65}); return Math.pow(CON_C0/(4*f*q),2); };
   verifie("permittivite effective mesuree : 1,69 a 868 MHz, 2,03 a 2,45 GHz, 2,21 a 5,5 GHz (a 3 %)",
           Math.abs(g(868e6)/1.69-1)<0.03&&Math.abs(g(2.45e9)/2.03-1)<0.03&&Math.abs(g(5.5e9)/2.21-1)<0.03,

@@ -102,7 +102,7 @@ function cliVerdict(e){
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
           alerte:(f.resume&&f.resume.alerte)||"",
           petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
-          compacte:m.cand.cotes&&m.cand.cotes.cc>0?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
+          compacte:m.cand.cotes&&m.cand.cotes.cc>0&&m.cand.cotes.wb<=0.5?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
             feu:x.voulu==null?"gris":x.ok?"vert":x.obtenu!=null&&x.marge_db>=-1?"orange":"rouge"}))};
 }
