@@ -816,8 +816,11 @@ function rechJeux(motif, carte, spec, c){
        masse est celle de la carte, bien plus grande que celle du gabarit : le brin
        mesuré (1,29 quart d'onde) est donc aussi proposé plus court. */
     const Lg=+Math.max(3*c.h, 3).toFixed(2);
-    [[1, 1, "centre"], [0.85, 1, "centre"], [1, 0.5, "centre"], [0.85, 0.5, "debut"], [0.72, 1, "fin"]].forEach(function(v){
-      const Lm=+(d.Lm*v[0]).toFixed(3), wr=+Math.max(d.wr*v[1], 0.3).toFixed(3);
+    /* Simulé le 30/12/2026 sur toute la largeur de la carte : 6 % trop bas à 2,45 GHz sur 0,8 mm, juste sur 1,6 mm. À 5,5 GHz deux résonances
+       encadrent la bande et la carte les déplace : −6 dB en longueur classique, −8 à × 0,85, −11 à × 0,6 et × 0,7. */
+    const mince=1-0.08*Math.max(0, 1.6-(c.hAnt||c.h)), court=f>4e9?0.65:0.85;
+    [[1, 1, "centre"], [court, 1, "centre"], [1, 0.5, "centre"], [0.85, 0.5, "debut"], [0.72, 1, "fin"]].forEach(function(v){
+      const Lm=+(d.Lm*v[0]*mince).toFixed(3), wr=+Math.max(d.wr*v[1], 0.3).toFixed(3);
       jeu({Lm:Lm, wr:wr, Lg:Lg}, v[2], "brin "+rechNb(Lm)+" × "+rechNb(wr)+" mm, "+ou[v[2]]);
     });
   }else if(motif==="ifa"){

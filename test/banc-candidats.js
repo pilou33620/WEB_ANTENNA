@@ -611,6 +611,11 @@ const etroite=rechCandidats(carteAvec({x1:25, y1:36, x2:31, y2:40, h:5}), spec({
 verifie("zone de 6 × 4 mm : dégagements bornés à la zone",
         etroite.length>0&&etroite.every(x=>x.cotes.degL<=6-2*RECH_JEU+1e-9&&x.cotes.degW<=4), etroite.raison);
 
+{ const L=(ep, f)=>{ const c=carteAvec({x1:0, y1:10, x2:60, y2:40, h:0}); c.pile=c.pile.map(e=>e.k==="die"?Object.assign({}, e, {ep:ep}):e);
+    return rechCandidats(c, spec({motifs:["monopole"], technos:["pcb"], f1:f*0.98, f2:f*1.02, essais:99})).map(x=>x.cotes.Lm); };
+  const a=L(1.6, 2.45e9), b=L(1.6, 5.5e9);
+  verifie("monopôle : une forme bien plus courte à 5,5 GHz qu'à 2,45", Math.abs(a[1]/a[0]-0.85)<0.01&&Math.abs(b[1]/b[0]-0.65)<0.01, a+" / "+b); }
+
 console.log("10. La fente");
 /* [coudée, kp, Ls mm, creux simulé MHz] */
 verifie("fente : neuf creux simulés, à 6 % près", [[0,0.35,21.047,2914], [0,0.25,21.047,2672], [0,0.35,32.74,1902], [0,0.35,9.375,6443], [0,0.15,18.792,2732],
