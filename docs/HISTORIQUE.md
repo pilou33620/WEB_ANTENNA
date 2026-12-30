@@ -551,7 +551,8 @@ L'adaptation baisse toujours quand on étale : 15 à 20 Ω au creux.
 | cuivre en volume | 2367 | −3,5 % |
 
 Aucune ne suffit. Le cuivre en volume, appliqué à la carte de 43 × 32 mm, la fait passer de +1,0 à +3,1 % : pas de correctif
-général. L'outil prévient (`rechPetite`, `js/42-recherche.js`) au lieu de corriger.
+général. Décision : deux méthodes. Sous 25 mm, la recherche relève les fréquences de 4 % (`rechPetiteK`, `js/42-recherche.js`), réglé sur
+les trois petites cartes mesurées : 2418 pour 2450 MHz, 2413 pour 2440, 2456 pour 2435. Au-dessus, le calcul reste tel quel.
 
 ---
 

@@ -625,7 +625,7 @@ function antDocument(){
     /* LE LOBE COMPLET : douze plans de coupe au lieu de deux, tous les 5°.
        De quoi tendre une surface en 3D autour du produit (14-apercu3d.js). */
     /* `cible` (la recherche) : lu à la fréquence demandée, adaptée ou non ; sans lui le serveur se rabat sur la résonance. */
-    nf2ff:Object.assign(ANT.nf2ff.cible?{f:[ANT.bande.fcible]}:{}, ANT.nf2ff.complet
+    nf2ff:Object.assign(ANT.nf2ff.cible?{f:[ANT.bande.fcible*ANT.nf2ff.cible]}:{}, ANT.nf2ff.complet
       ? {actif:ANT.nf2ff.actif, phi:Array.from({length:12},(_,i)=>15*i),
          theta:Array.from({length:73},(_,i)=>-180+5*i)}
       : {actif:ANT.nf2ff.actif}),

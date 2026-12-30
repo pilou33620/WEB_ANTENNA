@@ -22,8 +22,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026). Onze variantes (30/12/2026) : aucune cause
   seule, et rien à corriger sans fausser les cartes plus grandes ([HISTORIQUE.md](HISTORIQUE.md), « Campagne du 30/12/2026 »).
-  Le résultat d'une carte de moins de 25 mm porte donc un avertissement chiffré (`rechPetite`) ; ses cotes sont lues sur
-  une photo, il faudrait la carte, ou une mesure à soi, pour trancher.
+  La recherche relève donc de 4 % les fréquences d'une carte de moins de 25 mm (`rechPetiteK`), réglé sur trois cartes
+  seulement ; à refaire avec une mesure à soi.
   L'AN043 est à −1,5 % depuis la maille v5 ; poser un condensateur dans la simulation reste à faire.
   **Pas validés, faute de mesure publiée exploitable** : une batterie, une antenne sans plan de masse contre un
   corps (large bande retrouvée, creux déplacés). L'ultra-large bande concorde avec les éléments finis, pas avec la mesure publiée :

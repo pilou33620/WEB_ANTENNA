@@ -374,6 +374,13 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
               LANCES.length===2&&LANCES[1].reglages.m.res_die===0.35&&/0,35 mm/.test(f.resume.repris)&&
               (tenace?f.resume.panne==="court"&&/sans le lever/.test(f.resume.repris):!f.resume.alerte&&/levé$/.test(f.resume.repris)), JSON.stringify(f.resume));
     }
+    { const carte0=RECH.carte, cible0=ANT.nf2ff.cible; RECH.carte={L:20, W:20}; ANT.nf2ff.cible=true;
+      RECH.etat={phase:"rapide", essais:[], finalistes:[], k:0, tache:null}; LANCES=[];
+      global.oeSuivre=async()=>{ ANT.tache.etat="fini"; ANT.resultat={f:[2.2e9, 2.35e9, 2.5e9], s11_db:[-1, -15, -1], f0:2.35e9, s11_min_db:-15, z0_re:45, z0_im:5}; return ANT.tache; };
+      const fp=await rechCalcul(async()=>{ POSE={id:"c01"}; }, "complet");
+      verifie("très petite carte : le calcul rend ses fréquences relevées de 4 %, le rayonnement demandé 4 % plus bas",
+              proche(fp.resume.f0, 2.444e9, 1e3)&&fp.resume.correction_f===1.04&&proche(ANT.nf2ff.cible, 1/1.04, 1e-9), JSON.stringify([fp.erreur, fp.resume&&fp.resume.f0]));
+      RECH.carte=carte0; ANT.nf2ff.cible=cible0; }
     /* Le contrôle AVANT le calcul : la maille s'affine tant que le modèle annonce des ponts, les avis graves sont gardés. */
     let ponts=2;
     global.oePreparer=async()=>({estimation:{duree_s:30}, resolution:{die:ANT.maillage.res_die||0.8},
@@ -732,11 +739,14 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
             proche(rcv.k, 0.995, 1e-9)&&proche(rcv.gain_db, pireV(1)-pireV(0.995), 0.02)&&rcv.gain_db>1, JSON.stringify(rcv));
     verifie("tolérance : le pire S11 de la courbe glissée de ± 2 %, le pire des deux sens", tv.pct===2&&proche(tv.s11_pire_db, Math.max(pireV(0.98), pireV(1.02)), 0.01), JSON.stringify(tv));
     verifie("… null quand la bande simulée ne couvre pas le glissement", rechTolerance({f:[2.39e9, 2.5e9], s11_db:[-20, -20]}, SPEC)===null);
-    const carte0=RECH.carte, dit=carte=>{ RECH.carte=carte; const q=rechResume(rv, SPEC); RECH.carte=carte0; return q; };
-    const pq=dit({L:20, W:19.5});
-    verifie("très petite carte : le pire S11 si la vraie antenne résonne 5 % plus haut, et le conseil le cite ; rien dès 25 mm",
-            proche(pq.petite_s11_db, pireV(1.05), 0.06)&&rechPetiteDit(pq).includes(String((-pq.petite_s11_db).toFixed(1)).replace(".", ","))&&
-            dit({L:20, W:25}).petite_s11_db===undefined&&dit(null).petite_s11_db===undefined, JSON.stringify(pq));
+    verifie("très petite carte : + 4 % jusqu'à 21 mm, la moitié à 23, rien dès 25 mm ni sans carte",
+            [[{L:20, W:19}, 1.04], [{L:15, W:23}, 1.02], [{L:20, W:25}, 1], [null, 1]].every(([c, k])=>proche(rechPetiteK(c), k, 1e-9)));
+    { /* les creux simulés des trois cartes mesurées tombent à 1,5 % de la mesure */
+      const cc=[[2325, 2450], [2320, 2440], [2362, 2435]].map(([s, m])=>rechCorriger({f:[s], f0:s, nf2ff:{f:s, gain_dbi:1}}, 1.04).f0/m-1);
+      const deux=rechCorriger(rechCorriger(rv, 1.04), 1.04);
+      verifie("… les trois cartes mesurées à 1,5 % près, jamais corrigé deux fois, et le résultat le dit",
+              cc.every(x=>Math.abs(x)<0.015)&&proche(deux.f0, f0v*1.04, 1)&&proche(deux.f[0], fv[0]*1.04, 1)&&/4 %/.test(rechPetiteDit(rechResume(deux, SPEC)))&&
+              rechResume(rv, SPEC).correction_f===undefined, cc.join()); }
     const fic=(conforme, tol, reseau)=>({resultat:{}, conforme:conforme, note:1, resume:Object.assign({tolerance:tol==null?undefined:{pct:2, s11_pire_db:tol}}, reseau?{reseau:{}}:{})});
     verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, devant le réseau",
             rechFragile(fic(true, -9), SPEC)&&!rechFragile(fic(true, -11), SPEC)&&!rechFragile(fic(false, -5), SPEC)&&!rechFragile(fic(true, null), SPEC)&&

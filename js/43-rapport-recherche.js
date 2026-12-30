@@ -223,7 +223,8 @@ function rechExportS1p(fin,reelle){
   const l=["! Antenne openEMS — recherche automatique — "+(fin.cand.nom||fin.cand.id||""),
            "! "+new Date().toISOString(),
            "! "+RR_SOURCE[+src.reel]]
-    .concat(src.reseau?["! S11 brut de l'antenne, SANS le reseau d'adaptation"]:[],["# HZ S RI R "+R]);
+    .concat(src.reseau?["! S11 brut de l'antenne, SANS le reseau d'adaptation"]:[],
+            r.correction_f?["! Tres petite carte : frequences relevees de "+rrNbc(100*(r.correction_f-1),1)+" % par rapport au calcul"]:[],["# HZ S RI R "+R]);
   for(let i=0;i<r.f.length;i++)l.push([r.f[i],r.s11_re[i],r.s11_im[i]].join("  "));
   return {nom:rrNomFichier(fin,(src.reel?"-carte-reelle":"")+".s1p"), contenu:l.join("\r\n"), mime:"text/plain;charset=utf-8"};
 }
@@ -916,7 +917,7 @@ function rechRapportHtml(etat,spec,carte){
        '<b>La vérification sur la carte réelle n\'a pas eu lieu</b> ('+esc(reelRaison)+') : le motif retenu est à resimuler sur la carte réelle, puis à mesurer.')+'</li>'+
      '<li><b>Tolérances de fabrication.</b> La tenue annoncée est lue sur la courbe simulée, glissée de ± '+(typeof rechTol==="function"?100*rechTol(spec):2)+' % en fréquence (l\'ordre de grandeur d\'un écart de permittivité ou de gravure'+(typeof rechTol==="function"&&rechTol(spec)>0.02?', et du désaccord par la main, le corps ou le métal que le client a annoncé':'')+') : '+
        'elle n\'a pas été resimulée avec un substrat ou des cotes décalés, et ne dit rien d\'un défaut qui déformerait la réponse.</li>'+
-     ((reel?qr:q).petite_s11_db!=null?'<li><b>Très petite carte.</b> '+esc(rechPetiteDit(reel?qr:q))+'.</li>':'')+
+     ((reel?qr:q).correction_f?'<li><b>Très petite carte.</b> '+esc(rechPetiteDit(reel?qr:q))+'.</li>':'')+
      (tk==="cms"?'<li><b class="rouge">Antenne CMS : empreinte de la fiche, rayonnant générique.</b> L\'empreinte et le dégagement de masse sont ceux saisis d\'après la fiche du fabricant'+
        (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+
        ', mais l\'élément rayonnant est un modèle générique (bloc céramique sur un brin court) : ce n\'est le modèle d\'aucune référence du commerce. '+

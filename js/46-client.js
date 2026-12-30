@@ -101,7 +101,7 @@ function cliVerdict(e){
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
           alerte:(f.resume&&f.resume.alerte)||"",
-          petite:f.resume&&f.resume.petite_s11_db!=null?rechPetiteDit(f.resume):"",
+          petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
           compacte:m.cand.cotes&&m.cand.cotes.cc>0?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
             feu:x.voulu==null?"gris":x.ok?"vert":x.obtenu!=null&&x.marge_db>=-1?"orange":"rouge"}))};

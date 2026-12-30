@@ -245,19 +245,26 @@ function rechTolerance(r, spec){
   const haut=rechPireS11(r, spec.f1/(1+t), spec.f2/(1+t));
   return bas==null||haut==null?null:{pct:100*t, s11_pire_db:+Math.max(bas, haut).toFixed(3)};
 }
-/* UNE TRÈS PETITE CARTE (moins de 25 mm de côté) : trois cartes mesurées ont résonné 3 à 5 % AU-DESSUS du calcul,
-   et un second solveur est d'accord avec le calcul (README). Aucune cause prouvée, donc rien n'est corrigé : on dit
-   ce que le S11 deviendrait si la réponse montait d'autant. null : carte plus grande, ou bande simulée trop courte. */
-const RECH_PETITE_MM=25, RECH_PETITE_K=1.05;
-function rechPetite(r, spec, carte){
-  if(!r||!carte||!(Math.max(carte.L, carte.W)<RECH_PETITE_MM))return null;
-  const s=rechPireS11(r, spec.f1/RECH_PETITE_K, spec.f2/RECH_PETITE_K);
-  return s==null?null:+s.toFixed(1);
+/* UNE TRÈS PETITE CARTE (moins de 25 mm de côté) A SA MÉTHODE : la fréquence calculée y est relevée de 4 %.
+   Mesuré : 2450, 2440 et 2435 MHz pour 2325, 2320 et 2362 simulés (cartes de 20, 21 et 20 mm) ; corrigés, à 1,3 % près.
+   À 25 et 43 mm le calcul est juste (−0,7 et +1,0 %) : la correction s'efface entre 21 et 25 mm.
+   shortcut: calée sur trois cartes vers 2,4 GHz, sans cause prouvée (HISTORIQUE.md) ; à refaire à chaque carte mesurée. */
+const RECH_PETITE_MM=25, RECH_PETITE_PLEINE=21, RECH_PETITE_K=0.04;
+function rechPetiteK(carte){
+  if(!carte||!(carte.L>0&&carte.W>0))return 1;
+  return 1+RECH_PETITE_K*Math.max(0, Math.min(1, (RECH_PETITE_MM-Math.max(carte.L, carte.W))/(RECH_PETITE_MM-RECH_PETITE_PLEINE)));
+}
+/* → la copie de `r` à ses fréquences corrigées, marquée `correction_f`. */
+function rechCorriger(r, k){
+  if(!r||!(k>1)||r.correction_f)return r;
+  const x=v=>typeof v==="number"?v*k:v, c=Object.assign({}, r, {correction_f:k, f:(r.f||[]).map(x)});
+  ["f0", "bp_f1", "bp_f2"].forEach(n=>{ if(n in c)c[n]=x(c[n]); });
+  if(r.nf2ff)c.nf2ff=Object.assign({}, r.nf2ff, {f:x(r.nf2ff.f)});
+  return c;
 }
 function rechPetiteDit(q){
-  return "Sur trois cartes de moins de "+RECH_PETITE_MM+" mm, la fréquence mesurée était 3 à 5 % plus haute que la fréquence simulée "+
-    "(exemple : 2,33 GHz simulés, 2,45 mesurés). Si c'est le cas ici, le S11 au pire dans la bande devient "+
-    String(q.petite_s11_db.toFixed(1)).replace(".", ",").replace("-", "−")+" dB : mesurez un prototype, et rallongez l'antenne de 3 à 5 % s'il résonne trop haut";
+  return "Fréquences relevées de "+String(+(100*(q.correction_f-1)).toFixed(1)).replace(".", ",")+" % par rapport au calcul : trois cartes de moins de "+RECH_PETITE_MM+
+    " mm ont été mesurées 3 à 5 % au-dessus (exemple : 2,33 GHz calculés, 2,45 mesurés). C'est un réglage d'expérience, sur peu de cartes : mesurez un prototype avant la série";
 }
 /* Le client n'a pas de place pour un réseau d'adaptation : l'antenne est jugée nue. */
 function rechSansReseau(spec){
@@ -349,9 +356,8 @@ function rechResume(r, spec, adapte){
     if(i>=0&&q.gain_dbi!=null)q.gain_realise_dbi=q.gain_dbi+10*Math.log10(Math.max(1e-9, 1-Math.pow(10, a.s11_db[i]/10)));      // derrière le réseau, comme le S11
   }
   if(r){
-    const jugee=a?{f:r.f, s11_db:a.s11_db}:r, rc=rechRecentre(r, spec), tol=rechTolerance(jugee, spec);
-    const petite=rechPetite(jugee, spec, RECH.carte);
-    if(petite!=null)q.petite_s11_db=petite;
+    const rc=rechRecentre(r, spec), tol=rechTolerance(a?{f:r.f, s11_db:a.s11_db}:r, spec);
+    if(r.correction_f)q.correction_f=r.correction_f;
     if(rc)q.recentre=rc;                 // de l'antenne NUE : c'est le cuivre qu'on retouche
     if(tol)q.tolerance=tol;              // de ce qui est jugé : derrière le réseau s'il y en a un
   }
@@ -1284,6 +1290,7 @@ async function rechCalcul(poser, phase, adapte, cand){
   const e=RECH.etat, complet=phase!=="rapide";
   const fiche={resume:null, note:RECH_NOTE_NULLE, conforme:false, ecarts:[], erreur:null};
   let controle="";
+  const k=rechPetiteK(RECH.carte);
   try{
    /* UN PORT EN COURT-CIRCUIT SE CORRIGE, IL NE SE NOTE PAS : la cause courante est un écart
       antenne-masse que la grille referme. Le même essai est REFAIT UNE FOIS, maille du
@@ -1303,6 +1310,7 @@ async function rechCalcul(poser, phase, adapte, cand){
       ANT.tache={id:e.tache, etat:"en cours", lignes:[]};           // rechargement : on reprend le suivi
     }else{
       await poser();
+      if(ANT.nf2ff.cible)ANT.nf2ff.cible=1/k;           // le rayonnement lu là où tombera le centre de bande, une fois corrigé
       controle=await rechControler();
       await oeLancer();
       e.tache=ANT.tache.id;
@@ -1317,6 +1325,7 @@ async function rechCalcul(poser, phase, adapte, cand){
       e.tache=null; return null;
     }  // la reprise refera ce calcul
     if(t.etat==="fini"&&ANT.resultat){
+      ANT.resultat=rechCorriger(ANT.resultat, k);
       const p=complet?"complet":"rapide";
       Object.assign(fiche, rechNote(ANT.resultat, RECH.spec, p, adapte),
                     {resume:rechResume(ANT.resultat, RECH.spec, adapte)});

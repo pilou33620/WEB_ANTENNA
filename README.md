@@ -2743,8 +2743,9 @@ PMC7249118 (souple coplanaire), PMC7085602 (ultra-large bande).
 
 **Une très petite carte (moins de 25 mm) sort 3 à 5 % sous la mesure** dans les deux solveurs, à 1 ou 2 % l'un de l'autre : l'écart vient de ce que
 l'article ne dit pas (cotes lues sur une photo, câble, connecteur), pas du calcul. À cette taille, le câble et le connecteur sont une
-partie de l'antenne. Rien n'est donc corrigé dans le calcul : sur une carte de moins de 25 mm de côté, le résultat de la recherche et le
-rapport disent ce que le S₁₁ deviendrait si la vraie antenne résonnait 5 % plus haut, et conseillent un prototype.
+partie de l'antenne. La recherche a donc **deux méthodes** : une carte de 25 mm et plus garde le calcul tel quel ; en dessous, les fréquences
+calculées sont relevées de 4 % (`rechPetiteK`, progressif de 25 à 21 mm), ce qui met les trois cartes mesurées à 1,3 % près. Le résultat et le
+rapport le disent, et conseillent un prototype. Une simulation lancée à la main, hors de la recherche, n'est pas corrigée.
 
 **L'ultra-large bande** (`uwb-29mm`, 2 à 12 GHz) : les deux solveurs suivent la même impédance, à 0,2 nH près et le S₁₁ à 5 dB près au plus profond. La
 mesure, elle, reste sous −10 dB de 3,05 à 11,5 GHz là où les deux calculs remontent à −7 ou −8 dB vers 5 et 8,5 GHz. Le
