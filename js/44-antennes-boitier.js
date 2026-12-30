@@ -50,7 +50,7 @@ const RECHB_PLAT=0.5;        // mm : au-delà, la face intérieure n'est plus di
 /* LE DÉVELOPPÉ qui résonne à la fréquence visée, film nu au-dessus de la carte : un quart d'onde dans l'air, plus ce que des
    brins repliés s'annulent entre voisins (0,62 de leur longueur). Treize simulations à 6 % près (868 MHz à 5,5 GHz, 1 à 3 brins,
    3 à 10 mm de haut, 30/12/2026) ; à 0,95 quart d'onde, replié ou non, le creux tombait jusqu'à 38 % trop haut.
-   shortcut: LDS raccourci de 7 % pour le plastique qui le porte, non simulé ; à recaler sur un vrai boîtier. */
+   shortcut: LDS raccourci de 7 % pour le plastique qui le porte, vérifié sur un seul boîtier simulé ; à recaler sur un vrai. */
 const RECHB_K={fpc:1.01, lds:0.94};
 function rechbDeveloppe(techno, l4, H, n, w, p){
   const pl=rechbPlis(p, n, w), g=0.62*(n-1)/n;

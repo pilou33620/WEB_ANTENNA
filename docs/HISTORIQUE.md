@@ -586,7 +586,18 @@ ci-dessous. L'essai rapide n'y sert pas de référence : il lit 3 à 12 % trop b
 Contrôles : −4 à +4 % (replié), −8 à +2 % (un brin, selon que le contact est au coin ou non). Replié, il ne présente que 17 à 28 Ω : un réseau l'adapte.
 
 **Le monopôle** sur toute la largeur de la carte : +0,3 % à 2,45 GHz, +4,6 % à 868 MHz, −5,6 % sur 0,8 mm (−0,2 % raccourci de 6 %). À 5,5 GHz deux
-résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout, une forme courte (× 0,65) est ajoutée.
+résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout. La deuxième proposition devient plus courte (× 0,65) : −12,9 dB au pire dans la bande sur 40 × 45 mm (−6 en
+longueur classique), mais −5,6 dB sur 60 × 60 mm et −6,2 dB sur FR-4 0,8 mm.
+
+**Cinq recherches complètes en mode client**, carte de 70 × 70 mm, toutes conformes sur la carte réelle :
+
+| recherche | retenue | S₁₁ au pire | efficacité | durée |
+|---|---|---|---|---|
+| WiFi 5 GHz, imprimée | MIFA | −11,0 dB | −0,3 dB | 14 min |
+| LoRa 868 MHz, imprimée | MIFA | −19,8 dB | −0,8 dB | 10 min |
+| 2,4 GHz, film souple | FPC | −14,3 dB | −0,1 dB | 10 min |
+| 2,4 GHz, fil | hélice | −13,0 dB | 0,0 dB | 8 min |
+| 2,4 GHz, LDS sous boîtier | LDS | −15,2 dB | −0,2 dB | 9 min |
 
 **Le réseau d'adaptation** ne propose plus que des valeurs E24 (0,2 à 100 pF, 0,6 à 120 nH) : tous les réseaux à un ou deux composants sont essayés. Sur 39
 antennes simulées, 26 tiennent −10 dB, autant qu'avec les valeurs idéales. Il n'est proposé que s'il rend conforme ou rapporte 1 dB.

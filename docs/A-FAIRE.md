@@ -14,7 +14,8 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
 - [ ] **Recette de la recherche automatique sur un vrai openEMS** (15/12/2026) : tout le lot
   (`js/40` à `js/45`) n'a tourné qu'avec le faux solveur. À mesurer sur une vraie recherche : la
   durée contre le temps maxi, le réaccord (f₀ à λ/12 contre maillage complet), et la longueur de
-  départ du LDS, qui suit celle du film souple moins 7 % sans avoir été simulée (fente et film souple : réglés le 30/12/2026).
+  départ du LDS, qui suit celle du film souple moins 7 % et n'a été simulée que dans un seul boîtier
+  (2,4 GHz, plastique de 2 mm : −15,2 dB au pire, 30/12/2026 ; fente et film souple : réglés le même jour).
 
 - [ ] **Relancer la fabrique sur la maille du 25/12/2026** (`fabrique.cmd`) : le journal d'avant a été vidé,
   aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
