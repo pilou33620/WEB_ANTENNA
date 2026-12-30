@@ -587,7 +587,9 @@ Contrôles : −4 à +4 % (replié), −8 à +2 % (un brin, selon que le contact
 
 **Le monopôle** sur toute la largeur de la carte : +0,3 % à 2,45 GHz, +4,6 % à 868 MHz, −5,6 % sur 0,8 mm (−0,2 % raccourci de 6 %). À 5,5 GHz deux
 résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout. La deuxième proposition devient plus courte (× 0,65) : −12,9 dB au pire dans la bande sur 40 × 45 mm (−6 en
-longueur classique), mais −5,6 dB sur 60 × 60 mm et −6,2 dB sur FR-4 0,8 mm.
+longueur classique), mais −5,6 dB sur 60 × 60 mm et −6,2 dB sur FR-4 0,8 mm. La recherche complète, limitée au monopôle (5,15 à 5,85 GHz),
+rend les deux conformes sur la carte réelle : −29,3 dB au pire sur 60 × 60 mm, avec 1,3 pF en série et 1,5 nH en parallèle (−8,7 dB sans eux), et
+−11,4 dB sans aucun composant sur 40 × 45 mm en 0,8 mm.
 
 **Contrôle d'ensemble** (`verif_gabarits.py --candidats`, seize premières antennes, formules définitives) : onze à moins de 3 %, quatre de 4 à 7 %,
 une hors tolérance.

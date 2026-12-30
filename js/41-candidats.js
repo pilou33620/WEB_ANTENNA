@@ -818,7 +818,7 @@ function rechJeux(motif, carte, spec, c){
     const Lg=+Math.max(3*c.h, 3).toFixed(2);
     /* Simulé le 30/12/2026 sur toute la largeur de la carte : 6 % trop bas à 2,45 GHz sur 0,8 mm, juste sur 1,6 mm. À 5,5 GHz deux résonances
        encadrent la bande et la carte les déplace : sur 40 × 45 mm, −6 dB au pire en longueur classique, −8 à × 0,85, −13 à × 0,65 ;
-       sur 60 × 60 mm, −6 seulement à × 0,65 : la recherche finit le réglage. */
+       sur 60 × 60 mm, −6 seulement à × 0,65 : la recherche finit le réglage, avec deux composants. */
     const mince=1-0.08*Math.max(0, 1.6-(c.hAnt||c.h)), court=f>4e9?0.65:0.85;
     [[1, 1, "centre"], [court, 1, "centre"], [1, 0.5, "centre"], [0.85, 0.5, "debut"], [0.72, 1, "fin"]].forEach(function(v){
       const Lm=+(d.Lm*v[0]*mince).toFixed(3), wr=+Math.max(d.wr*v[1], 0.3).toFixed(3);
