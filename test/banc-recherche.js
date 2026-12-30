@@ -133,8 +133,8 @@ let enControle=false;
 global.oePreparer=async()=>({estimation:(enControle||nPrepare++,0)||{duree_s:ANT.arret.energie===-40?DUREE.complet:DUREE.rapide}});
 let nResRendus=0;
 global.antResultatsRendre=()=>{ nResRendus++; };
+global.rechEsc=String;               // 40-cahier.js, absent de ce banc
 
-charger("39-campagne.js");          // campEsc
 charger("42-recherche.js");
 { const ctl=rechControler; global.rechControler=async()=>{ enControle=true; try{ return await ctl(); }finally{ enControle=false; } }; }
 

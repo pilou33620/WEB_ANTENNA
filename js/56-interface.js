@@ -21,7 +21,7 @@ const UI_WS_CLE="openems-antenne.espace-travail.simple.v1";
 const UI_MENUS={
   Fichier:["bOuvrir","bJson","bPng","bScript","bEnvCao","bEnv3d"],
   Exemples:["bExemple","bExempleIfa","bExempleReseau","bExemplePorts"],
-  Outils:["bConcevoir","bRecherche","bCampagne","bRapport","bAssistant","bModeClient","bInterface"]
+  Outils:["bConcevoir","bRecherche","bRapport","bAssistant","bModeClient","bInterface"]
 };
 const UI_AFFICHAGE=["bFit","bFlip","bRefs","bTrous","bPlans"];
 const UI_BARRE=["simProgression","bArreter","bLancer"];

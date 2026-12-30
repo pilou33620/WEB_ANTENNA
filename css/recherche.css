@@ -1,4 +1,4 @@
-/* La recherche d'antenne (js/40-cahier.js … 43) : un panneau flottant, comme #campagne. */
+/* La recherche d'antenne (js/40-cahier.js … 43) : un panneau flottant. */
 #recherche{position:fixed;right:16px;top:64px;z-index:50;width:min(480px,calc(100vw - 32px));
   max-height:calc(100vh - 96px);overflow:auto;padding:12px 14px;background:var(--panel);
   border:1px solid var(--border2);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.45)}

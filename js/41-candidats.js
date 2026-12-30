@@ -1170,7 +1170,7 @@ function rechVariantes(carte, spec, motif, n, h){
 }
 
 /* ==========================================================================
-   Poser un candidat : les gestes de campPoser, sur la carte du client
+   Poser un candidat : les gestes du bouton « Exemple », sur la carte du client
    ========================================================================== */
 /* Tout sauf l'antenne et le port : la conception, l'empilage, la carte, la
    bande, la masse et ses découpes (la zone entière quand `trous` n'est pas

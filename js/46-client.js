@@ -382,7 +382,7 @@ function cliChoix(){
     '<button data-m="client"><b>🎯 Trouver une antenne pour un produit</b><span>Mode client — huit étapes guidées : '+
       "la carte, l'empilage, le boîtier, la zone d'antenne, la bande, les exigences, le lancement, le résultat.</span></button>"+
     '<button data-m="expert"><b>🛠 Concevoir et simuler une antenne</b><span>Mode expert — tous les outils : '+
-      "dessin, réglages du solveur, maillage, campagnes.</span></button>"+
+      "dessin, réglages du solveur, maillage.</span></button>"+
     "<small>Le mode se change à tout moment, sans rien perdre.</small></div>";
   d.onclick=function(ev){
     const b=ev.target.closest("[data-m]");

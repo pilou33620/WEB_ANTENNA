@@ -3358,50 +3358,7 @@ console.log("10. Le canal de pilotage");
     }
   })();
   }catch(e){ Object.assign(global, vrais); throw e; }
-})().then(()=>{
-
-console.log("");
-console.log("Campagne de mesures");
-/* LA CAMPAGNE DE MESURES (js/39-campagne.js) : chaque etape des plans
-   d'HISTORIQUE.md se pose par les gestes de l'exemple, et balaie la cote que
-   son plan nomme. Le deroule lui-meme (lancer, suivre, reprendre) demande le
-   serveur : il s'eprouve dans un navigateur, pas ici. */
-charger("39-campagne.js");
-{
-  // la page n'est pas la : on ne la redessine pas
-  global.antMaj=global.conPanneauRendre=global.conBoutonEtat=global.conBarreRendre=function(){};
-  global.conEntrer=function(){ CON.actif=true; };
-  const poses=[];
-  for(const pl of CAMP_PLANS)for(const e of pl.etapes){
-    let err="";
-    try{ campPoser(e); }catch(x){ err=x.message; }
-    poses.push({pl:pl.id, e, err, motif:CON.gabarit, p:Object.assign({},CON.gabaritP),
-                n:e.bal?antBalayageSpec().points.length:1,
-                s:e.bal?[balSource().id,(balSource2()||{}).id]:[],
-                ep:CON.pile.filter(c=>c.er!=null).map(c=>c.ep), msl:ANT.ports[0].msl,
-                f:CON.fcible, bal:Object.assign({},ANT.balayage)});
-  }
-  verifie("campagne : chaque etape se pose, sur son motif",
-          poses.every(q=>!q.err&&q.motif===q.e.motif), poses.filter(q=>q.err).map(q=>q.pl+" : "+q.err).join(" ; "));
-  verifie("campagne : le recalage du patch croise L et y0 sur cinq cas, 15 points chacun",
-          poses.length===5&&poses.every(q=>q.n===15&&q.s.join()==="m.L,m.y0"&&q.msl===false),
-          poses.map(q=>q.e.nom+" "+q.n+" "+q.s).join(" | "));
-  verifie("campagne : L de 0 a +2 %, y0 a +/-20 % de la loi",
-          poses.every(q=>Math.abs(q.bal.min-q.p.L)<1e-4&&Math.abs(q.bal.max/q.p.L-1.02)<1e-4&&
-                         Math.abs(q.bal.min2/q.p.y0-0.8)<1e-4&&Math.abs(q.bal.max2/q.p.y0-1.2)<1e-4));
-  verifie("campagne : les quatre strates a 2,45 GHz, et le FR-4 a 5,8 GHz",
-          poses.map(q=>q.e.modele+"@"+q.f/1e9).join()==="fr4-2c-16@2.45,fr4-2c-16-hf@2.45,ro4003-2c-1524@2.45,ro4350-2c-0762@2.45,fr4-2c-16@5.8");
-  let refus="";
-  try{ campPoser({motif:"dipole", bal:{source:"m.kd", min:1, max:2, pas:1}}); }catch(x){ refus=x.message; }
-  verifie("campagne : une cote que le motif n'a pas est refusee, pas remplacee par une autre",
-          /non balayable/.test(refus), refus);
-  const r=campReleve({balayage:true, nom:"kd", unite:"%", croise:false,
-                      points:[{etiquette:"100", valeur:100, resultat:{f0:2.4e9, s11_min_db:-12, freqs:[1], z0_re:40}}]});
-  verifie("campagne : le releve garde les colonnes des croisement-*.json, pas les courbes",
-          r.points[0].f0===2.4e9&&r.points[0].z0_re===40&&!("freqs" in r.points[0])&&r.balayage.nom==="kd");
-}
-
-}).then(async()=>{
+})().then(async()=>{
 
 console.log("");
 console.log("Unites, suivi d'un calcul, enregistrer sous");

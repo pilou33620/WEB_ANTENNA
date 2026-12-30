@@ -243,7 +243,7 @@
     /* Jamais par Claude, même d'un geste (ROUTES_INTERDITES du MCP) : envoyer sur GitHub, lancer ou arrêter openEMS,
        régler ses fils. Le banc vérifie que ces cibles existent. */
     const GESTES_INTERDITS = "#bSaveGit, [data-prj=github], [data-id=sauverGit], #bLancer, #bLancer2, #bBalLancer, " +
-                             "#bTsLancer, #bCampagne, [data-con-motif-simuler], #bBanc, #antFils, #bFilsBest, #bArreter, " +
+                             "#bTsLancer, [data-con-motif-simuler], #bBanc, #antFils, #bFilsBest, #bArreter, " +
                              "#bArret, #bArret2";
     // Dans la visionneuse, Enregistrer envoie aussi sur GitHub (ailleurs, #bJson est un simple téléchargement)
     const reserve = e => !!e.closest(GESTES_INTERDITS) || (P.page === "visionneuse-ipc" && !!e.closest("#bJson"));

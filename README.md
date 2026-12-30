@@ -167,7 +167,6 @@ sont hors du dépôt (voir « Où vivent les données ») : une mise à jour n'y
 │   ├── 37-port-auto.js     un clic sur l'antenne, et le port se pose là où il est juste
 │   ├── 55-port-points.js   le port en deux points (carte, coupe, 3D), le via isolé, le port coplanaire en un clic
 │   ├── 38-tuto.js          le mode tuto
-│   ├── 39-campagne.js      la campagne de mesures (provisoire)
 │   ├── 40-cahier.js        la recherche d'antenne : le cahier des charges et la zone d'antenne (2D, étirée en 3D)
 │   ├── 41-candidats.js     la carte équivalente du produit, et les motifs qui tiennent dans la zone
 │   ├── 42-recherche.js     l'enchaînement : essais rapides, réaccord, simulations complètes, le meilleur
@@ -182,7 +181,7 @@ sont hors du dépôt (voir « Où vivent les données ») : une mise à jour n'y
 │   ├── 46-client.js        le mode client : la recherche en huit étapes, outils experts cachés (`?mode=client`)
 │   ├── 47-smith.js         l'abaque de Smith et le réseau d'adaptation (L, Pi, T ; valeurs E24 ; curseurs en direct)
 │   ├── 48-radar.js         le repérage des points d'alimentation : connecteurs RF, points de test, passifs en bout de ligne
-│   ├── 49-progression.js   la progression à deux niveaux : l'ensemble (recherche, balayage, tableau S, campagne) et la simulation en cours
+│   ├── 49-progression.js   la progression à deux niveaux : l'ensemble (recherche, balayage, tableau S) et la simulation en cours
 │   ├── 56-interface.js     l'interface simple du mode expert : les mêmes commandes, rangées autrement (menus, sections, résumé)
 │   ├── travailleur-occt.js le lecteur STEP/IGES/BREP, dans un fil à part
 │   ├── 90-workspace.js     les panneaux détachables
@@ -1366,7 +1365,7 @@ Pendant un calcul, l'en-tête, le pied de page et l'assistant montrent **deux ni
 expert comme en mode client :
 
 - **Ensemble** — quand le travail enchaîne plusieurs simulations (recherche automatique, balayage,
-  tableau S, campagne) : l'étape en cours (« essai rapide 3 / 12 »), la part faite et le temps
+  tableau S) : l'étape en cours (« essai rapide 3 / 12 »), la part faite et le temps
   restant de toute la file. Ce temps est *mesuré* : le temps déjà passé, rapporté à la part faite.
   Avant d'avoir assez avancé pour mesurer, c'est le devis de la recherche, ou la durée de la
   simulation en cours multipliée par ce qui reste.
@@ -1499,20 +1498,6 @@ une — deux en parallèle ne vont pas deux fois plus vite sur un poste dont la
 barrière est la bande passante mémoire, et la séquence laisse le premier
 résultat arriver tôt : on voit le sens de la variation avant la fin, et on peut
 arrêter dès qu'il est clair. Un point qui échoue n'efface pas les autres.
-
-### La campagne de mesures — provisoire
-
-Le bouton **📋 Campagne** (`js/39-campagne.js`) enchaîne des balayages sans personne
-devant l'écran : il pose chaque motif comme le bouton « Exemple », règle son balayage,
-lance, suit, passe au suivant. **Chiffrer** donne la durée de chaque étape avant de rien
-lancer ; **Lancer** part ; **Arrêter** coupe le calcul en cours (**Reprendre** le refait).
-Une étape qui échoue est notée et la campagne continue ; recharger la page reprend le
-suivi du calcul en cours.
-
-Elle a servi aux six « Plans de mesure » d'[HISTORIQUE.md](docs/HISTORIQUE.md) le 22/10/2026,
-et ne porte plus que le **recalage du patch** sur le maillage fin du ruban : L × `y₀` sur
-quatre stratifiés à 2,45 GHz et le FR-4 à 5,8 GHz, fait sans elle le 26/12/2026.
-L'outil sera retiré ([A-FAIRE.md](docs/A-FAIRE.md)).
 
 ## Le mode conception — quand l'antenne n'existe pas encore
 
@@ -1837,7 +1822,7 @@ y revient. Le bouton « 👤 Mode client » de la barre et le bouton « Mode exp
 passent de l'un à l'autre **sans rien perdre** : c'est la même page et le même état, le client
 saisit son besoin et l'expert reprend.
 
-Le mode client cache les outils experts (dessin, exemples, campagne, réglages du solveur,
+Le mode client cache les outils experts (dessin, exemples, réglages du solveur,
 maillage) et mène la recherche en huit étapes, dans une colonne à gauche :
 
 | Étape | Ce qu'on y fait |
@@ -1898,7 +1883,7 @@ des charges.
    Sur la carte réelle, le cuivre existant de la couche du dessus cède la place à la ligne et au
    pied, à 0,3 mm près, et le rapport le dit. Ne vaut que pour les antennes imprimées et en fil.
    **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :
-   simulation, balayage, tableau S, campagne) : avant le calcul, la maille du diélectrique est
+   simulation, balayage, tableau S) : avant le calcul, la maille du diélectrique est
    divisée par deux — deux fois au plus — tant que le maillage soude l'antenne à la masse, et les
    avis graves du modèle sont gardés ; c'est dit dans le suivi, les résultats et le rapport. Dans
    la recherche, un essai dont le port voit quand même un court-circuit est refait une fois, maille

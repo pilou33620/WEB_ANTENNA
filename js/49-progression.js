@@ -5,7 +5,7 @@
 
    CE QUI MANQUAIT. Une simulation seule avait sa barre et son temps restant.
    Mais une recherche automatique en enchaîne des dizaines, un balayage ou un
-   tableau S plusieurs, une campagne toute une nuit — et là on ne lisait que
+   tableau S plusieurs — et là on ne lisait que
    « 3 / 12 », sans barre d'ensemble ni heure de fin. Et tant que le solveur
    n'a pas rendu assez de lignes pour estimer sa fin, la barre restait à 0 %
    sans dire pourquoi : on la croyait bloquée.
@@ -22,7 +22,7 @@
 const PROG={cle:"", t0:0, f0:0, signe:"", vu:0};
 const PROG_SILENCE_S=90;          // au-delà, on dit depuis quand le solveur se tait
 
-/* LA FILE : {nom, k, n, poids, libelle, secondes, imbrique} quand le travail
+/* LA FILE : {nom, k, n, poids, libelle, secondes} quand le travail
    en cours enchaîne plusieurs simulations, null sinon. `poids` pèse chaque
    étape (en secondes quand un devis les a chiffrées : `secondes`). */
 function progFile(){
@@ -35,21 +35,16 @@ function progFile(){
     const reelle=ph==="reelle"||p.reelle_s>0;
     const poids=new Array(nR).fill(wR).concat(new Array(nF).fill(wF), reelle?[wF]:[]);
     const k=ph==="rapide"?Math.min(e.k, nR):ph==="accord"?nR:ph==="complet"?nR+Math.min(e.k, nF):ph==="reelle"?nR+nF:poids.length;
-    return {nom:"Recherche automatique", k:k, n:poids.length, poids:poids, secondes:chiffre, imbrique:false,
+    return {nom:"Recherche automatique", k:k, n:poids.length, poids:poids, secondes:chiffre,
       libelle:ph==="rapide"?"essai rapide "+Math.min(e.k+1, nR)+" / "+nR:ph==="accord"?"choix des finalistes":
               ph==="complet"?"simulation complète "+Math.min(e.k+1, nF)+" / "+nF:
               ph==="reelle"?"vérification sur la carte réelle":"terminée"};
-  }
-  if(typeof CAMP!=="undefined"&&CAMP.enCours&&CAMP.etat){
-    const et=campEtapes(), k=Math.min(CAMP.etat.k, et.length), c=et[k];
-    return {nom:"Campagne", k:k, n:et.length, poids:new Array(et.length).fill(1), secondes:false, imbrique:true,
-      libelle:c?(c.e.nom||c.plan.titre):"terminée"};
   }
   const b=t&&t.balayage;
   if(b&&b.total>1&&(t.etat==="calcule"||t.etat==="prepare")){
     const pt=b.points&&b.points[b.courant-1];
     return {nom:b.nom||"Balayage", k:Math.max(0, b.courant-1), n:b.total, poids:new Array(b.total).fill(1),
-      secondes:false, imbrique:false, libelle:pt?pt.etiquette+" "+(b.unite||""):""};
+      secondes:false, libelle:pt?pt.etiquette+" "+(b.unite||""):""};
   }
   return null;
 }
@@ -94,8 +89,7 @@ function progEtat(maintenant){
   }
   const f=progFile();
   if(!f){ PROG.cle=""; return {un:un, tout:null, activite:encours?progActivite(t, maintenant):""}; }
-  let fc=encours?pc/100:0;
-  if(encours&&f.imbrique&&t.balayage&&t.balayage.total>0)fc=(Math.max(0, t.balayage.courant-1)+pc/100)/t.balayage.total;
+  const fc=encours?pc/100:0;
   const somme=v=>v.reduce((x, y)=>x+y, 0);
   const total=somme(f.poids)||1;
   const frac=Math.min(1, (somme(f.poids.slice(0, f.k))+(f.k<f.n?f.poids[f.k]*fc:0))/total);
@@ -105,7 +99,7 @@ function progEtat(maintenant){
   let reste=null;
   if(df>=0.02&&dt>=30)reste=dt*(1-frac)/df;                 // mesuré
   else if(f.secondes)reste=total*(1-frac);                  // le devis
-  else if(un.reste_s!=null&&!f.imbrique)reste=un.reste_s+(f.n-f.k-1)*((t.duree||0)+un.reste_s);
+  else if(un.reste_s!=null)reste=un.reste_s+(f.n-f.k-1)*((t.duree||0)+un.reste_s);
   if(reste!=null&&un.reste_s!=null)reste=Math.max(reste, un.reste_s);
   return {un:un, activite:encours?progActivite(t, maintenant):"",
     tout:{nom:f.nom, libelle:f.libelle, k:f.k, n:f.n, pct:100*frac, reste_s:frac<1?reste:null}};

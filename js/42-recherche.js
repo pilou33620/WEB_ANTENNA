@@ -5,7 +5,7 @@
    la zone viennent de 40-cahier.js (RECH), les candidats et leur pose de
    41-candidats.js, le rapport de 43-rapport-recherche.js.
 
-   LE DÉROULÉ, jumeau de la campagne (39-campagne.js) :
+   LE DÉROULÉ :
      1. « rapide »  : chaque candidat est posé, simulé en réglages rapides
                       (rechReglages), noté sur son S11 seul (rechNote) ;
      2. « accord »  : les `spec.finalistes` mieux notés sont réaccordés une fois
@@ -772,7 +772,6 @@ async function rechChiffrer(){
                                   "technologie, corrigée de la part que ces calculs consomment d'ordinaire.").join("\n")};
 }
 
-/* campDuree arrondit à la minute : un essai rapide dure moins. */
 function rechDuree(s){
   if(!(s>0))return "?";
   if(s<90)return Math.round(s)+" s";
@@ -1561,7 +1560,7 @@ function rechAvance(tout){
 function rechSuiviRendre(){
   const box=document.getElementById("rechSuivi");
   if(!box)return;
-  const e=RECH.etat, esc=campEsc, nb=(v, d)=>v==null?"–":v.toFixed(d).replace(".", ",");
+  const e=RECH.etat, esc=rechEsc, nb=(v, d)=>v==null?"–":v.toFixed(d).replace(".", ",");
   let h="";
   if(e){
     const phase=e.phase==="arrete"?e.reprise:e.phase, reelle=phase==="reelle";

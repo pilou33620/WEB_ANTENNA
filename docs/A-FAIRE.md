@@ -43,9 +43,6 @@ patch, pas de seconde campagne pour le MIFA ni pour les facteurs.
   « ANTENNE … » reconnus à l'import, posés sur le port, contact vérifié par le modèle.
 - [x] **Recaler l'encastrement du patch sur le maillage fin** (26/12/2026) : longueur et résistance de bord
   (`patchRbord`), quatre stratifiés, 433 MHz à 5,8 GHz : −14 dB à 433 MHz, −18 dB ou mieux ailleurs.
-- [ ] **Retirer la campagne de mesures** une fois ce recalage rendu : le bouton
-  « 📋 Campagne » (`index.html`), `js/39-campagne.js`, son style (`css/antenne.css`), sa
-  section du banc (`test/banc-interface.js`, « Campagne de mesures ») et du README.
 - [x] **MIFA, longueur de départ** (30/12/2026) : `conMifaElec`, calée sur 42 simulations, à 2,4 % près de 433 MHz à
   3,5 GHz ; un MIFA étalé résonnait 7 à 18 % trop haut. Vérifiée sur Rogers, FR-4 0,8 mm et polyimide (3,5 % au pire).
   L'adaptation vient du court-circuit couché, étendu aux pistes larges. Reste : une antenne dans un coin de carte part 6 à
