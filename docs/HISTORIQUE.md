@@ -595,6 +595,15 @@ Pas réglé : à 5,5 GHz, le bras **haut** (deuxième proposition) sort encore �
 En 20 × 20 mm, rien d'essayé ne tient −10 dB : piste repliée −4,5 dB, fente −6 dB, réseau à deux composants négligeable, antenne au plus grand −9,5 dB.
 Cinq millimètres de carte de plus en profondeur suffisent.
 
+**Recherches complètes refaites** avec ces départs, mode client, 2400–2483,5 MHz, jugées sur la carte réelle :
+
+| recherche | S₁₁ au pire | efficacité | |
+|---|---|---|---|
+| MIFA, carte d'exemple | −13,7 dB, sans retouche | −0,4 dB | conforme, 15 min ; le deuxième finaliste aussi (−10,2 dB) |
+| MIFA, 20 × 20 mm | −8,5 dB (−7,3 dB avant) | −1,4 dB | non conforme, 17 min |
+| MIFA, 20 × 25 mm | −10,8 dB | −0,9 dB | conforme, 6 min |
+| fente, carte d'exemple, zone de 30 × 22 mm | −19,3 dB au premier essai, −26,0 dB sur la carte réelle | −0,2 dB | conforme, 4 min |
+
 **La carte Cypress de 20 × 9,5 mm** (creux mesuré à 2450 MHz), onze variantes :
 
 | variante | creux simulé | écart |

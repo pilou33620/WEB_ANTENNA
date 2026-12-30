@@ -875,7 +875,8 @@ function rechJeux(motif, carte, spec, c){
        0,5 (celle de la note AN91445), 0,3 et 0,2 mm, marquées `fin` : rechCandidats ne les prend
        que si les larges ne tiennent pas (une piste fine double la maille). */
     const lambda4=CON_C0/(4*f);
-    /* TRÈS PETITE CARTE : une piste et une hauteur × 1,4 d'abord. Simulé en 20 × 20 mm à 2,45 GHz (30/12/2026) : −8,9 dB dans la bande contre −7,5. */
+    /* PETITE CARTE : une piste et une hauteur × 1,4 d'abord. Simulé à 2,45 GHz (30/12/2026), pire S11 bande centrée : −11,9 dB contre −9,2
+       en 20 × 25 mm, −8,4 contre −8,0 en 20 × 20. */
     const petite=Math.max(carte.L, carte.W)<=30, w0=lp(d.wb);
     (petite?[1.4*d.wb]:[]).concat(d.wb, RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz){
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */

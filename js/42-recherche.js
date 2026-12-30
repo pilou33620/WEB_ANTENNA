@@ -264,7 +264,7 @@ function rechCorriger(r, k){
 }
 function rechPetiteDit(q){
   return "Fréquences relevées de "+String(+(100*(q.correction_f-1)).toFixed(1)).replace(".", ",")+" % par rapport au calcul : trois cartes de moins de "+RECH_PETITE_MM+
-    " mm ont été mesurées 3 à 5 % au-dessus (exemple : 2,33 GHz calculés, 2,45 mesurés). C'est un réglage d'expérience, sur peu de cartes : mesurez un prototype avant la série. Si la bande manque de peu, allongez la carte de 5 mm dans la profondeur (simulé à 2,4 GHz, même antenne : −9 dB en 20 × 20 mm, −11 dB en 20 × 25)";
+    " mm ont été mesurées 3 à 5 % au-dessus (exemple : 2,33 GHz calculés, 2,45 mesurés). C'est un réglage d'expérience, sur peu de cartes : mesurez un prototype avant la série. Si la bande manque de peu, allongez la carte de 5 mm dans la profondeur (simulé à 2,4 GHz, même zone : −8,5 dB en 20 × 20 mm, −10,8 dB en 20 × 25)";
 }
 /* Le client n'a pas de place pour un réseau d'adaptation : l'antenne est jugée nue. */
 function rechSansReseau(spec){
