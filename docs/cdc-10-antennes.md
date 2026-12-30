@@ -1,4 +1,4 @@
-# Cahier des charges — 10 cartes pour antennes PCB (révision B)
+# Cahier des charges — 10 cartes antennes (révision C)
 
 Ce document s'adresse à la personne ou à l'IA qui réalise le projet dans **WEB_CAO**. Il se suffit
 à lui-même. Les cartes seront ensuite testées dans **WEB_ANTENNA, mode client**, dans une autre
@@ -6,16 +6,23 @@ conversation : c'est là que les antennes seront trouvées et dessinées.
 
 ## 1. Le besoin
 
-Je veux 10 petites cartes, chacune prête à recevoir **une antenne PCB** (gravée dans le cuivre).
-Chaque carte a sa fonction et sa bande de fréquence.
+Je veux 10 petites cartes, chacune prête à recevoir **une antenne**. Chaque carte a sa fonction, sa
+bande de fréquence et son type d'antenne.
 
-**À faire dans WEB_CAO** : le contour, une zone d'antenne **réservée et vide**, une ligne 50 Ω et un
-connecteur U.FL.
+**À faire dans WEB_CAO** : le contour, une zone d'antenne **réservée** (sans antenne ni composant), une
+ligne 50 Ω et un connecteur U.FL.
 
 **À ne pas faire** : dessiner, calculer ou simuler une antenne.
 
-**Antennes PCB uniquement.** Sont exclus : fil, ressort, tôle, puce céramique, film souple, antenne
-de boîtier et antenne externe.
+**Trois familles d'antennes sont admises**, soit 7 types répartis sur les 10 cartes :
+
+| Famille | Types | Cartes |
+|---|---|---|
+| Imprimée sur la carte | MIFA, IFA, monopôle | C02, C05, C07, C10 |
+| Fil ou métal, soudé sur la carte | hélice, brin coudé, tôle pliée (PIFA) | C01, C03, C04, C08 |
+| Fente dans la masse | fente | C06, C09 |
+
+Sont exclus : puce céramique, film souple, antenne de boîtier et antenne externe.
 
 ## 2. Le principe, identique sur les 10 cartes
 
@@ -24,9 +31,9 @@ de boîtier et antenne externe.
 +--------------------------+
 |                          |
 |       ZONE ANTENNE       |  profondeur P : collée aux bords
-|         (vide)           |  haut, gauche et droit
+|    (réservée, voir § 4)  |  haut, gauche et droit
 |                          |
-+-----------+--+-----------+  <- limite de zone, début de la masse
++-----------+--+-----------+  <- limite de la zone
 |           |  |           |
 |   masse   |50|   masse   |
 |           |  |           |
@@ -38,36 +45,47 @@ de boîtier et antenne externe.
 2. **Zone d'antenne** : de X = 0 à X = L, et de Y = H − P à Y = H. Elle touche le bord haut.
 3. **Ligne 50 Ω** : verticale, centrée sur X = L / 2. Elle part du U.FL en bas et son cuivre s'arrête
    **exactement à la limite de la zone**, sans y entrer.
-4. **Masse** : tout le reste de la carte, sous la zone.
+4. **Masse** : tout le reste de la carte. Sur 6 cartes, elle continue aussi dans la zone (§ 4).
 
 ## 3. Les 10 cartes
 
-| N° | Fonction | Bande à tenir (MHz) | Antenne visée | Carte L × H (mm) | Zone L × P (mm) |
-|---|---|---|---|---|---|
-| C01 | Capteur LoRa / Sigfox, Europe | 863 – 870 | MIFA | 60 × 40 | 60 × 14 |
-| C02 | Capteur LoRa, Amériques | 902 – 928 | MIFA | 60 × 40 | 60 × 13 |
-| C03 | Réception GPS, Galileo, GLONASS | 1559 – 1610 | IFA | 55 × 35 | 55 × 12 |
-| C04 | Téléphone sans fil, interphone DECT | 1880 – 1900 | IFA | 45 × 35 | 45 × 11 |
-| C05 | Objet connecté Bluetooth LE | 2400 – 2483,5 | MIFA | 30 × 30 | 30 × 10 |
-| C06 | Modem LTE bande 7 | 2500 – 2690 | Fente | 40 × 30 | 40 × 12 |
-| C07 | Modem 5G bande n78 | 3300 – 3800 | Monopôle | 35 × 35 | 35 × 17 |
-| C08 | Modem 5G bande n79 | 4400 – 5000 | Monopôle | 30 × 30 | 30 × 14 |
-| C09 | WiFi 5 GHz | 5150 – 5850 | Fente | 30 × 25 | 30 × 11 |
-| C10 | Liaison vidéo 5,8 GHz | 5725 – 5875 | IFA | 25 × 25 | 25 × 9 |
+| N° | Fonction | Bande à tenir (MHz) | Antenne visée | Carte L × H (mm) | Zone L × P (mm) | Hauteur libre (mm) |
+|---|---|---|---|---|---|---|
+| C01 | Capteur LoRa / Sigfox, Europe | 863 – 870 | Hélice (fil) | 60 × 40 | 60 × 16 | 15 |
+| C02 | Capteur LoRa, Amériques | 902 – 928 | MIFA | 60 × 40 | 60 × 13 | 0 |
+| C03 | Réception GPS, Galileo, GLONASS | 1559 – 1610 | Brin coudé (fil) | 55 × 35 | 55 × 16 | 10 |
+| C04 | Capteur DECT fixé sur du métal | 1880 – 1900 | Tôle pliée (PIFA) | 45 × 35 | 45 × 16 | 8 |
+| C05 | Objet connecté Bluetooth LE | 2400 – 2483,5 | MIFA | 30 × 30 | 30 × 10 | 0 |
+| C06 | Modem LTE bande 7 | 2500 – 2690 | Fente | 40 × 30 | 40 × 12 | 0 |
+| C07 | Modem 5G bande n78 | 3300 – 3800 | Monopôle | 35 × 35 | 35 × 17 | 0 |
+| C08 | Modem 5G bande n79 | 4400 – 5000 | Brin coudé (fil) | 30 × 30 | 30 × 14 | 8 |
+| C09 | WiFi 5 GHz | 5150 – 5850 | Fente | 30 × 25 | 30 × 11 | 0 |
+| C10 | Liaison vidéo 5,8 GHz | 5725 – 5875 | IFA | 25 × 25 | 25 × 9 | 0 |
 
-- **IFA** : F inversé. **MIFA** : F inversé à méandres, plus compact. **Fente** : ouverture dans la masse.
+**Les types, en clair**
+- **IFA** : F inversé gravé. **MIFA** : F inversé à méandres, plus compact. **Monopôle** : brin gravé.
+- **Fente** : ouverture dans la masse.
+- **Hélice** : fil enroulé en ressort. **Brin coudé** : fil simple. **PIFA** : petite tôle pliée au-dessus
+  de la carte, faite pour fonctionner contre du métal.
+
+**Les règles**
 - La taille de la carte et celle de la zone sont **imposées**, à ± 0,2 mm.
-- L'antenne visée est une préférence. WEB_ANTENNA peut retenir un autre type d'antenne PCB s'il tient
-  mieux la bande.
+- La **hauteur libre** est la place laissée au-dessus de la carte, dans la zone, pour le fil ou la tôle.
+- L'antenne visée est une préférence. WEB_ANTENNA peut retenir un autre type de la **même famille**
+  s'il tient mieux la bande.
 
 ## 4. La zone d'antenne
 
 Deux cas, à ne pas confondre :
 
-| Cartes | Cuivre dessus (L1) dans la zone | Cuivre dessous (L2) dans la zone |
-|---|---|---|
-| C01, C02, C03, C04, C05, C07, C08, C10 | aucun | aucun |
-| **C06 et C09 (fentes)** | aucun | **masse pleine**, jusqu'à 0,3 mm des bords |
+| Cartes | Famille | Cuivre dessus (L1) dans la zone | Cuivre dessous (L2) dans la zone |
+|---|---|---|---|
+| C02, C05, C07, C10 | imprimée | aucun | **aucun** |
+| C01, C03, C04, C08 | fil ou métal | aucun | **masse pleine**, jusqu'à 0,3 mm des bords |
+| C06, C09 | fente | aucun | **masse pleine**, jusqu'à 0,3 mm des bords |
+
+Quand la zone garde sa masse, c'est voulu : la pastille d'un fil et la tôle en ont besoin dessous, et
+la fente s'y découpe. WEB_ANTENNA retire lui-même ce qui est en trop.
 
 Sur les 10 cartes, la zone ne contient ni composant, ni via, ni piste, ni trou. Elle est repérée par
 un cadre en sérigraphie avec le texte `ZONE ANT`, et protégée par une zone interdite aux composants
@@ -117,7 +135,7 @@ WEB_ANTENNA le relit dans le fichier.
 
 - **L2 est déclarée comme plan de masse**, avec le net `GND`.
 - La masse est faite de **zones de cuivre remplies**, pas de pistes : WEB_ANTENNA ne lit que les zones.
-- Finition ENIG, vias traversants uniquement, zone d'antenne sous vernis.
+- Finition ENIG, vias traversants uniquement, zone d'antenne sous vernis (sauf pastilles à souder).
 - Pistes et isolements ≥ 0,15 mm, perçages ≥ 0,3 mm, cuivre à 0,3 mm du bord au moins.
 - εr et tan δ sont des valeurs de départ, à remplacer par celles du fabricant retenu.
 
@@ -131,7 +149,10 @@ Elles servent au test dans WEB_ANTENNA. Le projet WEB_CAO n'a pas à les démont
 | Efficacité minimale | −6 dB (25 %) | −3 dB (50 %) |
 | Directivité et gain | sans limite | sans limite |
 
-Conditions : carte seule, sans boîtier, loin du métal et du corps.
+- Conditions : carte seule, sans boîtier, loin du métal et du corps.
+- **Exception, C04** : carte fixée sur une plaque de métal, à 5 mm sous la carte.
+- Le S11 peut être tenu avec les composants d'adaptation R1, C1 et C2. L'hélice de C01 en aura
+  probablement besoin.
 
 ## 8. Organisation dans WEB_CAO
 
@@ -140,7 +161,7 @@ Conditions : carte seule, sans boîtier, loin du métal et du corps.
 - Chaque projet contient le schéma, le PCB, et l'export **IPC-2581** (`C05-BLE.xml` par exemple).
 - Suivre les règles de conception de WEB_CAO (`docs/regles/`). Classe IPC 2.
 - Marquage sur chaque carte, hors de la zone : numéro, fonction, bande, révision.
-  Exemple : `C05 BLE 2,4 GHz rév. B`.
+  Exemple : `C05 BLE 2,4 GHz rév. C`.
 
 **Exceptions déjà acceptées** : pas de point de test sur `RF_IN` et `ANT` (il fausserait la ligne),
 pas de mires sur les cartes (elles sont sur le panneau), et le net `ANT` finit en bout libre à la
@@ -177,18 +198,32 @@ Une carte à la fois, à partir de son fichier IPC-2581.
 |---|---|
 | 1. La carte | le fichier `.xml` de la carte |
 | 2. L'empilage | vérifier qu'il correspond au § 6 |
-| 3. Le boîtier | « pas de boîtier » |
-| 4. La zone | la zone du § 3, hauteur 0 |
-| 4 bis. La zone de la ligne | 4 mm de large, centrée sur L / 2, de Y = 3 mm à la limite de la zone |
+| 3. Le boîtier | « pas de boîtier » |
+| 4. La zone | la zone et la hauteur libre du § 3 |
+| 4 bis. La zone de la ligne | selon la carte, voir ci-dessous |
 | 5. La bande | celle du § 3, en bande libre |
 | 6. Les exigences | celles du § 7 |
-| 6 bis. Les technologies | « Antenne imprimée sur la carte » **seule** |
+| 6 bis. Les technologies | **une seule cochée**, selon la carte, voir ci-dessous |
 | 7 et 8 | lancer, puis lire le verdict |
 
-**Pour C06 et C09 (fentes)**, trois différences : cocher « Fente dans le plan de masse » seule, cocher
-« Zone stricte », et ne pas dessiner la zone de la ligne (elle ne vaut pas pour une fente).
+« Imprimée », « Fil ou métal » et « CMS céramique » sont cochées au départ : décocher celles qui ne
+servent pas.
+
+| Cartes | Technologie à laisser cochée | Zone de la ligne (4 mm de large, centrée sur L / 2) |
+|---|---|---|
+| C02, C05, C07, C10 | Antenne imprimée sur la carte | de Y = 3 mm à la limite de la zone |
+| C01, C04, C08 | Fil ou métal embouti | de Y = 3 mm à 4 mm **au-dessus** de la limite de la zone |
+| C03 | Fil ou métal embouti | ne pas la dessiner |
+| C06, C09 | Fente dans le plan de masse | ne pas la dessiner |
+
+**Deux réglages en plus**
+- **C06 et C09** : cocher « Zone stricte ».
+- **C04** : dans « Client expert : options du produit », à « L'usage du produit », décocher « Ignorer »,
+  choisir « posé ou fixé sur du métal » et mettre 5 mm. Sans cela, la tôle pliée n'est pas essayée.
 
 L'antenne retenue est ensuite renvoyée vers le projet WEB_CAO de la carte, puis raccordée au net `ANT`.
+Pour C01, C03, C04 et C08, seuls les pastilles, les vias et les découpes de masse passent dans WEB_CAO. Le fil ou la tôle est
+une pièce à part, à ajouter à la nomenclature avec les cotes trouvées, puis à souder à la main.
 
 ## 11. Conditions d'acceptation des cartes WEB_CAO
 
@@ -196,7 +231,7 @@ L'antenne retenue est ensuite renvoyée vers le projet WEB_CAO de la carte, puis
 |---|---|
 | Nombre | 10 projets et 10 fichiers IPC-2581 |
 | Contour et zone | conformes au § 3, la zone touche le bord haut |
-| Contenu de la zone | conforme au § 4, y compris le cas des fentes |
+| Contenu de la zone | conforme au § 4 : sans masse pour 4 cartes, avec masse pour 6 |
 | Ligne | 50 Ω ± 10 % calculée, centrée, arrêtée à la limite de la zone |
 | Composants | J1, R1, C1, C2, et rien d'autre |
 | Empilage | conforme au § 6 dans le fichier exporté |
