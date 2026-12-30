@@ -523,6 +523,36 @@ encoches), monopôle `monoLongueur` (la largeur du brin compte pour 0,38 de long
 brin 0,99. Une piste essayée puis retirée : caler aussi le bord de la masse en face d'un ruban coplanaire ne
 change rien (2340 au lieu de 2320 MHz là où une maille plus fine rend 2300).
 
+### Campagne du 30/12/2026 — le MIFA étalé, et la plus petite carte
+
+**Le MIFA étalé résonnait trop haut.** Aux cotes d'usine la fréquence était juste ; dès que l'empreinte s'allonge, ce que fait
+la recherche pour remplir une zone, elle montait. Empreinte × 1,6 : +7 % ; × 2,0 : +12 % ; × 2,3 : +15 % (+18 % à 868 MHz).
+Cause : l'alimentation est ramenée sur un montant de dent, donc elle recule quand les replis s'élargissent. La loi
+`conMifaElec` (`js/22-antennes.js`) est calée sur 42 simulations, au pire à 2,4 %. Contrôlée ensuite sur des simulations neuves :
+
+| MIFA, FR-4 1,53 mm | 433 MHz | 868 MHz | 2,45 GHz |
+|---|---|---|---|
+| cotes d'usine | 0,0 % (était −1,8 %) | −0,4 % (était −0,8 %) | +0,3 % (était −0,4 %) |
+| étalé, 3 replis | | × 1,6, piste 1 mm : −0,6 % | × 2,2 : 0,0 % (était ≈ +7 %) |
+
+Sur la carte d'exemple (70 × 70 mm, zone de 24,5 × 8,4 mm), le premier MIFA proposé tombe à +5,9 %, au lieu de 14 à 16 % : la
+masse plus grande que celle du gabarit n'est pas dans la loi, et le réaccord de la recherche rattrape ce reste.
+L'adaptation baisse toujours quand on étale : 15 à 20 Ω au creux.
+
+**La carte Cypress de 20 × 9,5 mm** (creux mesuré à 2450 MHz), onze variantes :
+
+| variante | creux simulé | écart |
+|---|---|---|
+| telle quelle | 2325 | −5,3 % |
+| masse plus ou moins haute (−2 à +1 mm), ou sans câble | 2325 | −5,3 % |
+| masse moins large de 1 mm, de 2 mm | 2340, 2361 | −4,5 %, −3,8 % |
+| εᵣ 4,0 | 2367 | −3,5 % |
+| épaisseur 1,6 mm | 2301 | −6,2 % |
+| cuivre en volume | 2367 | −3,5 % |
+
+Aucune ne suffit. Le cuivre en volume, appliqué à la carte de 43 × 32 mm, la fait passer de +1,0 à +3,1 % : pas de correctif
+général. L'outil prévient (`rechPetite`, `js/42-recherche.js`) au lieu de corriger.
+
 ---
 
 ## 2. Les limites connues, et ce qu'on en fait
