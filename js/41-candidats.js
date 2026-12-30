@@ -757,8 +757,9 @@ function rechTracer(carte, cand, spec){
 
 /* LA LONGUEUR D'UNE FENTE, en quarts d'onde (εeff = (εr + 1)/2) : 22 simulations sur FR-4 de 1,6 mm (30/12/2026), à 6 % près
    de 1,5 à 5,5 GHz, 8 % trop longue à 868 MHz. À un quart d'onde nu, elle résonnait 10 à 30 % trop haut. Au-delà de
-   kp = 0,35, le creux s'envole : 11 % d'écart à 0,45. */
-function rechFenteK(coude, kp){ return coude?1.13+1.05*kp:0.98*(1+kp); }
+   kp = 0,35, le creux s'envole : 11 % d'écart à 0,45. Sur une carte plus mince, une fente droite résonne plus haut (6 à 16 % à 0,8 mm,
+   24 % à 0,4), une coudée non. */
+function rechFenteK(coude, kp, h){ return coude?1.13+1.05*kp:0.98*(1+kp)*(1+0.15*Math.max(0, 1.6-h)); }
 
 /* ==========================================================================
    Les candidats
@@ -778,8 +779,8 @@ function rechJeux(motif, carte, spec, c){
   /* UN F INVERSÉ (droit ou à méandres) SE POUSSE VERS LE CÔTÉ LIBRE de la zone, loin de la masse voisine. Journal du
      28/12/2026 : zone au coin de la carte, bon creux sur 100 % des MIFA à 2,4 GHz et sous 2 GHz ainsi, contre 63 et 48 %
      à l'autre bout ; à 5,5 GHz, 0 sur 37. En encoche, au bout 0 %. Resimulé à 5,5 GHz, avec réseau : −5 → −21 dB et
-     −8 → −14 en MIFA, −5,7 → −10,6 en IFA ; retourner l'antenne n'y change presque rien.
-     UN MÉANDRE À 2 REPLIS OU PLUS, LUI, SE TOURNE LE BOUT LIBRE VERS LE COIN : même antenne, même coin à 2,45 GHz (30/12/2026), −14 dB dans
+     −8 → −14 en MIFA, −5,7 → −10,6 en IFA.
+     IL SE TOURNE AUSSI LE BOUT LIBRE VERS LE COIN. Méandre, même antenne, même coin à 2,45 GHz (30/12/2026), −14 dB dans
      la bande ainsi contre −7 dans l'autre sens ; −11 contre −7 au bout d'une bande libre de 60 mm. */
   const [avant, apres]=motif==="ifa"||motif==="mifa"?rechMasseCotes(carte, spec):[];
   const placer=pos=>!avant&&!apres?pos:pos==="fin"?"centre":pos==="debut"&&!apres?"fin":pos;
@@ -787,7 +788,7 @@ function rechJeux(motif, carte, spec, c){
      à 2,45 GHz : 3 à 11 % trop haut sans, de −2 à +3 % avec. En un repli (5,5 GHz), 18 % à 1,6 comme à 0,8 mm d'épaisseur.
      Une zone imposée à la ligne place l'antenne autrement. */
   const kCoin=motif==="mifa"&&!(avant&&apres)&&!carte.zone.ligne?1+(c.hAnt||c.h)/conMifaQuart(c):1;
-  const kCoin1=q=>q.d>q.Lx/2?1.33:1.18, auCoin=p=>motif==="mifa"&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
+  const kCoin1=q=>q.d>q.Lx/2?1.33:1.18, auCoin=p=>(motif==="mifa"||motif==="ifa")&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
   const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
@@ -798,7 +799,13 @@ function rechJeux(motif, carte, spec, c){
     const p=placer(pos), j={cotes:q, place:sens?{pos:p, sens:sens}:{pos:p}, note:note.replace(ou[pos], ou[p])};
     if(auCoin(p)){
       if(p==="debut")j.place.miroir=true;
-      q.kd=+(q.kd*(q.n>1?kCoin:kCoin1(q))).toFixed(3);
+      if(motif==="mifa")q.kd=+(q.kd*(q.n>1?kCoin:kCoin1(q))).toFixed(3);
+      /* L'IFA DROIT AU COIN, tourné lui aussi : 5 % trop haut sur 0,8 mm à 2,45 GHz, 8 % sur 1,6 mm, 17 % à 5,5 GHz. L'autre sens,
+         lui, allait de −17 % à 868 MHz à +11 % à 5,5 GHz, pour le même S11 une fois recentré. */
+      else{
+        const La=+(q.La+(q.La+q.ha+q.sc-q.wb/2)*(0.01+1.3*(c.hAnt||c.h)*4*f/CON_C0)).toFixed(3);
+        j.note=j.note.replace("bras "+rechNb(q.La)+" mm", "bras "+rechNb(La)+" mm"); q.La=La;
+      }
     }
     if(fin)j.fin=true;
     out.push(j);
@@ -1007,7 +1014,7 @@ function rechJeux(motif, carte, spec, c){
        −27 dB à 0,1, −8 à 0,2. */
     const Q=CON_C0/(4*f*Math.sqrt(c.eeffAir)), wf=+Math.max(Math.min(c.wf, 1.5), 0.3).toFixed(3);
     const fente=function(coude, ws, kp){
-      const Ls=+(Q*rechFenteK(coude, kp)).toFixed(3), tient=Ls<=R.p-RECH_JEU;
+      const Ls=+(Q*rechFenteK(coude, kp, c.hAnt||c.h)).toFixed(3), tient=Ls<=R.p-RECH_JEU;
       if(coude&&tient)return;
       jeu({Ls:Ls, ws:ws, kp:kp, wf:wf, coude:coude}, coude?"debut":"centre", "fente de "+rechNb(Ls)+" × "+rechNb(ws)+" mm, port à "+rechNb(kp*Ls)+" mm du fond"+
           (coude?", coudée en L pour rester dans la zone":tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));

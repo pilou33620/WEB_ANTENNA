@@ -486,11 +486,14 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
           JSON.stringify([droite, gauche, encoche, large].map(z=>["ifa", "mifa"].map(m=>p(z, m).join())))+c.note); }
 { const cP=carteAvec(ZONES.haut), f=()=>rechAvec(cP, SPEC, ()=>CON.fcible), avant=f(); global.rechPetiteK=()=>1.04;
   verifie("très petite carte : l'antenne est dessinée pour la fréquence calculée 4 % plus bas", Math.abs(f()*1.04/avant-1)<1e-9); delete global.rechPetiteK; }
-/* LE BOUT LIBRE D'UN MÉANDRE VA AU COIN LIBRE, allongé de l'épaisseur du substrat ; ni en encoche, ni pour un F inversé droit */
+/* LE BOUT LIBRE D'UN MÉANDRE VA AU COIN LIBRE, allongé de l'épaisseur du substrat ; mais pas en encoche */
 { const l=(z, m)=>rechCandidats(carteAvec(Object.assign({h:0}, z)), spec({motifs:[m], technos:["pcb"], essais:99}));
   const mea=(z, f)=>l(z, "mifa").filter(x=>x.cotes.n>1&&x.place.pos!=="centre").every(f), g={x1:0, y1:30, x2:30, y2:40}, d={x1:30, y1:30, x2:60, y2:40}, e={x1:15, y1:30, x2:45, y2:40};
   verifie("méandre au coin : bout libre au bord de la carte des deux côtés, et plus long", mea(g, x=>x.place.miroir&&x.cotes.kd>103)&&mea(d, x=>!x.place.miroir&&x.cotes.kd>103)&&
-          mea(e, x=>!x.place.miroir&&x.cotes.kd===100)&&l(g, "ifa").every(x=>!x.place.miroir));
+          mea(e, x=>!x.place.miroir&&x.cotes.kd===100)&&l(e, "ifa").every(x=>!x.place.miroir));
+  const bras=z=>l(z, "ifa").find(x=>x.place.pos!=="centre"), bE=l(e, "ifa")[0].cotes.La;
+  verifie("  l'IFA droit aussi, et son bras est plus long qu'en encoche", bras(g).place.miroir&&!bras(d).place.miroir&&bras(g).cotes.La===bras(d).cotes.La&&bras(g).cotes.La>1.04*bE&&
+          bras(g).note.includes("bras "+rechNb(bras(g).cotes.La)+" mm"), bras(g).cotes.La+" "+bE);
   const via=(z)=>{ const c=carteAvec(Object.assign({h:0}, z)), v=rechTracer(c, l(z, "mifa")[0], SPEC).elements.filter(x=>x.type==="via"); return v.reduce((s, x)=>s+x.x, 0)/v.length; };
   verifie("  son court-circuit est donc du côté du milieu de la carte", via(g)>10&&via(d)<50, via(g)+" "+via(d)); }
 /* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est essayée d'office si elle tient dans la zone */
@@ -612,13 +615,14 @@ console.log("10. La fente");
 /* [coudée, kp, Ls mm, creux simulé MHz] */
 verifie("fente : neuf creux simulés, à 6 % près", [[0,0.35,21.047,2914], [0,0.25,21.047,2672], [0,0.35,32.74,1902], [0,0.35,9.375,6443], [0,0.15,18.792,2732],
         [1,0.1,24.054,2363], [1,0.15,18.792,3195], [1,0.2,37.417,1640], [1,0.2,10.38,5602]]
-        .every(([coude, kp, Ls, creux])=>Math.abs(Ls/(299792.458/(4*creux*Math.sqrt(2.65)))/rechFenteK(coude, kp)-1)<0.06));
+        .every(([coude, kp, Ls, creux])=>Math.abs(Ls/(299792.458/(4*creux*Math.sqrt(2.65)))/rechFenteK(coude, kp, 1.6)-1)<0.06));
+verifie("fente droite plus longue sur une carte mince, la coudée non", rechFenteK(0, 0.35, 0.8)>1.1*rechFenteK(0, 0.35, 1.6)&&rechFenteK(1, 0.1, 0.8)===rechFenteK(1, 0.1, 1.6));
 for(const b of Object.keys(ZONES)){
   const c=carteAvec(Object.assign({h:20}, ZONES[b])), R=rechRepere(c);
   const l=rechCandidats(c, spec({technos:["fente"]}));
   verifie(b+" : des fentes, droites et coudées, accord « Ls » à la longueur calée",
           l.some(x=>x.cotes.coude===1)&&l.some(x=>x.cotes.coude===0)&&
-          l.every(x=>x.accord==="Ls"&&Math.abs(x.cotes.Ls-299.792458/(4*2.44175*Math.sqrt((c.pile[1].er+1)/2))*rechFenteK(x.cotes.coude, x.cotes.kp))<0.01),
+          l.every(x=>x.accord==="Ls"&&Math.abs(x.cotes.Ls-299.792458/(4*2.44175*Math.sqrt((c.pile[1].er+1)/2))*rechFenteK(x.cotes.coude, x.cotes.kp, c.pile.filter(e=>e.k==="die").reduce((s, e)=>s+e.ep, 0)))<0.01),
           l.map(x=>x.cotes.Ls).join(" ")+(l.raison||""));
   verifie(b+" : largeurs et positions du port variées", new Set(l.map(x=>x.cotes.ws)).size>=2&&new Set(l.map(x=>x.cotes.kp)).size>=2);
   const faux=l.filter(function(x){
@@ -767,14 +771,15 @@ verifie("masse pleine sur toute l'emprise : rien à reprendre, le rectangle comm
 /* masse en retrait de 4 mm du bord gauche : le court-circuit d'un F inversé « au début » n'a plus rien dessous */
 V.modele.plans[0].g[0]={o:[14,20, 70,20, 70,60, 14,60], t:[]};
 const cRet=rechCarteCapturer(), cPlein=Object.assign({}, cRet, {masse:null});
+delete xL.place.miroir;      // court-circuit au coin, comme avant que l'IFA se tourne
 const tPlein=rechTracer(cPlein, xL, SPEC), tRet=rechTracer(cRet, xL, SPEC), viaDe=t=>t.elements.find(e=>e.type==="via");
 const lRet=rechCandidats(cRet, SPEC), lPlein=rechCandidats(cPlein, SPEC);
 verifie("masse en retrait : le motif dont le court-circuit tombait dans le vide est GLISSÉ le long du bord jusqu'à la masse, sans se déformer",
         viaDe(tPlein).x<4&&tRet.glisse>0&&viaDe(tRet).x>=4+RECH_GLISSE_GARDE&&viaDe(tRet).x<4+RECH_GLISSE_GARDE+2*RECH_GLISSE&&
         Math.abs(tRet.port.x-tPlein.port.x-tRet.glisse)<1e-3&&viaDe(tRet).y===viaDe(tPlein).y&&tPlein.glisse===0&&
         rechSurMasse(cRet, 4.5, 10)&&!rechSurMasse(cRet, 3.5, 10), JSON.stringify([viaDe(tPlein).x, viaDe(tRet).x, tRet.glisse]));
-verifie("masse en retrait : aucun candidat n'est perdu, tous sont posés sur la masse, et le glissement est dit",
-        lRet.length===lPlein.length&&lRet.some(y=>/glissé de .* mm le long du bord, jusqu'à la masse de la carte/.test(y.note))&&
+verifie("masse en retrait : aucun candidat n'est perdu, tous sont posés sur la masse",
+        lRet.length===lPlein.length&&
         lRet.every(function(y){ const t=rechTracer(cRet, y, SPEC); return t.port.x>=4&&t.elements.every(e=>e.type!=="via"||e.x>=4); }), lRet.length+" / "+lPlein.length+" candidat(s)");
 /* la masse ne passe nulle part sous la zone d'antenne ni à son pied : rien à quoi glisser */
 V.modele.plans[0].g[0]={o:[62,20, 70,20, 70,60, 62,60], t:[]};
