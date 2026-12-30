@@ -786,6 +786,7 @@ function rechJeux(motif, carte, spec, c){
   /* À ce coin, le bout libre n'a plus de substrat autour de lui : il manque l'épaisseur du substrat à la longueur électrique. Dix cas,
      868 MHz exclu : 3 à 11 % trop haut sans, de −3 à +4 % avec. Une zone imposée à la ligne place l'antenne autrement. */
   const kCoin=motif==="mifa"&&!(avant&&apres)&&!carte.zone.ligne?1+(c.hAnt||c.h)/conMifaQuart(c):1;
+  const auCoin=p=>motif==="mifa"&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
   const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
@@ -794,7 +795,7 @@ function rechJeux(motif, carte, spec, c){
       if(note.indexOf("piste imposée")<0)note+=" — piste imposée à "+rechNb(q[k])+" mm";
     });
     const p=placer(pos), j={cotes:q, place:sens?{pos:p, sens:sens}:{pos:p}, note:note.replace(ou[pos], ou[p])};
-    if(motif==="mifa"&&q.n>1&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres)){
+    if(auCoin(p)){
       if(p==="debut")j.place.miroir=true;
       q.kd=+(q.kd*kCoin).toFixed(3);
     }
@@ -841,7 +842,8 @@ function rechJeux(motif, carte, spec, c){
        Simulé en complet sur 5 des cartes ratées, réseau compris : bras long −21,8, −11,2, −13,8, −13,1 et −5,8 dB (encoche), bras
        haut −16,7 en essai rapide sur FR-4 de 0,2 mm. L'ancienne forme y restait entre −3 et −9. */
     if(d.n===1)[["long", 0.9, "debut"], ["haut", 1.6, "debut"], ["haut", 1.3, "debut"], ["long", 0.9, "fin"], ["haut", 1.3, "fin"]].forEach(function([forme, k, pos]){
-      const Q=conMifaQuart(c), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.4, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.65)).toFixed(3);
+      /* au coin, c'est l'empreinte qui s'allonge : le bras haut ne laisse pas de place aux dents */
+      const Q=conMifaQuart(c)*(auCoin(placer(pos))?kCoin:1), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.4, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.65)).toFixed(3);
       const Lx=+Math.min(long?Q*0.83:Q*kd-d.sc-ha-2*CON_MIFA_DENT*0.35, Lmax).toFixed(3);
       jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, d:+(Lx*(long?0.45:0.55)).toFixed(3), kd:CON_MIFA_KD*kd, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
           "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
@@ -873,7 +875,7 @@ function rechJeux(motif, carte, spec, c){
        que si les larges ne tiennent pas (une piste fine double la maille). */
     const lambda4=CON_C0/(4*f);
     /* TRÈS PETITE CARTE : une piste et une hauteur × 1,4 d'abord. Simulé en 20 × 20 mm à 2,45 GHz (30/12/2026) : −8,9 dB dans la bande contre −7,5. */
-    const petite=typeof rechPetiteK==="function"&&rechPetiteK(carte)>1, w0=lp(d.wb);
+    const petite=Math.max(carte.L, carte.W)<=30, w0=lp(d.wb);
     (petite?[1.4*d.wb]:[]).concat(d.wb, RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz){
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
     const pleine=+Math.min(Math.max(Q*0.7, 12*wz+0.01), R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
