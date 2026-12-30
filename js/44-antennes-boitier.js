@@ -47,10 +47,20 @@ const RECHB_H_MIN=0.5;       // mm : en dessous, ce n'est plus une antenne en ha
 const RECHB_W_MIN=0.8;       // mm : ruban (et contact) plus étroit = cellules-copeaux
 const RECHB_RETRAIT=0.05;    // mm sous la face : les points d'essai de collision ne sont pas SUR la paroi
 const RECHB_PLAT=0.5;        // mm : au-delà, la face intérieure n'est plus dite plane
-/* Le développé, en quarts d'onde dans l'air. shortcut: facteurs d'usage (bout
-   ouvert, plastique voisin), non mesurés ici — le réaccord de la recherche les
-   rattrape ; à recaler sur des mesures quand il y en aura. */
-const RECHB_K={fpc:0.95, lds:0.88};
+/* LE DÉVELOPPÉ qui résonne à la fréquence visée, film à H mm de la carte, sans boîtier : simulé (30/12/2026). Un brin
+   replié s'annule en partie avec son voisin (0,45 de sa longueur), le ressort compte peu. Au quart d'onde × 0,95 d'avant,
+   le creux tombait 9 à 38 % trop haut à 868 MHz et 2,45 GHz.
+   shortcut: LDS raccourci de 7 % pour le plastique qui le porte, non simulé ; à recaler sur un vrai boîtier. */
+const RECHB_K={fpc:1, lds:0.93};
+function rechbDeveloppe(techno, l4, H, n, w, p){
+  const pl=rechbPlis(p, n, w), g=0.45*(n-1)/n;
+  return RECHB_K[techno]*(1.089*l4+0.4*H-3-g*(H+pl.v0-w/2+(n-1)*pl.s))/(1-g);
+}
+/* Les brins, le dernier contre le bord de la carte, les autres en retrait d'un pas `s` ; v0 : le premier. */
+function rechbPlis(p, n, w){
+  const vfin=p-RECH_JEU-w/2, vmin=2*w, s=n>1?Math.min((vfin-vmin)/(n-1), 4*w):0;
+  return {vfin:vfin, vmin:vmin, s:s, v0:vfin-(n-1)*s};
+}
 const RECHB_LIMITE={
   fpc:"modèle : cuivre plan parfait sans épaisseur, film et colle non maillés, ressort = colonne droite",
   lds:"modèle : métallisation plane parfaite (pertes du LDS et courbure du boîtier non représentées), ressort = colonne droite"
@@ -148,12 +158,9 @@ function rechBoitierTracer(carte, cand, spec){
   /* Les contacts : au bord intérieur de la zone, la pastille de la largeur du ruban. */
   const pos=(cand.place&&cand.place.pos)||"debut", dir=pos==="fin"?-1:1, vp=w/2;
   const uc=pos==="fin"?R.a-J-w/2-d:pos==="centre"?R.a/2:J+w/2+d, us=uc-dir*d;
-  /* Les brins, le dernier contre le bord de la carte, les autres en retrait d'un pas `s`. */
-  const vfin=R.p-J-w/2, vmin=2*w;
+  const {vfin, vmin, s, v0}=rechbPlis(R.p, n, w);
   if(vfin<vmin)throw new Error(nom+" : "+rechbNb(R.p)+" mm de profondeur, pas de place pour un brin au-delà de la pastille");
-  const s=n>1?Math.min((vfin-vmin)/(n-1), 4*w):0;
   if(n>1&&s<2*w-1e-9)throw new Error(nom+" : "+n+" brins dans "+rechbNb(R.p)+" mm de profondeur, trop serrés");
-  const v0=vfin-(n-1)*s;
   const a=(Ld-H-(v0-vp)-(n-1)*s)/n;
   if(a<2*w)throw new Error(nom+" : développé de "+rechbNb(Ld)+" mm trop court pour "+n+" brin"+(n>1?"s":"")+" à "+rechbNb(H)+" mm de haut");
   const ub=uc+dir*a;
@@ -245,7 +252,7 @@ function rechBoitierCandidats(techno, carte, spec){
     const sous=rechbFace(carte);          // le film se colle sous le boîtier quand il est plus bas que le haut de la zone, au lieu de le traverser
     if(sous.H<H)H=sous.H;
   }
-  const Ld0=RECHB_K[techno]*299792458e3/(4*f), dF=+Math.max(0.12*Ld0, 3).toFixed(2);
+  const l4=299792458e3/(4*f), prof=rechRepere(carte).p, dF=+Math.max(0.12*l4, 3).toFixed(2);
   const ou={debut:"au début de la zone", centre:"au milieu de la zone", fin:"en bout de zone"};
   const support=techno==="lds"
     ? "sur la face intérieure de « "+face.piece+" », à "+rechbNb(H)+" mm de la carte"+
@@ -256,7 +263,7 @@ function rechBoitierCandidats(techno, carte, spec){
   [[1, 1, "debut", 0, 1], [2, 1, "debut", 0, 1], [1, 1, "debut", 1, 1], [3, 1, "debut", 0, 1],
    [2, 1.5, "fin", 0, 1], [2, 1, "centre", 1, 1], [1, 2, "fin", 0, 1], [1, 1, "debut", 0, 0.88],
    [3, 1.5, "centre", 0, 1], [2, 1, "fin", 1, 0.88], [4, 1, "debut", 0, 1]].forEach(function(v){
-    const Ld=+(Ld0*v[4]).toFixed(3), d=v[3]?dF:0;
+    const Ld=+(rechbDeveloppe(techno, l4, H, v[0], v[1], prof)*v[4]).toFixed(3), d=v[3]?dF:0;
     const forme=(d?"F inversé, contact de masse à "+rechbNb(d)+" mm, ":"")+
                 (v[0]===1?"brin coudé":v[0]===2?"brin replié en 2":"méandre de "+v[0]+" brins");
     const cand={techno:techno, motif:techno+"-ruban", nom:RECHB_NOMS[techno], accord:"Ld",
