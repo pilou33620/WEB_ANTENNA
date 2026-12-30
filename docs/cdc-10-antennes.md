@@ -1,141 +1,206 @@
-# Cahier des charges — 10 cartes antennes sur un seul PCB
+# Cahier des charges — 10 cartes pour antennes PCB (révision B)
 
-Ce document exprime le **besoin du client**. Il dit ce que chaque carte doit faire, dans quelle
-place et avec quelles performances. Les cotes des antennes, la largeur des lignes et la valeur des
-composants sont à la charge du concepteur.
+Ce document s'adresse à la personne ou à l'IA qui réalise le projet dans **WEB_CAO**. Il se suffit
+à lui-même. Les cartes seront ensuite testées dans **WEB_ANTENNA, mode client**, dans une autre
+conversation : c'est là que les antennes seront trouvées et dessinées.
 
 ## 1. Le besoin
 
-Je veux un jeu de 10 petites cartes antennes, toutes différentes : type, fonction et fréquence.
-Elles servent à équiper et à comparer des modules radio, branchés par un câble coaxial U.FL.
+Je veux 10 petites cartes, chacune prête à recevoir **une antenne PCB** (gravée dans le cuivre).
+Chaque carte a sa fonction et sa bande de fréquence.
 
-- Les 10 cartes sont fabriquées **ensemble, sur un seul PCB** (un panneau), puis séparées à la main.
-- Une fois séparée, chaque carte fonctionne **seule** : antenne, ligne d'alimentation et connecteur
-  U.FL sont tous sur la carte.
-- Les cartes sont passives : pas de pile, pas d'alimentation continue, pas de circuit actif.
+**À faire dans WEB_CAO** : le contour, une zone d'antenne **réservée et vide**, une ligne 50 Ω et un
+connecteur U.FL.
 
-## 2. Les 10 cartes
+**À ne pas faire** : dessiner, calculer ou simuler une antenne.
 
-| N° | Type d'antenne | Fonction | Bande à tenir | Taille maxi (mm) |
-|---|---|---|---|---|
-| C01 | Boucle NFC en spirale | Lecture de badges et de cartes sans contact | 13,56 MHz | 40 × 30 |
-| C02 | Boucle magnétique accordée | Télécommande, capteur domotique | 433,05 – 434,79 MHz | 35 × 25 |
-| C03 | Hélice imprimée (deux faces reliées par vias) | Capteur longue portée LoRa / Sigfox | 863 – 870 MHz | 60 × 25 |
-| C04 | Patch à polarisation circulaire | Réception GPS L1 / Galileo E1 | 1573,4 – 1577,5 MHz | 60 × 60 |
-| C05 | F inversé à méandres (MIFA) | Bluetooth LE, objet connecté | 2400 – 2483,5 MHz | 35 × 20 |
-| C06 | Dipôle imprimé avec symétriseur | Modem LTE bande 7 | 2500 – 2690 MHz | 60 × 30 |
-| C07 | Monopôle imprimé | Modem 5G bande n78 | 3300 – 3800 MHz | 40 × 30 |
-| C08 | Fente dans le plan de masse | WiFi 5 GHz | 5150 – 5850 MHz | 30 × 30 |
-| C09 | Patch rectangulaire | Liaison directive 5,8 GHz (vidéo, point à point) | 5725 – 5875 MHz | 35 × 30 |
-| C10 | Disque large bande | Localisation UWB, bande basse | 3100 – 4800 MHz | 45 × 35 |
+**Antennes PCB uniquement.** Sont exclus : fil, ressort, tôle, puce céramique, film souple, antenne
+de boîtier et antenne externe.
 
-La taille maxi comprend tout : antenne, masse, ligne, connecteur et composants. Plus petit est
-bienvenu si les performances sont tenues.
+## 2. Le principe, identique sur les 10 cartes
 
-## 3. Le PCB commun
+```
+        largeur L
++--------------------------+
+|                          |
+|       ZONE ANTENNE       |  profondeur P : collée aux bords
+|         (vide)           |  haut, gauche et droit
+|                          |
++-----------+--+-----------+  <- limite de zone, début de la masse
+|           |  |           |
+|   masse   |50|   masse   |
+|           |  |           |
+|          [U.FL]          |
++--------------------------+
+```
 
-| Besoin | Valeur |
-|---|---|
-| Taille maxi du panneau, bords compris | 165 × 140 mm |
-| Contenu | les 10 cartes, une fois chacune |
-| Séparation | à la main, sans outil spécial (rainure en V ou languettes perforées) |
-| Bords techniques | 5 mm, avec 3 mires et 4 trous d'outillage |
-| Espace entre cartes | 2 mm minimum si languettes perforées |
+1. **Repère** : origine (0, 0) au coin bas gauche, en millimètres, X vers la droite, Y vers le haut.
+2. **Zone d'antenne** : de X = 0 à X = L, et de Y = H − P à Y = H. Elle touche le bord haut.
+3. **Ligne 50 Ω** : verticale, centrée sur X = L / 2. Elle part du U.FL en bas et son cuivre s'arrête
+   **exactement à la limite de la zone**, sans y entrer.
+4. **Masse** : tout le reste de la carte, sous la zone.
 
-- Aucune languette ni perforation au droit de la partie rayonnante d'une antenne.
-- Aucun cuivre ne relie deux cartes entre elles.
-- Les performances s'entendent **carte séparée du panneau**.
+## 3. Les 10 cartes
 
-## 4. Empilage (stack-up) complet
+| N° | Fonction | Bande à tenir (MHz) | Antenne visée | Carte L × H (mm) | Zone L × P (mm) |
+|---|---|---|---|---|---|
+| C01 | Capteur LoRa / Sigfox, Europe | 863 – 870 | MIFA | 60 × 40 | 60 × 14 |
+| C02 | Capteur LoRa, Amériques | 902 – 928 | MIFA | 60 × 40 | 60 × 13 |
+| C03 | Réception GPS, Galileo, GLONASS | 1559 – 1610 | IFA | 55 × 35 | 55 × 12 |
+| C04 | Téléphone sans fil, interphone DECT | 1880 – 1900 | IFA | 45 × 35 | 45 × 11 |
+| C05 | Objet connecté Bluetooth LE | 2400 – 2483,5 | MIFA | 30 × 30 | 30 × 10 |
+| C06 | Modem LTE bande 7 | 2500 – 2690 | Fente | 40 × 30 | 40 × 12 |
+| C07 | Modem 5G bande n78 | 3300 – 3800 | Monopôle | 35 × 35 | 35 × 17 |
+| C08 | Modem 5G bande n79 | 4400 – 5000 | Monopôle | 30 × 30 | 30 × 14 |
+| C09 | WiFi 5 GHz | 5150 – 5850 | Fente | 30 × 25 | 30 × 11 |
+| C10 | Liaison vidéo 5,8 GHz | 5725 – 5875 | IFA | 25 × 25 | 25 × 9 |
 
-Le même pour les 10 cartes : FR-4, 2 couches, 1,6 mm fini.
+- **IFA** : F inversé. **MIFA** : F inversé à méandres, plus compact. **Fente** : ouverture dans la masse.
+- La taille de la carte et celle de la zone sont **imposées**, à ± 0,2 mm.
+- L'antenne visée est une préférence. WEB_ANTENNA peut retenir un autre type d'antenne PCB s'il tient
+  mieux la bande.
+
+## 4. La zone d'antenne
+
+Deux cas, à ne pas confondre :
+
+| Cartes | Cuivre dessus (L1) dans la zone | Cuivre dessous (L2) dans la zone |
+|---|---|---|
+| C01, C02, C03, C04, C05, C07, C08, C10 | aucun | aucun |
+| **C06 et C09 (fentes)** | aucun | **masse pleine**, jusqu'à 0,3 mm des bords |
+
+Sur les 10 cartes, la zone ne contient ni composant, ni via, ni piste, ni trou. Elle est repérée par
+un cadre en sérigraphie avec le texte `ZONE ANT`, et protégée par une zone interdite aux composants
+sur les deux faces.
+
+## 5. Ligne 50 Ω, adaptation et connecteur
+
+**Le schéma, identique sur les 10 cartes**
+
+| Repère | Rôle | Valeur | Monté |
+|---|---|---|---|
+| J1 | Embase U.FL 50 Ω, type Hirose U.FL-R-SMT-1(10) ou équivalent, 0 – 6 GHz | – | oui |
+| R1 | Liaison en série dans la ligne, 0402 | 0 Ω | oui |
+| C1 | Vers la masse, côté J1, 0402 | à définir après test | non |
+| C2 | Vers la masse, côté antenne, 0402 | à définir après test | non |
+
+**Les nets** : `RF_IN` de J1 à R1, `ANT` de R1 à la limite de la zone, `GND` pour la masse.
+
+**La ligne**
+- Impédance 50 Ω ± 10 %, sur le cuivre dessus, avec la masse pleine dessous.
+- Ligne coplanaire avec masse conseillée. En microruban simple, elle ferait environ 3 mm de large sur
+  cet empilage.
+- Largeur calculée avec l'empilage du § 6, constante, sans angle ni changement de couche.
+- Masse de chaque côté, cousue par des vias le long de la ligne.
+
+**Le connecteur**
+- Centré sur la ligne, contre le bord bas, avec la place de clipser et de retirer la fiche.
+- Empreinte prise dans la fiche du fabricant, masses reliées par des vias au plus près.
+
+**Pas d'alimentation continue** : les cartes sont passives.
+
+## 6. Empilage (stack-up) complet
+
+Le même pour les 10 cartes : FR-4, 2 couches, 1,6 mm fini. À saisir en entier dans WEB_CAO, car
+WEB_ANTENNA le relit dans le fichier.
 
 | Ordre | Couche | Matière | Épaisseur | εr | tan δ |
 |---|---|---|---|---|---|
 | 1 | Sérigraphie dessus | encre blanche | hors épaisseur | – | – |
 | 2 | Vernis épargne dessus | vernis vert | 0,020 mm | 3,8 | 0,025 |
-| 3 | **Cuivre dessus (L1)** : signal, antenne | cuivre 1 oz | 0,035 mm | – | – |
+| 3 | **L1, cuivre dessus** : signal | cuivre 1 oz | 0,035 mm | – | – |
 | 4 | **Isolant** | FR-4, Tg ≥ 150 °C | 1,490 mm | 4,3 | 0,020 |
-| 5 | **Cuivre dessous (L2)** : masse, antenne | cuivre 1 oz | 0,035 mm | – | – |
+| 5 | **L2, cuivre dessous** : masse | cuivre 1 oz | 0,035 mm | – | – |
 | 6 | Vernis épargne dessous | vernis vert | 0,020 mm | 3,8 | 0,025 |
 | 7 | Sérigraphie dessous | encre blanche | hors épaisseur | – | – |
 | | **Total** | | **1,600 mm ± 10 %** | | |
 
-- εr et tan δ sont des valeurs de départ : le concepteur les remplace par celles du fabricant retenu.
-- Finition : ENIG (nickel-or), sans plomb. Les antennes restent sous vernis.
-- Vias traversants uniquement : ni borgnes, ni enterrés.
-- Fabrication standard : pistes et isolements ≥ 0,15 mm, perçages ≥ 0,3 mm.
+- **L2 est déclarée comme plan de masse**, avec le net `GND`.
+- La masse est faite de **zones de cuivre remplies**, pas de pistes : WEB_ANTENNA ne lit que les zones.
+- Finition ENIG, vias traversants uniquement, zone d'antenne sous vernis.
+- Pistes et isolements ≥ 0,15 mm, perçages ≥ 0,3 mm, cuivre à 0,3 mm du bord au moins.
+- εr et tan δ sont des valeurs de départ, à remplacer par celles du fabricant retenu.
 
-## 5. Ligne d'alimentation et connecteur U.FL
+## 7. Performances demandées
 
-Ces besoins valent pour **chacune** des 10 cartes.
+Elles servent au test dans WEB_ANTENNA. Le projet WEB_CAO n'a pas à les démontrer.
 
-**Ligne d'alimentation (signal radio)**
-- Impédance 50 Ω ± 10 %, du connecteur jusqu'à l'adaptation.
-- La plus courte possible, sans angle vif, avec une masse continue sous la ligne ou de chaque côté.
-- La ligne ne doit pas participer au rayonnement ni fausser la mesure.
+| Critère | C01 et C02 | C03 à C10 |
+|---|---|---|
+| S11 sur toute la bande | ≤ −10 dB | ≤ −10 dB |
+| Efficacité minimale | −6 dB (25 %) | −3 dB (50 %) |
+| Directivité et gain | sans limite | sans limite |
 
-**Adaptation**
-- Emplacement pour 3 composants 0402 en « π » entre la ligne et l'antenne.
-- Livré monté : une liaison 0 Ω si l'antenne est adaptée seule, sinon les valeurs nécessaires.
-- C01 et C02 : les condensateurs d'accord et d'adaptation sont obligatoires et inclus.
+Conditions : carte seule, sans boîtier, loin du métal et du corps.
 
-**Connecteur**
-- Un seul par carte : embase U.FL CMS 50 Ω, type Hirose U.FL-R-SMT-1(10) ou équivalent, donnée
-  pour 0 – 6 GHz. Toutes les bandes demandées sont en dessous de 6 GHz.
-- Près d'un bord, loin de la partie rayonnante, avec la place de clipser et de retirer la fiche.
-- Pastilles de masse reliées au plus court à la masse de la carte. Pour C06, à celle du symétriseur.
+## 8. Organisation dans WEB_CAO
 
-## 6. Performances demandées
+- **Un projet par carte**, 10 en tout, nommés `C01-LORA868`, `C02-LORA915`, `C03-GNSS`, `C04-DECT`,
+  `C05-BLE`, `C06-LTE-B7`, `C07-5G-N78`, `C08-5G-N79`, `C09-WIFI5`, `C10-VIDEO58`.
+- Chaque projet contient le schéma, le PCB, et l'export **IPC-2581** (`C05-BLE.xml` par exemple).
+- Suivre les règles de conception de WEB_CAO (`docs/regles/`). Classe IPC 2.
+- Marquage sur chaque carte, hors de la zone : numéro, fonction, bande, révision.
+  Exemple : `C05 BLE 2,4 GHz rév. B`.
 
-Mesurées à l'embase U.FL, carte seule, en espace libre, sur **toute** la bande du § 2.
+**Exceptions déjà acceptées** : pas de point de test sur `RF_IN` et `ANT` (il fausserait la ligne),
+pas de mires sur les cartes (elles sont sur le panneau), et le net `ANT` finit en bout libre à la
+limite de la zone.
 
-| N° | S11 maxi | Gain réalisé mini (au maximum) | Rendement mini | Rayonnement et exigence propre |
-|---|---|---|---|---|
-| C01 | −10 dB à 13,56 MHz | sans objet | sans objet | Champ proche. Lecture d'un badge format carte à 20 mm au moins, facteur Q ≤ 30 |
-| C02 | −6 dB | −15 dBi | sans objet | Peu sensible à la main. Accord réglable par un condensateur |
-| C03 | −10 dB | −5 dBi | 25 % | Le plus omnidirectionnel possible |
-| C04 | −10 dB | 0 dBic au zénith | 25 % | Circulaire **droite** (RHCP), rapport axial ≤ 3 dB au zénith |
-| C05 | −10 dB | 0 dBi | 50 % | Omnidirectionnel, polarisation indifférente |
-| C06 | −10 dB | 1 dBi | 60 % | Diagramme en huit, polarisation linéaire, câble sans influence visible |
-| C07 | −10 dB | 1 dBi | 60 % | Omnidirectionnel autour du brin |
-| C08 | −10 dB | 1 dBi | 50 % | Rayonne des deux côtés de la carte |
-| C09 | −10 dB | 3 dBi | 40 % | Directif, rapport avant/arrière ≥ 10 dB |
-| C10 | −10 dB | 0 dBi | 60 % | Omnidirectionnel, variation du temps de groupe ≤ 1 ns |
+**Ordre de travail** : faire **C05 en premier**, complète, et me la montrer. Après mon accord, faire
+les neuf autres sur le même modèle.
 
-Le FR-4 est imposé pour le coût. Les valeurs de gain et de rendement en tiennent compte.
+## 9. Le PCB commun (dernière étape)
 
-## 7. Usage et environnement
+Le panneau se fait **après** les tests, quand les antennes sont dans les cartes. Ne pas le commencer avant.
 
-- Laboratoire et prototypes, en intérieur, de −20 à +70 °C.
-- Puissance maxi appliquée : 1 W pour C01, 100 mW pour les autres. C04 : réception seule.
-- Aucune pièce métallique à moins de 20 mm de l'antenne en usage normal.
-- Matériaux conformes RoHS et REACH.
+| Besoin | Valeur |
+|---|---|
+| Contenu | les 10 cartes, une fois chacune |
+| Taille maxi, bords compris | 165 × 125 mm |
+| Bords techniques | 5 mm, avec 3 mires et 4 trous d'outillage |
+| Espace entre cartes | 2 mm |
+| Séparation | à la main, par languettes perforées, jamais au droit d'une zone d'antenne |
 
-## 8. Marquage
+Une disposition qui rentre, de haut en bas :
 
-Sur chaque carte, lisible à l'œil nu : le numéro (C01 à C10), le type d'antenne, la bande, la
-révision. Exemple : `C05 – MIFA – 2,4 GHz – rév. A`. Pour C04, indiquer aussi la face à
-tourner vers le ciel.
+| Rangée | Cartes | Largeur × hauteur (mm) |
+|---|---|---|
+| 1 | C01, C02, C05 | 154 × 40 |
+| 2 | C03, C04, C06 | 144 × 35 |
+| 3 | C07, C08, C09, C10 | 126 × 35 |
 
-## 9. Ce que j'attends en retour
+## 10. Fiche de test pour WEB_ANTENNA, mode client
 
-1. Les fichiers de fabrication du panneau complet (Gerber et perçage, ou IPC-2581).
-2. La liste des composants et le fichier de placement.
-3. Un tableau par carte : performance demandée, performance obtenue, tenue ou non.
-4. La liste des écarts, avec une proposition pour chacun.
+Une carte à la fois, à partir de son fichier IPC-2581.
 
-## 10. Conditions d'acceptation
+| Étape | À saisir |
+|---|---|
+| 1. La carte | le fichier `.xml` de la carte |
+| 2. L'empilage | vérifier qu'il correspond au § 6 |
+| 3. Le boîtier | « pas de boîtier » |
+| 4. La zone | la zone du § 3, hauteur 0 |
+| 4 bis. La zone de la ligne | 4 mm de large, centrée sur L / 2, de Y = 3 mm à la limite de la zone |
+| 5. La bande | celle du § 3, en bande libre |
+| 6. Les exigences | celles du § 7 |
+| 6 bis. Les technologies | « Antenne imprimée sur la carte » **seule** |
+| 7 et 8 | lancer, puis lire le verdict |
+
+**Pour C06 et C09 (fentes)**, trois différences : cocher « Fente dans le plan de masse » seule, cocher
+« Zone stricte », et ne pas dessiner la zone de la ligne (elle ne vaut pas pour une fente).
+
+L'antenne retenue est ensuite renvoyée vers le projet WEB_CAO de la carte, puis raccordée au net `ANT`.
+
+## 11. Conditions d'acceptation des cartes WEB_CAO
 
 | Vérification | Accepté si |
 |---|---|
-| Panneau | ≤ 165 × 140 mm, les 10 cartes présentes et séparables à la main |
-| Taille des cartes | chacune dans sa taille maxi du § 2 |
-| Empilage | conforme au § 4 |
-| Chaque carte | une antenne, une ligne 50 Ω, un emplacement d'adaptation, un U.FL |
-| S11 | mesuré sur les 10 cartes, conforme au § 6 |
-| C01 | lecture réelle d'un badge à 20 mm |
-| Gain, rendement, rapport axial | simulation acceptée. Mesure en chambre en option |
+| Nombre | 10 projets et 10 fichiers IPC-2581 |
+| Contour et zone | conformes au § 3, la zone touche le bord haut |
+| Contenu de la zone | conforme au § 4, y compris le cas des fentes |
+| Ligne | 50 Ω ± 10 % calculée, centrée, arrêtée à la limite de la zone |
+| Composants | J1, R1, C1, C2, et rien d'autre |
+| Empilage | conforme au § 6 dans le fichier exporté |
+| Contrôles | ERC et DRC sans erreur, hors exceptions du § 8 |
+| Relecture | chaque IPC-2581 s'ouvre dans la visionneuse et dans WEB_ANTENNA |
 
-**En cas de conflit entre deux besoins**, l'ordre de priorité est : 1. la bande et le S11 ;
-2. la taille maxi ; 3. le gain et le rendement. Le concepteur prévient avant de s'écarter d'un besoin.
+En cas de doute ou de conflit entre deux besoins, **poser la question avant de s'écarter du document**.
