@@ -568,8 +568,28 @@ ci-dessous. L'essai rapide n'y sert pas de référence : il lit 3 à 12 % trop b
 | 5,5 GHz, zone de 14 × 6 mm | +11,1 % | −2,6 % |
 | 5,5 GHz, FR-4 0,8 mm | +12,2 % (18 % non appliqués) | +4,1 % |
 
-Pas réglé : à 5,5 GHz, le bras **haut** (deuxième proposition) sort encore à +13 % ; l'IFA droit au coin, +7,7 % (bout au coin) ou −6,0 %
-(court-circuit au coin), bons S₁₁ dans les deux sens.
+À 5,5 GHz, le bras **haut** (deuxième proposition) sortait à +13 % ; allongé de 33 % : 0,0 à +2,1 % sur 1,6 mm, +8,8 % sur 0,8 mm.
+
+**L'IFA droit au coin.** Le court-circuit au coin donnait −17,5 % à 868 MHz, −6,0 % à 2,45 GHz et +11,3 % à 5,5 GHz ; le bout libre au coin,
++3,2, +7,7 et +16,7 %. Le motif se tourne donc toujours le bout au coin, et son bras s'allonge avec l'épaisseur de la carte devant l'onde :
+
+| IFA au coin, après | écart | S₁₁ au creux |
+|---|---|---|
+| 868 MHz | −0,4 % | −9,1 dB |
+| 2,45 GHz | −0,6 % | −15,1 dB |
+| 2,45 GHz, FR-4 0,8 mm (−9,4 à +4,6 % avant) | −2,0 % | −31,1 dB |
+| 5,5 GHz | −0,4 % | −14,1 dB |
+| 5,5 GHz, bras haut | −3,3 % | −20,7 dB |
+
+**Le film souple (FPC)** partait d'un développé de 0,95 quart d'onde, replié ou non, jamais simulé. Creux trouvés : +13 % en un brin, +26 % en deux,
++31 % en trois à 2,45 GHz, +38 % en deux à 868 MHz. Deux brins voisins s'annulent en partie : `rechbDeveloppe` leur ôte 0,62 de leur longueur.
+Contrôles : −4 à +4 % (replié), −8 à +2 % (un brin, selon que le contact est au coin ou non). Replié, il ne présente que 17 à 28 Ω : un réseau l'adapte.
+
+**Le monopôle** sur toute la largeur de la carte : +0,3 % à 2,45 GHz, +4,6 % à 868 MHz, −5,6 % sur 0,8 mm (−0,2 % raccourci de 6 %). À 5,5 GHz deux
+résonances encadrent la bande et la carte les déplace : aucune longueur n'est juste partout, une forme courte (× 0,65) est ajoutée.
+
+**Le réseau d'adaptation** ne propose plus que des valeurs E24 (0,2 à 100 pF, 0,6 à 120 nH) : tous les réseaux à un ou deux composants sont essayés. Sur 39
+antennes simulées, 26 tiennent −10 dB, autant qu'avec les valeurs idéales. Il n'est proposé que s'il rend conforme ou rapporte 1 dB.
 
 **La fente.** Elle partait d'un quart d'onde nu, port à 15 % du fond : 10 à 30 % trop haut, S₁₁ de −6 à −7 dB. Longueur (`rechFenteK`) et place du port
 (35 % pour une fente droite, 10 % pour une coudée) sont calées sur 22 simulations. Contrôle sur les fentes dessinées par la recherche :
@@ -581,7 +601,10 @@ Pas réglé : à 5,5 GHz, le bras **haut** (deuxième proposition) sort encore �
 | coudée, 2,45 GHz | +30 %, −14,6 dB | +0,3 %, −28 dB |
 | coudée, 3,5 GHz | +29 %, −10,7 dB | +0,5 %, −19 dB |
 | droite, 2,45 GHz, carte de 70 × 70 mm | | +6,1 %, −15 dB |
-| droite, 2,45 GHz, FR-4 0,8 mm | | +15,6 % (bande large : −10,2 dB au pire dans 2400–2483,5 MHz quand même) |
+| droite, 2,45 GHz, FR-4 0,8 mm | +15,6 %, −10,2 dB au pire dans la bande | +4,1 %, −18,8 dB au pire dans la bande |
+| droite, 2,45 GHz, FR-4 0,4 mm | +24,4 %, −7,8 dB au pire | +7,5 %, −15,2 dB au pire |
+| droite, 5,5 GHz, FR-4 0,8 mm | +14,2 %, −5,5 dB au pire | +5,9 %, −8,7 dB au pire |
+| coudée, 2,45 GHz, FR-4 0,8 mm | | 0,0 % |
 | 2,45 GHz, carte de 20 × 20 mm | | −4,2 %, −6 dB : la carte est trop petite |
 
 **La bande des très petites cartes**, 2400–2483,5 MHz, S₁₁ au pire si le creux est bien centré. Jusqu'à 30 mm, la recherche propose d'abord une piste et une hauteur × 1,4 :
