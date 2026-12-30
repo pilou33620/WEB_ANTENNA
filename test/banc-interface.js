@@ -488,35 +488,45 @@ verifie("IFA : l'allongement mesure, 0,87 a 5,5 GHz, 1 a 2,45 GHz, 1,09 a 1 575 
         [[5.5e9,0.87],[2.45e9,1],[1.575e9,1.093],[868e6,1.148]].every(([f,a])=>Math.abs(conIfaMince({f:f,h:1.53},9)-a)<0.01));
 verifie("IFA en piste de 0,4 mm a 2,45 GHz : 6 % plus court",
         Math.abs(conIfaMince({f:2.45e9,h:1.53},0.4)/conIfaMince({f:2.45e9,h:1.53},1.23)-0.938)<0.002);
-verifie("les dents d'un MIFA : 0,24 pour le gabarit large, 0,278 pour une piste de 0,4 mm a 2,45 GHz, 0,24 couche",
-        conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.95})===0.24&&Math.abs(conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4})-0.278)<0.001&&
-        conMifaDent({f:2.45e9,eeffAir:2.65},{wb:0.4,cc:3})===0.24);
+/* Les creux SIMULES (openEMS, 30/12/2026) de MIFA etales : [visee MHz, Lx, n, ha, wb, d, sc, h, hm, creux MHz]. */
+const MIFA_MESURES=[[1575,20.462,2.0,5.262,1.462,2.558,0.8,1.53,8.691,1788],
+  [2450,10.524,2.0,3.382,0.94,1.644,0.8,1.53,7.13,2617],
+  [2450,15.128,2.0,3.382,0.94,1.644,0.8,1.53,2.335,2821],
+  [2450,15.128,3.0,3.382,0.5,1.644,0.8,1.53,1.393,2628],
+  [2450,6.577,2.0,3.382,0.94,1.644,0.8,1.53,11.242,2440],
+  [868,42.699,2.0,9.547,2.652,4.641,0.8,1.53,14.405,1027],
+  [3500,7.366,2.0,2.5,0.658,1.151,0.8,0.76,5.979,3580],
+  [868,37.129,4.0,9.547,0.8,4.641,0.8,1.53,11.116,831]];
+verifie("longueur electrique d'un MIFA a deux replis et plus : huit creux simules, de 868 MHz a 3,5 GHz, a 2 % pres",
+        MIFA_MESURES.every(([F,Lx,n,ha,wb,d,sc,h,hm,creux])=>{ const c={f:F*1e6,h:h,eeffAir:2.65};
+          return Math.abs(conMifaElec(c,{Lx:Lx,n:n,ha:ha,wb:wb,d:d,sc:sc},hm)/conMifaQuart(Object.assign({},c,{f:creux*1e6}))-1)<0.02; }));
+verifie("court-circuit couche : la loi d'origine, 0,24 par dent",
+        Math.abs(conMifaElec({f:2.45e9,h:1.53,eeffAir:2.65},{Lx:8,n:2,ha:3,wb:0.4,d:1.6,sc:0.8,cc:3},5)-(8+3+0.8+0.24*20))<1e-9);
 { const g=f=>{ const q=conMifaQuart({f:f, h:1.6, eeffAir:2.65}); return Math.pow(CON_C0/(4*f*q),2); };
   verifie("permittivite effective mesuree : 1,69 a 868 MHz, 2,03 a 2,45 GHz, 2,21 a 5,5 GHz (a 3 %)",
           Math.abs(g(868e6)/1.69-1)<0.03&&Math.abs(g(2.45e9)/2.03-1)<0.03&&Math.abs(g(5.5e9)/2.21-1)<0.03,
           [g(868e6),g(2.45e9),g(5.5e9)].map(v=>v.toFixed(3)).join(" ")); }
 const pMifa=Object.assign(conGabaritDefauts(CON_MOTIF_MIFA,cx),{kd:100});
 const tMifa=CON_MOTIF_MIFA.tracer(cx,pMifa);
-const elecMifa=function(t,p){ const b=p.sc+p.ha+p.Lx; return b+conMifaDent(cx,p)*(mesure(t)-b); };
+const elecMifa=function(t,p){ return conMifaElec(cx,p,(mesure(t)-p.sc-p.ha-p.Lx)/(2*p.n)); };
 verifie("la longueur electrique du meandre vaut le quart d'onde",
         Math.abs(elecMifa(tMifa,pMifa)-quartMifa)<0.01,
         elecMifa(tMifa,pMifa).toFixed(4)+" pour "+quartMifa.toFixed(4)+" mm");
 verifie("le meandre tient sur une carte plus courte que l'IFA droit",
         tMifa.carte.L<tIfa.carte.L*0.8,
         tMifa.carte.L.toFixed(2)+" contre "+tIfa.carte.L.toFixed(2)+" mm");
-/* Allonger l'empreinte jusqu'au quart d'onde doit ANNULER les dents : le
-   MIFA redevient alors l'IFA droit, et c'est la continuite qui prouve que
-   les deux comptent la meme longueur. */
+/* Allonger l'empreinte jusqu'a la longueur visee doit ANNULER les dents : le
+   MIFA redevient alors un bras droit. */
 const tPlat=CON_MOTIF_MIFA.tracer(cx,
-  Object.assign({},pMifa,{Lx:quartMifa-pMifa.ha-pMifa.sc}));
-verifie("une empreinte egale au quart d'onde annule le meandre",
-        Math.abs(mesure(tPlat)-quartMifa)<0.01&&tPlat.formes
+  Object.assign({},pMifa,{Lx:quartMifa*1.4}));
+verifie("une empreinte qui suffit a la longueur visee annule le meandre",
+        tPlat.formes
           .filter(f=>f.type==="piste")[0].pts.length===3,
         mesure(tPlat).toFixed(4)+" mm");
 /* Doubler les replis ne change pas le fil, seulement sa forme. */
 const tN4=CON_MOTIF_MIFA.tracer(cx,Object.assign({},pMifa,{n:4}));
 verifie("doubler les replis ne change pas la longueur electrique",
-        Math.abs(elecMifa(tN4,pMifa)-quartMifa)<0.01, elecMifa(tN4,pMifa).toFixed(4)+" mm");
+        Math.abs(elecMifa(tN4,Object.assign({},pMifa,{n:4}))-quartMifa)<0.01, elecMifa(tN4,Object.assign({},pMifa,{n:4})).toFixed(4)+" mm");
 /* Le developpe vise (kd) allonge les dents, pas l'empreinte : c'est la cote
    qui chiffre le couplage entre dents. */
 const tK=CON_MOTIF_MIFA.tracer(cx,Object.assign({},pMifa,{kd:140}));

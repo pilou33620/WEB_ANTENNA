@@ -658,9 +658,9 @@ function conIfaClassique(c){
    ponytail: UN SEUL cas mesuré (2,45 GHz, FR-4) ; l'adaptation reste
    modeste (Z ≈ 33 + 19j), un croisement plus fin la gagnerait. */
 const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
-/* LA LONGUEUR ÉLECTRIQUE DU MIFA, mesurée sur openEMS (11 variantes, 868 MHz à 5,5 GHz, FR-4
-   1,6 mm) : le creux du S11 tombe au quart d'onde de Le = sc + ha + Lx + 0,24 × dents.
-   - Les dents serrées se neutralisent (courants opposés) : elles comptent pour un quart.
+/* LA LONGUEUR ÉLECTRIQUE DU MIFA, mesurée sur openEMS : le creux du S11 tombe au quart d'onde de
+   conMifaElec. À UN SEUL REPLI, OU COURT-CIRCUIT COUCHÉ (11 variantes, 868 MHz à 5,5 GHz, FR-4 1,6 mm) :
+   Le = sc + ha + Lx + 0,24 × dents, conMifaDent. À DEUX REPLIS ET PLUS : conMifaElec, recalée le 30/12/2026.
    - Le substrat charge d'autant moins qu'il est mince devant l'onde : εe = 1 + (εr−1)/2 × g,
      g = 1 − exp(−((h/(λ₀/4))/0,050)^0,62). Recalé le 24/12/2026 sur la maille calée sur les arêtes :
      six cas à ±1,2 %, 868 MHz à 5,5 GHz sur 1,53 mm, 868 MHz et 2,45 GHz sur 0,73 mm. L'ancienne
@@ -668,22 +668,39 @@ const CON_IFA_K_BRAS=1.018, CON_IFA_K_ECART=1.8;
    Le creux d'adaptation (≈ 50 Ω) est 20 à 40 % AU-DESSUS de la résonance parallèle (≈ 1 kΩ).
    shortcut: loi calée sur un seul empilage, à recaler si un autre substrat s'en écarte. */
 const CON_MIFA_KD=100, CON_MIFA_DENT=0.24;
-/* La part des dents : 0,24 à la largeur du gabarit (quart/20), davantage en piste plus fine, dont les
-   brins s'annulent moins. À 0,4 mm au lieu de 0,94, 2237 MHz simulés pour 2450 visés, soit 0,278 ; la
-   même loi met ensuite 868 MHz en 0,8 mm à +1,1 %.
-   shortcut: l'écartement des brins est ignoré ; une empreinte 1,6 fois plus longue résonne 5 % trop
-   haut à 2,45 GHz, à modéliser si les retouches de la recherche ne suffisent pas.
-   Le court-circuit couché garde 0,24 : RECH_KD_COUCHE est mesuré avec. */
 /* UN SEUL REPLI SE POSE AU BOUT DU BRAS : l'alimentation garde sa place sur la première moitié, donc sa résistance.
    Ses deux brins, écartés d'un demi-bras, ne s'annulent presque plus : 0,74, à 1,8 % près sur 32 simulations
    (5 cartes à 5,5 GHz, FR-4 de 0,2 à 1,6 mm). Avec 0,24, une retouche de 10 % déplaçait la résonance de 25 %. */
 const CON_MIFA_DENT_BOUT=0.74;
 function conMifaAuBout(p){ return Math.round(p.n)===1&&!(+p.cc>0)&&p.d<=p.Lx/2; }
-function conMifaDent(c,p){
-  if(conMifaAuBout(p))return CON_MIFA_DENT_BOUT;
-  const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
-  return CON_MIFA_DENT+(+p.cc>0?0:0.0445*Math.max(0,Math.log(large/p.wb)));
+/* Le court-circuit couché garde 0,24 : RECH_KD_COUCHE est mesuré avec. */
+function conMifaDent(p){ return conMifaAuBout(p)?CON_MIFA_DENT_BOUT:CON_MIFA_DENT; }
+/* Où le brin d'alimentation touche le bras. Sous le sommet d'une dent il n'y a pas de cuivre à sa hauteur : il
+   resterait en l'air (mesuré : Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus proche —
+   jamais sur le court-circuit lui-même. */
+function conMifaPied(p){
+  const pas=p.Lx/Math.max(1,Math.round(p.n));
+  if(p.d>=p.Lx||conMifaAuBout(p))return p.d;
+  const i=Math.floor(p.d/pas), r=p.d-i*pas;
+  return r<pas/2-1e-9?((i>0&&r<pas/4)?i*pas:i*pas+pas/2):p.d;
 }
+/* LA LONGUEUR ÉLECTRIQUE DE COTES DONNÉES, dents de hauteur hm. À deux replis et plus, 32 simulations du 30/12/2026
+   (868 MHz à 3,5 GHz, 2 à 4 replis, empreinte 1 à 2,3 fois celle du gabarit, FR-4 de 0,76 et 1,53 mm) : à 1,7 %
+   près. L'ancienne loi (celle d'un repli) y mettait la résonance jusqu'à 18 % trop haut.
+   - C'est ce qui est APRÈS l'alimentation qui résonne : elle recule quand les replis s'élargissent, d'où − 1,55 × pied.
+   - La dent du bout s'annule moins que les autres (0,43) ; une piste fine moins qu'une large (0,065·ln).
+   - La hauteur du bras n'y est pas : ce qu'elle allonge, l'adaptation le rend.
+   shortcut: un seul matériau (FR-4), la masse du gabarit ; sur la carte d'un client, 5 à 8 % trop haut encore. */
+function conMifaLoi(c,p){
+  const n=Math.max(1,Math.round(p.n));
+  if(n===1||+p.cc>0)return {fixe:p.sc+p.ha+p.Lx, parHm:2*n*conMifaDent(p)};
+  const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
+  return {fixe:p.sc+1.23*p.Lx-1.55*conMifaPied(p)+1.3*(c.hAnt||c.h),
+          parHm:2*n*(0.19+0.065*Math.max(0,Math.log(large/p.wb)))+0.43};
+}
+function conMifaElec(c,p,hm){ const l=conMifaLoi(c,p); return l.fixe+l.parHm*hm; }
+/* La hauteur des dents qui met le MIFA à sa longueur visée (kd) ; négative : l'empreinte suffit déjà. */
+function conMifaHm(c,p){ const l=conMifaLoi(c,p); return (conMifaQuart(c)*(p.kd||100)/100-l.fixe)/l.parHm; }
 function conMifaQuart(c,charge){
   const g=charge!=null?charge:1-Math.exp(-Math.pow((c.hAnt||c.h)*4*c.f/CON_C0/0.050,0.62));
   /* 0,15 mm : ce que l'ancien port, sans largeur, ajoutait en série (26/12/2026 ; 5,8 GHz à +3,2 % sans lui). */
@@ -915,7 +932,7 @@ const CON_MOTIF_IFA={
    sont ce qu'on choisit ; la hauteur des dents s'en déduit, parce que c'est
    elle qui doit boucher le compte :
 
-       développé = sc + ha + Lx + 2·n·hm  =  quart d'onde
+       longueur électrique (conMifaElec) = quart d'onde
 
    Allonger l'empreinte raccourcit donc les dents, et les supprime quand elle
    atteint le quart d'onde — ce qui est exactement l'IFA droit. `sc` est
@@ -958,7 +975,7 @@ const CON_MOTIF_MIFA={
        hauteur des dents qu'il fait varier. La cote à balayer pour chiffrer le
        couplage entre dents (HISTORIQUE.md § 1, « Plans de mesure »). */
     {id:"kd", nom:"longueur électrique visée", sym:"kd", unite:"%",
-     aide:"en % du quart d'onde, les dents comptées pour un quart (mesuré) : "+
+     aide:"en % du quart d'onde, les dents comptées pour ce qu'elles pèsent (mesuré) : "+
           "plus haut, des dents plus hautes et une résonance plus basse"}
   ],
   defauts:function(c){
@@ -1002,22 +1019,14 @@ const CON_MOTIF_MIFA={
     /* La hauteur des dents est ce qui reste à loger : elle peut tomber à zéro
        (l'empreinte suffit déjà) mais jamais en dessous — un méandre négatif
        n'existe pas, et la fiche dit alors que le développé est trop court. */
-    const hm=Math.max(0,(quart-p.ha-p.sc-p.Lx)/(2*n*conMifaDent(c,p)));
+    const hm=Math.max(0,conMifaHm(c,p));
 
     const x0=p.marge, yg=p.Lg, yb=yg+p.ha, ys=yg-p.sc;
     const ed=Math.max(p.ed!=null?+p.ed:p.sc,0.2);
     const gd=Math.max(p.gd!=null?+p.gd:0.6,0.2);
     const yd=yg-ed;
-    /* Le brin d'alimentation doit toucher le bras. Sous le sommet d'une dent
-       il n'y a pas de cuivre à sa hauteur : il resterait en l'air (mesuré :
-       Z = 5 − 400j, S11 plat). On le ramène sur le montant de dent le plus
-       proche — jamais sur le court-circuit lui-même. */
-    let dR=p.d;
     const auBout=conMifaAuBout(p);
-    if(hm>0.01&&dR<p.Lx&&!auBout){
-      const i=Math.floor(dR/pas), r=dR-i*pas;
-      if(r<pas/2-1e-9)dR=(i>0&&r<pas/4)?i*pas:i*pas+pas/2;
-    }
+    let dR=hm>0.01?conMifaPied(p):p.d;
     /* LE COURT-CIRCUIT COUCHÉ (`cc`, sa longueur ; `hc`, sa hauteur) — celui de la note AN91445, pour un
        méandre serré : l'alimentation est au bout, et le court-circuit longe la masse sous les dents
        avant d'y descendre. Absent : le court-circuit droit, l'alimentation à `d`. */
@@ -1051,7 +1060,7 @@ const CON_MOTIF_MIFA={
     const Lb=p.Lx+2*p.marge+p.wb;
     const Wb=p.Lg+p.ha+hm+p.wb+p.marge;
     const dev=p.sc+p.ha+p.Lx+2*n*hm;
-    const elec=p.sc+p.ha+p.Lx+conMifaDent(c,p)*2*n*hm;
+    const elec=conMifaElec(c,p,hm);
     const festim=c.f*conMifaQuart(c)/elec;
     /* L'écartement entre deux brins voisins : c'est le demi-pas moins la
        largeur du bras, et c'est le nombre qui dit si le méandre est sain. */
@@ -1059,7 +1068,7 @@ const CON_MOTIF_MIFA={
 
     const lignes=[
       ["Longueur électrique visée (kd × λ/4)", conLong(quart,3)],
-      ["Longueur électrique dessinée (sc + ha + Lx + part des dents)", conLong(elec,3)],
+      ["Longueur électrique dessinée (mesurée sur openEMS)", conLong(elec,3)],
       ["Développé dessiné (sc + ha + Lx + 2·n·hm)", conLong(dev,3)],
       ["Court-circuit → alimentation", conLong(dR,3)+(dR!==p.d?" (d ramené sur un montant de dent : sous une dent, le brin ne toucherait pas le bras)":"")],
       ["Décroché de masse (ed × (wf + 2·gd))",

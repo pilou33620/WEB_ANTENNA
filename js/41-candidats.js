@@ -360,9 +360,7 @@ function rechRegles(cand, g, c, spec){
     if(q.wb+q.d+q.wf>q.La)throw new Error("bras de "+rechNb(q.La)+" mm plus court que l'écart d'alimentation");
     if(q.ha<q.wb)throw new Error("hauteur de "+rechNb(q.ha)+" mm : le bras toucherait la masse");
   }else if(cand.motif==="mifa"){
-    const quart=conMifaQuart(c)*(q.kd||100)/100;
-    const hm=(quart-q.ha-q.sc-q.Lx)/(2*q.n*conMifaDent(c,q));
-    if(hm<0.3)throw new Error("empreinte de "+rechNb(q.Lx)+" mm : plus de méandre, c'est un IFA droit");
+    if(conMifaHm(c, q)<0.3)throw new Error("empreinte de "+rechNb(q.Lx)+" mm : plus de méandre, c'est un IFA droit");
     if(q.Lx/q.n/2-q.wb<q.wb/2)throw new Error(q.n+" replis sur "+rechNb(q.Lx)+" mm : brins trop serrés");
     if(q.cc>0&&(q.cc>q.Lx||q.ha<q.hc+2*q.wb))throw new Error("court-circuit couché de "+rechNb(q.cc)+" mm : il toucherait le méandre");
     if(!(q.cc>0)&&q.d+q.wf/2>q.Lx)throw new Error("empreinte de "+rechNb(q.Lx)+" mm plus courte que l'écart d'alimentation");
@@ -846,9 +844,9 @@ function rechJeux(motif, carte, spec, c){
       jeu({Lx:v[0], n:v[1], ha:ha, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, v[3],
           "empreinte "+rechNb(v[0])+" mm en "+v[1]+" replis à "+rechNb(ha)+" mm de la masse, "+ou[v[3]]);
     });
-    /* TAILLÉS POUR LA ZONE : la partie droite compte en entier, les dents pour un quart (mesuré).
-       L'empreinte prend donc toute la zone (ou 70 % de la longueur électrique), et le nombre de
-       replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
+    /* TAILLÉS POUR LA ZONE : la partie droite compte bien plus que les dents (conMifaElec, mesuré).
+       L'empreinte prend donc toute la zone (ou 70 % de la longueur électrique ; davantage si une piste large
+       imposée ne laisse pas deux largeurs entre ses quatre brins), et le nombre de replis est celui qui loge les dents dans la profondeur qui reste, tant que deux brins
        gardent deux largeurs de piste entre eux. Plus bas sur la masse = plus de place pour
        les dents, mais moins de résistance au port (le réseau d'adaptation la rattrape). */
     const Q=conMifaQuart(c), kdCouche=+(RECH_KD_COUCHE*conMifaQuart(c, conChargeSubstrat(c))/Q).toFixed(1);
@@ -859,7 +857,7 @@ function rechJeux(motif, carte, spec, c){
     const lambda4=CON_C0/(4*f);
     [d.wb].concat(RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz, iw){
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
-    const pleine=+Math.min(Q*0.7, R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
+    const pleine=+Math.min(Math.max(Q*0.7, 12*wz+0.01), R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
     /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
        raccourcie à ce qui reste du côté le plus long du couloir — rechCandidats essaie aussi le motif retourné. */
     if(carte.zone.ligne){
@@ -887,12 +885,12 @@ function rechJeux(motif, carte, spec, c){
     }));
     if(!iw)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
-      const haut=R.p-RECH_JEU-ha-wz-0.05, dents=(Q-ha-d.sc-Lx2)/CON_MIFA_DENT;
-      if(!(haut>0.3)||!(dents>0))return;
-      const n=Math.max(2, Math.ceil(dents/(2*haut)));
+      const haut=R.p-RECH_JEU-ha-wz-0.05, dent=n=>conMifaHm(c, {Lx:Lx2, n:n, ha:ha, d:dd, sc:d.sc, wb:wz});
       /* Deux largeurs de piste entre brins, pas moins : simulé à 1,3 largeur, le couplage entre
          dents remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. */
-      if(Lx2/n/2-wz<2*wz)return;
+      let n=2;
+      while(dent(n)>haut&&Lx2/n/2-wz>=2*wz)n++;
+      if(!(haut>0.3)||Lx2/n/2-wz<2*wz||!(dent(n)>0))return;
       jeu({Lx:Lx2, n:n, ha:ha, d:dd, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
           "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, taillé pour la zone"+(dd>d.d?", pied à "+rechNb(dd)+" mm du court-circuit":""));
     }));
