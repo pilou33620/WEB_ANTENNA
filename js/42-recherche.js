@@ -118,7 +118,13 @@ function rechPireS11(r, f1, f2){
   return isFinite(pire)?pire:null;
 }
 
-/* LE RÉSEAU D'ADAPTATION : un réseau en L idéal, à deux éléments sans pertes,
+/* Les composants qu'on trouve en 0402, série E24 : 0,2 à 100 pF, 0,6 à 120 nH. */
+const RECH_E24=[1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1];
+const RECH_COMPOSANTS=(function(){
+  const l=(a, b)=>[0.1, 1, 10, 100].flatMap(d=>RECH_E24.map(m=>+(m*d).toPrecision(2))).filter(x=>x>=a&&x<=b);
+  return {C:l(0.2, 100), L:l(0.6, 120)};
+})();
+/* LE RÉSEAU D'ADAPTATION : un réseau en L, à un ou deux éléments sans pertes, de valeurs du commerce,
    entre la source (R0, l'impédance de référence du port) et l'antenne.
 
    Calculé sur l'impédance simulée Z = R + jX au CENTRE de bande fc (z_re, z_im
@@ -131,6 +137,7 @@ function rechPireS11(r, f1, f2){
    x est une réactance série (Ω), b une susceptance parallèle (S) :
      x > 0 : L = x/ω       x < 0 : C = −1/(ω·x)
      b > 0 : C = b/ω       b < 0 : L = −1/(ω·b)
+   (ces valeurs exactes ne servent plus qu'à l'abaque de Smith : la recherche essaie toutes celles du commerce)
    Puis le réseau est appliqué à TOUTE la courbe, ses éléments variant avec f
    (une inductance en f/fc, une capacité en fc/f), et l'on garde la solution au
    meilleur pire S11 sur [f1,f2], après avoir ajusté x et b pour lui tant qu'il est au-dessus de −20 dB.
@@ -140,9 +147,10 @@ function rechPireS11(r, f1, f2){
    le plus proche de fc — c'est celui du calcul, même si le port a changé
    depuis. À défaut, la résistance du port excité, puis 50 Ω.
 
+   `ideal` : les valeurs exactes du calcul, pour l'abaque de Smith.
    → null (pas d'impédance, bande non couverte, R ≤ 0) | {reseau, s11_db, s11_pire_db}.
    `reseau.elements` va DE L'ANTENNE VERS LA SOURCE. */
-function rechAdapter(r, f1, f2){
+function rechAdapter(r, f1, f2, ideal){
   const f=r&&r.f, zr=r&&r.z_re, zi=r&&r.z_im;
   if(!Array.isArray(f)||!Array.isArray(zr)||!Array.isArray(zi)||f.length<2||zr.length!==f.length||
      zi.length!==f.length||!(f[0]<=f1)||!(f[f.length-1]>=f2))return null;
@@ -177,10 +185,10 @@ function rechAdapter(r, f1, f2){
     });
     return {q:q, s11:s11, pire:rechPireS11({f:f, s11_db:s11}, f1, f2)};
   };
-  /* PUIS RÉGLÉ SUR TOUTE LA BANDE, pas à pas depuis chaque solution : un accord parfait au centre se paie aux bords.
+  /* EN VALEURS EXACTES, RÉGLÉ SUR TOUTE LA BANDE, pas à pas depuis chaque solution : un accord parfait au centre se paie aux bords.
      Sur les 354 cartes du journal du 28/12/2026 (hors patchs), 283 tiennent −10 dB ainsi contre 264, à composants égaux. */
   let mieux=null;
-  sols.forEach(function(q0){
+  if(ideal)sols.forEach(function(q0){
     let m=juger(q0);
     if(m.pire==null)return;
     for(let pas=0.32; m.pire>-20&&pas>0.005; pas/=2)
@@ -193,16 +201,45 @@ function rechAdapter(r, f1, f2){
       }
     if(!mieux||m.pire<mieux.pire)mieux=m;
   });
-  if(!mieux)return null;
-  const w=2*Math.PI*fc, q=mieux.q;
+  const w=2*Math.PI*fc;
   const el=function(pos, v){                       // v : x (série) ou b (parallèle), à fc
     if(!(Math.abs(v)*(pos==="serie"?G0:R0)>1e-4))return null;      // sans effet (|Γ| < −86 dB) : pas de composant
     const bobine=pos==="serie"?v>0:v<0, val=bobine?(pos==="serie"?v/w:-1/(w*v)):(pos==="serie"?-1/(w*v):v/w);
     return {type:bobine?"L":"C", pos:pos, valeur:+(val*(bobine?1e9:1e12)).toFixed(3), unite:bobine?"nH":"pF"};
   };
+  /* DES VALEURS QUI S'ACHÈTENT (à 2,4 GHz, l'idéal demandait un condensateur de 0,01 pF) : tous les réseaux possibles, jugés sur
+     sept points de la bande, puis les vingt meilleurs sur la courbe entière. Un composant de plus doit rapporter 0,3 dB, et rien
+     au-delà de −20 dB. Sur 39 antennes simulées, 26 tiennent −10 dB ainsi, autant qu'avec les valeurs idéales. */
+  if(!ideal){
+    const zs=[0, 1, 2, 3, 4, 5, 6].map(function(n){
+      const x=f1+n*(f2-f1)/6; let k=1;
+      while(k<f.length-1&&f[k]<x)k++;
+      const t=(x-f[k-1])/((f[k]-f[k-1])||1);
+      return {u:x/fc, r:zr[k-1]+(zr[k]-zr[k-1])*t, x:zi[k-1]+(zi[k]-zi[k-1])*t};
+    });
+    const vals=pos=>[0].concat(RECH_COMPOSANTS.L.map(v=>pos==="serie"?w*v*1e-9:-1e9/(w*v)), RECH_COMPOSANTS.C.map(v=>pos==="serie"?-1e12/(w*v):w*v*1e-12));
+    const xs=vals("serie"), bs=vals("parallele"), par=[[], [], []];
+    for(const serie of [true, false])for(const x0 of xs)for(const b0 of bs){
+      let g=0;
+      for(const z of zs){
+        const x=x0>0?x0*z.u:x0/z.u, b=b0>0?b0*z.u:b0/z.u;
+        let a=z.r, c=serie?z.x+x:z.x, m=a*a+c*c;
+        const gr=a/m, gi=b-c/m;
+        m=gr*gr+gi*gi; a=gr/m; c=-gi/m+(serie?0:x);
+        g=Math.max(g, ((a-R0)*(a-R0)+c*c)/((a+R0)*(a+R0)+c*c));
+      }
+      par[(x0?1:0)+(b0?1:0)].push({g:g, q:{serie:serie, x:x0, b:b0}});
+    }
+    par.forEach(function(l){
+      const n=l.sort((a, b)=>a.g-b.g).slice(0, 20).map(e=>juger(e.q)).filter(e=>e.pire!=null).reduce((a, b)=>a&&a.pire<=b.pire?a:b, null);
+      if(n&&(!mieux||mieux.pire>-20&&n.pire<mieux.pire-0.3))mieux=n;
+    });
+  }
+  if(!mieux)return null;
+  const q=mieux.q;
   const elements=(q.serie?[el("serie", q.x), el("parallele", q.b)]:[el("parallele", q.b), el("serie", q.x)]).filter(Boolean);
   return {reseau:{topologie:elements.map(e=>e.type+(e.pos==="serie"?" série":" parallèle")).join(" + ")||
-                            "aucun élément (déjà adaptée)",
+                            (mieux.pire<=-10?"aucun élément (déjà adaptée)":"aucun élément (rien n'y gagne)"),
                   elements:elements, s11_pire_db_brut:rechPireS11(r, f1, f2), z0:R0, f:fc, z:[R, X]},
           s11_db:mieux.s11, s11_pire_db:mieux.pire};
 }
@@ -1114,7 +1151,8 @@ function rechAdapterFiche(cand, f){
   const s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
   if(!f||!f.resultat||(f.resume&&f.resume.reseau)||!s11||s11.ok!==false||rechSansReseau(RECH.spec))return false;
   const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
-  if(!r.reseau||!(autre.note>f.note))return false;
+  /* deux soudures pour 0,4 dB (carte de 20 × 20 mm) : il rend l'antenne conforme, ou il rapporte 1 dB */
+  if(!r.reseau||!(autre.note>f.note)||!autre.conforme&&!(r.reseau.s11_pire_db_brut-r.s11_pire_db>=1))return false;
   ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
   Object.assign(f, autre, {resume:r});
   cand.adapte=true;

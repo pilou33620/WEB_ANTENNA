@@ -17,7 +17,6 @@
    pertes mangent, hors désadaptation.
    ============================================================================= */
 const SMITH={topo:"aucun", el:[], e24:true, pied:false, QL:35, QC:150, f1:0, f2:0, cle:"", survol:null};
-const SMITH_E24=[1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1];
 const SMITH_Q=2;   // le Q de la résistance virtuelle du Pi et du T
 
 /* La valeur E24 la plus proche (en rapport, pas en écart). */
@@ -25,7 +24,7 @@ function smithE24(v){
   if(!(v>0)||!isFinite(v))return v;
   const d=Math.pow(10, Math.floor(Math.log10(v))), m=v/d;
   let mieux=10;
-  for(const e of SMITH_E24.concat(10))if(Math.abs(Math.log(e/m))<Math.abs(Math.log(mieux/m)))mieux=e;
+  for(const e of RECH_E24.concat(10))if(Math.abs(Math.log(e/m))<Math.abs(Math.log(mieux/m)))mieux=e;
   return +(mieux*d).toPrecision(3);
 }
 
@@ -87,7 +86,7 @@ function smithSynth(topo, f, zr, zi, R0, f1, f2){
   const fc=(f1+f2)/2, w=2*Math.PI*fc;
   if(topo==="L"){
     // sans s11_re/s11_im : rechAdapter prend alors la résistance du port excité, celle de smithR0
-    const a=rechAdapter({f:f, z_re:zr, z_im:zi}, f1, f2);
+    const a=rechAdapter({f:f, z_re:zr, z_im:zi}, f1, f2, true);
     return a?a.reseau.elements.map(e=>({pos:e.pos==="serie"?"serie":"par", type:e.type, v:e.valeur})):[];
   }
   const [R, X]=smithZa(f, zr, zi, fc);

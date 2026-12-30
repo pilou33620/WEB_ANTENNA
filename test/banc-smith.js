@@ -4,9 +4,10 @@
 const fs=require("fs"), path=require("path"), assert=require("assert");
 const lire=n=>fs.readFileSync(path.join(__dirname, "..", "js", n), "utf8").replace('"use strict";', "").replace(/^const /gm, "var ");
 global.window={addEventListener(){}};
-// rechAdapter et rechPireS11 viennent de 42-recherche.js : on n'en prend que ces deux fonctions
+// rechAdapter et rechPireS11 viennent de 42-recherche.js : on n'en prend que ces deux fonctions et la série E24
 const src=lire("42-recherche.js");
 const prendre=nom=>{ const a=src.indexOf("function "+nom+"("), b=src.indexOf("\n}\n", a); return src.slice(a, b+2); };
+(0, eval)(src.slice(src.indexOf("var RECH_E24="), src.indexOf("/* LE RÉSEAU D'ADAPTATION")));
 (0, eval)(prendre("rechPireS11")+prendre("rechAdapter"));
 (0, eval)(lire("47-smith.js"));
 

@@ -922,7 +922,7 @@ function rechRapportHtml(etat,spec,carte){
        (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+
        ', mais l\'élément rayonnant est un modèle générique (bloc céramique sur un brin court) : ce n\'est le modèle d\'aucune référence du commerce. '+
        'Fréquence, bande et rendement sont indicatifs ; les valeurs du réseau d\'adaptation sont à reprendre sur la mesure du composant réel.</li>':'')+
-     (aReseau?'<li><b>Réseau d\'adaptation idéal.</b> Le S11 jugé est celui que donne un réseau en L à deux composants parfaits : sans pertes, sans tolérance, sans éléments parasites, sans arrondi aux valeurs normalisées. '+
+     (aReseau?'<li><b>Réseau d\'adaptation idéal.</b> Le S11 jugé est celui que donne un réseau en L à un ou deux composants parfaits : sans pertes, sans tolérance, sans éléments parasites. Leurs valeurs sont du commerce (série E24). '+
        'Des composants réels (pertes des inductances, ±5 % ou plus) dégradent le S11 et le rendement annoncés.</li>':'')+
      ((tk==="fpc"||tk==="lds")?'<li><b>'+esc(rrTechno(tk))+'.</b> '+(cand.note?esc(cand.note)+(/[.!?]$/.test(cand.note)?'':'.')
        :'Le support de l\'antenne (film, paroi du boîtier) et son contact vers la carte sont modélisés de façon simplifiée.')+'</li>':'')+

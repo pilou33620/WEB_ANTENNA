@@ -513,17 +513,18 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     });
     return 20*Math.log10(Math.hypot(z[0]-R0,z[1])/Math.hypot(z[0]+R0,z[1]));
   }
-  const val=(el,type,v)=>el.type===type&&proche(el.valeur,v,1e-3)&&el.unite===(type==="L"?"nH":"pF");
+  const E24=v=>[1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1].some(m=>[0.1, 1, 10, 100].some(d=>proche(v, m*d, 1e-6)));
+  const val=(el,type,v)=>el.type===type&&Math.abs(Math.log(el.valeur/v))<0.12&&E24(el.valeur)&&el.unite===(type==="L"?"nH":"pF");
   // 20 + j0 Ω sous 50 Ω : R < R0, série côté antenne ; |x| = √(20·30) = 24,4949 Ω, |b| = √(30/20)/50 = 24,4949 mS
   let a=rechAdapter(charge(20,0,50),SPEC.f1,SPEC.f2), el=a.reseau.elements;
   const x20=Math.sqrt(600), b20=Math.sqrt(1.5)/50;
   verifie("20 Ω : deux éléments, série côté antenne puis parallèle côté source", el.length===2&&el[0].pos==="serie"&&el[1].pos==="parallele"&&
           /^[LC] série \+ [LC] parallèle$/.test(a.reseau.topologie)&&el[0].type!==el[1].type, a.reseau.topologie);
-  verifie("20 Ω : L et C sont ceux du calcul (1,597 nH + 1,597 pF, ou 2,661 pF + 2,661 nH)", el[0].type==="L"?
-          val(el[0],"L",x20/W*1e9)&&val(el[1],"C",b20/W*1e12)&&proche(el[0].valeur,1.597,1e-3):
-          val(el[0],"C",1/(W*x20)*1e12)&&val(el[1],"L",1/(W*b20)*1e9)&&proche(el[0].valeur,2.661,1e-3), JSON.stringify(el));
-  verifie("20 Ω : S11 adapté sous −40 dB au centre de bande (rendu, et recalculé ici avec les valeurs arrondies)",
-          a.s11_db.length===81&&a.s11_db[40]<-40&&s11Avec(el,20,0,50)<-40, a.s11_db[40]+" / "+s11Avec(el,20,0,50));
+  verifie("20 Ω : L et C sont ceux du calcul, en valeurs E24 (1,597 nH + 1,597 pF, ou 2,661 pF + 2,661 nH)", el[0].type==="L"?
+          val(el[0],"L",x20/W*1e9)&&val(el[1],"C",b20/W*1e12):
+          val(el[0],"C",1/(W*x20)*1e12)&&val(el[1],"L",1/(W*b20)*1e9), JSON.stringify(el));
+  verifie("20 Ω : S11 adapté sous −24 dB au centre de bande (rendu, et recalculé ici avec les valeurs arrondies)",
+          a.s11_db.length===81&&a.s11_db[40]<-24&&s11Avec(el,20,0,50)<-24, a.s11_db[40]+" / "+s11Avec(el,20,0,50));
   verifie("20 Ω : pire S11 brut −7,36 dB, l'adapté est celui de la courbe rendue et bien meilleur", proche(a.reseau.s11_pire_db_brut,20*Math.log10(30/70),1e-9)&&
           a.s11_pire_db===rechPireS11({f:charge(20,0,50).f,s11_db:a.s11_db},SPEC.f1,SPEC.f2)&&a.s11_pire_db<-25, a.s11_pire_db);
   verifie("les éléments varient avec f : à −200 MHz le S11 adapté remonte, et vaut celui du réseau à cette fréquence", a.s11_db[0]>a.s11_db[40]+20&&
@@ -534,26 +535,29 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   const q100=Math.sqrt(0.008*0.012), x100=50*Math.sqrt(1.5);
   verifie("100 − j50 Ω : parallèle côté antenne puis série côté source", el.length===2&&el[0].pos==="parallele"&&el[1].pos==="serie"&&
           /^[LC] parallèle \+ [LC] série$/.test(a.reseau.topologie), a.reseau.topologie);
-  verifie("100 − j50 Ω : L et C sont ceux du calcul (0,378 pF + 3,991 nH, ou 4,724 nH + 1,064 pF)", el[0].type==="C"?
-          val(el[0],"C",(q100-0.004)/W*1e12)&&val(el[1],"L",x100/W*1e9)&&proche(el[0].valeur,0.378,1e-3)&&proche(el[1].valeur,3.991,1e-3):
-          val(el[0],"L",1/(W*(q100+0.004))*1e9)&&val(el[1],"C",1/(W*x100)*1e12)&&proche(el[0].valeur,4.724,1e-3), JSON.stringify(el));
-  verifie("100 − j50 Ω : S11 adapté sous −40 dB au centre (rendu et recalculé), brut −6,99 dB", a.s11_db[40]<-40&&s11Avec(el,100,-50,50)<-40&&
+  verifie("100 − j50 Ω : L et C sont ceux du calcul, en valeurs E24 (0,378 pF + 3,991 nH, ou 4,724 nH + 1,064 pF)", el[0].type==="C"?
+          val(el[0],"C",(q100-0.004)/W*1e12)&&val(el[1],"L",x100/W*1e9):
+          val(el[0],"L",1/(W*(q100+0.004))*1e9)&&val(el[1],"C",1/(W*x100)*1e12), JSON.stringify(el));
+  verifie("100 − j50 Ω : S11 adapté sous −24 dB au centre (rendu et recalculé), brut −6,99 dB", a.s11_db[40]<-24&&s11Avec(el,100,-50,50)<-24&&
           proche(a.reseau.s11_pire_db_brut,20*Math.log10(Math.hypot(50,50)/Math.hypot(150,50)),1e-9), a.s11_db[40]+" / "+s11Avec(el,100,-50,50));
   a=rechAdapter(charge(50,0,50),SPEC.f1,SPEC.f2);
-  verifie("50 Ω déjà adaptée : aucun élément, et c'est dit ; S11 sous −40 dB partout", a.reseau.elements.length===0&&/déjà adaptée/.test(a.reseau.topologie)&&
-          a.s11_db.every(v=>v<-40)&&a.s11_pire_db<-40, JSON.stringify(a.reseau));
+  verifie("50 Ω déjà adaptée : aucun élément, et c'est dit ; S11 sous −24 dB partout", a.reseau.elements.length===0&&/déjà adaptée/.test(a.reseau.topologie)&&
+          a.s11_db.every(v=>v<-24)&&a.s11_pire_db<-24, JSON.stringify(a.reseau));
   a=rechAdapter(charge(50,30,50),SPEC.f1,SPEC.f2); el=a.reseau.elements;
   verifie("50 + j30 Ω : un seul élément, une capacité série de 1/(ω·30) = 2,173 pF", el.length===1&&el[0].pos==="serie"&&val(el[0],"C",1/(W*30)*1e12)&&
-          proche(el[0].valeur,2.173,1e-3)&&a.s11_db[40]<-40, JSON.stringify(el));
+          a.s11_db[40]<-24, JSON.stringify(el));
   a=rechAdapter(charge(30,10,75),SPEC.f1,SPEC.f2);
   verifie("port à 75 Ω : la référence est lue dans le résultat, l'adaptation se fait sur 75 Ω", proche(a.reseau.z0,75,1e-9)&&
-          s11Avec(a.reseau.elements,30,10,75)<-40&&s11Avec(a.reseau.elements,30,10,50)>-20, a.reseau.z0);
+          s11Avec(a.reseau.elements,30,10,75)<-24&&s11Avec(a.reseau.elements,30,10,50)>-20, a.reseau.z0);
   /* antenne qui ne tient pas la bande : 20 Ω et une réactance qui file avec la fréquence */
   { const f=[], zr=[], zi=[], re=[], im=[], db=[], fc=(SPEC.f1+SPEC.f2)/2, B=SPEC.f2-SPEC.f1;
     for(let i=0;i<=80;i++){ const x=SPEC.f1-B/2+i*B/40, X=30*(x-fc)/(B/2), d=70*70+X*X, a=((20-50)*70+X*X)/d, b=(X*70-X*(20-50))/d; f.push(x); zr.push(20); zi.push(X); re.push(a); im.push(b); db.push(10*Math.log10(a*a+b*b)); }
     const w=rechAdapter({f:f, z_re:zr, z_im:zi, s11_re:re, s11_im:im, s11_db:db}, SPEC.f1, SPEC.f2), s=w.s11_db, k=x=>f.reduce((m, v, i)=>Math.abs(v-x)<Math.abs(f[m]-x)?i:m, 0);
     /* accord exact au centre : 20 + jX devient 50 Ω, |Γ| = 30/√(40²+30²) au bord, −4,4 dB */
     verifie("réseau réglé sur toute la bande, non au centre : le pire S11 y gagne, le centre y perd", w.s11_pire_db<-5.2&&s[k(fc)]>-30&&w.reseau.elements.length===2, w.s11_pire_db+" / "+s[k(fc)]); }
+  /* la carte de 20 × 20 mm : l'idéal y posait 9,99 pF et 0,01 pF pour 0,4 dB */
+  { const v=[]; for(const R of [8, 20, 35, 60, 200])for(const X of [-60, -5, 0, 20, 90])v.push(...rechAdapter(charge(R,X,50),SPEC.f1,SPEC.f2).reseau.elements);
+    verifie("tous les composants proposés s'achètent : série E24, 0,2 à 100 pF et 0,6 à 120 nH", v.length>20&&v.every(e=>E24(e.valeur)&&(e.type==="C"?e.valeur>=0.2&&e.valeur<=100:e.valeur>=0.6&&e.valeur<=120)), JSON.stringify(v)); }
   verifie("sans S11 complexe dans le résultat : 50 Ω par défaut", rechAdapter(charge(30,10,75,true),SPEC.f1,SPEC.f2).reseau.z0===50);
   verifie("sans impédance, R ≤ 0 ou bande non couverte : null", rechAdapter(r1,SPEC.f1,SPEC.f2)===null&&rechAdapter(null,1,2)===null&&
           rechAdapter(charge(0,10,50),SPEC.f1,SPEC.f2)===null&&rechAdapter(charge(20,0,50),1.0e9,2.4e9)===null);

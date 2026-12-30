@@ -787,7 +787,7 @@ function rechJeux(motif, carte, spec, c){
      à 2,45 GHz : 3 à 11 % trop haut sans, de −2 à +3 % avec. En un repli (5,5 GHz), 18 % à 1,6 comme à 0,8 mm d'épaisseur.
      Une zone imposée à la ligne place l'antenne autrement. */
   const kCoin=motif==="mifa"&&!(avant&&apres)&&!carte.zone.ligne?1+(c.hAnt||c.h)/conMifaQuart(c):1;
-  const kCoin1=1.18, auCoin=p=>motif==="mifa"&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
+  const kCoin1=q=>q.d>q.Lx/2?1.33:1.18, auCoin=p=>motif==="mifa"&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
   const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
@@ -798,7 +798,7 @@ function rechJeux(motif, carte, spec, c){
     const p=placer(pos), j={cotes:q, place:sens?{pos:p, sens:sens}:{pos:p}, note:note.replace(ou[pos], ou[p])};
     if(auCoin(p)){
       if(p==="debut")j.place.miroir=true;
-      q.kd=+(q.kd*(q.n>1?kCoin:kCoin1)).toFixed(3);
+      q.kd=+(q.kd*(q.n>1?kCoin:kCoin1(q))).toFixed(3);
     }
     if(fin)j.fin=true;
     out.push(j);
@@ -844,7 +844,7 @@ function rechJeux(motif, carte, spec, c){
        haut −16,7 en essai rapide sur FR-4 de 0,2 mm. L'ancienne forme y restait entre −3 et −9. */
     if(d.n===1)[["long", 0.9, "debut"], ["haut", 1.6, "debut"], ["haut", 1.3, "debut"], ["long", 0.9, "fin"], ["haut", 1.3, "fin"]].forEach(function([forme, k, pos]){
       /* au coin, c'est l'empreinte qui s'allonge : le bras haut ne laisse pas de place aux dents */
-      const Q=conMifaQuart(c)*(auCoin(placer(pos))?kCoin1:1), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.4, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.65)).toFixed(3);
+      const Q=conMifaQuart(c)*(auCoin(placer(pos))?kCoin1({d:forme==="haut", Lx:1}):1), wb=2*d.wb, long=forme==="long", kd=long?1.33:1.4, ha=+Math.min(d.ha*k, R.p-RECH_JEU-wb-(long?1:0.65)).toFixed(3);
       const Lx=+Math.min(long?Q*0.83:Q*kd-d.sc-ha-2*CON_MIFA_DENT*0.35, Lmax).toFixed(3);
       jeu({Lx:Lx, n:1, ha:ha, wb:wb, wf:wb, d:+(Lx*(long?0.45:0.55)).toFixed(3), kd:CON_MIFA_KD*kd, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, pos,
           "empreinte "+rechNb(Lx)+" mm en 1 repli, bras large de "+rechNb(wb)+" mm à "+rechNb(ha)+" mm de la masse, "+ou[pos]);
