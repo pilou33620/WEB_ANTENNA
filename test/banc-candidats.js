@@ -602,12 +602,16 @@ verifie("zone de 6 × 4 mm : dégagements bornés à la zone",
         etroite.length>0&&etroite.every(x=>x.cotes.degL<=6-2*RECH_JEU+1e-9&&x.cotes.degW<=4), etroite.raison);
 
 console.log("10. La fente");
+/* [coudée, kp, Ls mm, creux simulé MHz] */
+verifie("fente : neuf creux simulés, à 6 % près", [[0,0.35,21.047,2914], [0,0.25,21.047,2672], [0,0.35,32.74,1902], [0,0.35,9.375,6443], [0,0.15,18.792,2732],
+        [1,0.1,24.054,2363], [1,0.15,18.792,3195], [1,0.2,37.417,1640], [1,0.2,10.38,5602]]
+        .every(([coude, kp, Ls, creux])=>Math.abs(Ls/(299792.458/(4*creux*Math.sqrt(2.65)))/rechFenteK(coude, kp)-1)<0.06));
 for(const b of Object.keys(ZONES)){
   const c=carteAvec(Object.assign({h:20}, ZONES[b])), R=rechRepere(c);
   const l=rechCandidats(c, spec({technos:["fente"]}));
-  verifie(b+" : des fentes, droites et coudées, accord « Ls » d'un quart d'onde dans (εr+1)/2",
+  verifie(b+" : des fentes, droites et coudées, accord « Ls » à la longueur calée",
           l.some(x=>x.cotes.coude===1)&&l.some(x=>x.cotes.coude===0)&&
-          l.every(x=>x.accord==="Ls"&&Math.abs(x.cotes.Ls-299.792458/(4*2.44175*Math.sqrt((c.pile[1].er+1)/2)))<0.01),
+          l.every(x=>x.accord==="Ls"&&Math.abs(x.cotes.Ls-299.792458/(4*2.44175*Math.sqrt((c.pile[1].er+1)/2))*rechFenteK(x.cotes.coude, x.cotes.kp))<0.01),
           l.map(x=>x.cotes.Ls).join(" ")+(l.raison||""));
   verifie(b+" : largeurs et positions du port variées", new Set(l.map(x=>x.cotes.ws)).size>=2&&new Set(l.map(x=>x.cotes.kp)).size>=2);
   const faux=l.filter(function(x){

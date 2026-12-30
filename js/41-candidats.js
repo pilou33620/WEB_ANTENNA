@@ -755,6 +755,11 @@ function rechTracer(carte, cand, spec){
   };
 }
 
+/* LA LONGUEUR D'UNE FENTE, en quarts d'onde (εeff = (εr + 1)/2) : 22 simulations sur FR-4 de 1,6 mm (30/12/2026), à 6 % près
+   de 1,5 à 5,5 GHz, 8 % trop longue à 868 MHz. À un quart d'onde nu, elle résonnait 10 à 30 % trop haut. Au-delà de
+   kp = 0,35, le creux s'envole : 11 % d'écart à 0,45. */
+function rechFenteK(coude, kp){ return coude?1.13+1.05*kp:0.98*(1+kp); }
+
 /* ==========================================================================
    Les candidats
    --------------------------------------------------------------------------
@@ -981,17 +986,18 @@ function rechJeux(motif, carte, spec, c){
           " — rayonnant générique (brin de "+rechNb(Lm)+" mm sous la céramique), accordé par un réseau d'adaptation");
     });
   }else if(motif==="fente"){
-    /* Quart d'onde de fente : Ls = c / (4·f·√εeff), εeff = (εr + 1)/2 — la fente
-       voit le stratifié d'un côté, l'air de l'autre. Trop longue pour la
-       profondeur de la zone, elle est d'abord proposée coudée (elle reste dans
-       la zone), puis droite : elle part de la zone et finit dans la carte. */
-    const Ls=+(CON_C0/(4*f*Math.sqrt(c.eeffAir))).toFixed(3), wf=+Math.max(Math.min(c.wf, 1.5), 0.3).toFixed(3);
-    const tient=Ls<=R.p-RECH_JEU;
-    [[1, 0.15], [1, 0.25], [2, 0.15], [1, 0.35], [0.5, 0.15], [2, 0.25]].forEach(function(v){
-      const dit="fente de "+rechNb(Ls)+" × "+rechNb(v[0])+" mm, port à "+rechNb(v[1]*Ls)+" mm du fond";
-      if(!tient)jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:1}, "debut", dit+", coudée en L pour rester dans la zone");
-      jeu({Ls:Ls, ws:v[0], kp:v[1], wf:wf, coude:0}, "centre", dit+(tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));
-    });
+    /* Trop longue pour la profondeur de la zone, elle est d'abord proposée coudée (elle reste dans
+       la zone), puis droite : elle part de la zone et finit dans la carte. LE PORT LOIN DU FOND élargit la fente
+       droite : simulé à 2,45 GHz, −10 dB sur 24 % de bande à 0,35, −7 dB au mieux à 0,15. Coudée, c'est l'inverse :
+       −27 dB à 0,1, −8 à 0,2. */
+    const Q=CON_C0/(4*f*Math.sqrt(c.eeffAir)), wf=+Math.max(Math.min(c.wf, 1.5), 0.3).toFixed(3);
+    const fente=function(coude, ws, kp){
+      const Ls=+(Q*rechFenteK(coude, kp)).toFixed(3), tient=Ls<=R.p-RECH_JEU;
+      if(coude&&tient)return;
+      jeu({Ls:Ls, ws:ws, kp:kp, wf:wf, coude:coude}, coude?"debut":"centre", "fente de "+rechNb(Ls)+" × "+rechNb(ws)+" mm, port à "+rechNb(kp*Ls)+" mm du fond"+
+          (coude?", coudée en L pour rester dans la zone":tient?", droite, dans la zone":", droite : elle part de la zone et finit dans la carte"));
+    };
+    [[0.1, 0.35], [0.15, 0.25]].forEach(([kc, kd])=>[1, 2, 0.5].forEach(function(ws){ fente(1, ws, kc); fente(0, ws, kd); }));
   }
   return out;
 }
