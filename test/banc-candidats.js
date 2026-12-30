@@ -486,6 +486,13 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
           JSON.stringify([droite, gauche, encoche, large].map(z=>["ifa", "mifa"].map(m=>p(z, m).join())))+c.note); }
 { const cP=carteAvec(ZONES.haut), f=()=>rechAvec(cP, SPEC, ()=>CON.fcible), avant=f(); global.rechPetiteK=()=>1.04;
   verifie("très petite carte : l'antenne est dessinée pour la fréquence calculée 4 % plus bas", Math.abs(f()*1.04/avant-1)<1e-9); delete global.rechPetiteK; }
+/* LE BOUT LIBRE D'UN MÉANDRE VA AU COIN LIBRE, allongé de l'épaisseur du substrat ; ni en encoche, ni pour un F inversé droit */
+{ const l=(z, m)=>rechCandidats(carteAvec(Object.assign({h:0}, z)), spec({motifs:[m], technos:["pcb"], essais:99}));
+  const mea=(z, f)=>l(z, "mifa").filter(x=>x.cotes.n>1&&x.place.pos!=="centre").every(f), g={x1:0, y1:30, x2:30, y2:40}, d={x1:30, y1:30, x2:60, y2:40}, e={x1:15, y1:30, x2:45, y2:40};
+  verifie("méandre au coin : bout libre au bord de la carte des deux côtés, et plus long", mea(g, x=>x.place.miroir&&x.cotes.kd>103)&&mea(d, x=>!x.place.miroir&&x.cotes.kd>103)&&
+          mea(e, x=>!x.place.miroir&&x.cotes.kd===100)&&l(g, "ifa").every(x=>!x.place.miroir));
+  const via=(z)=>{ const c=carteAvec(Object.assign({h:0}, z)), v=rechTracer(c, l(z, "mifa")[0], SPEC).elements.filter(x=>x.type==="via"); return v.reduce((s, x)=>s+x.x, 0)/v.length; };
+  verifie("  son court-circuit est donc du côté du milieu de la carte", via(g)>10&&via(d)<50, via(g)+" "+via(d)); }
 /* UNE ENCOCHE (de la masse des deux côtés d'une zone profonde) : la fente est essayée d'office si elle tient dans la zone */
 { const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
   const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];

@@ -778,9 +778,14 @@ function rechJeux(motif, carte, spec, c){
   /* UN F INVERSÉ (droit ou à méandres) SE POUSSE VERS LE CÔTÉ LIBRE de la zone, loin de la masse voisine. Journal du
      28/12/2026 : zone au coin de la carte, bon creux sur 100 % des MIFA à 2,4 GHz et sous 2 GHz ainsi, contre 63 et 48 %
      à l'autre bout ; à 5,5 GHz, 0 sur 37. En encoche, au bout 0 %. Resimulé à 5,5 GHz, avec réseau : −5 → −21 dB et
-     −8 → −14 en MIFA, −5,7 → −10,6 en IFA ; retourner l'antenne n'y change presque rien. */
+     −8 → −14 en MIFA, −5,7 → −10,6 en IFA ; retourner l'antenne n'y change presque rien.
+     UN MÉANDRE À 2 REPLIS OU PLUS, LUI, SE TOURNE LE BOUT LIBRE VERS LE COIN : même antenne, même coin à 2,45 GHz (30/12/2026), −14 dB dans
+     la bande ainsi contre −7 dans l'autre sens ; −11 contre −7 au bout d'une bande libre de 60 mm. */
   const [avant, apres]=motif==="ifa"||motif==="mifa"?rechMasseCotes(carte, spec):[];
   const placer=pos=>!avant&&!apres?pos:pos==="fin"?"centre":pos==="debut"&&!apres?"fin":pos;
+  /* À ce coin, le bout libre n'a plus de substrat autour de lui : il manque l'épaisseur du substrat à la longueur électrique. Dix cas,
+     868 MHz exclu : 3 à 11 % trop haut sans, de −3 à +4 % avec. Une zone imposée à la ligne place l'antenne autrement. */
+  const kCoin=motif==="mifa"&&!(avant&&apres)&&!carte.zone.ligne?1+(c.hAnt||c.h)/conMifaQuart(c):1;
   const jeu=function(cotes, pos, note, sens, fin){
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
@@ -789,6 +794,10 @@ function rechJeux(motif, carte, spec, c){
       if(note.indexOf("piste imposée")<0)note+=" — piste imposée à "+rechNb(q[k])+" mm";
     });
     const p=placer(pos), j={cotes:q, place:sens?{pos:p, sens:sens}:{pos:p}, note:note.replace(ou[pos], ou[p])};
+    if(motif==="mifa"&&q.n>1&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres)){
+      if(p==="debut")j.place.miroir=true;
+      q.kd=+(q.kd*kCoin).toFixed(3);
+    }
     if(fin)j.fin=true;
     out.push(j);
   };
@@ -853,7 +862,7 @@ function rechJeux(motif, carte, spec, c){
        largeur, leur couplage remonte la résonance de 30 % (974 MHz pour 750) et la loi des dents ne le sait pas. 0 : rien. */
     const replis=function(q, haut){
       for(let n=2; q.Lx/n/2-q.wb>=2*q.wb; n++){
-        const hm=conMifaHm(c, Object.assign({n:n}, q));
+        const hm=conMifaHm(c, Object.assign({n:n, kd:CON_MIFA_KD*kCoin}, q));
         if(hm<=haut)return haut>0.3&&hm>0?n:0;
       }
       return 0;
@@ -863,7 +872,9 @@ function rechJeux(motif, carte, spec, c){
        0,5 (celle de la note AN91445), 0,3 et 0,2 mm, marquées `fin` : rechCandidats ne les prend
        que si les larges ne tiennent pas (une piste fine double la maille). */
     const lambda4=CON_C0/(4*f);
-    [d.wb].concat(RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz, iw){
+    /* TRÈS PETITE CARTE : une piste et une hauteur × 1,4 d'abord. Simulé en 20 × 20 mm à 2,45 GHz (30/12/2026) : −8,9 dB dans la bande contre −7,5. */
+    const petite=typeof rechPetiteK==="function"&&rechPetiteK(carte)>1, w0=lp(d.wb);
+    (petite?[1.4*d.wb]:[]).concat(d.wb, RECH_PISTES_FINES.filter(w=>w<d.wb)).map(lp).filter((w, i, l)=>l.indexOf(w)===i).forEach(function(wz){
     /* le bras et le pied débordent chacun d'une demi-piste, plus la garde des deux bords */
     const pleine=+Math.min(Math.max(Q*0.7, 12*wz+0.01), R.a-2*RECH_JEU-2*wz-0.01).toFixed(3), empreintes=[[pleine, d.d]];
     /* Une zone imposée à la ligne : le pied (à d du court-circuit) doit y tomber. L'empreinte est
@@ -884,15 +895,15 @@ function rechJeux(motif, carte, spec, c){
        0,15 et 0,23). Le bras au plus haut d'abord (celui de la note : 3 mm à 2,44 GHz) : à 2,4 mm, 30 Ω
        et 58 MHz de bande seulement. */
     const fine=wz<0.6*d.wb;
-    if(fine||d.n>1)empreintes.forEach(([Lp])=>(fine?[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]]:[[1, 0.15], [1, 0.2]]).forEach(function([k, kc]){
+    if(fine||d.n>1)empreintes.forEach(([Lp])=>(fine?[[0.9, 0.23], [0.9, 0.15], [0.7, 0.15], [0.7, 0.23], [0.5, 0.15]]:wz>w0?[[1.4, 0.16]]:[[1, 0.15], [1, 0.2]]).forEach(function([k, kc]){
       const Lx2=fine?+Math.min(Lp, Q*0.55).toFixed(3):Lp;
       const ha=+(d.ha*k).toFixed(3), hc=+Math.max(ha/3, 1.5*wz).toFixed(3), cc=+Math.max(lambda4*kc, wz/2+d.gd+d.dVia/2+0.3).toFixed(3);   // hors du décroché de l'alimentation
       const n=replis({Lx:Lx2, ha:ha, cc:cc, sc:d.sc, wb:wz}, R.p-RECH_JEU-ha-wz-0.05);
       if(!n)return;
       jeu({Lx:Lx2, n:n, ha:ha, cc:cc, hc:hc, wb:wz, wf:wz, kd:CON_MIFA_KD, Lg:+(Math.max(d.ed, d.sc)+5).toFixed(2)}, "debut",
-          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste "+(fine?"fine ":"")+"de "+rechNb(wz)+" mm, "+ou.debut, null, iw>0);
+          "empreinte "+rechNb(Lx2)+" mm en "+n+" replis à "+rechNb(ha)+" mm de la masse, court-circuit couché de "+rechNb(cc)+" mm, taillé pour la zone, piste "+(fine?"fine ":"")+"de "+rechNb(wz)+" mm, "+ou.debut, null, wz<w0);
     }));
-    if(!iw)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
+    if(wz===w0)empreintes.forEach(([Lx2, dd])=>[0.7, 0.5, 0.35, 0.25].forEach(function(k){
       const ha=+Math.max(d.ha*k, 2*wz).toFixed(3);
       const n=replis({Lx:Lx2, ha:ha, d:dd, sc:d.sc, wb:wz}, R.p-RECH_JEU-ha-wz-0.05);
       if(!n)return;
