@@ -684,19 +684,21 @@ function conMifaPied(p){
   const i=Math.floor(p.d/pas), r=p.d-i*pas;
   return r<pas/2-1e-9?((i>0&&r<pas/4)?i*pas:i*pas+pas/2):p.d;
 }
-/* LA LONGUEUR ÉLECTRIQUE DE COTES DONNÉES, dents de hauteur hm. À deux replis et plus, 32 simulations du 30/12/2026
-   (868 MHz à 3,5 GHz, 2 à 4 replis, empreinte 1 à 2,3 fois celle du gabarit, FR-4 de 0,76 et 1,53 mm) : à 1,7 %
+/* LA LONGUEUR ÉLECTRIQUE DE COTES DONNÉES, dents de hauteur hm. À deux replis et plus, 42 simulations de décembre 2026
+   (433 MHz à 3,5 GHz, 2 à 4 replis, empreinte 1 à 2,6 fois celle du gabarit, FR-4 de 0,76 à 1,53 mm) : à 2,4 %
    près. L'ancienne loi (celle d'un repli) y mettait la résonance jusqu'à 18 % trop haut.
-   - C'est ce qui est APRÈS l'alimentation qui résonne : elle recule quand les replis s'élargissent, d'où − 1,55 × pied.
-   - La dent du bout s'annule moins que les autres (0,43) ; une piste fine moins qu'une large (0,065·ln).
+   - C'est ce qui est APRÈS l'alimentation qui résonne : elle recule quand les replis s'élargissent, d'où − 1,6 × pied.
+   - La dent du bout s'annule moins que les autres (0,46) ; une piste fine moins qu'une large (0,064·ln) ;
+     un substrat épais devant l'onde les annule davantage (0,5·h/quart).
    - La hauteur du bras n'y est pas : ce qu'elle allonge, l'adaptation le rend.
    shortcut: un seul matériau (FR-4), la masse du gabarit ; sur la carte d'un client, 5 à 8 % trop haut encore. */
 function conMifaLoi(c,p){
   const n=Math.max(1,Math.round(p.n));
   if(n===1||+p.cc>0)return {fixe:p.sc+p.ha+p.Lx, parHm:2*n*conMifaDent(p)};
   const large=CON_C0/(80*c.f*Math.sqrt(c.eeffAir));
-  return {fixe:p.sc+1.23*p.Lx-1.55*conMifaPied(p)+1.3*(c.hAnt||c.h),
-          parHm:2*n*(0.19+0.065*Math.max(0,Math.log(large/p.wb)))+0.43};
+  const h=c.hAnt||c.h;
+  return {fixe:p.sc+1.2*p.Lx-1.6*conMifaPied(p)+1.85*h,
+          parHm:2*n*(0.205-0.5*h/conMifaQuart(c)+0.064*Math.max(0,Math.log(large/p.wb)))+0.46};
 }
 function conMifaElec(c,p,hm){ const l=conMifaLoi(c,p); return l.fixe+l.parHm*hm; }
 /* La hauteur des dents qui met le MIFA à sa longueur visée (kd) ; négative : l'empreinte suffit déjà. */

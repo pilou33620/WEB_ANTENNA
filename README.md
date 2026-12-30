@@ -2648,7 +2648,8 @@ largeur à −10 dB y dépend de presque rien, la profondeur est le meilleur jug
 simulés pour −10,9, −11,5 et −15). La plus petite reste 5 % trop bas, sans cause trouvée : ni le câble
 (2322 MHz avec ou sans ; soudé côté composants sur 3,5 à 5,5 mm, comme sur la photo, 2283 à 2301), ni la maille
 (0,7 fois le pas : 2318), ni le cuivre en volume (2364), ni un substrat différent : une carte de 0,8 mm ou une εr de 3,9 la
-rapprochent (+3,3 et −3,0 %), mais faussent la grande (+8,8 et +3,7 %).
+rapprochent (+3,3 et −3,0 %), mais faussent la grande (+8,8 et +3,7 %). Le cuivre en volume aussi : −3,5 % au lieu de −5,3 sur la
+petite, mais +3,1 % au lieu de +1,0 sur la grande (30/12/2026).
 
 **Le câble de mesure rayonne avec la carte, et c'est lui qui fait la bande publiée.** Sans lui, la DN023
 n'a que 13 Ω au creux et n'atteint que −4,7 dB (−31 mesurés), et la DN007 n'a que 131 MHz de bande au lieu
@@ -2742,7 +2743,8 @@ PMC7249118 (souple coplanaire), PMC7085602 (ultra-large bande).
 
 **Une très petite carte (moins de 25 mm) sort 3 à 5 % sous la mesure** dans les deux solveurs, à 1 ou 2 % l'un de l'autre : l'écart vient de ce que
 l'article ne dit pas (cotes lues sur une photo, câble, connecteur), pas du calcul. À cette taille, le câble et le connecteur sont une
-partie de l'antenne.
+partie de l'antenne. Rien n'est donc corrigé dans le calcul : sur une carte de moins de 25 mm de côté, le résultat de la recherche et le
+rapport disent ce que le S₁₁ deviendrait si la vraie antenne résonnait 5 % plus haut, et conseillent un prototype.
 
 **L'ultra-large bande** (`uwb-29mm`, 2 à 12 GHz) : les deux solveurs suivent la même impédance, à 0,2 nH près et le S₁₁ à 5 dB près au plus profond. La
 mesure, elle, reste sous −10 dB de 3,05 à 11,5 GHz là où les deux calculs remontent à −7 ou −8 dB vers 5 et 8,5 GHz. Le
@@ -2851,9 +2853,9 @@ cause : dans l'air, un dipôle à méandres résonne à 2202 MHz et 2177 par NEC
   s'adapte à −14 dB à 433 MHz et à −18 dB ou mieux ailleurs, 1,5 % d'écart de fréquence au
   plus. Sur un autre stratifié, l'aide de la cote dit de balayer `y₀`.
 * **Un méandre serré est dimensionné par une mesure, pas par une théorie** : ses
-  dents comptent pour un quart de leur longueur, et la charge du substrat suit une
-  loi ajustée sur openEMS (`conMifaQuart`, js/22-antennes.js), du 868 MHz au
-  5,5 GHz sur un seul FR-4. Sur un autre stratifié, c'est une hypothèse : simulez,
+  dents comptent pour un cinquième à un quart de leur longueur, le bras d'après la place de
+  l'alimentation (`conMifaElec`), et la charge du substrat suit une loi ajustée sur openEMS
+  (`conMifaQuart`, js/22-antennes.js), du 433 MHz au 5,5 GHz sur du FR-4 seulement. Sur un autre stratifié, c'est une hypothèse : simulez,
   puis retouchez `kd`.
 * **La résonance annoncée par une fiche de motif n'est pas une mesure** : elle
   sort de la même formule que les cotes, relue à l'envers. Elle dit dans quel

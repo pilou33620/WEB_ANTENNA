@@ -496,8 +496,9 @@ const MIFA_MESURES=[[1575,20.462,2.0,5.262,1.462,2.558,0.8,1.53,8.691,1788],
   [2450,6.577,2.0,3.382,0.94,1.644,0.8,1.53,11.242,2440],
   [868,42.699,2.0,9.547,2.652,4.641,0.8,1.53,14.405,1027],
   [3500,7.366,2.0,2.5,0.658,1.151,0.8,0.76,5.979,3580],
-  [868,37.129,4.0,9.547,0.8,4.641,0.8,1.53,11.116,831]];
-verifie("longueur electrique d'un MIFA a deux replis et plus : huit creux simules, de 868 MHz a 3,5 GHz, a 2 % pres",
+  [868,37.129,4.0,9.547,0.8,4.641,0.8,1.53,11.116,831],
+  [868,18.565,2,9.547,2.652,4.641,0.8,1.53,40.711,841]];
+verifie("longueur electrique d'un MIFA a deux replis et plus : neuf creux simules, de 868 MHz a 3,5 GHz, a 2 % pres",
         MIFA_MESURES.every(([F,Lx,n,ha,wb,d,sc,h,hm,creux])=>{ const c={f:F*1e6,h:h,eeffAir:2.65};
           return Math.abs(conMifaElec(c,{Lx:Lx,n:n,ha:ha,wb:wb,d:d,sc:sc},hm)/conMifaQuart(Object.assign({},c,{f:creux*1e6}))-1)<0.02; }));
 verifie("court-circuit couche : la loi d'origine, 0,24 par dent",
