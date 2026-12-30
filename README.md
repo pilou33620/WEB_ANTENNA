@@ -2604,7 +2604,10 @@ pont dessous, deux bornes côte à côte. La puce n'est pas demandée : la bobin
 50 pF avec un condensateur en parallèle.
 
 Inductance vérifiée à 1,6 % près contre FastHenry, pont compris, de 12 × 12 à 150 × 100 mm ; résistance à 11 % près. **Limites** : une étiquette
-seulement, pas un lecteur ; ni la distance de lecture ni l'effet d'un métal voisin ne sont calculés ; l'accord final se règle sur la vraie carte.
+seulement, pas un lecteur ; l'effet d'un métal voisin n'est pas calculé ; l'accord final se règle sur la vraie carte.
+La **distance de lecture** par un téléphone est une estimation : le couplage est calculé, mais la sensibilité du téléphone et de la puce est
+calée sur des distances publiées (Serialio, forum ST). 40 × 30 mm : 4,5 à 6 cm ; 20 × 20 mm : 2,5 à 3,5 cm. Deux tailles publiées par Seritag,
+hors du calage, sont retrouvées : 39-52 mm pour 50-60, et 17-29 mm pour 20.
 La masse, calculée avec FastHenry autour d'une bobine de 39 × 29 mm : à côté, −1 % d'inductance ; en anneau fermé à 1 mm, −21 % ; sous la
 bobine à 1,6 mm, −54 %.
 

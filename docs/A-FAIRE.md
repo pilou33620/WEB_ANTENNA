@@ -21,7 +21,7 @@ vérifications passées ; aucun `TODO` ni `FIXME` dans le code).
   aucun modèle n'a d'exemple. Il en faut 60 de 20 cartes par type ([donnees/LISEZMOI.md](../donnees/LISEZMOI.md)).
 
 - [x] **Antenne NFC d'une étiquette** (30/12/2026) : `js/57-nfc.js`, en mode client, vérifiée contre FastHenry. Reste, si besoin : le lecteur
-  (filtre et adaptation), un métal ou une ferrite derrière la bobine, la distance de lecture, une mesure sur une vraie carte.
+  (filtre et adaptation), un métal ou une ferrite derrière la bobine, une mesure sur une vraie carte (accord, et distance de lecture : aujourd'hui une estimation).
 
 - [ ] **Validation fabricant, ce qui reste** : la plus petite carte Cypress (AN91445, masse de 20 × 9,5 mm) sort
   5 % trop bas, et 4 % dans un second solveur en éléments finis (26/12/2026). Onze variantes (30/12/2026) : aucune cause

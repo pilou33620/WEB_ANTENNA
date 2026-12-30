@@ -31,6 +31,17 @@ for(const [U, V] of [[12, 12], [20, 20], [30, 40], [50, 15], [80, 50], [150, 100
   for(let i=0; i+1<b.pts.length; i++)jeu=Math.min(jeu, dist([w2, w2], seg(b.pts, i))-b.w/2-NFC_VIA/2);
   ok(jeu>=b.s-1e-6||jeu>=0.2-1e-6, nom+" : écart mini "+jeu.toFixed(3)+" pour "+b.s);
 }
+/* La mutuelle de deux boucles lointaines : celle de deux dipôles, µ0·S1·S2/(2πz³). */
+{ const c=a=>nfcSegments([[-a/2, -a/2], [a/2, -a/2], [a/2, a/2], [-a/2, a/2], [-a/2, -a/2]]); let m=0;
+  for(const p of c(20))for(const q of c(30))if(p.h===q.h)m+=p.s*q.s*nfcMutuelle(p.a, p.b, q.a, q.b, Math.hypot(p.k-q.k, 400));
+  const d=4e-7*Math.PI*4e-4*9e-4/(2*Math.PI*0.064); ok(Math.abs(m/d-1)<0.02, "mutuelle lointaine : "+m+" H pour "+d); }
+/* La distance de lecture : les distances publiées, dont les deux dernières (Seritag, NTAG213) n'ont pas servi au calage. [U, V, de, à] mm */
+for(const [U, V, a, b] of [[85, 54, 65, 65], [20, 12, 18, 18], [80, 50, 60, 100], [25, 20, 30, 50], [30.2, 30.2, 50, 60], [19, 12, 20, 20]]){
+  const p=nfcPortee(nfcBobine(U, V, {t:0.035}));
+  ok(p[0]<=b+1&&p[1]>=a-1&&p[0]>=0.75*a, U+"×"+V+" : "+p+" mm pour "+a+"-"+b);
+}
+global.rechNb=v=>String(+(+v).toFixed(2)).replace(".", ",");
+ok(nfcPorteeDit([44, 58])==="4,5 à 6 cm"&&nfcPorteeDit([0, 18])==="18 mm au plus"&&nfcPorteeDit([0, 3])==="au contact"&&nfcPorteeDit([41, 42])==="4 cm", "distance dite");
 ok(nfcBobine(5, 5, {t:0.035})===null, "5 × 5 mm : trop petit");
 ok(nfcE24(3.2)===3.3&&nfcE24(24.7)===24&&nfcE24(97)===100&&nfcE24(130)===130, "valeurs du commerce");
 console.log(n+" vérifications, 0 échec");

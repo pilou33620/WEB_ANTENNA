@@ -24,14 +24,17 @@ function nfcMutuelle(a1, a2, b1, b2, d){
   const F=u=>u*Math.asinh(u/d)-Math.hypot(u, d);
   return 1e-10*(F(b2-a1)-F(b2-a2)-F(b1-a1)+F(b1-a2));
 }
-/* L'inductance (H) d'un chemin à angles droits [[x, y]…] en mm, piste de w × t : la méthode de Greenhouse. Chaque segment est pris
+/* Les segments d'un chemin à angles droits [[x, y]…] : h (horizontal), k (sa position), a…b (son étendue), s (son sens). */
+function nfcSegments(pts){
+  return pts.slice(1).map(function([x2, y2], i){
+    const [x1, y1]=pts[i], h=Math.abs(x2-x1)>Math.abs(y2-y1);
+    return h?{h:h, k:y1, a:Math.min(x1, x2), b:Math.max(x1, x2), s:Math.sign(x2-x1)}:{h:h, k:x1, a:Math.min(y1, y2), b:Math.max(y1, y2), s:Math.sign(y2-y1)};
+  });
+}
+/* L'inductance (H) d'un chemin, en mm, piste de w × t : la méthode de Greenhouse. Chaque segment est pris
    à sa distance moyenne géométrique de lui-même ; seuls les segments parallèles se couplent. */
 function nfcInductance(pts, w, t){
-  const g=0.2235*(w+t), s=[];
-  for(let i=0; i+1<pts.length; i++){
-    const [x1, y1]=pts[i], [x2, y2]=pts[i+1], h=Math.abs(x2-x1)>Math.abs(y2-y1);
-    s.push(h?{h:h, k:y1, a:Math.min(x1, x2), b:Math.max(x1, x2), s:Math.sign(x2-x1)}:{h:h, k:x1, a:Math.min(y1, y2), b:Math.max(y1, y2), s:Math.sign(y2-y1)});
-  }
+  const g=0.2235*(w+t), s=nfcSegments(pts);
   let L=0;
   for(let i=0; i<s.length; i++){
     L+=nfcMutuelle(s[i].a, s[i].b, s[i].a, s[i].b, g);
@@ -86,6 +89,33 @@ function nfcBobine(U, V, o){
   return {L:mieux.L, R:mieux.R, Q:wo*mieux.L/mieux.R, C:1/(wo*wo*mieux.L), n:mieux.n, w:mieux.w, s:mieux.s, A:mieux.A, B:mieux.B,
           pts:[[ub, dep[1]]].concat(mieux.q.map(d)), pont:[v, [ub, v[1]]], bornes:[[ub, dep[1]], [ub, v[1]]]};
 }
+/* LA DISTANCE DE LECTURE par un téléphone, en mm : [prudente, favorable]. Le téléphone est une boucle de NFC_TEL mm, centrée en face
+   de la bobine ; la tension que la puce en reçoit (mutuelle × surtension de la bobine accordée) tombe avec la distance, et la lecture
+   s'arrête sous un seuil. Le seuil et la boucle sont CALÉS sur des distances publiées, pas calculés : 85 × 54 mm lue à 65 mm et 20 × 12 à
+   18 mm par un iPhone 11 (Serialio) → prudente ; 80 × 50 mm à 60-100 mm et 25 × 20 à 30-50 mm (forum ST, « selon le téléphone ») → favorable, au milieu de ces plages.
+   shortcut: une puce de 1,5 kΩ, sans métal ni boîtier épais ; à recaler sur la première étiquette mesurée. */
+const NFC_TEL=[70, 50], NFC_SEUILS=[8.1e-3, 4.7e-3], NFC_PUCE_R=1500;
+function nfcPortee(b){
+  const x=b.pts.map(q=>q[0]), y=b.pts.map(q=>q[1]), cx=(Math.min(...x)+Math.max(...x))/2, cy=(Math.min(...y)+Math.max(...y))/2;
+  const couple=function(l, h){                       // l × h : le téléphone, dans le sens le plus favorable
+    const [x1, y1, x2, y2]=[cx-l/2, cy-h/2, cx+l/2, cy+h/2], t=nfcSegments([[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]]), s=nfcSegments(b.pts);
+    return z=>{ let m=0; for(const p of s)for(const q of t)if(p.h===q.h)m+=p.s*q.s*nfcMutuelle(p.a, p.b, q.a, q.b, Math.hypot(p.k-q.k, z));
+      return Math.abs(m)/b.L/(1+NFC_PUCE_R/(2*Math.PI*NFC_F*b.L*b.Q)); };
+  };
+  const f=[couple(NFC_TEL[0], NFC_TEL[1]), couple(NFC_TEL[1], NFC_TEL[0])];
+  return NFC_SEUILS.map(function(seuil){
+    let z=0;
+    while(z<200&&Math.max(f[0](z+1), f[1](z+1))>=seuil)z++;
+    return z;
+  });
+}
+/* « 4 à 6 cm », « 18 mm au plus », « au contact ». */
+function nfcPorteeDit([a, b]){
+  if(b<5)return "au contact";
+  if(a<5)return b+" mm au plus";
+  const u=b<20?1:10, r=v=>u===1?Math.round(v):Math.round(v/5)/2;
+  return (r(a)===r(b)?"":rechNb(r(a))+" à ")+rechNb(r(b))+(u===1?" mm":" cm");
+}
 /* La valeur du commerce (E24) la plus proche de c pF. */
 function nfcE24(c){
   const d=Math.pow(10, Math.floor(Math.log10(c)));
@@ -129,11 +159,13 @@ function nfcHtml(r){
   const formes=rrFormes(nfcFin(r).complet.dessin), ajout=puce=>"puce de "+rechNb(puce)+" pF → "+(pF-puce-3>=1?"ajoutez "+rechNb(nfcE24(pF-puce-3))+" pF":"rien à ajouter");
   return '<div class="cliVerdict ok"><b>Bobine NFC : '+b.n+" tour"+(b.n>1?"s":"")+", "+rechNb(b.A)+" × "+rechNb(b.B)+" mm</b><span>Calculée, pas simulée. L'accord final se règle sur la carte fabriquée.</span></div>"+
     r.avis.map(a=>'<div class="cliVerdict ko"><b>⚠ À vérifier</b><span>'+rechEsc(a)+"</span></div>").join("")+
-    '<ul class="cliCriteres">'+ligne("Largeur de piste", rechNb(b.w)+" mm")+ligne("Écart entre pistes", rechNb(b.s)+" mm")+
+    '<ul class="cliCriteres">'+ligne("Distance de lecture", nfcPorteeDit(nfcPortee(b)), "téléphone, estimée")+ligne("Largeur de piste", rechNb(b.w)+" mm")+ligne("Écart entre pistes", rechNb(b.s)+" mm")+
       ligne("Inductance", rechNb(1e6*b.L)+" µH", "à 3 % près")+ligne("Capacité d'accord", Math.round(pF)+" pF", "puce comprise")+
       ligne("Qualité Q", Math.round(b.Q), "bobine seule")+"</ul>"+
     '<div class="nfcDessin">'+rrSvgDessin(formes, {L:r.L, W:r.W}, z, r.bornes.map(p=>({x:p[0], y:p[1]})),
       {x1:Math.max(0, z.x1-m), y1:Math.max(0, z.y1-m), x2:Math.min(r.L, z.x2+m), y2:Math.min(r.W, z.y2+m)}, [{b:rrBoite(formes[0].p), c:"#b45309", nom:"bobine et bornes"}], "La bobine vue de dessus")+"</div>"+
+    "<p><b>La distance</b> va d'un téléphone moyen à un bon, bobine bien accordée, face à face, sans métal. "+
+      "C'est une estimation réglée sur des distances publiées, pas une mesure. Elle part de la bobine : l'épaisseur du boîtier est comprise dedans.</p>"+
     "<p><b>Le condensateur</b>, en parallèle sur les deux bornes : "+ajout(50)+" ; "+ajout(28.5)+". La capacité de la vôtre est dans sa fiche technique. "+
       "Les pistes en ajoutent environ 3 pF, comptés ici.</p>"+
     "<p><b>Sur la carte</b> : aucun cuivre dans la zone, sur aucune couche, à part la bobine et son pont : une piste sur l'autre face, avec deux vias de 0,6 mm percés à 0,3. Une masse sous la bobine lui ôterait la moitié de son inductance.</p>"+
