@@ -47,6 +47,7 @@ body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){displ
 #client .cliFeu.orange{background:var(--yellow)}
 #client .cliFeu.rouge{background:var(--red)}
 #client .cliVerdict{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:8px;border:1px solid var(--red)}
+#client .cliVerdict+.cliActions{margin-top:10px}
 #client .cliVerdict.ok{border-color:var(--green)}
 #client .cliVerdict b{font-size:14px}
 #client .cliCriteres{margin:10px 0;padding:0;list-style:none}

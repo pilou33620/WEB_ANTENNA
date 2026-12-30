@@ -203,7 +203,7 @@ function cliCorps(et, faire){
   if(n===7)return "<p>Réglez l'effort, puis lancez : essais rapides, simulations complètes des meilleurs, "+
     "vérification sur la carte réelle. La page passe seule au résultat.</p>"+
     cliAide("<b>Exemple</b> : 12 essais et 3 finalistes pour un premier tour ; le devis dit la durée attendue.")+l+corriger;
-  const v=cliVerdict(RECH.etat);
+  const v=cliVerdict(RECH.etat), m=v&&RECH.etat.mesure?rechMesureDire(RECH.etat.mesure, RECH.etat, rechSpecDe(RECH.etat)):null;
   if(!v)return "<p>Pas encore de résultat : lancez la recherche à l'étape 7.</p>";
   if(!v.nom)return '<div class="cliVerdict ko"><b>Aucune antenne trouvée</b><span>Aucun candidat n\'a rendu de résultat exploitable : '+
     "agrandissez la zone ou permettez d'autres technologies.</span></div>";
@@ -219,7 +219,9 @@ function cliCorps(et, faire){
       "Sa bande et son efficacité sont plus faibles que celles d'une antenne plus grande, et la gravure doit être précise ; une zone plus grande donnerait de la marge.</p>":"")+
     '<ul class="cliCriteres">'+v.lignes.map(x=>'<li><i class="cliFeu '+x.feu+'"></i><span>'+rechEsc(x.critere)+"</span><b>"+
       (x.obtenu==null?"non mesuré":cliNb(x.obtenu))+"</b><small>"+(x.voulu==null?"sans limite":"demandé "+cliNb(x.voulu))+"</small></li>").join("")+"</ul>"+
+    (m?'<div class="cliVerdict '+(m.ok?"ok":"ko")+'"><b>Votre mesure : '+rechEsc(RECH.etat.mesure.nom)+"</b>"+m.lignes.map(x=>"<span>"+rechEsc(x)+"</span>").join("")+"</div>":"")+
     '<div class="cliActions"><button class="tb on" data-cli-act="rapport">📄 Rapport complet</button>'+
+      '<button class="tb" data-cli-act="mesure" title="Le fichier .s1p de votre analyseur (NanoVNA…), mesuré sur la carte fabriquée">📏 Comparer à ma mesure</button>'+
       '<button class="tb" data-cli-act="v3d">🧊 Vue 3D du produit</button>'+
       '<button class="tb'+(CLI.courbes?" on":"")+'" data-cli-act="courbes">📈 Courbes détaillées</button></div>';
 }
@@ -297,6 +299,7 @@ function cliClic(ev){
   else if(a==="pile"){ ANT.pieces.push(antPiecePile(b.dataset.pile)); cliPiecesMaj(); }
   else if(a==="suppr"){ ANT.pieces.splice(+b.dataset.i, 1); cliPiecesMaj(); }
   else if(a==="rapport")try{ rechRapportOuvrir(); }catch(err){ wsHint(String(err&&err.message||err)); }
+  else if(a==="mesure")rechMesureOuvrir().then(cliRendre, err=>wsHint(String(err&&err.message||err)));
   else if(a==="v3d")document.getElementById("bVue3d").click();
   else if(a==="courbes")CLI.courbes=!CLI.courbes;
   if(CLI.etape!==2)CLI.sous=null;

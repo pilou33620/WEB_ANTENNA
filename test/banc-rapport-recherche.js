@@ -430,6 +430,30 @@ verifie("contour d'une piste coudée : onglet exact", cp.length===12&&
         cp.join()===[0,0.5, 9.5,0.5, 9.5,5, 10.5,5, 10.5,-0.5, 0,-0.5].join(), cp.map(v=>+v.toFixed(3)).join());
 
 global.RECH={etat:E, spec:SPEC, carte:CARTE};
+/* La mesure de la carte fabriquée. */
+{ const src=fs.readFileSync(path.join(JS,"42-recherche.js"),"utf8").replace(/^const /gm,"var ");
+  (0,eval)(src.slice(src.indexOf("var RECH_E24="),src.indexOf("/* LE RÉSEAU D'ADAPTATION")));
+  ["rechPireS11","rechAdapter","rechRecentre"].forEach(f=>extraire("42-recherche.js",f));
+  const lu=rechLireS1p(s1p.contenu), r0=rrSource(F).r;
+  verifie("mesure : le .s1p de l'outil se relit à l'identique", lu.f.length===r0.f.length&&lu.f.every((f,i)=>f===r0.f[i]&&lu.s11_re[i]===r0.s11_re[i]));
+  /* une antenne connue : R + série accordée à f0, en trois écritures */
+  const f=Array.from({length:101},(_,i)=>1.9e9+i*1e7), s=(R,f0)=>f.map(v=>{ const x=300*(v/f0-f0/v), d=(R+50)*(R+50)+x*x; return [(R*R-2500+x*x)/d, 100*x/d]; });
+  const ri=(R,f0)=>"! NanoVNA\n# HZ S RI R 50\n"+s(R,f0).map((q,i)=>f[i]+" "+q.join(" ")).join("\n");
+  const db=(R,f0)=>"# MHz S DB R 50\r\n"+s(R,f0).map((q,i)=>[f[i]/1e6,20*Math.log10(Math.hypot(...q)),Math.atan2(q[1],q[0])*180/Math.PI].join("\t")).join("\r\n");
+  const a=rechLireS1p(ri(45,2.3e9)), b=rechLireS1p(db(45,2.3e9));
+  verifie("mesure : Hz réel/imaginaire et MHz dB/degrés donnent la même impédance", a.z_re.every((z,i)=>Math.abs(z-45)<1e-6&&Math.abs(b.z_re[i]-45)<1e-6&&Math.abs(b.f[i]-a.f[i])<1));
+  const dit=(R,f0)=>rechMesureDire(rechLireS1p(ri(R,f0)),E,SPEC), bas=dit(45,2.3e9), haut=dit(45,2.6e9), bon=dit(45,2.44e9), mal=dit(10,2.44e9);
+  verifie("mesure : 2,3 GHz pour 2,44 visés, raccourcir de 6 %", !bas.ok&&Math.abs(bas.long-2.3/2.4417)<0.01&&/raccourcir/.test(bas.lignes.join()), JSON.stringify(bas));
+  verifie("mesure : 2,6 GHz, allonger de 6 %", !haut.ok&&Math.abs(haut.long-2.6/2.4417)<0.012&&/allonger/.test(haut.lignes.join()), JSON.stringify(haut));
+  verifie("mesure : dans la bande, rien à faire", bon.ok&&bon.long===null, JSON.stringify(bon));
+  verifie("mesure : bien placée mais 10 Ω, un réseau et pas de longueur", !mal.ok&&/pH|nH|pF/.test(mal.lignes.join())&&!/raccourcir|allonger/.test(mal.lignes.join()), JSON.stringify(mal));
+  verifie("mesure : balayage trop court, dit quoi mesurer", /ne couvre pas la bande/.test(rechMesureDire({f:[2.42e9,2.43e9],s11_db:[-9,-9]},E,SPEC).lignes[0]));
+  const refus=t=>{ try{ rechLireS1p(t); return ""; }catch(e){ return e.message; } };
+  verifie("mesure : fichier vide, deux ports ou 75 Ω refusés en clair", /0 point/.test(refus(""))&&/un seul port/.test(refus("# HZ S RI R 50\n1 2 3 4 5 6 7 8 9"))&&/75 Ω/.test(refus("# HZ S RI R 75\n1 2 3")));
+  E.mesure=Object.assign(rechLireS1p(ri(45,2.3e9)),{nom:"<b>carte 1</b>.s1p"});
+  const h=rechRapportHtml(E,SPEC,CARTE); delete E.mesure;
+  verifie("mesure : dans le rapport, courbe verte et nom échappé", /votre mesure en vert/.test(h)&&/&lt;b&gt;carte 1/.test(h)&&!/<b>carte 1<\/b>/.test(h)&&/raccourcir/.test(h)&&!/NaN|undefined/.test(h));
+}
 const js=rechExportJson();
 verifie(".json : {nom,contenu,mime}", forme(js,".json"));
 const relu=JSON.parse(js.contenu);

@@ -229,6 +229,83 @@ function rechExportS1p(fin,reelle){
   return {nom:rrNomFichier(fin,(src.reel?"-carte-reelle":"")+".s1p"), contenu:l.join("\r\n"), mime:"text/plain;charset=utf-8"};
 }
 
+/* LA MESURE DE LA CARTE FABRIQUÉE : le .s1p d'un analyseur de réseau (NanoVNA…) → {f, s11_re, s11_im, s11_db, z_re, z_im}.
+   L'inverse de rechExportS1p. Lève une phrase claire si le fichier ne se lit pas. */
+function rechLireS1p(texte){
+  let u=1e9, fmt="MA", R=50;                                   // les défauts du format Touchstone
+  const pts=[];
+  for(const brute of String(texte).split(/\r?\n/)){
+    const l=brute.split("!")[0].trim();
+    if(!l)continue;
+    if(l[0]==="#"){
+      const m=l.slice(1).trim().toUpperCase().split(/\s+/), i=m.indexOf("R");
+      u={HZ:1, KHZ:1e3, MHZ:1e6, GHZ:1e9}[m.find(x=>/HZ$/.test(x))]||u;
+      fmt=m.find(x=>/^(RI|MA|DB)$/.test(x))||fmt;
+      if(m.some(x=>/^[YZHG]$/.test(x)))throw new Error("Ce fichier ne contient pas des paramètres S.");
+      if(i>=0)R=+m[i+1];
+      continue;
+    }
+    const v=l.split(/\s+/).map(Number);
+    if(v.length!==3||!v.every(isFinite))throw new Error("Ligne illisible : « "+l.slice(0, 40)+" ». Il faut un fichier .s1p (un seul port).");
+    const t=v[2]*Math.PI/180, a=fmt==="DB"?Math.pow(10, v[1]/20):v[1];
+    pts.push([v[0]*u].concat(fmt==="RI"?[v[1], v[2]]:[a*Math.cos(t), a*Math.sin(t)]));
+  }
+  if(R!==50)throw new Error("Mesure faite sur "+R+" Ω : il faut 50 Ω.");
+  if(pts.length<20)throw new Error("Le fichier ne contient que "+pts.length+" point(s) de mesure.");
+  pts.sort((a, b)=>a[0]-b[0]);
+  const m={f:[], s11_re:[], s11_im:[], s11_db:[], z_re:[], z_im:[]};
+  pts.forEach(function([f, a, b]){
+    const d=(1-a)*(1-a)+b*b||1e-12;
+    m.f.push(f); m.s11_re.push(a); m.s11_im.push(b); m.s11_db.push(20*Math.log10(Math.max(Math.hypot(a, b), 1e-6)));
+    m.z_re.push(50*(1-a*a-b*b)/d); m.z_im.push(100*b/d);
+  });
+  return m;
+}
+/* CE QUE LA MESURE DIT, ET QUOI CORRIGER : la bande tient-elle, l'écart au calcul, la longueur à reprendre (f ∝ 1/L), et le
+   réseau d'adaptation si la longueur ne suffit pas. → {ok, lignes, long (facteur de longueur ou null)} */
+function rechMesureDire(m, etat, spec){
+  const pire=rechPireS11(m, spec.f1, spec.f2), fc=(spec.f1+spec.f2)/2, dB=v=>rrNb(v, 1)+" dB", hz=v=>rrNb(v/1e6, 0)+" MHz";
+  if(pire==null)return {ok:false, long:null, lignes:["La mesure va de "+hz(m.f[0])+" à "+hz(m.f[m.f.length-1])+
+    " : elle ne couvre pas la bande. Mesurez de "+hz(0.75*spec.f1)+" à "+hz(1.25*spec.f2)+"."]};
+  let k=-1;
+  m.f.forEach((f, i)=>{ if(f>0.7*fc&&f<1.4*fc&&(k<0||m.s11_db[i]<m.s11_db[k]))k=i; });
+  const f0=m.f[k], ok=pire<=spec.s11_db, fin=rrRetenu(etat), reel=rrReelle(etat), q=rrResume(reel||fin&&fin.complet);
+  const l=["Mesuré : creux à "+hz(f0)+" ("+dB(m.s11_db[k])+"), "+dB(pire)+" au pire dans la bande pour "+dB(spec.s11_db)+" demandés : "+
+    (ok?"la carte tient la bande.":"la carte ne tient pas la bande.")];
+  if(q.f0>0)l.push("Calculé : creux à "+hz(q.f0)+", "+dB(q.s11_pire_db)+" au pire. La mesure est "+rrNbc(Math.abs(100*(f0/q.f0-1)), 1)+" % plus "+(f0<q.f0?"bas":"haut")+"."+
+    (q.reseau?" Ce calcul compte le réseau d'adaptation : il faut l'avoir monté sur la carte.":""));
+  if(ok)return {ok:true, long:null, lignes:l};
+  /* la bande recentrée si elle est à moins de 10 % ; au-delà (butée de rechRecentre), le creux au centre */
+  const rc=rechRecentre(m, spec), long=rc&&rc.gain_db>=0.5&&Math.abs(rc.k-1)<0.099?1/rc.k:Math.abs(f0/fc-1)>0.05?f0/fc:1;
+  const mieux=rechPireS11(m, spec.f1*long, spec.f2*long);
+  if(Math.abs(long-1)>=0.0025)l.push("À faire : "+(long<1?"raccourcir":"allonger")+" l'antenne de "+rrNbc(100*Math.abs(long-1), 1)+" % (longueur × "+rrNbc(long, 3)+")"+
+    (mieux!=null?" : la bande tiendrait alors "+dB(mieux)+" au pire.":"."));
+  if(!q.reseau&&!(mieux<=spec.s11_db)){
+    const a=rechAdapter(m, spec.f1, spec.f2), e=a&&a.reseau.elements;
+    l.push("La longueur seule ne suffit pas : l'impédance est à reprendre. "+(e&&e.length?"Sans toucher au cuivre, ce réseau la corrige, de l'antenne vers la radio : "+
+      e.map(x=>(x.type==="L"?"bobine ":"condensateur ")+rrNbc(x.valeur, 2)+" "+x.unite+" en "+(x.pos==="serie"?"série":"parallèle")).join(", puis ")+
+      " ("+dB(a.s11_pire_db)+" au pire, composants supposés parfaits).":"Aucun réseau simple n'y suffit : relancez la recherche avec plus de place."));
+  }
+  return {ok:false, long:long, lignes:l};
+}
+/* Le bouton « Comparer à ma mesure », en mode client et expert. La mesure reste avec le résultat, et part dans le rapport. */
+function rechMesureOuvrir(){
+  return new Promise(function(fait, rate){
+    const c=document.createElement("input");
+    c.type="file"; c.accept=".s1p,.txt";
+    c.onchange=function(){
+      const x=c.files[0];
+      if(!x)return fait();
+      x.text().then(function(t){
+        if(!RECH.etat)throw new Error("Il n'y a plus de résultat à comparer.");
+        RECH.etat.mesure=Object.assign(rechLireS1p(t), {nom:x.name});
+        rechEtatGarder(); fait();
+      }).catch(rate);
+    };
+    c.click();
+  });
+}
+
 /* Le .csv : une ligne qui dit d'où viennent les nombres, les colonnes
    d'antExportCsv, puis le diagramme (une colonne par plan φ, en dB sous le
    maximum). Point-virgule et virgule décimale : c'est ce qu'un tableur français
@@ -339,7 +416,7 @@ const RR_COULEURS=["#1b62c4","#c2410c","#15803d","#7e22ce"];
    en gris : on voit d'un coup d'œil de combien le retenu les devance. Avec un
    réseau d'adaptation, le trait plein est le S11 ADAPTÉ (celui qu'on juge) et
    la courbe brute passe en pointillé ; la carte réelle en orange. */
-function rrSvgS11(retenu,autres,spec,reelle){
+function rrSvgS11(retenu,autres,spec,reelle,mesure){
   const r=rrResultat(retenu);
   if(!r)return "";
   const W=720, H=314, g=54, dr=40, h=16, b=52;
@@ -377,7 +454,11 @@ function rrSvgS11(retenu,autres,spec,reelle){
   }
   s+=courbe(r,ad,rs,"#1b62c4");
   if(rl)s+=courbe(rl,adl,rsl,"#c2410c");
-  s+='<text x="'+g+'" y="'+(H-20)+'">S11 (dB) — retenu en bleu'+(rl?', le même sur la carte réelle en orange':'')+
+  if(mesure){
+    const i=mesure.f.map((f,k)=>f>=f1&&f<=f2?k:-1).filter(k=>k>=0);
+    s+='<polyline points="'+trace({f:i.map(k=>mesure.f[k]), s11_db:i.map(k=>mesure.s11_db[k])})+'" fill="none" stroke="#15803d" stroke-width="2.2"/>';
+  }
+  s+='<text x="'+g+'" y="'+(H-20)+'">S11 (dB) — '+(mesure?'votre mesure en vert, ':'')+'retenu en bleu'+(rl?mesure?', carte réelle en orange':', le même sur la carte réelle en orange':'')+
      ', autres finalistes en gris, bande à tenir en bleu clair</text>';
   if(rs||rsl)
     s+='<text x="'+g+'" y="'+(H-5)+'">'+(ad||adl?'Trait plein : avec le réseau d\'adaptation. Pointillé : S11 brut de l\'antenne seule.'
@@ -804,6 +885,7 @@ function rechRapportHtml(etat,spec,carte){
   /* le même ordre que la recherche (rechRangFiche, 42) : conforme seule, puis derrière un réseau, puis la note */
   const rg=f=>typeof rechRangFiche==="function"?rechRangFiche(f.complet):0;
   const classes=finalistes.slice().sort((a,b)=>rg(b)-rg(a)||rrNote(b.complet)-rrNote(a.complet));
+  if(etat&&etat.mesure)h+=h2('Mesure de la carte fabriquée — '+esc(etat.mesure.nom))+rechMesureDire(etat.mesure,etat,spec).lignes.map(x=>'<p>'+esc(x)+'</p>').join("");
   h+=h2('Classement des finalistes (simulation complète, carte équivalente)');
   h+=classes.length?rrTable(["#Rang","Motif","Technologie","#f₀","#S11 pire","Bande −10 dB","#Rendement","#Directivité","#Gain réalisé","#Note","Conforme"],
     classes.map(function(f,i){
@@ -825,7 +907,7 @@ function rechRapportHtml(etat,spec,carte){
     if(q.reseau||qr.reseau)
       h+='<p class="sous">Réseau en L idéal, calculé sur l\'impédance simulée au centre de la bande puis appliqué à toute la courbe. '+
          'Schéma et tableau se lisent du port (la source) vers l\'antenne ; composants sans pertes ni tolérance.</p>';
-    h+='<div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec,reel)+'</div>';
+    h+='<div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec,reel,etat.mesure)+'</div>';
     const pol=rrSvgPolaire(nf);
     const nPlans=nf&&Array.isArray(nf.e_norm)?nf.e_norm.filter(e=>Array.isArray(e)&&e.length).length:0;
     h+='<div style="flex-basis:300px">'+(pol||'<p class="sous">Pas de diagramme de rayonnement : ce résultat ne porte pas de champ lointain.</p>')+

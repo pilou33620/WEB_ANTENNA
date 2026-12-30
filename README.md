@@ -2602,6 +2602,13 @@ chacune s'écarte de sa fréquence : OK sous 3 %, « à recaler » jusqu'à 10 %
 **À relancer après tout changement d'une formule de longueur** : les bancs `test/` ne simulent rien et ne voient pas ces écarts.
 Il faut Node et Playwright pour redessiner ; sans eux, le script simule les dessins du dépôt et le dit.
 
+### La simulation contre votre propre carte
+
+Une fois la carte fabriquée, mesurez son S11 à l'analyseur de réseau (un NanoVNA suffit jusqu'à sa fréquence maxi), étalonné au bout du
+câble, de 0,75 à 1,25 fois la bande, et enregistrez un `.s1p`. À l'étape 8 du mode client, **📏 Comparer à ma mesure** (« Ma mesure… » en
+mode expert) le relit et dit si la bande tient, l'écart au calcul, de combien raccourcir ou allonger l'antenne, et, si la longueur ne
+suffit pas, le réseau d'adaptation à souder. La courbe mesurée s'ajoute au rapport. L'outil ne retouche pas le dessin lui-même.
+
 ### La simulation contre des cartes mesurées par leur fabricant
 
 `python3 scripts/verif_gabarits.py --fabricants` simule cinq cartes de référence de Texas

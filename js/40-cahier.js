@@ -710,6 +710,7 @@ function rechBatir(box){
       '<button class="tb on" data-rech-lancer>Lancer la recherche</button>'+
       '<button class="tb" data-rech-arreter>Arrêter</button>'+
       '<button class="tb" data-rech-rapport>Rapport</button>'+
+      '<button class="tb" data-rech-mesure title="Le .s1p mesuré sur la carte fabriquée ; la comparaison est dans le rapport">Ma mesure…</button>'+
       '<button class="tb" data-rech-fabriquer title="Des cartes tirées au hasard, chacune taillée pour un type d\'antenne, une recherche entière sur chacune : chaque simulation rejoint le journal dont le modèle appris se nourrit. À lancer la nuit.">Fabriquer des données…</button>'+
       '<button class="tb" data-rech-fermer>Fermer</button></div>';
 
@@ -751,6 +752,9 @@ function rechBatir(box){
   box.querySelector("[data-rech-lancer]").onclick=()=>{ rechGarder(); appel("rechLancer"); };
   box.querySelector("[data-rech-arreter]").onclick=()=>appel("rechArreter");
   box.querySelector("[data-rech-rapport]").onclick=()=>appel("rechRapportOuvrir");
+  box.querySelector("[data-rech-mesure]").onclick=()=>appel("rechMesureOuvrir", ()=>{
+    const m=RECH.etat&&RECH.etat.mesure; if(m)RECH_UI.msg=rechMesureDire(m, RECH.etat, rechSpecDe(RECH.etat)).lignes.join(" ");
+  });
   box.querySelector("[data-rech-fabriquer]").onclick=function(){
     const n=parseInt(window.prompt("Combien de cartes au hasard ? (5 à 20 minutes chacune ; il en faut au moins 20 par type d'antenne)", "300"), 10);
     if(n>0&&typeof apprFabriquer==="function")apprFabriquer(n).catch(err=>{ RECH_UI.msg=String(err&&err.message||err).split("\n")[0]; rechRendre(); });
@@ -864,7 +868,7 @@ function rechRendre(){
   box.querySelector("[data-rech-chiffrer]").disabled=court||enSalve||err.length>0;
   box.querySelector("[data-rech-lancer]").disabled=court||enSalve||err.length>0;
   box.querySelector("[data-rech-arreter]").disabled=!court&&!enSalve;
-  box.querySelector("[data-rech-rapport]").disabled=!RECH.etat;
+  box.querySelector("[data-rech-rapport]").disabled=box.querySelector("[data-rech-mesure]").disabled=!RECH.etat;
   if(typeof rechSuiviRendre==="function")rechSuiviRendre();
   rechZoneSuivre();
 }
