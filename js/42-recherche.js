@@ -245,6 +245,20 @@ function rechTolerance(r, spec){
   const haut=rechPireS11(r, spec.f1/(1+t), spec.f2/(1+t));
   return bas==null||haut==null?null:{pct:100*t, s11_pire_db:+Math.max(bas, haut).toFixed(3)};
 }
+/* UNE TRÈS PETITE CARTE (moins de 25 mm de côté) : trois cartes mesurées ont résonné 3 à 5 % AU-DESSUS du calcul,
+   et un second solveur est d'accord avec le calcul (README). Aucune cause prouvée, donc rien n'est corrigé : on dit
+   ce que le S11 deviendrait si la réponse montait d'autant. null : carte plus grande, ou bande simulée trop courte. */
+const RECH_PETITE_MM=25, RECH_PETITE_K=1.05;
+function rechPetite(r, spec, carte){
+  if(!r||!carte||!(Math.max(carte.L, carte.W)<RECH_PETITE_MM))return null;
+  const s=rechPireS11(r, spec.f1/RECH_PETITE_K, spec.f2/RECH_PETITE_K);
+  return s==null?null:+s.toFixed(1);
+}
+function rechPetiteDit(q){
+  return "Sur trois cartes de moins de "+RECH_PETITE_MM+" mm, la fréquence mesurée était 3 à 5 % plus haute que la fréquence simulée "+
+    "(exemple : 2,33 GHz simulés, 2,45 mesurés). Si c'est le cas ici, le S11 au pire dans la bande devient "+
+    String(q.petite_s11_db.toFixed(1)).replace(".", ",").replace("-", "−")+" dB : mesurez un prototype, et rallongez l'antenne de 3 à 5 % s'il résonne trop haut";
+}
 /* Le client n'a pas de place pour un réseau d'adaptation : l'antenne est jugée nue. */
 function rechSansReseau(spec){
   const b=typeof rechClient==="function"?rechClient(spec, "reseau"):null;
@@ -335,7 +349,9 @@ function rechResume(r, spec, adapte){
     if(i>=0&&q.gain_dbi!=null)q.gain_realise_dbi=q.gain_dbi+10*Math.log10(Math.max(1e-9, 1-Math.pow(10, a.s11_db[i]/10)));      // derrière le réseau, comme le S11
   }
   if(r){
-    const rc=rechRecentre(r, spec), tol=rechTolerance(a?{f:r.f, s11_db:a.s11_db}:r, spec);
+    const jugee=a?{f:r.f, s11_db:a.s11_db}:r, rc=rechRecentre(r, spec), tol=rechTolerance(jugee, spec);
+    const petite=rechPetite(jugee, spec, RECH.carte);
+    if(petite!=null)q.petite_s11_db=petite;
     if(rc)q.recentre=rc;                 // de l'antenne NUE : c'est le cuivre qu'on retouche
     if(tol)q.tolerance=tol;              // de ce qui est jugé : derrière le réseau s'il y en a un
   }

@@ -732,6 +732,11 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
             proche(rcv.k, 0.995, 1e-9)&&proche(rcv.gain_db, pireV(1)-pireV(0.995), 0.02)&&rcv.gain_db>1, JSON.stringify(rcv));
     verifie("tolérance : le pire S11 de la courbe glissée de ± 2 %, le pire des deux sens", tv.pct===2&&proche(tv.s11_pire_db, Math.max(pireV(0.98), pireV(1.02)), 0.01), JSON.stringify(tv));
     verifie("… null quand la bande simulée ne couvre pas le glissement", rechTolerance({f:[2.39e9, 2.5e9], s11_db:[-20, -20]}, SPEC)===null);
+    const carte0=RECH.carte, dit=carte=>{ RECH.carte=carte; const q=rechResume(rv, SPEC); RECH.carte=carte0; return q; };
+    const pq=dit({L:20, W:19.5});
+    verifie("très petite carte : le pire S11 si la vraie antenne résonne 5 % plus haut, et le conseil le cite ; rien dès 25 mm",
+            proche(pq.petite_s11_db, pireV(1.05), 0.06)&&rechPetiteDit(pq).includes(String((-pq.petite_s11_db).toFixed(1)).replace(".", ","))&&
+            dit({L:20, W:25}).petite_s11_db===undefined&&dit(null).petite_s11_db===undefined, JSON.stringify(pq));
     const fic=(conforme, tol, reseau)=>({resultat:{}, conforme:conforme, note:1, resume:Object.assign({tolerance:tol==null?undefined:{pct:2, s11_pire_db:tol}}, reseau?{reseau:{}}:{})});
     verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, devant le réseau",
             rechFragile(fic(true, -9), SPEC)&&!rechFragile(fic(true, -11), SPEC)&&!rechFragile(fic(false, -5), SPEC)&&!rechFragile(fic(true, null), SPEC)&&

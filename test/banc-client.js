@@ -90,6 +90,11 @@ RECH.etat.reelle=null;
 ok(/LIMITE/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien à dire sur la carte équivalente");
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{erreur:"solveur", ecarts:[]}});
 ok(v.reelle, false, "une vérification en erreur ne juge pas");
+global.rechPetiteDit=q=>"PETITE "+q.petite_s11_db;
+RECH.etat={phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:Object.assign({}, complet, {resume:{petite_s11_db:-4.2}})}]};
+ok(/Très petite carte.*PETITE -4\.2/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : l'écart des très petites cartes est dit");
+RECH.etat.finalistes[0].complet=complet;
+ok(/Très petite carte/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien pour une carte plus grande");
 ok([v.compacte, cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"m", cotes:{cc:4.6, wb:0.5}}, complet:complet}]}).compacte], [0, 0.5], "méandres serrés d'une petite zone : signalés, avec leur largeur de piste");
 // Chaque message de rechSpecErreurs tombe dans un seul bac d'étape : un message
 // reformulé qui n'y tomberait plus ferait cocher une étape à tort.
