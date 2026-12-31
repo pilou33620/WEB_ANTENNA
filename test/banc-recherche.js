@@ -228,6 +228,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("les finalistes sont c06, c08, c09, c10, c12 : c11, que la zone ne laisse pas réaccorder, n'en est pas", e.finalistes.map(x=>x.cand.id.slice(0,3)).sort().join()==="c06,c08,c09,c10,c12", ids(e.finalistes));
   verifie("un essai réaccordable est jugé sur le creux de son S11 : (voulu − creux) − 25·|f0−fc|/fc",
           proche(e.essais[5].rapide.note, (SPEC.s11_db-e.essais[5].rapide.resume.s11_min_db)-25*Math.abs(e.essais[5].rapide.resume.f0-FC)/FC, 1e-9), e.essais[5].rapide.note);
+  { /* 4,4–5 GHz, mesuré : le creux de −55 dB ne tenait que −9,5 dB sur la bande, celui de −23 en tenait −11,9 */
+    const f=(creux, pot)=>{ const x={cand:{id:"c", cotes:{cc:1}}, rapide:{note:-7, resume:{f0:FC, s11_min_db:creux, potentiel_db:pot}}}; rechJugerCreux(x); return x.rapide.note; };
+    verifie("finalistes : la bande tenue une fois recentrée passe devant la profondeur du creux", f(-23.5, -11.9)>f(-55.1, -9.5), f(-23.5, -11.9)+" / "+f(-55.1, -9.5)); }
   { const x={cand:{id:"c01"}, rapide:{note:-7, resume:{f0:FC*1.1, s11_min_db:-5}}}; rechJugerCreux(x);
     verifie("… un creux qui ne tient pas le S11 demandé (−5 dB) ne change pas la note", x.rapide.note===-7); }
   verifie("… un essai non réaccordable (c11) garde sa note sur la bande, plus basse", e.essais[10].rapide.note<0&&e.essais[10].rapide.note<e.essais[19].rapide.note, e.essais[10].rapide.note);
@@ -558,6 +561,38 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   /* la carte de 20 × 20 mm : l'idéal y posait 9,99 pF et 0,01 pF pour 0,4 dB */
   { const v=[]; for(const R of [8, 20, 35, 60, 200])for(const X of [-60, -5, 0, 20, 90])v.push(...rechAdapter(charge(R,X,50),SPEC.f1,SPEC.f2).reseau.elements);
     verifie("tous les composants proposés s'achètent : série E24, 0,2 à 100 pF et 0,6 à 120 nH", v.length>20&&v.every(e=>E24(e.valeur)&&(e.type==="C"?e.valeur>=0.2&&e.valeur<=100:e.valeur>=0.6&&e.valeur<=120)), JSON.stringify(v)); }
+  global.rechNb=v=>String(+(+v).toFixed(2)).replace(".", ",");
+  { /* LE RÉSEAU AUX EMPLACEMENTS : une antenne de 15 + j20 Ω vue au bout de 15 mm de ligne, trois composants en chemin. */
+    const Z0=54, E=2.9, eeff=Math.sqrt(E), t=(f, l)=>Math.tan(2*Math.PI*f*eeff*l*1e-3/299792458), mul=(a, b)=>[a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
+    const lig=(z, f, l)=>{ const n=[z[0], z[1]+Z0*t(f, l)], d=cinv([Z0-z[1]*t(f, l), z[0]*t(f, l)]); return mul(mul([Z0, 0], n), d); };
+    const f=[], zr=[], zi=[], db=[], places=[{ref:"C1", pos:"parallele", d:5}, {ref:"R1", pos:"serie", d:8}, {ref:"C2", pos:"parallele", d:11}], lieu={places:places, z0:Z0, eeff:E, r0:50};
+    const S=z=>20*Math.log10(Math.hypot(z[0]-50, z[1])/Math.hypot(z[0]+50, z[1])), ant=x=>[15, 20+40*(x-FC)/FC];
+    for(let i=0; i<=80; i++){ const x=FC-200e6+i*5e6, z=lig(ant(x), x, 15); f.push(x); zr.push(z[0]); zi.push(z[1]); db.push(S(z)); }
+    const r={f:f, z_re:zr, z_im:zi, s11_db:db}, b=rechAdapterPlaces(r, SPEC.f1, SPEC.f2, lieu, -10), els=b.reseau.elements, de=n=>els.find(e=>e.ref===n);
+    /* la même chaîne, refaite ici : antenne, 4 mm, C2, 3 mm, R1, 3 mm, C1, 5 mm, port */
+    const chaine=function(x, esl){
+      const w=2*Math.PI*x, el=n=>{ const e=de(n); return !e?null:e.type==="R"?[0, w*esl]:e.type==="L"?[w*e.valeur*1e-9/40, w*(e.valeur*1e-9+esl)]:[0.3, w*esl-1/(w*e.valeur*1e-12)]; };
+      const par=(z, e)=>{ if(!e)return z; const a=cinv(z), c=cinv(e); return cinv([a[0]+c[0], a[1]+c[1]]); };
+      let z=par(lig(ant(x), x, 4), el("C2")); z=lig(z, x, 3); const s=el("R1"); z=[z[0]+s[0], z[1]+s[1]];
+      return S(lig(par(lig(z, x, 3), el("C1")), x, 5));
+    };
+    verifie("réseau aux emplacements : la courbe rendue est la pire des trois selfs parasites, recalculée ici", [20, 40, 60].every(i=>proche(b.s11_db[i], Math.max(...[0, 0.3e-9, 0.5e-9].map(e=>chaine(f[i], e))), 0.02)),
+            [20, 40, 60].map(i=>b.s11_db[i]+" / "+Math.max(...[0, 0.3e-9, 0.5e-9].map(e=>chaine(f[i], e)))).join(" ; "));
+    verifie("réseau aux emplacements : il tient la demande que l'antenne seule ne tient pas, chaque composant à son repère", b.s11_pire_db<-10&&b.reseau.s11_pire_db_brut>-10&&!!de("R1")&&
+            els.length+b.reseau.vides.length===3&&els.filter(e=>e.type!=="R").every(e=>E24(e.valeur))&&b.reseau.pertes_db>0, JSON.stringify(b.reseau.elements));
+    verifie("… et se lit comme une liste de courses", /^(C2 = .*, )?R1 = [\d,]+ (Ω|nH|pF)/.test(rechReseauDit(b.reseau))&&(!b.reseau.vides.length||/ne rien monter/.test(rechReseauDit(b.reseau))), rechReseauDit(b.reseau));
+    const n=rechResume(Object.assign({nf2ff:{rendement:0.8}, f0:FC, s11_min_db:-5}, r), SPEC, lieu);
+    verifie("jugé avec ses pertes : le rendement les compte", n.s11_pire_db===rechAdapterPlaces(r, SPEC.f1, SPEC.f2, lieu, SPEC.s11_db).s11_pire_db&&n.rendement<0.8&&n.rendement>0.7, n.rendement);
+    { /* conforme seule, au plus juste : une vraie 0 Ω la fait sortir, sauf si l'emplacement n'est pas là */
+      const juste=function(X){ const o=[], p=[], q=[], g=[]; f.forEach(x=>{ const z=lig(lig([50, X], x, 4), x, 11); o.push(z[0]); p.push(z[1]); q.push(S(z)); g.push(x); }); return {f:g, z_re:o, z_im:p, s11_db:q, f0:FC, s11_min_db:-12, nf2ff:{rendement:0.9}}; };
+      const fiche=function(X){ const m=juste(X); return Object.assign({resultat:m, resume:rechResume(m, SPEC)}, rechNote(m, SPEC, "complet")); }, vieux=RECH.spec; RECH.spec=SPEC;
+      const a=fiche(30), b=fiche(30), d=fiche(0), avant=a.conforme;
+      verifie("conforme de peu : avec une vraie 0 Ω elle ne tient plus, le réseau la juge et la rattrape", avant&&rechAdapterFiche({}, a, lieu)&&a.resume.reseau.s11_pire_db_zero>SPEC.s11_db&&a.conforme&&a.resume.s11_pire_db<=SPEC.s11_db,
+              [avant, b.resume.s11_pire_db, a.resume.reseau&&a.resume.reseau.s11_pire_db_zero, a.resume.s11_pire_db].join(" / "));
+      verifie("… sans emplacement, ou avec de la marge : rien ne change", !rechAdapterFiche({}, b)&&!b.resume.reseau&&!rechAdapterFiche({}, d, lieu)&&!d.resume.reseau, d.resume.s11_pire_db);
+      RECH.spec=vieux; }
+    verifie("antenne bonne telle quelle : R1 = 0 Ω, le reste vide", rechMonter({reelle:{resume:{}}, lieu:lieu})==="R1 = 0 Ω, C1 : ne rien monter, C2 : ne rien monter"&&rechMonter({reelle:{resume:{}}})==="");
+    verifie("sans impédance ou sans emplacement : null", rechAdapterPlaces(r1, SPEC.f1, SPEC.f2, lieu)===null&&rechAdapterPlaces(r, SPEC.f1, SPEC.f2, {places:[]})===null); }
   verifie("sans S11 complexe dans le résultat : 50 Ω par défaut", rechAdapter(charge(30,10,75,true),SPEC.f1,SPEC.f2).reseau.z0===50);
   verifie("sans impédance, R ≤ 0 ou bande non couverte : null", rechAdapter(r1,SPEC.f1,SPEC.f2)===null&&rechAdapter(null,1,2)===null&&
           rechAdapter(charge(0,10,50),SPEC.f1,SPEC.f2)===null&&rechAdapter(charge(20,0,50),1.0e9,2.4e9)===null);

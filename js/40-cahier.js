@@ -148,7 +148,7 @@ function rechReposer(d){
 
 function rechLigneLue(l){
   return l&&[l.x1, l.y1, l.x2, l.y2].every(Number.isFinite)?
-    {x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2, bout:["gauche", "droite", "bas", "haut"].includes(l.bout)?l.bout:"auto"}:null;
+    Object.assign({x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2, bout:["gauche", "droite", "bas", "haut"].includes(l.bout)?l.bout:"auto"}, l.w>0?{w:+l.w}:{}):null;
 }
 
 /* Une recherche tourne : le cahier des charges ne se retouche plus. */
@@ -269,6 +269,7 @@ function rechSpecErreurs(){
   if(l){
     if(![l.x1, l.y1, l.x2, l.y2].every(fini)||!(l.x2-l.x1>=0.3)||!(l.y2-l.y1>=0.3))
       out.push("La zone de la ligne d'excitation est vide ou à l'envers (il faut x1 < x2 et y1 < y2, 0,3 mm au moins).");
+    else if(l.w<0)out.push("Dans la zone de la ligne, la largeur ne peut pas être négative (0 : celle de l'antenne).");
     else if(b&&(l.x1<b.x1-t||l.y1<b.y1-t||l.x2>b.x2+t||l.y2>b.y2+t))
       out.push("La zone de la ligne d'excitation sort de la carte.");
     else if(l.x1>z.x2+0.5||l.x2<z.x1-0.5||l.y1>z.y2+0.5||l.y2<z.y1-0.5)
@@ -316,8 +317,8 @@ function rechSpecAvis(){
   if(tech.includes("lds")&&!(typeof ANT!=="undefined"&&ANT.pieces&&ANT.pieces.length))
     out.push("« LDS » est coché mais aucune pièce n'est posée : sans boîtier à métalliser, cette "+
              "technologie ne donnera aucun candidat. Posez le boîtier, ou décochez « LDS ».");
-  if(z&&z.ligne&&tech.some(x=>x!=="pcb"&&x!=="fil"))
-    out.push("La zone de la ligne d'excitation ne vaut que pour les antennes imprimées et en fil : les autres "+
+  if(z&&z.ligne&&tech.some(x=>x!=="pcb"&&x!=="fil"&&x!=="fente"))
+    out.push("La zone de la ligne d'excitation ne vaut que pour les antennes imprimées, en fil et les fentes : les autres "+
              "technologies cochées gardent leur alimentation d'origine.");
   return out;
 }
@@ -533,7 +534,7 @@ function rechZoneTracer(quoi){
       const z=rechZoneAjuster({x1:t.a.x, y1:t.a.y, x2:p.x, y2:p.y, h:t.h}, b, Math.max(RECH_BORD_PRES, 8/V.vue.scale*antKmm()));
       rechZoneTraceFin();
       if(z.x2-z.x1<0.5||z.y2-z.y1<0.5)RECH_UI.msg="Zone trop petite : tirez un rectangle d'au moins 0,5 mm de côté.";
-      else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(Object.assign(z, {bout:RECH.zone.ligne&&RECH.zone.ligne.bout})); RECH_UI.msg=""; rechGarder(); }
+      else if(ligne){ if(RECH.zone)RECH.zone.ligne=rechLigneLue(Object.assign(z, {bout:RECH.zone.ligne&&RECH.zone.ligne.bout, w:RECH.zone.ligne&&RECH.zone.ligne.w})); RECH_UI.msg=""; rechGarder(); }
       else{ RECH.zone=Object.assign(z, {ligne:RECH.zone&&RECH.zone.ligne||null}); RECH_UI.msg=""; rechGarder(); }
       rechRendre();
     },
@@ -643,6 +644,7 @@ function rechBatir(box){
       '<div class="rechLigne"><button class="tb" data-rech-tracer-ligne>Dessiner la zone de la ligne</button>'+
       '<button class="tb" data-rech-oter-ligne>Supprimer</button></div><div class="rechLigne">'+
       ["x1", "y1", "x2", "y2"].map(c=>rechChamp("ligne."+c, c, "", "Coin de la zone de la ligne d'excitation, en mm, dans le repère de la carte affichée")).join("")+
+      rechChamp("ligne.w", "Largeur de la ligne", "mm (0 : celle de l'antenne)", "Votre ligne 50 Ω : elle garde cette largeur, quelle que soit celle des pistes de l'antenne. L'antenne est réglée seule, à son pied ; la ligne est posée sur la carte réelle, à 0,2 mm de la masse.", ' min="0" step="0.05"')+
       '</div><label class="rechChamp large" title="Le côté de cette zone où la ligne arrive et où le port est posé (côté puce radio), vu sur la carte affichée. Automatique : le fond d\'une zone profonde, le bout le plus loin du pied pour une zone large."><span>Arrivée de la ligne</span>'+
       '<select data-rech="ligne.bout"><option value="auto">Automatique</option><option value="gauche">Côté gauche</option>'+
       '<option value="droite">Côté droit</option><option value="bas">Côté bas</option><option value="haut">Côté haut</option></select></label>'+

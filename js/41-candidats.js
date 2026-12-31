@@ -253,6 +253,47 @@ function rechContourCoupe(carte, v0){
   return out;
 }
 
+/* LA LIGNE RF DÉJÀ SUR LA CARTE, quand le client n'a pas dessiné de zone pour elle : les fentes et la tôle pliée doivent
+   savoir où elle arrive pour s'y raccorder. C'est la piste du dessus, hors masse, dont un bout est à moins de 3 mm du bord
+   de la zone et qui y monte tout droit, suivie dans son alignement à travers les composants en série.
+   → comme zone.ligne, {x1,y1,x2,y2,w,bout} (repère de la carte) ; null si rien n'y arrive, ou si deux pistes prétendent à ce rôle sans qu'un nom (RF, ANT) tranche.
+   shortcut: une ligne droite seulement ; une ligne coudée se dessine à l'étape « La zone ». */
+const RECH_ARRIVEE_MM=3;
+function rechArrivee(carte, k){
+  const m=V.modele||{}, masse=typeof ANT!=="undefined"?ANT.netMasse:-1, cu=(m.couches||[]).indexOf((carte.pile.find(e=>e.k==="cu")||{}).nom), R=rechRepere(carte), o=carte.origine;
+  if(!(masse>=0)||cu<0)return null;
+  const segs=[];
+  (m.pistes||[]).forEach(function(p){
+    if(p.c!==cu||p.n===masse)return;
+    for(let i=0; i+3<p.p.length; i+=2){
+      const a=R.inv(p.p[i]*k-o[0], p.p[i+1]*k-o[1]), b=R.inv(p.p[i+2]*k-o[0], p.p[i+3]*k-o[1]);
+      if(Math.abs(a[0]-b[0])<0.05)segs.push({n:p.n, w:p.w*k, u:a[0], v1:Math.min(a[1], b[1]), v2:Math.max(a[1], b[1])});
+    }
+  });
+  let bouts=segs.filter(s=>s.v2-s.v1>0.5&&s.v2>-RECH_ARRIVEE_MM&&s.v1<0&&s.u>0&&s.u<R.a);
+  const nommes=bouts.filter(s=>/rf|ant/i.test((m.nets||[])[s.n]||""));
+  if(nommes.length)bouts=nommes;
+  if(!bouts.length||bouts.some(s=>Math.abs(s.u-bouts[0].u)>0.05))return null;
+  const w=+bouts[0].w.toFixed(3), u=bouts[0].u;
+  let v1=Math.min(...bouts.map(s=>s.v1));
+  /* les morceaux du même alignement, 2 mm d'écart au plus entre eux (un composant en série) */
+  for(let mieux=true; mieux;){
+    mieux=false;
+    segs.forEach(s=>{ if(Math.abs(s.u-u)<0.05&&s.v2>=v1-2&&s.v1<v1-1e-6){ v1=s.v1; mieux=true; } });
+  }
+  const r=R.rect(u-w/2-1, v1-w/2-RECH_JEU, u+w/2+1, 0), n4=v=>+v.toFixed(4);
+  return {x1:n4(r.x1), y1:n4(r.y1), x2:n4(r.x2), y2:n4(r.y2), w:w, bout:{haut:"bas", bas:"haut", gauche:"droite", droite:"gauche"}[carte.bord]};
+}
+/* La ligne à laquelle se raccorder : celle du client, sinon celle trouvée sur sa carte (fentes et tôle seulement : une antenne imprimée
+   sans zone de ligne garde sa place libre). */
+function rechLigneRaccord(carte){ return carte.zone.ligne||carte.zone.arrivee||null; }
+/* Ce que le résultat dit du raccord d'un motif qui ne part pas d'une piste : {titre, texte, ko} ; null pour les autres. */
+function rechRaccordDit(cand){
+  if(!cand||!RECH_PROPRES[cand.motif])return null;
+  if(cand.cotes&&cand.cotes.rac>0)return {ko:false, titre:"Raccord compris.", texte:"La piste de "+rechNb(cand.cotes.rac)+" mm qui relie votre ligne à l'antenne est tracée et simulée avec elle."};
+  return {ko:true, titre:"Raccord non simulé.", texte:"Aucune ligne RF n'a été trouvée jusqu'à la zone : ce résultat est celui de l'antenne alimentée à son pied. La piste qui l'y relie change ce résultat ; dessinez la zone de la ligne à l'étape 4 et relancez."};
+}
+
 function rechCarteCapturer(){
   const zs=(typeof RECH!=="undefined")?RECH.zone:null;
   if(!zs)throw new Error("Aucune zone d'antenne : dessinez-la sur la carte.");
@@ -283,7 +324,7 @@ function rechCarteCapturer(){
     throw new Error("La zone d'antenne est vide ou hors de la carte ("+rechNb(L)+" × "+rechNb(W)+" mm).");
   if(zs.ligne){
     const l=zs.ligne;
-    z.ligne={x1:borne(l.x1-ox, L), y1:borne(l.y1-oy, W), x2:borne(l.x2-ox, L), y2:borne(l.y2-oy, W), bout:l.bout||"auto"};
+    z.ligne=Object.assign({x1:borne(l.x1-ox, L), y1:borne(l.y1-oy, W), x2:borne(l.x2-ox, L), y2:borne(l.y2-oy, W), bout:l.bout||"auto"}, l.w>0?{w:+l.w}:{});
     if(!(z.ligne.x2-z.ligne.x1>RECH_BORD_TOL)||!(z.ligne.y2-z.ligne.y1>RECH_BORD_TOL))
       throw new Error("La zone de la ligne d'excitation est vide ou hors de la carte.");
   }
@@ -306,7 +347,10 @@ function rechCarteCapturer(){
     q.rotation=r.rotation.slice();
     return q;
   });
-  return {L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)], masse:masse, hyp:hyp};
+  const carte={L:L, W:W, pile:pile, zone:z, bord:bord, pieces:pieces, origine:[+ox.toFixed(4), +oy.toFixed(4)], masse:masse, hyp:hyp};
+  const arrivee=CON.actif||z.ligne?null:rechArrivee(carte, k);
+  if(arrivee)z.arrivee=arrivee;
+  return carte;
 }
 
 /* ==========================================================================
@@ -475,22 +519,29 @@ const RECH_PROPRES={
      carte ; coudée, elle tourne à 1,8 mm du bord intérieur de la zone et finit
      le long du bord. Le port est EN TRAVERS de la fente, à kp·Ls du fond : un
      ruban sur la face du dessus, soudé à la masse par un via d'un côté, le
-     port vertical de l'autre. */
+     port vertical de l'autre.
+     `rac` (mm) : la largeur du RACCORD qui monte de la ligne du client jusqu'au ruban, à 0,35 mm de la fente droite ; `foyer` est
+     son arrivée, rechTracer le trace. Simulé (30/12/2026) : raccordées d'une piste de 1 mm au lieu de 2,9 (50 Ω sans masse à côté), les fentes
+     tombaient de −11 à −6 et −3 dB. */
   fente:function(R, q){
     if(!(q.Ls>0&&q.ws>0&&q.wf>0&&q.kp>0&&q.kp<1))throw new Error("cote nulle ou négative");
     const la=1.6, dv=0.6, s=q.kp*q.Ls;
     if(!q.coude){
       const v1=R.p-q.Ls, vf=v1+s;
-      return {formes:[gRect("haut", "ANTENNE", -la, vf-q.wf/2, q.ws+la, vf+q.wf/2), gVia("ANTENNE", -la/2, vf, dv)],
+      const ur=q.rac>0?q.ws+0.35+q.rac/2:0;
+      return {formes:[gRect("haut", "ANTENNE", -la, vf-q.wf/2, ur?ur+q.rac/2:q.ws+la, vf+q.wf/2), gVia("ANTENNE", -la/2, vf, dv)],
+              foyer:ur?{x:ur, y:vf+q.wf/2, droit:true}:null,
               port:{x:q.ws+la/2, y:vf, w:q.wf, l:q.wf}, trous:[{u1:0, v1:v1, u2:q.ws, v2:R.p}]};
     }
-    const m=la+RECH_JEU, a=R.p-m, Lb=q.Ls-a+q.ws, uf=Lb-s;
+    const m=la+RECH_JEU, a=R.p-m, Lb=q.Ls-a+q.ws, uf=Lb-s, wf=q.rac>0?q.rac:q.wf;
     if(a<2*q.ws)throw new Error("zone de "+rechNb(R.p)+" mm de profondeur : pas de place pour couder une fente de "+rechNb(q.ws)+" mm");
     if(Lb<3*q.ws)throw new Error("fente de "+rechNb(q.Ls)+" mm : elle tient droite, le coude n'a plus de bras");
-    if(uf-q.wf/2<q.ws+0.5)throw new Error("port à "+rechNb(s)+" mm du fond : il tomberait dans le coude");
-    return {formes:[gRect("haut", "ANTENNE", uf-q.wf/2, m-la, uf+q.wf/2, m+q.ws+la), gVia("ANTENNE", uf, m+q.ws+la/2, dv)],
+    if(uf-wf/2<q.ws+0.5)throw new Error("port à "+rechNb(s)+" mm du fond : il tomberait dans le coude");
+    return {formes:[gRect("haut", "ANTENNE", uf-wf/2, m-la, uf+wf/2, m+q.ws+la), gVia("ANTENNE", uf, m+q.ws+la/2, dv)],
+            foyer:q.rac>0?{x:uf, y:m, droit:true}:null,
             port:{x:uf, y:m-la/2, w:q.wf, l:q.wf},
-            trous:[{u1:0, v1:m, u2:q.ws, v2:R.p}, {u1:0, v1:m, u2:Lb, v2:m+q.ws}]};
+            /* `coin` : glissée le long du bord jusqu'à la ligne, elle reste ouverte jusqu'au bout de la zone, sans languette de masse isolée */
+            trous:[{u1:0, v1:m, u2:q.ws, v2:R.p, coin:q.rac>0}, {u1:0, v1:m, u2:Lb, v2:m+q.ws}]};
   },
   /* LA TÔLE PLIÉE (PIFA) : un toit de Lp × Wp à la hauteur H au-dessus de la masse, qui reste PLEINE dessous — c'est elle qui
      cache à l'antenne le métal ou le corps placés derrière la carte. À un bout, une joue soudée large de Ws ; la patte
@@ -503,7 +554,7 @@ const RECH_PROPRES={
     const vf=v2-q.Ws/2, nv=Math.max(1, Math.ceil((q.Ws-0.8)/3)), formes=[gRect("haut", "GND", 0, v2-q.Ws, w, v2), gRect("haut", "ANTENNE", q.ds-w/2, vf-w/2, q.ds+w/2, vf+w/2)];
     for(let i=0; i<=nv; i++)formes.push(gVia("GND", w/2, v2-0.4-(q.Ws-0.8)*i/nv, 0.5));
     const tole=(nom, u1, a, u2, b, z1)=>({nom:nom, materiau:"metal", er:1, df:0, priorite:20, u1:u1, v1:a, u2:u2, v2:b, z1:z1, z2:q.H});
-    return {formes:formes, port:{x:q.ds, y:vf, w:w, l:w}, trous:[],
+    return {formes:formes, foyer:q.rac>0?{x:q.ds, y:vf, droit:false}:null, port:{x:q.ds, y:vf, w:w, l:w}, trous:[],
             blocs:[tole("toit de la tôle", 0, v1, q.Lp, v2, q.H), tole("joue de la tôle", 0, v2-q.Ws, 0, v2, 0)],
             sondes:[{nom:"patte d'alimentation", u:q.ds, v:vf, z1:0, z2:q.H, r:0.4}]};
   }
@@ -518,12 +569,15 @@ const RECH_PROPRES={
    avec UN coude, jusqu'au bout du couloir le plus loin de l'antenne — là est
    posé le port. Tout en (u, v) ; `du` est le glissement qu'aurait eu le motif.
    Rend {du, pts, w, long}, ou lève une Error lisible.
+   LARGEUR DE LIGNE IMPOSÉE (ligne.w, la ligne 50 Ω du client) : `pts` ne commence qu'au bord de la
+   zone, `ante` (largeur `wa`) y mène le pied. Sans masse sur le dessus, la carte équivalente donnerait
+   86 Ω à une ligne de 1 mm qui en fait 50 entre ses masses : elle n'y est pas posée, voir rechTracer.
    shortcut: un seul coude et un couloir rectangulaire ; un vrai routage le
    jour où il faut contourner un composant.
    ========================================================================== */
 function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
   const pmin=+spec.piste_min||0, pmax=+spec.piste_max||0;
-  const w=q.wf>0?q.wf:Math.max(pmin, pmax>0?Math.min(port.w, pmax):port.w), m=w/2+RECH_JEU;
+  const wa=q.wf>0?q.wf:Math.max(pmin, pmax>0?Math.min(port.w, pmax):port.w), w=ligne.w>0?ligne.w:wa, m=w/2+RECH_JEU;
   const a=R.inv(ligne.x1, ligne.y1), b=R.inv(ligne.x2, ligne.y2);
   const C={u1:Math.min(a[0], b[0])+m, u2:Math.max(a[0], b[0])-m, v1:Math.min(a[1], b[1])+m, v2:Math.max(a[1], b[1])};
   const pv=port.y+dy;
@@ -553,9 +607,14 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
     throw new Error(nom+" : son pied ne peut pas tomber dans la zone de la ligne (il en reste à "+
                     rechNb(Math.max(C.u1-pu, pu-C.u2))+" mm) — élargissez-la ou déplacez-la le long du bord");
   /* Le reste du motif (court-circuit d'un F inversé…) : la ligne ne doit pas le toucher. */
-  const autres=loc.filter(el=>!el.trou).map(conBoite)
-    .filter(o=>!(port.x>=o.x1-1e-6&&port.x<=o.x2+1e-6&&pv>=o.y1-1e-6&&pv<=o.y2+1e-6));
-  const libre=function(pts){
+  /* Une ligne imposée monte jusqu'à la zone : la boîte d'un bras coudé la recouvrirait sans la toucher, on regarde brin par brin ;
+     ce qui part du bord de la zone au-dessus d'elle est le pied. */
+  const brins=el=>ligne.w>0&&el.type==="piste"?el.pts.slice(1).map((p, i)=>conBoite(Object.assign({}, el, {pts:[el.pts[i], p]}))):[conBoite(el)];
+  const autres=[].concat(...loc.filter(el=>!el.trou).map(brins))
+    .filter(o=>!(port.x>=o.x1-1e-6&&port.x<=o.x2+1e-6&&(pv>=o.y1-1e-6&&pv<=o.y2+1e-6||ligne.w>0&&o.y1<=1e-6)));
+  /* D'où part une ligne de largeur imposée : au bord de la zone, son bout arrondi compris ; au pied s'il y a un décroché de masse à passer. */
+  const bord=-w/2, depart=hors?bord:pv>bord||loc.some(el=>el.trou)?Math.min(pv, bord):bord;
+  const libre=function(pts, m){
     for(let i=1; i<pts.length; i++){
       const x1=Math.min(pts[i-1][0], pts[i][0])-m-du2, x2=Math.max(pts[i-1][0], pts[i][0])+m-du2;
       const y1=Math.min(pts[i-1][1], pts[i][1])-m, y2=Math.max(pts[i-1][1], pts[i][1])+m;
@@ -568,11 +627,17 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
   const bouts=profond?[[(C.u1+C.u2)/2, C.v1]]:cote?[[C[cote], vm]]:
     [C.u1, C.u2].sort((x, y)=>(hors?-1:1)*(Math.abs(y-pu)-Math.abs(x-pu))).map(u=>[u, vm]);
   for(const A of bouts){
-    const pts=(hors?[[pu, vj], [A[0], vj], A]:[[pu, pv], [pu, A[1]], A]).filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
-    if(!libre(pts))continue;
+    let pts=(hors?[[pu, vj], [A[0], vj], A]:[[pu, pv], [pu, A[1]], A]).filter((p, i, l)=>!i||Math.hypot(p[0]-l[i-1][0], p[1]-l[i-1][1])>0.01);
+    let ante=[];
+    if(ligne.w>0){
+      const i=hors?1:0, bas=[pts[i][0], Math.max(A[1], depart)];
+      ante=pts.slice(0, i+1).concat(pts[i][1]>bas[1]+0.01?[bas]:[]);
+      pts=[bas].concat(pts.slice(i+1));
+    }
+    if(!libre(pts, m)||!libre(ante, wa/2+RECH_JEU))continue;
     let long=0;
     for(let i=1; i<pts.length; i++)long+=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
-    return {du:du2, pts:pts, w:w, long:long};
+    return {du:du2, pts:pts, w:w, long:long, ante:ante, wa:wa, pied:[pu, ligne.w>0&&!hors?Math.max(pv, depart):pv]};
   }
   throw new Error(nom+" : la ligne d'excitation toucherait le reste du motif dans sa zone");
 }
@@ -594,6 +659,14 @@ function rechTracer(carte, cand, spec){
     rechRegles(cand, g, c, spec);
     return g.tracer(c, rechClone(q));
   });
+  /* Fente ou tôle raccordée à la ligne du client : tout se retourne ensemble. */
+  const lr=propre&&q.rac>0?rechLigneRaccord(carte):null;
+  if(propre&&q.rac>0&&!lr)throw new Error(RECH_NOMS[cand.motif]+" : plus de ligne à laquelle se raccorder");
+  if(propre&&cand.place&&cand.place.miroir){
+    t.trous.concat(t.blocs||[]).forEach(o=>{ const u=o.u1; o.u1=-o.u2; o.u2=-u; });
+    (t.sondes||[]).forEach(s=>{ s.u=-s.u; });
+    if(t.foyer)t.foyer.x=-t.foyer.x;
+  }
   const formes=propre?t.formes:t.formes.filter(fo=>fo.net!=="GND");
   /* Tous les gabarits ont leur bord de masse en y = Lg. Un fil est avancé de
      sa pastille : tout son volume est alors dans la zone, la masse dessous.
@@ -610,7 +683,7 @@ function rechTracer(carte, cand, spec){
   };
   /* RETOURNÉ le long du bord (place.miroir) : pour amener le pied d'un motif imprimé dans la zone
      de sa ligne. Jamais un fil : une hélice changerait de sens. */
-  const miroir=!!(cand.place&&cand.place.miroir)&&!propre&&!t.fils;
+  const miroir=!!(cand.place&&cand.place.miroir)&&!t.fils;
   if(miroir)t.port=Object.assign({}, t.port, {x:-t.port.x});
   const loc=formes.map(function(fo){
     const el=Object.assign({}, fo);
@@ -672,8 +745,29 @@ function rechTracer(carte, cand, spec){
     throw new Error(nom+" : zone stricte, et le motif sortirait de la zone de "+rechNb(-B.v1)+" mm côté masse");
   const pos=(cand.place&&cand.place.pos)||"centre";
   let du=pos==="debut"?RECH_JEU-B.u1:pos==="fin"?R.a-RECH_JEU-B.u2:(R.a-B.u1-B.u2)/2;
-  const exc=(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom, !!(cand.place&&cand.place.deporte)):null;
-  if(exc)du=exc.du;
+  /* LE RACCORD : la ligne monte à la zone, le raccord la prolonge tout droit jusqu'au ruban de la fente (c'est la fente qui glisse), ou
+     monte puis tourne jusqu'à la patte de la tôle, qui garde son coin. Le port est à son départ : la recherche accorde les deux ensemble. */
+  const exc=lr?rechExcitation(R, Object.assign({}, lr, lr.w>0?{}:{w:q.rac}), {x:t.foyer.droit?t.foyer.x:0, y:0, w:q.rac}, {}, spec, 0, du, t.foyer.droit?B:{u1:1e3, u2:-1e3}, [], nom, false)
+    :(z.ligne&&!propre)?rechExcitation(R, z.ligne, t.port, q, spec, dy, du, B, loc, nom, !!(cand.place&&cand.place.deporte)):null;
+  if(exc&&!lr)du=exc.du;
+  if(lr){
+    if(t.foyer.droit)du=exc.du;
+    exc.pts[0][1]=0; exc.ante=[];
+    const ul=exc.pts[0][0], uf=t.foyer.x+du, m=q.rac/2, vf=t.foyer.y, col=lr.w>0&&lr.w<q.rac?RECH_JEU+0.1:0, bras=[gRect("haut", "ANTENNE", ul-m, col, ul+m, vf)];
+    /* La masse du dessus s'arrête au bord de la zone : plus large que la ligne, le raccord la toucherait (simulé à 5,5 GHz : −0,7 dB au lieu de −28). */
+    if(col)bras.push(gRect("haut", "ANTENNE", ul-lr.w/2, 0, ul+lr.w/2, col));
+    if(Math.abs(ul-uf)>0.01)bras.push(gRect("haut", "ANTENNE", Math.min(ul, uf), vf-m, Math.max(ul, uf), vf+m));
+    if(ul-m<RECH_JEU||ul+m>R.a-RECH_JEU)throw new Error(nom+" : le raccord de "+rechNb(q.rac)+" mm sortirait de la zone");
+    bras.forEach(function(b){
+      if(loc.some(function(el){ const o=conBoite(el), e=RECH_JEU; return el.net==="GND"&&o.x1+du<b.x2+e&&o.x2+du>b.x1-e&&o.y1<b.y2+e&&o.y2>b.y1-e; }))
+        throw new Error(nom+" : le raccord passerait sur la soudure de la joue");
+      conDeplacer(b, -du, 0); loc.push(b);
+    });
+    t.trous.forEach(tr=>{ if(tr.coin){ if(miroir)tr.u2=R.a-du; else tr.u1=-du; } });
+    t.port={x:ul-du, y:0.5, w:q.rac, l:1};
+  }
+  /* La ligne imposée va jusqu'à la zone : le pied qui descendait dans la masse s'arrête où elle commence. */
+  if(exc&&!lr&&z.ligne.w>0)loc.forEach(el=>{ if(!el.trou&&el.pts)el.pts.forEach(p=>{ if(Math.abs(p[0]-t.port.x)<1e-6&&p[1]<exc.pied[1])p[1]=exc.pied[1]; }); });
   /* GLISSÉ LE LONG DU BORD JUSQU'À LA VRAIE MASSE. Une masse en retrait de 2 mm du bord laissait
      en l'air le court-circuit d'un F inversé posé au début de la zone (simulé à 5,5 GHz :
      33 + 46j Ω au port, S11 plat à −6 dB) ; refusés, ces candidats manquaient : 6 sur 9 sur
@@ -700,8 +794,12 @@ function rechTracer(carte, cand, spec){
     return conArrondir(el);
   });
   /* `ligne` : la marque que lit la carte réelle (45) pour isoler cette piste du cuivre existant, segment par segment. */
-  if(exc&&exc.pts.length>1)elements.push(Object.assign(conArrondir(gPiste("haut", "ANTENNE", exc.pts.map(p=>R.pt(p[0], p[1])), exc.w)), {ligne:true}));
-  const arr=exc?exc.pts[exc.pts.length-1]:null;
+  const imposee=!!(exc&&(lr||z.ligne.w>0)), piste=(pts, w)=>conArrondir(gPiste("haut", "ANTENNE", pts.map(p=>R.pt(p[0], p[1])), w));
+  const ligne=exc&&exc.pts.length>1?Object.assign(piste(exc.pts, exc.w), {ligne:true}):null;
+  /* De largeur imposée, elle attend la carte réelle (rechMotifSeul) : ici le port est au pied de l'antenne. */
+  if(ligne&&!imposee)elements.push(ligne);
+  if(exc&&exc.ante.length>1)elements.push(piste(exc.ante, exc.wa));
+  const arr=exc&&!lr?exc.pts[imposee?0:exc.pts.length-1]:null, wp=imposee?exc.wa:exc&&exc.w;
   const pp=arr?R.pt(arr[0], arr[1]):R.pt(t.port.x+du, t.port.y+dy), tourne=R.u[0]===0;
   fils.forEach(function(gen){
     const p=R.pt(gen.pied[0]+du, gen.pied[1]);
@@ -745,8 +843,8 @@ function rechTracer(carte, cand, spec){
   return {
     /* Avec un couloir, le port est au bout de la ligne : rien n'est ramené, le S11 est celui vu de là. */
     elements:elements, fils:fils, ligne:exc?null:t.ligne||null, prims:prims,
-    port:exc?{x:pp[0], y:pp[1], w:exc.w, l:exc.w}:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
-    excitation:exc?{w:exc.w, long:+exc.long.toFixed(2)}:null, miroir:miroir, glisse:+glisse.toFixed(3),
+    port:exc&&!lr?{x:pp[0], y:pp[1], w:wp, l:wp}:{x:pp[0], y:pp[1], w:tourne?t.port.l:t.port.w, l:tourne?t.port.w:t.port.l},
+    excitation:exc?{w:exc.w, long:+exc.long.toFixed(2), pied:R.pt(exc.pied[0], exc.pied[1]), imposee:imposee?ligne:null}:null, miroir:miroir, glisse:+glisse.toFixed(3),
     /* L'emprise de ce qui est DANS la zone, et de combien le pied d'alimentation en sort côté masse. */
     emprise:Object.assign(R.rect(B.u1+du, Math.max(B.v1, 0), B.u2+du, B.v2), {z:+B.z2.toFixed(4)}),
     pied:+Math.max(-B.v1, 0).toFixed(4),
@@ -789,7 +887,10 @@ function rechJeux(motif, carte, spec, c){
      Une zone imposée à la ligne place l'antenne autrement. */
   const kCoin=motif==="mifa"&&!(avant&&apres)&&!carte.zone.ligne?1+(c.hAnt||c.h)/conMifaQuart(c):1;
   const kCoin1=q=>q.d>q.Lx/2?1.33:1.18, auCoin=p=>(motif==="mifa"||motif==="ifa")&&!carte.zone.ligne&&(p==="debut"&&!avant||p==="fin"&&!apres);
+  /* le raccord d'une fente ou d'une tôle : 50 Ω au-dessus de la masse du dessous, sans masse à côté */
+  const rac=(motif==="fente"||motif==="pifa")&&rechLigneRaccord(carte)?conLargeurMicroruban(50, c.er, c.h):0;
   const jeu=function(cotes, pos, note, sens, fin){
+    if(rac&&!(cotes.rac>0))cotes=Object.assign({}, cotes, {rac:rac});
     const q=Object.assign({}, d, RECH_PROPRES[motif]?{}:{Lb:+R.a.toFixed(3)}, cotes);
     larges.forEach(function(k){
       if(typeof q[k]!=="number"||lp(q[k])===q[k])return;
@@ -807,6 +908,7 @@ function rechJeux(motif, carte, spec, c){
         j.note=j.note.replace("bras "+rechNb(q.La)+" mm", "bras "+rechNb(La)+" mm"); q.La=La;
       }
     }
+    if(motif==="monopole"&&carte.zone.ligne&&carte.zone.ligne.w>0)q.wf=carte.zone.ligne.w;      // son pied EST la ligne
     if(fin)j.fin=true;
     out.push(j);
   };
@@ -988,7 +1090,8 @@ function rechJeux(motif, carte, spec, c){
     if(H<2){ out.raison="hauteur de zone "+rechNb(h)+" mm : pas de place pour une tôle"; return out; }
     [[1, 1], [1, 0.5], [0.7, 1], [1, 0.25], [0.7, 0.5], [0.5, 1], [0.5, 0.3]].forEach(function(v){
       const Wp=+Math.min(W0-rb, 0.6*Lq*v[0]).toFixed(2), Ws=+Math.max(1.5, Wp*v[1]).toFixed(2), Lp=+(Lq-H-(Wp-Ws)).toFixed(3);
-      [0.15, 0.25].forEach(k=>jeu({Lp:Lp, Wp:Wp, Ws:Ws, H:H, rb:rb, ds:+Math.max(1.7, k*Lp).toFixed(3)}, "debut",
+      /* un raccord aux trois quarts de la largeur 50 Ω, une fois sur deux : sous le toit, −21 dB contre −16 (simulé à 1,89 GHz) */
+      [0.15, 0.25].forEach((k, i)=>jeu({Lp:Lp, Wp:Wp, Ws:Ws, H:H, rb:rb, rac:+(rac*(i?0.75:1)).toFixed(2), ds:+Math.max(1.7, k*Lp).toFixed(3)}, "debut",
         "toit de "+rechNb(Lp)+" × "+rechNb(Wp)+" mm à "+rechNb(H)+" mm au-dessus de la masse, joue de "+rechNb(Ws)+" mm, patte à "+rechNb(Math.max(1.7, k*Lp))+" mm"));
     });
   }else if(motif==="cms"){
@@ -1090,14 +1193,14 @@ function rechCandidats(carte, spec){
       catch(e){ refus.push(RECH_NOMS[motif]+" : "+e.message); return []; }
       const bons=[], vus=new Set();
       let raison=jeux.raison||"";
-      const couloir=!!carte.zone.ligne;
+      const lr=RECH_PROPRES[motif]&&motif!=="cms"?rechLigneRaccord(carte):null, couloir=!!carte.zone.ligne&&!RECH_PROPRES[motif];
       jeux.forEach(function(j){
         const cle=JSON.stringify([j.cotes, couloir?Object.assign({}, j.place, {pos:0}):j.place]);
         if(vus.has(cle)||(j.fin&&bons.length>=RECH_FINES_SI))return;
         vus.add(cle);
         /* Avec une zone imposée à la ligne, le motif est essayé à l'endroit puis retourné : le premier qui tient. */
         /* … puis, si son pied n'y tombe d'aucune façon, avec le pied déporté (rechExcitation). */
-        for(const [miroir, deporte] of couloir?[[false, false], [true, false], [false, true], [true, true]]:[[false, false]]){
+        for(const [miroir, deporte] of couloir?[[false, false], [true, false], [false, true], [true, true]]:lr?[[false, false], [true, false]]:[[false, false]]){
           const cand={techno:techno, motif:motif, nom:RECH_NOMS[motif], cotes:j.cotes,
                       place:(miroir||deporte)?Object.assign({}, j.place, miroir?{miroir:true}:{}, deporte?{deporte:true}:{}):j.place, accord:RECH_ACCORD[motif], note:j.note};
           if(motif==="fente"&&techno==="pcb")cand.place=Object.assign({}, cand.place, {stricte:true});
@@ -1105,7 +1208,8 @@ function rechCandidats(carte, spec){
           try{
             const tr=rechTracer(carte, cand, spec);
             if(tr.glisse)cand.note+=" — glissé de "+rechNb(Math.abs(tr.glisse))+" mm le long du bord, jusqu'à la masse de la carte";
-            if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+(deporte?", pied déporté":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
+            if(tr.excitation&&lr)cand.note+=(tr.miroir?", retournée":"")+" — raccordée à votre ligne par une piste de "+rechNb(j.cotes.rac)+" mm";
+            else if(tr.excitation)cand.note+=(tr.miroir?", retourné":"")+(deporte?", pied déporté":"")+" — ligne d'excitation de "+rechNb(tr.excitation.long)+" mm × "+rechNb(tr.excitation.w)+" mm dans sa zone";
             bons.push(cand);
             break;
           }
@@ -1164,7 +1268,7 @@ function rechTailleQuiVa(carte, spec){
    → au plus `n` candidats tracés sans refus, tirés avec `h` ([0, 1[), sans doublon.
    shortcut: cotes de forme seulement, une dizaine de tirages refusés tolérés par variante ; y ajouter
    le nombre de replis d'un MIFA si les modèles montrent qu'il compte. */
-const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds"], fente:["ws", "kp"]};
+const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds", "rac"], fente:["ws", "kp"]};
 function rechVariantes(carte, spec, motif, n, h){
   const techno=Object.keys(RECH_MOTIFS).find(t=>RECH_MOTIFS[t].indexOf(motif)>=0), cotes=RECH_FORMES[motif];
   if(!techno||!cotes||!(n>0))return [];
@@ -1383,8 +1487,20 @@ function rechMotifSeul(carte, cand, spec){
     (p.pts||[]).concat([p.a, p.b, p.c, p.gen&&p.gen.pied].filter(Boolean)).forEach(q=>{ q[0]=+(q[0]+o[0]).toFixed(4); q[1]=+(q[1]+o[1]).toFixed(4); });
     return p;
   });
-  return {elements:elements, primitives:primitives,
+  const motif={elements:elements, primitives:primitives,
           port:{x:+(ANT.port.x+o[0]).toFixed(4), y:+(ANT.port.y+o[1]).toFixed(4), w:ANT.port.w, l:ANT.port.l}};
+  const exc=rechPlus(cand.techno)?null:rechTracer(carte, cand, spec).excitation;
+  if(exc){
+    motif.pied=[exc.pied[0]+o[0], exc.pied[1]+o[1]];
+    if(exc.imposee){
+      conDeplacer(exc.imposee, o[0], o[1]);
+      elements.push(exc.imposee);
+      const p=exc.imposee.pts[exc.imposee.pts.length-1];
+      motif.port={x:p[0], y:p[1], w:exc.w, l:exc.w};
+      motif.jeuLigne=RECH_JEU;
+    }
+  }
+  return motif;
 }
 
 /* ==========================================================================

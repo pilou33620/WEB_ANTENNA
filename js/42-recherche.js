@@ -244,6 +244,109 @@ function rechAdapter(r, f1, f2, ideal){
           s11_db:mieux.s11, s11_pire_db:mieux.pire};
 }
 
+/* LE RÉSEAU AUX EMPLACEMENTS DE LA CARTE. rechAdapter le suppose au port ; sur une vraie carte, R1, C1 et C2 sont le long de la
+   ligne, à quelques millimètres les uns des autres. Mesuré (868 MHz) : un réseau calculé au port à −15,5 dB n'en tient
+   que −4,6 une fois posé à ses emplacements, 13 à 17 mm plus loin. L'impédance simulée est donc ramenée le long de la ligne
+   jusqu'à chaque emplacement, et les valeurs du commerce sont essayées LÀ.
+   `lieu` (rechEmplacements, 45) : {places:[{ref, pos:"serie"|"parallele", d}], z0, eeff}, d en mm depuis le port.
+   JUGÉ AU PIRE DE TROIS COMPOSANTS (self parasite de 0, 0,3 et 0,5 nH, ce que valent un boîtier 0402 et ses vias), pertes comprises
+   (Q de 40 pour une bobine, 0,3 Ω pour un condensateur) : `s11_db` est l'enveloppe des trois.
+   `vise` : le S11 demandé. Tenu avec 1 dB de marge, c'est la tenue à ± 2 % en fréquence qui départage : le réseau le plus profond
+   est souvent un circuit résonant, que le premier écart de fabrication désaccorde (868 MHz : −14 dB, et −3 dB à 2 % près).
+   Un composant de plus doit rapporter RECH_SOUDURE_DB. Tous les couples d'abord, puis les meilleurs repris emplacement par emplacement.
+   shortcut: la self parasite est la même pour tous, sans la tolérance des valeurs ; la compter si un prototype s'écarte.
+   → comme rechAdapter, `elements` portant leur repère `ref`, et `vides` ceux à ne pas monter ; null sans impédance. */
+const RECH_ESL=[0, 0.3e-9, 0.5e-9], RECH_Q_BOBINE=40, RECH_ESR=0.3, RECH_SOUDURE_DB=0.5;
+function rechAdapterPlaces(r, f1, f2, lieu, vise){
+  const brut=r?rechPireS11(r, f1, f2):null;
+  if(brut==null||!Array.isArray(r.z_re)||!Array.isArray(r.z_im)||!lieu||!lieu.places.length)return null;
+  const P=lieu.places.slice().sort((a, b)=>b.d-a.d), n=P.length, zl=lieu.z0, R0=lieu.r0>0?lieu.r0:50;
+  /* une ligne sans pertes de `l` mm : z → zl·(z + j·zl·t)/(zl + j·z·t) ; l < 0 remonte vers l'antenne */
+  const lg=function(z, t){
+    const a=z[0], b=z[1]+zl*t, c=zl-z[1]*t, d=z[0]*t, m=c*c+d*d;
+    return [zl*(a*c+b*d)/m, zl*(b*c-a*d)/m];
+  };
+  const tan=(f, l)=>Math.tan(2*Math.PI*f*Math.sqrt(lieu.eeff)*l*1e-3/299792458);
+  const point=function(i){
+    const f=r.f[i], w=2*Math.PI*f;
+    return {f:f, w:w, z:lg([r.z_re[i], r.z_im[i]], -tan(f, P[0].d)), t:P.map((p, k)=>tan(f, p.d-(k+1<n?P[k+1].d:0)))};
+  };
+  /* `v` : par emplacement, null (0 Ω en série, vide en parallèle) ou {type, x (SI)}. → [|Γ|², part de la puissance qui passe] */
+  const passe=function(p, v, esl){
+    let z=p.z, eta=1;
+    for(let k=0; k<n; k++){
+      const e=v[k], serie=P[k].pos==="serie";
+      if(e||serie){
+        const X=!e?p.w*esl:e.type==="L"?p.w*(e.x+esl):p.w*esl-1/(p.w*e.x), R=!e?0:e.type==="L"?p.w*e.x/RECH_Q_BOBINE:RECH_ESR;
+        if(serie){ eta*=z[0]/(z[0]+R); z=[z[0]+R, z[1]+X]; }
+        else{
+          const mz=z[0]*z[0]+z[1]*z[1], me=R*R+X*X, g=z[0]/mz, G=g+R/me, B=-z[1]/mz-X/me, m=G*G+B*B;
+          eta*=g/G; z=[G/m, -B/m];
+        }
+      }
+      z=lg(z, p.t[k]);
+    }
+    const d=(z[0]+R0)*(z[0]+R0)+z[1]*z[1];
+    return [((z[0]-R0)*(z[0]-R0)+z[1]*z[1])/d, eta];
+  };
+  const dB=g=>10*Math.log10(Math.max(g, 1e-12));
+  /* sept fréquences de la bande et les deux bords de la tolérance suffisent au choix ; la courbe rendue les a toutes */
+  const pres=f=>r.f.reduce((m, v, i)=>Math.abs(v-f)<Math.abs(r.f[m]-f)?i:m, 0), but=(vise!=null?+vise:-10)-1;
+  const pts=[[f1/(1+RECH_TOLERANCE), 0], [f2/(1-RECH_TOLERANCE), 0]].concat([0, 6, 3, 1, 5, 2, 4].map(k=>[f1+(f2-f1)*k/6, 1]))
+    .map(([f, bande])=>Object.assign(point(pres(f)), {bande:bande})), mil=pts[4];
+  const note=function(v, seuil){
+    let g=0, gb=0, q=0, x=0;
+    for(const p of pts){
+      for(const e of RECH_ESL)g=Math.max(g, x=passe(p, v, e)[0]), gb=p.bande?Math.max(gb, x):gb;
+      q=3*Math.max(0, dB(gb)-but)+Math.max(dB(g), -20);
+      if(q>seuil)return Infinity;
+    }
+    return q+RECH_SOUDURE_DB*v.filter(Boolean).length-20*Math.log10(passe(mil, v, 0.3e-9)[1]);
+  };
+  const choix=[null].concat(["C", "L"].flatMap(t=>RECH_COMPOSANTS[t].map(x=>({type:t, x:x*(t==="C"?1e-12:1e-9), valeur:x}))));
+  let bons=[{v:P.map(()=>null)}];
+  bons[0].n=note(bons[0].v, Infinity);
+  const garde=function(v, limite){
+    const pire=bons.length<limite?Infinity:bons[bons.length-1].n, q=note(v, pire);
+    if(!(q<pire)&&bons.length>=limite||bons.some(b=>b.v.every((e, k)=>e===v[k])))return;
+    bons.push({v:v, n:q}); bons.sort((a, b)=>a.n-b.n); bons.length=Math.min(bons.length, limite);
+  };
+  for(let a=0; a<n; a++)for(let b=a+1; b<Math.max(n, a+2); b++)
+    for(const x of choix)for(const y of b<n?choix:[null]){ const v=P.map(()=>null); v[a]=x; if(b<n)v[b]=y; garde(v, 12); }
+  bons.slice().forEach(function(depart){
+    let ici=depart;
+    for(let mieux=true; mieux;){
+      mieux=false;
+      for(let k=0; k<n; k++)for(const x of choix){
+        const v=ici.v.slice(); v[k]=x;
+        const q=note(v, ici.n);
+        if(q<ici.n-1e-6){ ici={v:v, n:q}; mieux=true; }
+      }
+    }
+    if(ici.n<bons[0].n)bons[0]=ici;
+  });
+  const courbe=v=>r.f.map(function(_, i){ const p=point(i); return +dB(Math.max(...RECH_ESL.map(e=>passe(p, v, e)[0]))).toFixed(3); });
+  const v=bons[0].v, s11=courbe(v), s11_pire=rechPireS11({f:r.f, s11_db:s11}, f1, f2);
+  const elements=P.map((p, k)=>v[k]?{ref:p.ref, type:v[k].type, pos:p.pos, valeur:v[k].valeur, unite:v[k].type==="C"?"pF":"nH"}
+                                   :p.pos==="serie"?{ref:p.ref, type:"R", pos:p.pos, valeur:0, unite:"Ω"}:null).filter(Boolean);
+  const vides=P.filter((p, k)=>!v[k]&&p.pos==="parallele").map(p=>p.ref);
+  return {reseau:{topologie:"aux emplacements de votre carte", elements:elements, vides:vides, s11_pire_db_brut:brut, s11_db:s11,
+                  s11_pire_db_zero:rechPireS11({f:r.f, s11_db:courbe(P.map(()=>null))}, f1, f2),      // les 0 Ω seuls montés
+                  pertes_db:+(-10*Math.log10(passe(mil, v, 0.3e-9)[1])).toFixed(2)}, s11_db:s11, s11_pire_db:s11_pire};
+}
+/* « R1 = 2,7 nH, C1 = 4,7 pF, C2 : ne rien monter » ; "" pour un réseau sans repères. */
+function rechReseauDit(rs){
+  const l=((rs&&rs.elements)||[]).filter(e=>e&&e.ref);
+  return l.map(e=>e.ref+" = "+rechNb(e.valeur)+" "+e.unite).concat(((rs&&rs.vides)||[]).map(x=>x+" : ne rien monter")).join(", ");
+}
+/* Ce que le client monte sur sa carte : le réseau à ses emplacements, ou, sans réseau, le 0 Ω en série et le reste vide. */
+function rechMonter(e){
+  const f=e&&e.reelle, rs=f&&!f.erreur&&f.resume&&f.resume.reseau, l=e&&e.lieu;
+  if(!f||f.erreur)return "";
+  return rs?rechReseauDit(rs):!l?"":rechReseauDit({elements:l.places.filter(p=>p.pos==="serie").map(p=>({ref:p.ref, valeur:0, unite:"Ω"})),
+    vides:l.places.filter(p=>p.pos!=="serie").map(p=>p.ref)});
+}
+
 /* LA COURBE GLISSÉE EN FRÉQUENCE. Une retouche de longueur, comme un écart de fabrication
    (permittivité, gravure), déplace toute la réponse sans guère la déformer : le pire S11 dans la
    bande d'une réponse glissée d'un facteur k (creux à k·f0) se lit donc sur la courbe déjà
@@ -386,9 +489,13 @@ function rechResume(r, spec, adapte){
            bp_f1:n(r&&r.bp_f1), bp_f2:n(r&&r.bp_f2),
            rendement:n(nf.rendement), dmax_dbi:n(nf.dmax_dbi),
            gain_dbi:n(nf.gain_dbi), gain_realise_dbi:n(nf.gain_realise_dbi)};
-  const a=adapte&&r&&!rechSansReseau(spec)?rechAdapter(r, spec.f1, spec.f2):null;
+  const a=!adapte||!r||rechSansReseau(spec)?null:adapte.places?rechAdapterPlaces(r, spec.f1, spec.f2, adapte, spec.s11_db):rechAdapter(r, spec.f1, spec.f2);
   if(a){
     q.s11_pire_db=a.s11_pire_db; q.reseau=a.reseau;
+    if(a.reseau.pertes_db>0){
+      if(q.rendement!=null)q.rendement*=Math.pow(10, -a.reseau.pertes_db/10);
+      if(q.gain_dbi!=null)q.gain_dbi-=a.reseau.pertes_db;
+    }
     const i=nf.f>0?r.f.reduce((m, v, k)=>Math.abs(v-nf.f)<Math.abs(r.f[m]-nf.f)?k:m, 0):-1;
     if(i>=0&&q.gain_dbi!=null)q.gain_realise_dbi=q.gain_dbi+10*Math.log10(Math.max(1e-9, 1-Math.pow(10, a.s11_db[i]/10)));      // derrière le réseau, comme le S11
   }
@@ -445,7 +552,7 @@ function rechResume(r, spec, adapte){
              conforme ⇔ tous les m ≥ 0. note = Σ m si conforme (≥ 0), sinon
              Σ min(m, 0) (< 0) : un conforme bat toujours un non conforme, et
              une marge en trop ne rachète pas un critère manqué.
-   `adapte` : le S11 jugé est celui derrière le réseau d'adaptation (rechResume). */
+   `adapte` : le S11 jugé est celui derrière le réseau d'adaptation (rechResume) ; un `lieu` : le réseau à ses emplacements. */
 function rechNote(resultat, spec, phase, adapte){
   const q=rechResume(resultat, spec, adapte), complet=phase==="complet";
   const rend=q.rendement>0?10*Math.log10(q.rendement):null;
@@ -478,9 +585,11 @@ function rechNote(resultat, spec, phase, adapte){
   return {note:conforme?somme:deficit, conforme:conforme, ecarts:ecarts};
 }
 
-/* UN ESSAI RAPIDE RÉACCORDABLE EST JUGÉ SUR LE CREUX DE SON S11, pas sur son S11 dans la bande :
-   la fréquence se corrige (réaccord, puis retouches mesurées), la profondeur du creux non.
-   note = (spec.s11_db − S11 au creux) − 25·|f0−fc|/fc : 1 dB pour 4 % d'écart, un réaccord
+/* UN ESSAI RAPIDE RÉACCORDABLE EST JUGÉ SUR CE QU'IL TIENDRAIT DANS LA BANDE UNE FOIS RECENTRÉ (rechPotentiel),
+   pas sur son S11 là où il est tombé : la fréquence se corrige (réaccord, puis retouches mesurées), la largeur non.
+   PAS SUR LA PROFONDEUR DU CREUX non plus : à 4,4–5 GHz, un IFA creusé à −55 dB ne tenait que −9 dB sur la bande et
+   passait premier ; le MIFA creusé à −23, qui en tient −13,5, était 9e et n'était pas simulé avec 5 finalistes.
+   note = (spec.s11_db − pire S11 recentré) − 25·|f0−fc|/fc : 1 dB pour 4 % d'écart, un réaccord
    lointain étant une extrapolation. Mesuré à 5,5 GHz : un IFA sur la bande mais à 19 Ω
    (−5,3 dB, sans remède) passait devant un MIFA creusé à −17 dB, 27 % trop haut.
    Seulement si le creux TIENT le S11 demandé : un creux de −3 à −5 dB ne dit rien (mesuré à
@@ -492,7 +601,7 @@ function rechJugerCreux(x){
   let n=null;
   /* court-circuit couché : l'écart de fréquence est celui de l'essai rapide (rechFinalistes), rien à loger */
   try{ n=x.cand.cotes&&x.cand.cotes.cc>0?x.cand:rechAccorder(x.cand, q.f0, fc); }catch(_){}
-  if(n)f.note=(+spec.s11_db-q.s11_min_db)-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc-RECH_POIDS_EFF*rechManqueEff(q, spec);
+  if(n)f.note=(+spec.s11_db-(q.potentiel_db!=null?q.potentiel_db:q.s11_min_db))-RECH_POIDS_F0/4*Math.abs(q.f0-fc)/fc-RECH_POIDS_EFF*rechManqueEff(q, spec);
 }
 
 /* Les rangs d'une liste de fiches {note, conforme, erreur} (ou null), du
@@ -1146,13 +1255,17 @@ function rechTempsReste(){
    deux composants, comme une antenne CMS : le rapport en donne les valeurs. La fiche est rejugée
    sur le même résultat, sans nouveau calcul. */
 function rechAdapterFinaliste(x){ return rechAdapterFiche(x.cand, x.complet); }
-/* `f` : la fiche à rejuger — la simulation complète, ou la vérification sur la carte réelle. */
-function rechAdapterFiche(cand, f){
+/* `f` : la fiche à rejuger — la simulation complète, ou la vérification sur la carte réelle ; là, `lieu` : les emplacements du réseau. */
+function rechAdapterFiche(cand, f, lieu){
   const s11=f&&(f.ecarts||[]).find(e=>e.id==="s11");
-  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||!s11||s11.ok!==false||rechSansReseau(RECH.spec))return false;
-  const autre=rechNote(f.resultat, RECH.spec, "complet", true), r=rechResume(f.resultat, RECH.spec, true);
+  if(!f||!f.resultat||(f.resume&&f.resume.reseau)||!s11||s11.ok!==false&&!lieu||rechSansReseau(RECH.spec))return false;
+  const autre=rechNote(f.resultat, RECH.spec, "complet", lieu||true), r=rechResume(f.resultat, RECH.spec, lieu||true);
+  /* Conforme seule : elle le reste avec un vrai 0 Ω à l'emplacement en série, ou c'est le réseau qui la juge
+     (0,5 nH à 3,5 GHz : −10,4 dB devenait −8,8). */
+  const zero=s11.ok!==false&&!!r.reseau&&r.reseau.s11_pire_db_zero>RECH.spec.s11_db;
+  if(s11.ok!==false&&!zero)return false;
   /* deux soudures pour 0,4 dB (carte de 20 × 20 mm) : il rend l'antenne conforme, ou il rapporte 1 dB */
-  if(!r.reseau||!(autre.note>f.note)||!autre.conforme&&!(r.reseau.s11_pire_db_brut-r.s11_pire_db>=1))return false;
+  if(!zero&&(!r.reseau||!(autre.note>f.note)||!autre.conforme&&!(r.reseau.s11_pire_db_brut-r.s11_pire_db>=1)))return false;
   ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
   Object.assign(f, autre, {resume:r});
   cand.adapte=true;
@@ -1264,7 +1377,7 @@ function rechJournalS(r){
   return {f:[+(f[0]/1e6).toFixed(4), +((f[pas]-f[0])/1e6).toFixed(6)], re:l(re), im:l(im)};
 }
 function rechEmpreinte(o){
-  const t=JSON.stringify(o);
+  const t=JSON.stringify(o, (k, v)=>k==="arrivee"?undefined:v);      // déduite de la carte : les empreintes d'avant restent bonnes
   let h=5381;
   for(let i=0; i<t.length; i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;
   return h.toString(36);
@@ -1436,7 +1549,7 @@ async function rechReelle(){
     const essai=e.reelle_essai, avant=e.reelle;
     const fiche=await rechCalcul(async function(){
       if(essai){ rechPoserEssai(essai.cand, "complet"); essai.dessin=rechDessinPose(); }
-      await rechReellePoser(essai?{cand:essai.cand}:fin);
+      e.lieu=((await rechReellePoser(essai?{cand:essai.cand}:fin))||{}).lieu||null;       // gardé avec l'état : un rechargement perd la carte importée
       rechReglages("complet");
       // aucun creux vu sur la carte réelle : on regarde plus large pour le MESURER (comme en phase complète)
       if(essai&&avant.resume.sans_resonance){ ANT.bande.f1=RECH.spec.f1*0.6; ANT.bande.f2=RECH.spec.f2*1.6; }
@@ -1470,7 +1583,7 @@ async function rechReelle(){
   }
   // la retouche rejetée est à l'écran et dans RECH_REELLE.fentes : on y remet le motif gardé, sans calcul
   if(rejete)try{ await rechReellePoser(fin); rechReglages("complet"); }catch(_){}
-  rechAdapterFiche(fin.cand, e.reelle);       // dernier recours, sans calcul : le réseau, sur la courbe gardée
+  rechAdapterFiche(fin.cand, e.reelle, e.lieu);       // dernier recours, sans calcul : le réseau, sur la courbe gardée
   return true;
 }
 
@@ -1604,7 +1717,7 @@ function rechSuiviRendre(){
     const phase=e.phase==="arrete"?e.reprise:e.phase, reelle=phase==="reelle";
     const complet=phase==="complet"||reelle||phase==="fini";
     const reseau=function(q){                       // « L série 3,99 nH + C parallèle 0,38 pF »
-      return q.reseau.elements.map(x=>x.type+(x.pos==="serie"?" série ":" parallèle ")+nb(x.valeur, 2)+" "+x.unite).join(" + ")||
+      return rechReseauDit(q.reseau)||q.reseau.elements.map(x=>x.type+(x.pos==="serie"?" série ":" parallèle ")+nb(x.valeur, 2)+" "+x.unite).join(" + ")||
              "aucun élément (déjà adaptée)";
     };
     const n=complet?e.finalistes.length:e.essais.length;

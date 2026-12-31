@@ -1882,6 +1882,11 @@ des charges.
    éloigner son pied le désaccordait, et des replis plus serrés n'y changeaient rien).
    Sur la carte réelle, le cuivre existant de la couche du dessus cède la place à la ligne et au
    pied, à 0,3 mm près, et le rapport le dit. Ne vaut que pour les antennes imprimées et en fil.
+   **Fentes et tôle pliée** se raccordent aussi à cette ligne, ou, sans zone dessinée, à la ligne trouvée sur la carte : une piste
+   50 Ω est tracée et simulée avec l'antenne. Sans ligne connue, le verdict dit « Raccord non simulé ».
+   « Largeur de la ligne » (vide ou 0 : celle du pied) garde à la ligne sa largeur 50 Ω quand les
+   pistes de l'antenne sont plus fines : l'antenne est alors réglée seule, port à son pied, et la
+   ligne n'est posée que sur la carte réelle, à 0,2 mm de la masse, port à son bout.
    **Contrôles automatiques de chaque calcul** (recherche, mode client, et tout lancement à la main :
    simulation, balayage, tableau S) : avant le calcul, la maille du diélectrique est
    divisée par deux — deux fois au plus — tant que le maillage soude l'antenne à la masse, et les
@@ -1895,9 +1900,9 @@ des charges.
    sur toute la bande, efficacité minimale en dB, directivité maximale et gain réalisé minimal
    (vides : sans limite), et les technologies permises :
 
-Un essai rapide dont le creux tient le S₁₁ demandé et que la zone laisse réaccorder est classé sur **le creux de son S₁₁**, pas sur son
-S₁₁ dans la bande : la fréquence se corrige, la profondeur du creux non (un écart de 4 % coûte
-1 dB). Et le devis du serveur étant un plafond, la recherche garde sur le poste **la part que ses
+Un essai rapide dont le creux tient le S₁₁ demandé et que la zone laisse réaccorder est classé sur **le pire S₁₁ de sa bande une
+fois recentrée**, pas sur sa fréquence du moment : la fréquence se corrige, la largeur de bande non (un écart de 4 % coûte
+1 dB). La profondeur du creux trompait : à 4,4–5 GHz, un creux de −55 dB trop étroit écartait l'antenne qui tenait la bande. Et le devis du serveur étant un plafond, la recherche garde sur le poste **la part que ses
 calculs en consomment vraiment** (20 à 70 % mesurés) et planifie avec ; la vérification sur la
 carte réelle est chiffrée sur la vraie carte, dont les détails resserrent la maille.
 
@@ -1936,6 +1941,9 @@ Un finaliste non conforme après sa simulation complète est retouché jusqu'à 
 **La tenue aux tolérances de fabrication** se lit de la même façon : le pire S11 dans la bande si la réponse glisse de ± 2 %. Un finaliste conforme qui ne tient plus le S11 demandé sur cette courbe glissée est dit fragile : il passe derrière ceux qui tiennent, et il est retouché comme un non conforme tant que le temps maxi laisse une simulation. Le rapport donne ce pire S11. C'est un glissement de fréquence seul, lu sur la courbe : rien n'est resimulé avec un substrat ou des cotes décalés. Le chiffre a été calé une fois par simulation, sur un F inversé à 2,4 GHz (FR-4 de 0,8 mm) : une permittivité à + 5 % et à − 5 % déplace le creux de 3,5 % en tout (f ∝ εr^−0,35), donc ± 2 % couvrent une permittivité à ± 6 % près ; et la courbe resimulée à 1,7 % du centre tenait −16,1 dB, pour −16,0 dB lus sur la courbe glissée. Les tolérances de gravure n'y sont pas, et ce calage ne vaut que pour ce substrat.
 
 Une antenne qui ne tient toujours pas le S11, imprimée, en fil (hélice, brin) ou autre, est alors jugée derrière un réseau d'adaptation de deux composants, dont le rapport donne les valeurs.
+Si votre carte porte déjà les emplacements d'un réseau sur la ligne (R, L, C ou Z à deux broches), les valeurs sont calculées **à ces emplacements-là**,
+pertes et selfs parasites comprises, et le mode client dit quoi monter : « R1 = 2,7 nH, C1 = …, C2 : ne rien monter ».
+Une antenne conforme seule est aussi rejugée avec une vraie 0 Ω (jusqu'à 0,5 nH) à l'emplacement en série ; si elle ne tient plus, le réseau la remplace.
 
 Les essais rapides d'une recherche simulent 0,75 à 1,3 fois la bande visée, pour voir la résonance d'un motif mal dimensionné. Les simulations complètes, carte réelle comprise, couvrent 0,75 à 1,15 fois la bande : à 0,85, un F inversé sur six (2,4 GHz) résonnait en dessous, le bord passait pour sa résonance et la retouche visait à côté (+ 15 % de calcul, mesuré). Quand elle reste au-dessus (au port, une self qui monte plus vite que la fréquence), elle est estimée par extrapolation, dite dans le rapport, et le motif est allongé d'autant avant sa simulation complète. Les gabarits imprimés sans masse dessous tiennent compte de ce qu'un substrat mince devant l'onde charge moins (mesuré sur openEMS, FR-4 1,6 mm, de 868 MHz à 5,5 GHz) : à 868 MHz un monopôle ou un dipôle est 12 % plus long qu'avec la seule formule (εr + 1) / 2, un IFA 15 %. Le MIFA se dimensionne sur sa longueur électrique mesurée : la partie droite compte en entier, les dents serrées du méandre pour un quart. Hors de cette plage ou sur un autre substrat, la loi n'est pas vérifiée : la recherche du mode client mesure et retouche, un gabarit posé à la main se recale d'après sa simulation. Le script `scripts/verif_gabarits.py` simule les gabarits d'usine à 868 MHz et 2,45 GHz et dit ceux qui s'écartent.
 

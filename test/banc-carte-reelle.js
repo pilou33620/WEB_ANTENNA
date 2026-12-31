@@ -202,6 +202,67 @@ verifie("la capture n'est pas abîmée, un second appel rend le même document",
           JSON.stringify(pts.filter(q=>cuivreEn(dl, noms[0], q[0], q[1]).indexOf("GND")>=0)));
   verifie("la masse de référence reste pleine sous la ligne", pts.slice(0, -5).every(q=>cuivreEn(dl, rl.reference, q[0], q[1])[0]==="GND"));
   verifie("à 2 mm de la ligne, la masse du dessus est intacte", !!lig&&cuivreEn(dl, noms[0], lig.pts[0][0]+2, OY+20).indexOf("GND")>=0);
+  /* PIED DÉPORTÉ : la ligne part alors du brin, dans la zone, et non du pied resté au bord. Hors de la zone, tout bout de
+     piste sans via est ce pied : il s'isole, bout arrondi compris ; avec un via, c'est le court-circuit, qui garde sa masse.
+     (Simulé sur une carte de 30 mm à 2,4 GHz : pied resté sur la masse, S11 −0,6 dB ; isolé, creux à −28 dB.) */
+  window.poser(JSON.parse(avant), "carte.xml");
+  const sp=Object.assign({}, RECH.spec, {technos:["pcb"], f1:863e6, f2:870e6, piste_min:0.2, piste_max:0.4});
+  RECH.zone=Object.assign({}, ZONE, {x2:OX+40.2, ligne:{x1:OX+19, y1:OY+18, x2:OX+23, y2:OY+28}});
+  RECH.carte=rechCarteCapturer();
+  const deps=rechCandidats(RECH.carte, sp).filter(c=>c.place&&c.place.deporte), mauvais=[];
+  let isoles=0, courts=0;
+  deps.forEach(function(c){
+    const m=rechMotifSeul(RECH.carte, c, sp), x=rechReelleDocument(m, RECH.carte).doc;
+    mdlCharger(x, "essai");
+    m.elements.filter(e=>e.type==="piste"&&!e.ligne&&e.net!=="GND").forEach(e=>[e.pts[0], e.pts[e.pts.length-1]].forEach(function(q){
+      if(q[1]>=ZONE.y1)return;
+      const via=m.elements.some(v=>v.type==="via"&&Math.hypot(v.x-q[0], v.y-q[1])<e.w);
+      const masse=[0, 0.25, 0.49].some(k=>cuivreEn(x, noms[0], q[0], q[1]-k*e.w).indexOf("GND")>=0);
+      via?courts++:isoles++;
+      if(masse!==via)mauvais.push([c.id, c.motif, via?"court-circuit isolé":"pied sur la masse", q]);
+    }));
+  });
+  verifie("pied déporté : il s'isole de la masse du dessus, le court-circuit la garde", isoles>0&&courts>0&&!mauvais.length,
+          deps.length+" candidats, "+isoles+" pieds, "+courts+" courts-circuits "+JSON.stringify(mauvais));
+  /* LIGNE 50 Ω DE LARGEUR IMPOSÉE : l'antenne garde sa piste fine, seule sur la carte équivalente, port à son pied ; la carte
+     réelle reçoit la ligne à sa largeur, à 0,2 mm de la masse, bout contre l'antenne, port au fond. */
+  window.poser(JSON.parse(avant), "carte.xml");
+  RECH.zone.ligne.w=1;
+  RECH.carte=rechCarteCapturer();
+  const fine=Object.assign({}, sp, {piste_min:0.25, piste_max:0.25}), lc=rechCandidats(RECH.carte, fine), faux=[];
+  lc.forEach(function(c){
+    const eq=rechTracer(RECH.carte, c, fine), m=rechMotifSeul(RECH.carte, c, fine), r=rechReelleDocument(m, RECH.carte), x=r.doc;
+    const l=m.elements.find(e=>e.ligne), a=m.elements.filter(e=>e.type==="piste"&&!e.ligne), h=l&&l.pts[0], b=l&&l.pts[l.pts.length-1];
+    mdlCharger(x, "essai");
+    const cuivre=(dx, y)=>cuivreEn(x, noms[0], h[0]+dx, y), y=h&&(h[1]+b[1])/2;
+    const tenu={seule:!eq.elements.some(e=>e.ligne)&&Math.abs(eq.port.w-0.25)<1e-6, larg:!!l&&l.w===1&&a.every(e=>Math.abs(e.w-0.25)<1e-6)};
+    if(l)Object.assign(tenu, {bord:h[1]<=ZONE.y1-0.5+1e-3&&h[1]>ZONE.y1-1, joint:a.some(e=>e.pts.some(q=>Math.hypot(q[0]-h[0], q[1]-h[1])<0.5)),
+      port:Math.hypot(m.port.x-b[0], m.port.y-b[1])<1e-3&&m.port.w===1, ecart:cuivre(0.65, y).indexOf("GND")<0, masse:cuivre(0.75, y).indexOf("GND")>=0,
+      pied:!a.some(e=>[e.pts[0], e.pts[e.pts.length-1]].some(q=>q[1]<ZONE.y1&&!m.elements.some(v=>v.type==="via"&&Math.hypot(v.x-q[0], v.y-q[1])<0.6)&&cuivreEn(x, noms[0], q[0], q[1]).indexOf("GND")>=0))});
+    if(!Object.values(tenu).every(Boolean))faux.push([c.id, c.motif, !!(c.place||{}).deporte, Object.keys(tenu).filter(k=>!tenu[k])]);
+  });
+  verifie("ligne de 1 mm imposée, antenne en 0,25 mm : chacune sa largeur, la ligne sur la carte réelle seulement",
+          lc.length>0&&lc.some(c=>c.place.deporte)&&!faux.length, lc.length+" candidats, "+lc.filter(c=>c.place.deporte).length+" déportés "+JSON.stringify(faux));
+  /* LES EMPLACEMENTS DU RÉSEAU : R1 en série et C1 à la masse sur cette ligne ; C9 à côté d'elle, J1 et une puce n'en sont pas. */
+  const dr=JSON.parse(avant), G=dr.nets.indexOf("GND"), rf=dr.nets.push("RF")-1, an=dr.nets.push("ANT")-1, lx=OX+21, comp=(ref, x, y, r, a, b)=>({ref:ref, x:x, y:y, r:r, m:0, pins:[{num:"1", x:-0.5, y:0, n:a}, {num:"2", x:0.5, y:0, n:b}], pads:[]});
+  dr.composants=[comp("R1", lx, OY+24, 90, rf, an), comp("C1", lx+0.5, OY+21, 0, rf, G), comp("C9", lx+8, OY+21, 0, rf, G), comp("J1", lx, OY+22, 90, rf, an), comp("C2", lx+0.5, OY+26, 0, an, G)];
+  window.poser(dr, "carte.xml"); rechReelleCapturer(); RECH.carte=rechCarteCapturer();
+  const mr=rechMotifSeul(RECH.carte, rechCandidats(RECH.carte, fine)[0], fine), lieu=rechEmplacements(mr, RECH.carte), py=mr.port.y;
+  verifie("emplacements du réseau : R1 en série, C1 et C2 à la masse, à leur distance du port ; ni le connecteur, ni ce qui est à côté", !!lieu&&
+          lieu.places.map(p=>p.ref+p.pos[0]).join()==="C1p,R1s,C2p"&&lieu.places.every((p, i)=>Math.abs(p.d-(OY+[21, 24, 26][i]-py))<0.01)&&lieu.r0===50, JSON.stringify(lieu)+" port "+py);
+  const z=rechLigneZ(1, 0.2, 1.49, 4.3), ms=rechLigneZ(2.9, 7.5, 1.49, 4.3);
+  verifie("ligne de 1 mm entre ses masses, ligne de 2,9 mm sans masse à côté : 50 Ω à 10 % près", Math.abs(z.z0-50)<5&&Math.abs(ms.z0-50)<5&&z.eeff>2.4&&z.eeff<3.2, z.z0+" / "+ms.z0);
+  window.poser(JSON.parse(avant), "carte.xml"); rechReelleCapturer();
+  /* LA LIGNE RF TROUVÉE SUR LA CARTE, sans zone dessinée : droite, coupée par un composant en série, elle s'arrête sous la zone. */
+  const da=JSON.parse(avant), ci=da.couches.indexOf(noms[0]), nr=da.nets.push("RF_IN")-1, na=da.nets.push("ANT")-1;
+  da.pistes=[{c:ci, n:nr, w:1, p:[OX+30, OY+10, OX+30, OY+18]}, {c:ci, n:na, w:1, p:[OX+30, OY+19.4, OX+30, OY+27.5]}, {c:ci, n:da.nets.indexOf("SIG"), w:0.3, p:[OX+12, OY+5, OX+12, OY+27]}];
+  window.poser(da, "carte.xml"); rechReelleCapturer();
+  RECH.zone=Object.assign({}, ZONE); RECH.carte=rechCarteCapturer();
+  const ar=RECH.carte.zone.arrivee;
+  verifie("ligne RF trouvée sur la carte : sa largeur, son axe, jusqu'à son départ au-delà du composant en série", !!ar&&ar.w===1&&Math.abs((ar.x1+ar.x2)/2-30)<1e-6&&Math.abs(ar.y1-(10-0.7))<1e-6&&ar.y2===28&&ar.bout==="bas", JSON.stringify(ar));
+  const sf=Object.assign({}, RECH.spec, {technos:["fente"], stricte:true}), lf=rechCandidats(RECH.carte, sf), large=lf[0]&&Object.assign({}, lf[0], {cotes:Object.assign({}, lf[0].cotes, {rac:2.9})}), mf=large&&rechMotifSeul(RECH.carte, large, sf), rf2=mf&&rechReelleDocument(mf, RECH.carte);
+  verifie("fente raccordée, sur la carte réelle : la ligne de 1 mm dessous, le raccord au-dessus sans toucher la masse du bord, le port au départ de la ligne", !!mf&&Math.abs(mf.port.y-(OY+10))<1e-3&&mf.port.w===1&&
+          cuivreEn(rf2.doc, noms[0], OX+30, OY+28.3).indexOf(RECH_NET_ANTENNE)>=0&&cuivreEn(rf2.doc, noms[0], OX+31.2, OY+28.35).indexOf(RECH_NET_ANTENNE)>=0&&!cuivreEn(rf2.doc, noms[0], OX+31.2, OY+28.1).length&&cuivreEn(rf2.doc, noms[0], OX+31.2, OY+27.9).indexOf("GND")>=0, JSON.stringify(mf&&mf.port));
   window.poser(JSON.parse(avant), "carte.xml");
 }
 

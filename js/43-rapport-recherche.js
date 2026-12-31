@@ -281,10 +281,10 @@ function rechMesureDire(m, etat, spec){
   if(Math.abs(long-1)>=0.0025)l.push("À faire : "+(long<1?"raccourcir":"allonger")+" l'antenne de "+rrNbc(100*Math.abs(long-1), 1)+" % (longueur × "+rrNbc(long, 3)+")"+
     (mieux!=null?" : la bande tiendrait alors "+dB(mieux)+" au pire.":"."));
   if(!q.reseau&&!(mieux<=spec.s11_db)){
-    const a=rechAdapter(m, spec.f1, spec.f2), e=a&&a.reseau.elements;
+    const a=etat&&etat.lieu?rechAdapterPlaces(m, spec.f1, spec.f2, etat.lieu, spec.s11_db):rechAdapter(m, spec.f1, spec.f2), e=a&&a.reseau.elements;
     l.push("La longueur seule ne suffit pas : l'impédance est à reprendre. "+(e&&e.length?"Sans toucher au cuivre, ce réseau la corrige, de l'antenne vers la radio : "+
-      e.map(x=>(x.type==="L"?"bobine ":"condensateur ")+rrNbc(x.valeur, 2)+" "+x.unite+" en "+(x.pos==="serie"?"série":"parallèle")).join(", puis ")+
-      " ("+dB(a.s11_pire_db)+" au pire, composants supposés parfaits).":"Aucun réseau simple n'y suffit : relancez la recherche avec plus de place."));
+      e.map(x=>(x.ref?x.ref+" : ":"")+(x.type==="R"?"pont ":x.type==="L"?"bobine ":"condensateur ")+rrNbc(x.valeur, 2)+" "+x.unite+" en "+(x.pos==="serie"?"série":"parallèle")).join(", puis ")+
+      " ("+dB(a.s11_pire_db)+" au pire"+(etat&&etat.lieu?"":", composants supposés parfaits")+").":"Aucun réseau simple n'y suffit : relancez la recherche avec plus de place."));
   }
   return {ok:false, long:long, lignes:l};
 }
@@ -683,7 +683,7 @@ function rrGrandeurs(q,reseau,spec){
           ["Gain réalisé (désadaptation comprise)",q.gain_realise_dbi==null?"non mesuré":rrDb(q.gain_realise_dbi,"dBi")]]);
 }
 function rrElement(e){
-  return (e.type==="L"?"L":e.type==="C"?"C":String(e.type||"?"))+" "+rrNbc(e.valeur,2)+" "+(e.unite||"");
+  return (e.ref?e.ref+" = ":"")+(e.type==="L"?"L":e.type==="C"?"C":String(e.type||"?"))+" "+rrNbc(e.valeur,2)+" "+(e.unite||"");
 }
 /* Le schéma du réseau, en texte : les éléments en série sur la ligne, ceux en
    parallèle pendus à la masse. rechAdapter (42) range `elements` DE L'ANTENNE
@@ -710,11 +710,11 @@ function rrReseauHtml(titre,q){
   const rs=q&&q.reseau;
   if(!rs)return "";
   const els=(rs.elements||[]).filter(Boolean).reverse(), sch=rrReseauSchema(rs);
-  return '<h3>'+titre+'</h3><p>Topologie : <b>'+rapEscHtml(rs.topologie||"non précisée")+'</b>. '+
+  return '<h3>'+titre+'</h3><p>Topologie : <b>'+rapEscHtml(rs.topologie||"non précisée")+'</b>. '+(rs.vides&&rs.vides.length?'Ne rien monter en <b>'+rapEscHtml(rs.vides.join(", "))+'</b>. ':'')+
     'S11 au pire dans la bande : <b>'+rrDb(rs.s11_pire_db_brut)+'</b> pour l\'antenne seule, <b>'+rrDb(q.s11_pire_db)+
     '</b> avec le réseau.</p>'+(sch?'<pre class="schema">'+rapEscHtml(sch)+'</pre>':'')+
     (els.length?rrTable(["Élément","Position","#Valeur"],els.map(e=>rrLigne([
-      e.type==="L"?"Inductance":e.type==="C"?"Condensateur":rapEscHtml(String(e.type||"—")),
+      (e.ref?rapEscHtml(e.ref)+" : ":"")+(e.type==="R"?"Résistance de 0 Ω (pont)":e.type==="L"?"Inductance":e.type==="C"?"Condensateur":rapEscHtml(String(e.type||"—"))),
       e.pos==="serie"?"en série":e.pos==="parallele"?"en parallèle, vers la masse":rapEscHtml(String(e.pos||"—")),
       [rrNbc(e.valeur,2)+" "+rapEscHtml(e.unite||"")]]))):'<p class="sous">Aucun composant à poser.</p>');
 }
@@ -740,6 +740,7 @@ function rechRapportHtml(etat,spec,carte){
   const reelRaison=reelKo?"la simulation sur la carte réelle a échoué ("+reelKo+")"
     :reelEnCours?"la simulation sur la carte réelle est en cours"
     :etat&&etat.reelle_raison?String(etat.reelle_raison):"cette recherche n'a pas fait de vérification sur la carte réelle";
+  const monter=reel&&typeof rechMonter==="function"?rechMonter(etat):"", raccord=cand&&typeof rechRaccordDit==="function"?rechRaccordDit(cand):null;
   const plan=etat&&etat.plan&&typeof etat.plan==="object"?etat.plan:null;
   let nSec=0;
   const h2=t=>'<h2>'+(++nSec)+'. '+t+'</h2>';
@@ -776,6 +777,8 @@ function rechRapportHtml(etat,spec,carte){
       (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.retouche?'<br>Retouche mesurée : '+esc(qj.retouche)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
       (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
+      (monter?'<br>À monter sur la carte : <b>'+esc(monter)+'</b>.':'')+
+      (raccord?'<br><b'+(raccord.ko?' class="rouge">⚠ ':'>')+esc(raccord.titre)+'</b> '+esc(raccord.texte):'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+
       (cotes?'<br>Cotes principales : '+cotes+'.':'')+
       '<br>'+(reel?'Sur la carte réelle : résonance ':'Résonance ')+rrHz(qj.f0)+' · S11 au pire dans la bande '+rrDb(qj.s11_pire_db)+
@@ -824,7 +827,7 @@ function rechRapportHtml(etat,spec,carte){
              :"non : le pied d'alimentation peut sortir de la zone"])]
    .concat(C&&C.zone&&C.zone.ligne?[rrLigne(["Zone de la ligne d'excitation", rrNbc(C.zone.ligne.x2-C.zone.ligne.x1,2)+" × "+
              rrNbc(C.zone.ligne.y2-C.zone.ligne.y1,2)+" mm (pointillé bleu) : la ligne part du pied de l'antenne et arrive au bout le plus loin, "+
-             "où est le port — le S11 est celui vu de là"])]:[])
+             "où est le port — le S11 est celui vu de là"+(C.zone.ligne.w>0?". Largeur imposée : "+rrNbc(C.zone.ligne.w,2)+" mm ; la carte équivalente est jugée au pied de l'antenne, la ligne n'est posée que sur la carte réelle":"")])]:[])
    .concat(+spec.piste_min>0||+spec.piste_max>0?[rrLigne(["Largeur des pistes imprimées",
              (+spec.piste_min>0?"≥ "+rrNbc(+spec.piste_min,2)+" mm":"")+(+spec.piste_min>0&&+spec.piste_max>0?", ":"")+
              (+spec.piste_max>0?"≤ "+rrNbc(+spec.piste_max,2)+" mm":"")])]:[])
@@ -904,7 +907,11 @@ function rechRapportHtml(etat,spec,carte){
     h+=h2('Adaptation et rayonnement du motif retenu')+
        rrReseauHtml("Réseau d'adaptation à câbler (calculé sur la carte réelle)",reel?qr:null)+
        rrReseauHtml("Réseau d'adaptation"+(reel&&qr.reseau?" calculé sur la carte équivalente (pour mémoire)":""),q);
-    if(q.reseau||qr.reseau)
+    if(!qr.reseau&&monter)h+='<p>Aucun réseau à câbler. À monter sur la carte : <b>'+esc(monter)+'</b>.</p>';
+    if(qr.reseau&&qr.reseau.vides)
+      h+='<p class="sous">Calculé à l\'endroit de chaque composant, la ligne entre eux comprise, et jugé au plus défavorable de trois composants réels (self parasite de 0, 0,3 et 0,5 nH) ; '+
+         'leurs pertes ('+rrNbc(qr.reseau.pertes_db,2)+' dB) sont comptées dans le rendement. Schéma et tableau se lisent du port vers l\'antenne.</p>';
+    else if(q.reseau||qr.reseau)
       h+='<p class="sous">Réseau en L idéal, calculé sur l\'impédance simulée au centre de la bande puis appliqué à toute la courbe. '+
          'Schéma et tableau se lisent du port (la source) vers l\'antenne ; composants sans pertes ni tolérance.</p>';
     h+='<div class="fig"><div style="flex-basis:520px">'+rrSvgS11(ret,finalistes,spec,reel,etat.mesure)+'</div>';
@@ -1004,7 +1011,8 @@ function rechRapportHtml(etat,spec,carte){
        (spec.cms?' (corps de '+rrNbc(spec.cms.L,2)+' × '+rrNbc(spec.cms.W,2)+' × '+rrNbc(spec.cms.H,2)+' mm, εr = '+rrNbc(spec.cms.er,1)+')':'')+
        ', mais l\'élément rayonnant est un modèle générique (bloc céramique sur un brin court) : ce n\'est le modèle d\'aucune référence du commerce. '+
        'Fréquence, bande et rendement sont indicatifs ; les valeurs du réseau d\'adaptation sont à reprendre sur la mesure du composant réel.</li>':'')+
-     (aReseau?'<li><b>Réseau d\'adaptation idéal.</b> Le S11 jugé est celui que donne un réseau en L à un ou deux composants parfaits : sans pertes, sans tolérance, sans éléments parasites. Leurs valeurs sont du commerce (série E24). '+
+     (qr.reseau&&qr.reseau.vides?'<li><b>Réseau d\'adaptation.</b> La tolérance des valeurs n\'est pas comptée : prenez des composants à ± 2 % ou ± 0,1 pF / 0,1 nH, et mesurez la première carte.</li>'
+     :aReseau?'<li><b>Réseau d\'adaptation idéal.</b> Le S11 jugé est celui que donne un réseau en L à un ou deux composants parfaits : sans pertes, sans tolérance, sans éléments parasites. Leurs valeurs sont du commerce (série E24). '+
        'Des composants réels (pertes des inductances, ±5 % ou plus) dégradent le S11 et le rendement annoncés.</li>':'')+
      ((tk==="fpc"||tk==="lds")?'<li><b>'+esc(rrTechno(tk))+'.</b> '+(cand.note?esc(cand.note)+(/[.!?]$/.test(cand.note)?'':'.')
        :'Le support de l\'antenne (film, paroi du boîtier) et son contact vers la carte sont modélisés de façon simplifiée.')+'</li>':'')+

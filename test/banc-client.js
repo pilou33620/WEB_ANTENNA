@@ -15,7 +15,7 @@ global.rechEnCours=()=>enCours;
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "js", "46-client.js"), "utf8").replace('"use strict";', "").replace(/^const /gm, "var "));
 
 const s42=fs.readFileSync(path.join(__dirname, "..", "js", "42-recherche.js"), "utf8");
-for(const f of ["rechPareil", "rechAutreCarte"]){ const i=s42.indexOf("function "+f+"("); (0, eval)(s42.slice(i, s42.indexOf("\n}", i)+2)); }
+for(const f of ["rechPareil", "rechAutreCarte", "rechMonter", "rechReseauDit"]){ const i=s42.indexOf("function "+f+"("); (0, eval)(s42.slice(i, s42.indexOf("\n}", i)+2)); }
 
 let n=0; const ok=(a, b, nom)=>{ assert.deepStrictEqual(a, b, nom); n++; };
 
@@ -77,6 +77,7 @@ const complet={conforme:false, ecarts:[ecart(-10, -14, true, 4), ecart(-10, -9.4
 ok(cliVerdict(null), null, "pas d'état");
 ok(cliVerdict({phase:"complet"}), null, "pas fini");
 ok(cliVerdict({phase:"fini", meilleur:-1, finalistes:[]}).nom, null, "aucun retenu");
+global.rechNb=x=>String(x).replace(".", ","); global.rechRaccordDit=c=>c.motif==="fente"?{ko:true, titre:"Raccord non simulé.", texte:"T"}:null;
 let v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa", nom:"IFA"}, complet:complet}]});
 ok(v.lignes.map(l=>l.feu), ["vert", "orange", "rouge", "rouge", "gris"], "les feux");
 ok([v.nom, v.conforme, v.reelle], ["IFA", false, false], "jugé sur la carte équivalente");
@@ -86,6 +87,10 @@ ok([v.nom, v.conforme, v.reelle, v.lignes.length], ["ifa", true, true, 1], "la c
 global.rechEsc=x=>String(x); global.RR_REELLE_LIMITE="LIMITE";
 CLI.etape=8; RECH.etat={phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{conforme:true, ecarts:[]}};
 ok(/Jugée sur la carte réelle<.*LIMITE/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : ce qui n'est pas simulé est dit");
+ok(/À monter|Raccord/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : sans emplacement ni raccord, rien de plus");
+RECH.etat.reelle.resume={reseau:{elements:[{ref:"R1", type:"L", valeur:2.7, unite:"nH"}], vides:["C2"]}}; RECH.etat.finalistes[0].cand.motif="fente";
+ok(/À monter sur la carte :<\/b> R1 = 2,7 nH, C2 : ne rien monter\..*⚠ Raccord non simulé/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : les valeurs par composant, le raccord qui manque");
+delete RECH.etat.finalistes[0].cand.motif;
 RECH.etat.reelle=null;
 ok(/LIMITE/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien à dire sur la carte équivalente");
 v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{erreur:"solveur", ecarts:[]}});

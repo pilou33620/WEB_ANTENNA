@@ -100,7 +100,7 @@ function cliVerdict(e){
   if(!m||!m.complet)return {nom:null, conforme:false, reelle:false, lignes:[]};
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
-          alerte:(f.resume&&f.resume.alerte)||"",
+          alerte:(f.resume&&f.resume.alerte)||"", monter:v?rechMonter(e):"", raccord:rechRaccordDit(m.cand),
           petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
           compacte:m.cand.cotes&&m.cand.cotes.cc>0&&m.cand.cotes.wb<=0.5?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
@@ -214,6 +214,8 @@ function cliCorps(et, faire){
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small>"+
       (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
+    (v.monter?"<p><b>À monter sur la carte :</b> "+rechEsc(v.monter)+".</p>":"")+
+    (v.raccord?"<p>"+(v.raccord.ko?"<b>⚠ ":"<b>")+rechEsc(v.raccord.titre)+"</b> "+rechEsc(v.raccord.texte)+"</p>":"")+
     (v.petite?"<p><b>Très petite carte.</b> "+rechEsc(v.petite)+".</p>":"")+
     (v.compacte?"<p>Zone petite pour cette fréquence : l'antenne est repliée en piste fine de "+rechNb(v.compacte)+" mm. "+
       "Sa bande et son efficacité sont plus faibles que celles d'une antenne plus grande, et la gravure doit être précise ; une zone plus grande donnerait de la marge.</p>":"")+

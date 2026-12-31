@@ -309,6 +309,17 @@ verifie("plusieurs jeux de cotes par motif",
   const loin=essai({x1:14, y1:10, x2:18, y2:20}).l;
   verifie("zone de la ligne qui ne rejoint pas le pied : aucun candidat, et la raison le dit", loin.length===0&&/zone de la ligne s'arrête/.test(loin.raison||""), loin.raison);
 }
+{ /* Largeur de ligne imposée : aucun pied, même long (IFA, monopôle), ne prend la place de la ligne sous la zone. */
+  const sp=spec({f1:5725e6, f2:5875e6, technos:["pcb"], piste_min:0.25, piste_max:0.25}), y1=28.03;
+  const c=carteAvec({x1:0, y1:y1, x2:35.22, y2:40, h:0, ligne:{x1:15.6, y1:18, x2:19.6, y2:y1, bout:"bas", w:1}}), l=rechCandidats(c, sp), faux=[];
+  l.forEach(function(x){
+    const t=rechTracer(c, x, sp), li=t.excitation.imposee, dep=li.pts[0];
+    const bas=Math.min(...t.elements.filter(e=>e.type==="piste"&&e.pts.some(p=>Math.abs(p[0]-dep[0])<1e-3)).map(e=>Math.min(...e.pts.filter(p=>Math.abs(p[0]-dep[0])<1e-3).map(p=>p[1]))));
+    if(li.w!==1||dep[1]<y1-0.81||dep[1]>y1-0.49||bas<dep[1]-1e-3||Math.abs(t.port.y-dep[1])>1e-3||t.elements.some(e=>e.type==="piste"&&e.w!==0.25&&e.w!==1))faux.push([x.id, x.motif, dep, bas, t.port.y]);
+  });
+  verifie("ligne de largeur imposée à 5,8 GHz : elle monte jusqu'à la zone, le pied ne la remplace pas",
+          ["ifa", "mifa", "monopole"].every(m=>l.some(x=>x.motif===m))&&!faux.length, l.length+" candidats "+l.map(x=>x.motif)+" "+(l.raison||"")+JSON.stringify(faux));
+}
 { /* Le port d'un F inversé est en pleine masse : aucune découpe de la masse ne le touche, bord compris. */
   const c=carteAvec({x1:0, y1:28.03, x2:35.22, y2:40, h:0}), sp=spec({f1:863e6, f2:870e6, technos:["pcb"], piste_min:0.2, piste_max:0.4});
   const l=rechCandidats(c, sp).filter(x=>x.motif==="mifa"||x.motif==="ifa");
@@ -648,6 +659,27 @@ for(const b of Object.keys(ZONES)){
   verifie(b+" : fente ouverte sur le bord, longue de Ls sur son axe, dans la zone ou partant d'elle, port en travers",
           !faux.length, faux.map(x=>x.id+(x.cotes.coude?"L":"I")).join(","));
 }
+/* LE RACCORD À LA LIGNE DU CLIENT, sur les quatre bords : du bord de la zone au ruban, port à son départ, sans barrer la fente. */
+for(const b of Object.keys(ZONES)){
+  const z=Object.assign({h:20}, ZONES[b]), enX=b==="haut"||b==="bas", mi=enX?(z.x1+z.x2)/2:(z.y1+z.y2)/2;
+  z.ligne=Object.assign(enX?{x1:mi-2, x2:mi+2, y1:b==="haut"?3:z.y2, y2:b==="haut"?z.y1:37}:{y1:mi-2, y2:mi+2, x1:b==="droite"?3:z.x2, x2:b==="droite"?z.x1:57}, {w:1, bout:"auto"});
+  const c=carteAvec(z), R=rechRepere(c), sp=spec({technos:["fente"], stricte:true}), l=rechCandidats(c, sp), faux=[];
+  l.forEach(function(x){
+    const t=rechTracer(c, x, sp), p=R.inv(t.port.x, t.port.y), lu=R.inv(mi, mi)[0], r=t.elements.filter(e=>e.type==="rect"), via=t.elements.find(e=>e.type==="via"), dans=(o, a, d)=>a>=o.x1-1e-6&&a<=o.x2+1e-6&&d>=o.y1-1e-6&&d<=o.y2+1e-6;
+    const tenu={rac:x.cotes.rac>1, port:Math.abs(p[0]-lu)<0.01&&p[1]>0&&p[1]<1, dessous:r.some(e=>dans(e, ...R.pt(p[0], 0.01))), relie:r.length===3&&!(r[0].x2<r[1].x1||r[1].x2<r[0].x1||r[0].y2<r[1].y1||r[1].y2<r[0].y1),
+      via:!t.trous.some(d=>dans(d, via.x, via.y)), masse:!t.trous.some(d=>dans(d, t.port.x, t.port.y)), ligne:!!t.excitation.imposee&&t.excitation.w===1, bord:t.pied===0};
+    if(!Object.values(tenu).every(Boolean))faux.push([x.id, Object.keys(tenu).filter(k=>!tenu[k])]);
+  });
+  verifie(b+" : fentes raccordées à la ligne du client, port au départ du raccord", l.length>0&&!faux.length&&/raccordée à votre ligne/.test(l[0].note)&&!rechRaccordDit(l[0]).ko, (l.raison||"")+JSON.stringify(faux));
+}
+{ const c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:8, ligne:{x1:26, y1:3, x2:30, y2:20, w:1, bout:"bas"}}), sp=spec({technos:["fil"], motifs:["pifa"], essais:99}), l=rechCandidats(c, sp), x=l[0], t=x&&rechTracer(c, x, sp);
+  const r=t&&t.elements.filter(e=>e.type==="rect"&&e.net!=="GND"), joue=t&&t.elements.find(e=>e.type==="rect"&&e.net==="GND");
+  verifie("tôle raccordée : une piste monte de la ligne et tourne jusqu'à la patte, sans toucher la joue", !!t&&r.length===4&&Math.abs(t.port.x-28)<0.01&&t.port.y===20.5&&r.every(e=>e.x1>joue.x2+0.19)&&
+          new Set(l.map(y=>y.cotes.rac)).size===2, t?JSON.stringify(r):l.raison);
+  const g=carteAvec({x1:0, y1:20, x2:60, y2:40, h:8, ligne:{x1:1, y1:3, x2:5, y2:20, w:1, bout:"bas"}}), lg=rechCandidats(g, sp), tg=lg.length&&rechTracer(g, lg[0], sp);
+  verifie("ligne du côté de la joue : la tôle se retourne", !!tg&&tg.miroir&&Math.abs(tg.port.x-3)<0.01, lg.raison);
+  const s=rechCandidats(carteAvec({x1:0, y1:20, x2:60, y2:40, h:8}), sp)[0];
+  verifie("sans ligne connue : pas de raccord, et c'est dit", !(s.cotes.rac>0)&&rechRaccordDit(s).ko&&rechRaccordDit({motif:"mifa", cotes:{}})===null); }
 { /* un ancien projet peut porter un patch céramique : refusé, et surtout pas tracé avec le gabarit du patch imprimé */
   let err="";
   try{ rechTracer(carteAvec(Object.assign({h:20}, ZONES.haut)), {techno:"patch", motif:"patch", cotes:{a:20, ds:3}, place:{pos:"centre"}}, SPEC); }catch(e){ err=e.message; }

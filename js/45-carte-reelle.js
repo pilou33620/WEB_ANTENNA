@@ -245,6 +245,54 @@ function rechReellePrimitive(o, s){
 }
 
 /* ==========================================================================
+   Les emplacements du réseau d'adaptation, lus sur la carte du client
+   ========================================================================== */
+/* Impédance et permittivité effective d'une ligne de largeur `w`, masse à `s` de chaque côté et dessous à `h` (mm) :
+   transformation conforme ; un écart de plusieurs `h` donne la ligne sans masse à côté. */
+function rechLigneZ(w, s, h, er){
+  const agm=function(a, b){ for(let i=0; i<25; i++)[a, b]=[(a+b)/2, Math.sqrt(a*b)]; return a; };
+  const K=k=>agm(1, k)/agm(1, Math.sqrt(1-k*k)), th=x=>Math.tanh(Math.PI*x/4/h);
+  const a=K(w/(w+2*s)), b=K(th(w)/th(w+2*s)), eeff=(a+er*b)/(a+b);
+  return {z0:60*Math.PI/Math.sqrt(eeff)/(a+b), eeff:eeff};
+}
+/* Les composants R, L ou C à deux broches posés sur la ligne du motif : en série (aucune broche à la masse) ou en parallèle
+   (une broche à la masse, l'autre sur la ligne), avec leur distance au port le long de la ligne. → le `lieu` de
+   rechAdapterPlaces (42) ; null sans ligne, sans masse ou sans composant.
+   shortcut: la valeur inscrite n'est pas lue : un condensateur d'isolement déjà choisi compte comme un emplacement libre. */
+function rechEmplacements(motif, carte){
+  const l=motif.elements.find(el=>el.ligne&&el.pts), doc=RECH_REELLE.doc?JSON.parse(RECH_REELLE.doc):null, n=RECH_REELLE.netMasse;
+  if(!l||!doc||!(n>=0))return null;
+  const k=rechReelleKmm(doc), port=l.pts[l.pts.length-1], tol=l.w/2+0.3, places=[];
+  const long=l.pts.slice(1).reduce((s, p, i)=>s+Math.hypot(p[0]-l.pts[i][0], p[1]-l.pts[i][1]), 0);
+  /* la distance au port, le long de la ligne ; null à côté d'elle */
+  const lu=function(x, y){
+    let s=0, d=null;
+    for(let i=1; i<l.pts.length; i++){
+      const a=l.pts[i-1], b=l.pts[i], L=Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if(!(L>0))continue;
+      const t=((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/L, e=Math.abs((x-a[0])*(b[1]-a[1])-(y-a[1])*(b[0]-a[0]))/L;
+      if(t>=-0.3&&t<=L+0.3&&e<=tol)d=long-s-t;
+      s+=L;
+    }
+    return d;
+  };
+  (doc.composants||[]).forEach(function(c){
+    const b=c.pins||[];
+    if(b.length!==2||!/^[RLCZ]\d/i.test(c.ref||"")||b[0].n===b[1].n)return;
+    const d=b.map(function(p){ const q=mdlPlacer(p.x, p.y, c.x, c.y, c.r, !!c.m); return p.n===n?undefined:lu(q.x*k, q.y*k); }).filter(v=>v!==undefined);
+    if(!d.length||d.some(v=>v===null))return;
+    places.push({ref:c.ref, pos:d.length===2?"serie":"parallele", d:+(d.reduce((s, v)=>s+v, 0)/d.length).toFixed(3)});
+  });
+  if(!places.length)return null;
+  const h=rechAvec(carte, RECH.spec, c=>({h:c.h, er:c.er})), cu=doc.couches.indexOf(carte.pile.find(e=>e.k==="cu").nom);
+  /* la masse coulée longe-t-elle la ligne ? lue à mi-ligne, sur la carte telle qu'elle est */
+  const a=l.pts[0], m=[(a[0]+l.pts[1][0])/2, (a[1]+l.pts[1][1])/2], L=Math.hypot(l.pts[1][0]-a[0], l.pts[1][1]-a[1])||1, e=l.w/2+1;
+  const u=[-(l.pts[1][1]-a[1])/L*e, (l.pts[1][0]-a[0])/L*e];
+  const longe=[1, -1].every(s=>(doc.plans||[]).some(g=>g.c===cu&&g.n===n&&(g.g||[]).some(ct=>mdlDansPoly(ct.o, (m[0]+s*u[0])/k, (m[1]+s*u[1])/k))));
+  return Object.assign({places:places.sort((x, y)=>x.d-y.d), r0:rechRPort(RECH.spec)}, rechLigneZ(l.w, longe?motif.jeuLigne||RECH_REELLE_JEU:5*h.h, h.h, h.er));
+}
+
+/* ==========================================================================
    Le document augmenté — sans rien toucher à l'écran : c'est ce que le banc
    éprouve. Rend {doc, port (unité du fichier), dessus, reference, net,
    primitives, avis}. Lève une Error lisible.
@@ -285,7 +333,7 @@ function rechReelleDocument(motif, carte){
      existant de sa couche lui cède la place, à RECH_REELLE_JEU près — sans quoi une masse
      coulée sur le dessus le court-circuiterait. Ce qui est ôté là est DIT (`avis`). */
   const Z=rechReelleBoite(rect), jeu=RECH_REELLE_JEU*s, gardes=[], cedes=new Set();
-  const garder=function(b, couche){
+  const garder=function(b, couche, jeu){
     const garde=conContour({type:"rect", x1:b.x1-jeu, y1:b.y1-jeu, x2:b.x2+jeu, y2:b.y2+jeu});
     gardes.push(garde);
     rechReelleOter(doc, garde, new Set([couche])).forEach(n=>cedes.add(n));
@@ -294,13 +342,15 @@ function rechReelleDocument(motif, carte){
      de l'antenne à son départ. Elle s'isole segment par segment — la boîte d'un coude ôterait
      tout le rectangle — et c'est son DÉPART qui désigne alors le pied à isoler. */
   const pieds=[[port.x, port.y]];
+  if(motif.pied)pieds.push([motif.pied[0]*s, motif.pied[1]*s]);      // PIED DÉPORTÉ (41) : la ligne part du brin, dans la zone ; le pied est resté au bord
   els.forEach(function(el){
     if(!el.ligne||!el.pts)return;
     pieds.push(el.pts[0]);
     const d=(el.w||0)/2;
     for(let i=1; i<el.pts.length; i++){
       const p=el.pts[i-1], q=el.pts[i];
-      garder({x1:Math.min(p[0], q[0])-d, y1:Math.min(p[1], q[1])-d, x2:Math.max(p[0], q[0])+d, y2:Math.max(p[1], q[1])+d}, dessus);
+      garder({x1:Math.min(p[0], q[0])-d, y1:Math.min(p[1], q[1])-d, x2:Math.max(p[0], q[0])+d, y2:Math.max(p[1], q[1])+d}, dessus,
+             motif.jeuLigne>0?motif.jeuLigne*s:jeu);      // la ligne 50 Ω du client garde l'écart qui fait son impédance
     }
   });
   els.forEach(function(el){
@@ -321,7 +371,7 @@ function rechReelleDocument(motif, carte){
        son retour, et sa garde recouvrait celle de l'alimentation (deux trous l'un sur l'autre). */
     const e=1e-6*s;
     if(!pieds.some(q=>q[0]>=b.x1-e&&q[0]<=b.x2+e&&q[1]>=b.y1-e&&q[1]<=b.y2+e))return;
-    garder(b, el.cu==="bas"?reference:dessus);
+    garder(b, el.cu==="bas"?reference:dessus, jeu);
   });
   const otes=rechReelleOterPonctuels(doc, [zone].concat(trous), gardes);
   const avis=[];
@@ -366,6 +416,7 @@ function rechReellePoser(fin){
      référence de l'impédance que sur la carte équivalente. */
   if(!motif.ligne&&ANT.port&&ANT.port.ligne_d>0)motif.ligne={d:ANT.port.ligne_d, w:ANT.port.ligne_w};
   const r=rechReelleDocument(motif, RECH.carte);
+  r.lieu=rechEmplacements(motif, RECH.carte);
   /* `poser` sort de conception (20-conception.js) et remet ANT à neuf (19-demarrage.js). */
   window.poser(r.doc, RECH_REELLE.nom);
   RECH_REELLE.fentes={modele:r.doc, trous:r.trous, couches:r.cuivres};
