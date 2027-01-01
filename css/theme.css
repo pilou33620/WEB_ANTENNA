@@ -29,12 +29,14 @@ body{
 /* Safari, surtout sur iPad : un glissé ou un appui long sur la vue sélectionnait
    le texte de toute la page. Le canevas ne se sélectionne jamais ; au doigt et au
    stylet (pointer:coarse) la page non plus, car l'appui long y prend le texte voisin.
-   Les champs gardent leur sélection : sans elle, Safari n'y laisse plus taper. */
+   Les champs gardent leur sélection : sans elle, Safari n'y laisse plus taper.
+   Les résultats et les messages aussi, pour les copier sur iPad. */
 canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (pointer:coarse){
   body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
-input,textarea,[contenteditable]:not([contenteditable="false"]){
+input,textarea,[contenteditable]:not([contenteditable="false"]),
+pre,[role="alert"],.err,.alerte,#resultats,#assistantBilan,#journal,#rechSuivi,.rap-corps{
   -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* ---------- en-tête ---------- */
 header{
