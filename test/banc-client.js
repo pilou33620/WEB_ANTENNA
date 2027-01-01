@@ -74,6 +74,7 @@ ok(cliEtats()[3], "vide", "une zone sans carte ne compte pas");
 const ecart=(voulu, obtenu, ok_, marge)=>({critere:"c", voulu:voulu, obtenu:obtenu, ok:ok_, marge_db:marge});
 const complet={conforme:false, ecarts:[ecart(-10, -14, true, 4), ecart(-10, -9.4, false, -0.6), ecart(-3, -5.3, false, -2.3),
                                        ecart(-3, null, null, null), ecart(null, 7.5, null, null)]};
+global.rechTailleEnCause=()=>null; global.rechSpecDe=()=>null;
 ok(cliVerdict(null), null, "pas d'état");
 ok(cliVerdict({phase:"complet"}), null, "pas fini");
 ok(cliVerdict({phase:"fini", meilleur:-1, finalistes:[]}).nom, null, "aucun retenu");
@@ -103,6 +104,16 @@ ok(/Très petite carte.*PETITE 1\.04/.test(cliCorps(cliEtats(), cliFaire())), tr
 RECH.etat.finalistes[0].complet=complet;
 ok(/Très petite carte/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien pour une carte plus grande");
 ok([v.compacte, cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"m", cotes:{cc:4.6, wb:0.5}}, complet:complet}]}).compacte], [0, 0.5], "méandres serrés d'une petite zone : signalés, avec leur largeur de piste");
+global.rechTailleEnCause=(f, s, c)=>c?{titre:"Carte trop petite", texte:"TAILLE "+c.L}:null; global.rechSpecDe=()=>({});
+RECH.carte={L:60};
+ok(/Antenne retenue.*⚠ Carte trop petite<.*TAILLE 60/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : une carte trop petite est dite, juste sous le verdict");
+delete RECH.carte;
+ok(/trop petite/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : rien quand la taille n'est pas en cause");
+CLI.etape=5; global.rechCarteCapturer=()=>({L:60}); global.rechTropPetite=(s, c)=>({titre:"Carte trop petite", texte:"AVANT "+c.L});
+ok(/AVANT 60/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 5 : dite dès la bande choisie");
+global.rechCarteCapturer=()=>{ throw new Error("pas de zone"); };
+ok(/AVANT/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 5 : sans zone valable, rien");
+CLI.etape=8;
 // Chaque message de rechSpecErreurs tombe dans un seul bac d'étape : un message
 // reformulé qui n'y tomberait plus ferait cocher une étape à tort.
 const src=fs.readFileSync(path.join(__dirname, "..", "js", "40-cahier.js"), "utf8");

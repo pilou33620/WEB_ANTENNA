@@ -1351,13 +1351,34 @@ function rechViasPerdus(m){
   if(!Array.isArray(g.x)||!Array.isArray(g.y))return 0;
   return (m.vias||[]).filter(v=>Math.hypot(ecart(g.x, v.x), ecart(g.y, v.y))>2*v.r).length;
 }
+/* LA MASSE QUI PORTE LE PIED D'UNE ANTENNE EST « MIXTE » POUR LE SERVEUR, et `ponts_maille` ne la regarde pas : la ligne 50 Ω, à 0,21 mm d'elle,
+   s'y soudait sur toute sa longueur sans un mot (868 MHz : S11 à 0 dB). Même règle qu'openEMS : une arête de la grille est du métal quand
+   son milieu est dans le cuivre. → le nombre de nœuds communs à cette masse et à un cuivre d'antenne dessiné à l'écart.
+   shortcut: à faire dans ponts.rs, qui ouvrirait l'écart sans resserrer toute la maille, à la prochaine compilation du serveur. */
+function rechSoudures(m){
+  const X=m&&m.maillage&&m.maillage.x, Y=m&&m.maillage&&m.maillage.y;
+  if(!Array.isArray(X)||!Array.isArray(Y))return 0;
+  const dans=(q, x, y)=>mdlDansPoly(q.o, x, y)&&!q.t.some(t=>mdlDansPoly(t, x, y));
+  const touche=(q, i, j)=>[[i-1, j], [i+1, j], [i, j-1], [i, j+1]].some(([u, v])=>X[u]!=null&&Y[v]!=null&&dans(q, (X[i]+X[u])/2, (Y[j]+Y[v])/2));
+  let n=0;
+  for(const c of m.cuivre||[]){
+    const plats=f=>(c.polys||[]).filter(f).map(p=>({o:p.o.flat(), t:(p.t||[]).map(t=>t.flat())})), masses=plats(p=>p.mixte);
+    if(masses.length)for(const a of plats(p=>!p.mixte&&!p.m)){
+      if(a.o.some((_, i)=>i%2===0&&masses.some(q=>dans(q, a.o[i], a.o[i+1]))))continue;      // un pied posé sur la masse : contact dessiné
+      const borne=(L, k)=>{ const v=a.o.filter((_, i)=>i%2===k); return [Math.max(0, L.findIndex(x=>x>=Math.min(...v))-1), L.filter(x=>x<=Math.max(...v)).length]; };
+      const [i0, i1]=borne(X, 0), [j0, j1]=borne(Y, 1);
+      for(let i=i0; i<=i1&&i<X.length; i++)for(let j=j0; j<=j1&&j<Y.length; j++)if(touche(a, i, j)&&masses.some(q=>touche(q, i, j)))n++;
+    }
+  }
+  return n;
+}
 /* shortcut: au-delà de 40 vias (une vraie carte et ses coutures) on n'affine pas pour quelques vias de
    masse ; ne viser que ceux de l'antenne si une carte réelle en souffre. */
 const RECH_VIAS_MAX=40;
 async function rechControler(){
   const dits=[];
   try{
-    const k=typeof antKmm==="function"?antKmm():1;
+    const k=(typeof antKmm==="function"?antKmm():1)*(ANT.maillage.facteur||1);      // le serveur multiplie aussi la maille imposée par `facteur`
     let m=await oePreparer(), fin=0;
     for(let i=0; i<2&&m&&m.resolution&&(m.ponts_maille||[]).length; i++){
       fin=m.resolution.die/2;
@@ -1374,6 +1395,12 @@ async function rechControler(){
       const perdus=rechViasPerdus(m);
       dits.push("maille du diélectrique resserrée à "+String(+(ANT.maillage.res_die*k).toFixed(3)).replace(".", ",")+" mm avant le calcul, un via passant entre ses lignes"+
                 (perdus?" — "+perdus+" via(s) restent ignorés":""));
+    }
+    if(m&&m.resolution&&rechSoudures(m)){
+      const die=m.resolution.die;
+      for(let f=0.95; f>0.3&&rechSoudures(m); f-=0.05){ ANT.maillage.res_die=+(die*f/k).toFixed(4); m=await oePreparer(); }
+      dits.push("maille du diélectrique resserrée à "+String(+m.resolution.die.toFixed(3)).replace(".", ",")+" mm avant le calcul, la grille soudant la ligne à la masse"+
+                (rechSoudures(m)?" — elle y reste soudée":""));
     }
     const graves=((m&&m.avis)||[]).filter(a=>a.rang==="grave").map(a=>a.titre);
     if(graves.length)dits.push("avant le calcul, le modèle signalait : "+graves.join(" ; "));
@@ -1827,6 +1854,8 @@ function rechSuiviRendre(){
       esc(reseau(qm))+" — S11 pire "+nb(qm.s11_pire_db, 1)+" dB adapté, "+nb(qm.reseau.s11_pire_db_brut, 1)+" dB brut.</p>";
     if(e.phase==="fini"&&m){
       const v=e.reelle, qv=v&&v.resume;
+      const t=typeof rechTailleEnCause==="function"?rechTailleEnCause(v&&v.ecarts?v:m.complet, rechSpecDe(e), RECH.carte):null;
+      if(t)h+='<p class="rechNote"><b>⚠ '+esc(t.titre)+".</b> "+esc(t.texte)+"</p>";
       h+='<p class="rechNote">Vérification sur la carte réelle : '+(
         !v?"NON faite — "+esc(e.reelle_raison||"raison inconnue")+".":
         v.erreur?"en erreur — "+esc(v.erreur)+".":

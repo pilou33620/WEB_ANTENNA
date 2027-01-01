@@ -1193,6 +1193,31 @@ function rechAvisMetal(spec, carte){
     " l'antenne dépasser du métal, au mieux avec deux vis de masse à ses côtés (deux choix de « L'usage du produit »), ou éloignez la carte à "+min+" mm au moins."+rechCarteResonne(spec, carte, +u.dist||0);
 }
 
+/* LA CARTE EST-ELLE TROP PETITE POUR LA BANDE ? Sous une demi-onde environ, la masse de la carte est la moitié de l'antenne : la bande tenable
+   suit le cube de sa taille en longueurs d'onde (limite de Chu, a = demi-diagonale). Calé le 01/01/2027 sur dix cartes simulées en
+   pistes de 0,25 mm ou plus, avec un réseau idéal : bande tenue à −10 dB = 0,046 à 0,085 × (ka)³ sur les cartes de ka < 1,4 (60 × 40 mm à
+   915 MHz : 1,6 %, pour 1,65 % annoncés). Une 60 × 40 allongée à 60 × 80 passe de −6,9 à −11,6 dB. Ce qu'on conseille garde 30 % de marge.
+   Muet contre du métal, qui prolonge la masse, et au-delà de ka = 1,5, où la loi n'est pas éprouvée.
+   shortcut: l'emprise seule, sans les pièces métalliques ni le câble reliés à la masse ; les compter si un produit en dépend.
+   → null | {titre, texte} */
+const RECH_TAILLE_K=0.05, RECH_TAILLE_MARGE=0.7, RECH_TAILLE_KA=1.5;
+function rechTropPetite(spec, carte){
+  const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, f=spec?(+spec.f1+ +spec.f2)/2:0;
+  if(!carte||!(carte.L>0&&carte.W>0&&f>0)||u&&/^metal/.test(u.ou))return null;
+  const ka=Math.PI*Math.hypot(carte.L, carte.W)*f/CON_C0, tient=RECH_TAILLE_K*Math.pow(ka, 3)*f, veut=spec.f2-spec.f1;
+  if(!(veut>tient)||ka>RECH_TAILLE_KA)return null;
+  const d=Math.cbrt(veut/f/(RECH_TAILLE_K*RECH_TAILLE_MARGE))*CON_C0/f/Math.PI, enX=carte.bord==="gauche"||carte.bord==="droite";
+  const large=enX?carte.W:carte.L, prof=Math.ceil(Math.sqrt(Math.max(0, d*d-large*large))/5)*5, mhz=x=>rechNb(Math.max(1, Math.round(x/1e6)));
+  return {titre:"Carte trop petite pour cette bande",
+    texte:"La masse de la carte est la moitié de l'antenne. À "+rechNb(Math.round(f/1e6))+" MHz, "+rechNb(carte.L)+" × "+rechNb(carte.W)+" mm tiennent environ "+mhz(tient)+
+      " MHz de large, et vous en demandez "+mhz(veut)+". Un réseau d'adaptation ou un autre dessin d'antenne n'y suffisent pas. Deux solutions : allonger la carte à l'opposé de l'antenne, à "+
+      rechNb(enX?prof:carte.L)+" × "+rechNb(enX?carte.W:prof)+" mm environ, ou réduire la bande à "+mhz(tient*RECH_TAILLE_MARGE)+" MHz environ. C'est une estimation tirée de nos simulations : refaites la recherche avec la nouvelle taille ou la nouvelle bande pour la confirmer."};
+}
+/* La même, une fois la recherche faite : seulement si c'est bien le S11 qui manque. */
+function rechTailleEnCause(fiche, spec, carte){
+  return fiche&&(fiche.ecarts||[]).some(e=>e.id==="s11"&&e.ok===false)?rechTropPetite(spec, carte):null;
+}
+
 function rechCandidats(carte, spec){
   const technos=(spec.technos||[]).filter(t=>RECH_MOTIFS[t]||rechPlus(t));
   const max=Math.max(0, Math.floor(+spec.essais||0));
@@ -1256,7 +1281,8 @@ function rechCandidats(carte, spec){
   const out=[];
   for(let i=0; out.length<max&&files.some(l=>i<l.length); i++)
     files.forEach(l=>{ if(i<l.length&&out.length<max)out.push(l[i]); });
-  avis=[avis, rechAvisMetal(spec, carte)].filter(Boolean).join(" ");
+  const petite=rechTropPetite(spec, carte);
+  avis=[petite?"⚠ "+petite.titre+". "+petite.texte:"", avis, rechAvisMetal(spec, carte)].filter(Boolean).join(" ");
   if(avis)out.avis=avis;
   out.forEach((cand, i)=>{ cand.id="c"+String(i+1).padStart(2, "0"); });
   const z=carte.zone, R=rechRepere(carte);

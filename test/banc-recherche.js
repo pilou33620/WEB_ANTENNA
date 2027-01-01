@@ -413,6 +413,19 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     dessin=Array(41).fill(Object.assign({}, via, {x:50})); ANT.maillage.res_die=0;
     await rechControler();
     verifie("… et une carte aux nombreux vias garde sa maille", ANT.maillage.res_die===0);
+    /* la ligne 50 Ω à 0,21 mm d'une masse « mixte » (elle porte le pied de l'antenne) : une seule ligne de grille dans l'écart les soude */
+    (0, eval)(/function mdlDansPoly[\s\S]*?\n}/.exec(require("fs").readFileSync(require("path").join(__dirname, "..", "js", "02-modele.js"), "utf8"))[0]);
+    const pave=(x1, y1, x2, y2)=>[[x1, y1], [x2, y1], [x2, y2], [x1, y2]], cu=[{couche:"Top", polys:[{o:pave(29.5, 3.7, 30.5, 23.5)}, {o:pave(11, 23.2, 11.25, 32)}, {o:pave(0.3, 0.3, 59.7, 24), t:[pave(29.29, 3.5, 30.71, 24)], mixte:true}]}];
+    const gx=die=>die>1.5?[11.1, 29.205, 29.345, 29.672, 30, 30.28, 30.423, 30.655, 30.795]:[11.1, 29.287, 29.495, 29.649, 30, 30.28, 30.423, 30.655, 30.795];
+    global.oePreparer=async()=>{ const die=(ANT.maillage.res_die||1.8)*(ANT.maillage.facteur||1); return ANT.modele={estimation:{duree_s:30}, resolution:{die:die}, maillage:{x:gx(die), y:[5, 10, 15, 20, 23.4, 28]}, cuivre:cu}; };
+    ANT.maillage.res_die=0;
+    const cs=await rechControler();
+    verifie("contrôle avant calcul : la ligne soudée à la masse par la grille est vue, la maille se resserre juste assez, le pied posé sur la masse ne compte pas",
+            /resserrée à 1,44 mm.*soudant la ligne à la masse$/.test(cs)&&rechSoudures(ANT.modele)===0&&ANT.maillage.res_die===1.44, [cs, ANT.maillage.res_die]);
+    ANT.maillage.res_die=3.6; ANT.maillage.facteur=0.5;
+    await rechControler();
+    verifie("… en calcul fin, le facteur n'est pas compté deux fois", ANT.modele.resolution.die===1.44, ANT.modele.resolution.die);
+    ANT.maillage.res_die=0; ANT.maillage.facteur=0;
     delete ANT.modele;
     global.oeSuivre=suivre; global.oePreparer=preparer; delete global.antResonance; LANCES=[];
   }

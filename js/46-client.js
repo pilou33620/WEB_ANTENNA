@@ -101,6 +101,7 @@ function cliVerdict(e){
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v, fins:(v&&v.resume&&v.resume.fins)||0,
           alerte:(f.resume&&f.resume.alerte)||"", monter:v?rechMonter(e):"", raccord:rechRaccordDit(m.cand),
+          taille:rechTailleEnCause(f, rechSpecDe(e), RECH.carte),
           petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
           compacte:m.cand.cotes&&m.cand.cotes.cc>0&&m.cand.cotes.wb<=0.5?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
@@ -155,6 +156,12 @@ function cliPileLue(carte){
   }catch(e){ return '<p class="cliManque">'+rechEsc(e.message||e)+"</p>"; }
 }
 
+/* « Carte trop petite », dès la bande choisie : avant de passer un quart d'heure à le découvrir. */
+function cliTaille(t){ return t?'<div class="cliVerdict ko"><b>⚠ '+rechEsc(t.titre)+"</b><span>"+rechEsc(t.texte)+"</span></div>":""; }
+function cliTailleVue(){
+  try{ return cliTaille(rechTropPetite(RECH.spec, rechCarteCapturer())); }catch(_){ return ""; }      // zone ou carte incomplète : l'étape le dit déjà
+}
+
 function cliCorps(et, faire){
   const n=CLI.etape, carte=et[0]==="faite", l=cliListe(faire[n-1]);
   const err=n in CLI_RE_ETAPE&&carte?rechSpecErreurs().filter(m=>CLI_RE_ETAPE[n].some(re=>re.test(m))):[];
@@ -195,7 +202,7 @@ function cliCorps(et, faire){
     "Elle touche la zone d'antenne et finit à la puce radio ; l'outil y trace la ligne et pose le port au bout.</p>"+
     cliAide("<b>Exemple</b> : un couloir de 3 × 10 mm entre la sortie RF de la puce et le bas de la zone d'antenne.")+l+corriger;
   if(n===5)return "<p>Choisissez le protocole : la bande se remplit seule. Sinon, donnez f1 et f2.</p>"+
-    cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger;
+    cliAide("<b>Exemples</b> : Bluetooth / BLE 2400 – 2483,5 MHz ; Wi-Fi 2,4 GHz 2400 – 2500 MHz ; LoRa Europe 863 – 870 MHz.")+l+corriger+(corriger?"":cliTailleVue());
   if(n===6)return "<p>Dites ce que l'antenne doit tenir, et les technologies permises dans le produit. "+
     "Pour aller plus loin, dépliez <b>Client expert</b> en bas : rien n'y est obligatoire.</p>"+
     cliAide("<b>Exemple</b> : S11 ≤ −10 dB sur toute la bande, efficacité ≥ −3 dB (50 %), sans limite de directivité ; "+
@@ -213,6 +220,7 @@ function cliCorps(et, faire){
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
       "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+(v.fins?", au pire de "+(v.fins+1)+" finesses de calcul":v.reelle?", sans contrôle en calcul fin":"")+"</small>"+
       (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
+    cliTaille(v.taille)+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
     (v.monter?"<p><b>À monter sur la carte :</b> "+rechEsc(v.monter)+".</p>":"")+
     (v.raccord?"<p>"+(v.raccord.ko?"<b>⚠ ":"<b>")+rechEsc(v.raccord.titre)+"</b> "+rechEsc(v.raccord.texte)+"</p>":"")+

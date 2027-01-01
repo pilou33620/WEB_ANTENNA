@@ -242,6 +242,24 @@ for(const b of Object.keys(ZONES)){
           /dépasser du métal.*à 7 mm au moins/.test(am("metal", 3))&&!am("metal", 7)&&!am("metal_bord", 3)&&!am("metal_vis", 3)&&!am("corps", 3), am("metal", 3));
 }
 
+{ /* CARTE TROP PETITE POUR LA BANDE : les dix cartes du 01/01/2027. Une seule manquait sa bande faute de taille. */
+  const t=(L, W, f1, f2, o)=>rechTropPetite(spec(Object.assign({f1:f1*1e6, f2:f2*1e6}, o)), {L:L, W:W, bord:(o&&o.bord)||"haut"});
+  const c02=t(60, 40, 902, 928);
+  verifie("carte trop petite : 60 × 40 à 902 – 928 MHz, dit avec ce qu'elle tient, la taille et la bande qu'il faudrait",
+          !!c02&&/tiennent environ 15 MHz de large, et vous en demandez 26\..*à 60 × 80 mm environ, ou réduire la bande à 11 MHz/.test(c02.texte), c02&&c02.texte);
+  const autres=[[60, 40, 863, 870], [60, 80, 902, 928], [55, 35, 1559, 1610], [45, 35, 1880, 1900], [30, 30, 2400, 2483.5], [40, 30, 2500, 2690],
+                [35, 35, 3300, 3800], [30, 30, 4400, 5000], [30, 25, 5150, 5850], [25, 25, 5725, 5875]].filter(x=>t(...x));
+  verifie("carte trop petite : rien pour les neuf autres, ni pour la même allongée à 60 × 80", autres.length===0, JSON.stringify(autres));
+  const g=t(40, 60, 902, 928, {bord:"gauche"});
+  verifie("carte trop petite : antenne à gauche, c'est l'autre côté qui s'allonge ; contre du métal ou sans bande, rien",
+          !!g&&/à 80 × 60 mm/.test(g.texte)&&!t(60, 40, 902, 928, {client:{usage:{ignore:false, ou:"metal", dist:3}}})&&!rechTropPetite(spec({f1:null, f2:null}), {L:60, W:40})&&!rechTropPetite(SPEC, null), g&&g.texte);
+  const s=spec({f1:902e6, f2:928e6}), k={L:60, W:40, bord:"haut"}, e=(id, ok)=>({ecarts:[{id:id, ok:ok}]});
+  verifie("carte trop petite : après la recherche, seulement si le S11 manque",
+          !!rechTailleEnCause(e("s11", false), s, k)&&!rechTailleEnCause(e("s11", true), s, k)&&!rechTailleEnCause(e("rendement", false), s, k)&&!rechTailleEnCause(null, s, k));
+  const avis=rechCandidats(carteAvec({x1:0, y1:27, x2:60, y2:40, h:0}), s).avis||"";
+  verifie("carte trop petite : dit dans le devis, avant le calcul", /Carte trop petite pour cette bande/.test(avis), avis);
+}
+
 console.log("3. Le cahier des charges borne la liste");
 const cH=carteAvec(Object.assign({h:20}, ZONES.haut));
 verifie("essais = 4 : quatre candidats au plus", rechCandidats(cH, spec({essais:4})).length===4);

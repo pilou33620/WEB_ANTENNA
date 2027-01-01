@@ -761,6 +761,7 @@ function rechRapportHtml(etat,spec,carte){
     /* Quand la carte réelle a parlé, c'est elle qui juge : c'est la carte qu'on fabrique. */
     const juge=reel||comp, qj=reel?qr:q, pire=juge.conforme?null:rrPireEcart(juge.ecarts);
     const cotes=Object.keys(cand.cotes||{}).slice(0,5).map(k=>esc(k)+" = "+rrValeur(cand.cotes[k])).join(" ; ");
+    const taille=typeof rechTailleEnCause==="function"?rechTailleEnCause(juge, spec, C):null;
     const titre=reel?(reel.conforme?"Conforme sur la carte réelle":"Non conforme sur la carte réelle")
       :!comp.conforme?"Non conforme"
       :"Conforme sur carte équivalente, "+(reelKo?"vérification sur la carte réelle en échec"
@@ -777,6 +778,7 @@ function rechRapportHtml(etat,spec,carte){
       (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.retouche?'<br>Retouche mesurée : '+esc(qj.retouche)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
       (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
+      (taille?'<br><b class="rouge">⚠ '+esc(taille.titre)+'.</b> '+esc(taille.texte):'')+
       (monter?'<br>À monter sur la carte : <b>'+esc(monter)+'</b>.':'')+
       (raccord?'<br><b'+(raccord.ko?' class="rouge">⚠ ':'>')+esc(raccord.titre)+'</b> '+esc(raccord.texte):'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+
