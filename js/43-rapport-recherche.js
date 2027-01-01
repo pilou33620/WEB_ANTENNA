@@ -885,9 +885,9 @@ function rechRapportHtml(etat,spec,carte){
   }
 
   /* ---- 3. les finalistes ---- */
-  /* le même ordre que la recherche (rechRangFiche, 42) : conforme seule, puis derrière un réseau, puis la note */
+  /* le même ordre que la recherche (rechRangFiche, 42) : conforme seule, puis derrière un réseau, puis la note (ou la tenue à ± 2 % entre deux fragiles) */
   const rg=f=>typeof rechRangFiche==="function"?rechRangFiche(f.complet):0;
-  const classes=finalistes.slice().sort((a,b)=>rg(b)-rg(a)||rrNote(b.complet)-rrNote(a.complet));
+  const classes=finalistes.slice().sort((a,b)=>rg(b)-rg(a)||(rg(a)===2?rechEcart(b.complet,a.complet):rrNote(b.complet)-rrNote(a.complet)));
   if(etat&&etat.mesure)h+=h2('Mesure de la carte fabriquée — '+esc(etat.mesure.nom))+rechMesureDire(etat.mesure,etat,spec).lignes.map(x=>'<p>'+esc(x)+'</p>').join("");
   h+=h2('Classement des finalistes (simulation complète, carte équivalente)');
   h+=classes.length?rrTable(["#Rang","Motif","Technologie","#f₀","#S11 pire","Bande −10 dB","#Rendement","#Directivité","#Gain réalisé","#Note","Conforme"],

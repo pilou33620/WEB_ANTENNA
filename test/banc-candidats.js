@@ -216,7 +216,7 @@ for(const b of Object.keys(ZONES)){
   const l=rechCandidats(c, SPEC).filter(x=>x.techno==="pcb"), gros=spec({client:{regles:{ignore:false, ecart:1.5, via:0}}});
   const refuses=l.filter(x=>{ try{ rechTracer(c, x, gros); return false; }catch(e){ return /écart mini du fabricant/.test(e.message); } });
   verifie("écart mini de 1,5 mm : les motifs imprimés plus serrés sont refusés, avec la raison", refuses.length>0, refuses.length+"/"+l.length);
-  { const l=rechCandidats(c, SPEC).filter(x=>x.motif==="ifa"), regle=via=>l.map(x=>{ try{ return rechTracer(c, x, spec({client:{regles:{ignore:false, ecart:0.15, via:via}}})).elements.filter(e=>e.type==="via"); }catch(e){ return null; } });
+  { const l=rechCandidats(c, SPEC).filter(x=>x.motif==="ifa"&&!x.cotes.lp), regle=via=>l.map(x=>{ try{ return rechTracer(c, x, spec({client:{regles:{ignore:false, ecart:0.15, via:via}}})).elements.filter(e=>e.type==="via"); }catch(e){ return null; } });
     const fins=regle(0.3), seuls=regle(0.6), n=l.map(x=>rechTracer(c, x, SPEC).elements.filter(e=>e.type==="via").length);
     verifie("écart de 0,15 mm par défaut : le court-circuit des F inversés passe, vias plus fins, ou un seul si le perçage mini l'interdit",
             l.length>0&&n.every(k=>k===2)&&fins.every(v=>v&&v.length===2&&v[0].d>=0.3&&v[0].d<0.6)&&seuls.every(v=>v&&v.length===1&&v[0].d>=0.6), JSON.stringify([n, fins, seuls])); }
@@ -511,9 +511,9 @@ verifie("zone profonde : le monopôle imprimé est proposé", !!mono);
 { const l=(z, m, o)=>rechCandidats(Object.assign(carteAvec(Object.assign({h:0}, z)), m?{masse:m}:{}), spec(Object.assign({technos:["pcb"], essais:99}, o)));
   const enc={x1:12, y1:10, x2:48, y2:40}, coin={x1:24, y1:10, x2:60, y2:40}, retrait=[{o:[[13,0], [60,0], [60,40], [13,40]], t:[]}];
   const e=l(enc), c=l(coin);
-  const sans=l=>l.map(x=>x.motif).filter(m=>m!=="fente").join();
+  const sans=l=>l.filter(x=>x.motif!=="fente"&&!x.cotes.lp).map(x=>x.motif).sort().join();      // le second brin d'un F inversé, lui, dépend de la place
   verifie("encoche profonde : des fentes sont ajoutées, toutes dans la zone, les autres candidats restent les mêmes", /Des fentes dans le plan de masse/.test(e.avis)&&e.some(x=>x.motif==="fente")&&
-          e.filter(x=>x.motif==="fente").every(x=>rechTracer(carteAvec(Object.assign({h:0}, enc)), x, SPEC).trous.every(t=>t.y1>=enc.y1-1e-6))&&!c.some(x=>x.motif==="fente")&&sans(e)===sans(c), e.avis);
+          e.filter(x=>x.motif==="fente").every(x=>rechTracer(carteAvec(Object.assign({h:0}, enc)), x, SPEC).trous.every(t=>t.y1>=enc.y1-1e-6))&&!c.some(x=>x.motif==="fente")&&sans(e)===sans(c), e.avis+" / "+sans(e)+" / "+sans(c));
   const m5=z=>l(z, null, {f1:5.15e9, f2:5.85e9, motifs:["mifa"]}).avis;
   verifie("encoche à 5 GHz : la fente est conseillée aussi pour un MIFA seul", /Fente dans le plan de masse/.test(m5({x1:20, y1:35, x2:35, y2:40}))&&!m5({x1:45, y1:35, x2:60, y2:40}));
   verifie("zone en coin, sans masse réelle d'un côté, fente déjà cochée, ou trop peu profonde pour un monopôle : rien à dire",
@@ -672,6 +672,26 @@ for(const b of Object.keys(ZONES)){
   });
   verifie(b+" : fentes raccordées à la ligne du client, port au départ du raccord", l.length>0&&!faux.length&&/raccordée à votre ligne/.test(l[0].note)&&!rechRaccordDit(l[0]).ko, (l.raison||"")+JSON.stringify(faux));
 }
+{ const c=carteAvec({x1:0, y1:22, x2:60, y2:40, h:0, ligne:{x1:28, y1:3, x2:32, y2:22, w:1, bout:"bas"}}), sp=spec({motifs:["ifa"], technos:["pcb"], f1:1.559e9, f2:1.61e9, piste_min:0.25, piste_max:1.5, essais:99}), x0=rechCandidats(c, sp).find(x=>/ifa/.test(x.motif)), x=x0&&Object.assign({}, x0, {place:{pos:"debut", deporte:true}});
+  const axes=x?[6.384, 8.514, 11.068].flatMap(d=>[35, 37, 39, 41, 43, 45].map(La=>{ try{ return rechTracer(c, Object.assign({}, x, {cotes:Object.assign({}, x.cotes, {La:La, d:d})}), sp).excitation.imposee.pts.map(p=>p[0]); }catch(_){ return null; } })).filter(l=>l&&l.length):[];
+  verifie("ligne du client : quelle que soit la retouche de l'antenne, on reste sur son axe (décalée de 0,6 mm, elle manquait R1, C1 et C2)", axes.length>=6&&axes.every(l=>l.every(u=>Math.abs(u-30)<1e-6)), JSON.stringify(axes)); }
+{ const proche=(a, b, e)=>Math.abs(a-b)<e, c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:0, ligne:{x1:28, y1:3, x2:32, y2:20, w:1, bout:"bas"}}), de=(a, b)=>{ const s=spec({motifs:["monopole"], technos:["pcb"], f1:3.3e9, f2:3.8e9, piste_min:a, piste_max:b, essais:99}), l=rechCandidats(c, s); return l.map(x=>rechTracer(c, x, s).elements.filter(e=>e.type==="rect"&&e.net==="ANTENNE"&&e.y1<20+1.5-1e-6)); };
+  const large=de(4, 4), fin=de(0.25, 0.25);
+  verifie("monopôle plus large que la ligne : 1,5 mm de pied à la largeur de la ligne au bord de la zone, où la masse du dessus le toucherait ; fin, rien ne change",
+          large.length>0&&large.every(r=>r.length===1&&proche(r[0].x2-r[0].x1, 1, 1e-6)&&proche(r[0].y1, 20, 1e-6)&&proche(r[0].y2, 21.5, 1e-6))&&fin.length>0&&fin.every(r=>r.length===1&&proche(r[0].x2-r[0].x1, 0.25, 1e-6)&&r[0].y2>25), JSON.stringify([large[0], fin[0]])); }
+/* LES FORMES POUR PISTE FINE (01/01/2027) : chaque morceau d'antenne touche le reste, et reste dans la zone */
+{ const c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:0, ligne:{x1:28, y1:3, x2:32, y2:20, w:1, bout:"bas"}}), dans=r=>r.emprise.x1>=-1e-6&&r.emprise.x2<=60+1e-6&&r.emprise.y2<=40+1e-6;
+  const de=(motif, w)=>{ const s=spec({motifs:[motif], technos:["pcb"], f1:3.3e9, f2:3.8e9, piste_min:w, piste_max:w, essais:99}); return rechCandidats(c, s).map(x=>({x:x, t:rechTracer(c, x, s)})); };
+  const cadres=de("monopole", 0.25).filter(o=>o.x.cotes.lc>0), rects=o=>o.t.elements.filter(e=>e.type==="rect"&&e.net==="ANTENNE"&&e.y2>20+1e-6);
+  verifie("cadre : proposé d'abord en piste fine, tout en piste de 0,25 mm, à 1,5 mm de la masse ; jamais en piste large", cadres.length===3&&de("monopole", 0.25)[0].x.cotes.lc>0&&!de("monopole", 3).some(o=>o.x.cotes.lc>0)&&
+          cadres.every(o=>dans(o.t)&&rects(o).length>=5&&rects(o).every(e=>Math.abs(Math.min(e.x2-e.x1, e.y2-e.y1)-0.25)<1e-6)&&rects(o).filter(e=>e.y1<21.5-1e-6).length===1), JSON.stringify(cadres.map(o=>rects(o))));
+  const c2=carteAvec({x1:0, y1:24, x2:60, y2:40, h:0, ligne:{x1:28, y1:3, x2:32, y2:24, w:1, bout:"bas"}}), s2=spec({motifs:["ifa"], technos:["pcb"], f1:1.559e9, f2:1.61e9, piste_min:0.25, piste_max:0.25, essais:99});
+  const sb=rechCandidats(c2, s2).filter(x=>x.cotes.lp>0).map(x=>({x:x, t:rechTracer(c2, x, s2)})), pistes=o=>o.t.elements.filter(e=>e.type==="piste"&&e.net==="ANTENNE").map(e=>e.pts);
+  const second=o=>pistes(o).find(p=>Math.abs(p.slice(1).reduce((s, q, i)=>s+Math.hypot(q[0]-p[i][0], q[1]-p[i][1]), 0)-o.x.cotes.lp-o.x.cotes.sc)<0.01);
+  verifie("second brin d'un F inversé : relié à la masse par son via, de la longueur dite, à côté de l'antenne et sans la toucher", sb.length>0&&sb.every(o=>{ const p=second(o); return p&&o.t.emprise.x1>=-1e-6&&o.t.emprise.x2<=60+1e-6&&p[0][1]<24&&
+          o.t.elements.filter(e=>e.type==="via"&&Math.abs(e.x-p[0][0])<1e-6&&e.y<24).length===1&&o.x.cotes.gp>=0.75&&Math.min(...p.slice(2).map(q=>q[1]))>24.5; }), JSON.stringify(sb.map(o=>[o.x.cotes, pistes(o)])));
+  const r=sb.map(o=>[o, rechAccorder(o.x, 0.9, 1, c2, s2)]).filter(x=>x[1]), larg=(o, t)=>t.emprise.x2-t.emprise.x1;
+  verifie("réaccordé : le second brin suit le bras et garde la place de l'ensemble", r.length>0&&r.every(([o, n])=>Math.abs(n.cotes.lp-o.x.cotes.lp-0.753*(n.cotes.La-o.x.cotes.La))<0.002&&n.cotes.La<o.x.cotes.La&&larg(o, rechTracer(c2, n, s2))<=larg(o, o.t)+0.01), JSON.stringify(r.map(([o, n])=>[o.x.cotes, n.cotes]))); }
 { const c=carteAvec({x1:0, y1:20, x2:60, y2:40, h:8, ligne:{x1:26, y1:3, x2:30, y2:20, w:1, bout:"bas"}}), sp=spec({technos:["fil"], motifs:["pifa"], essais:99}), l=rechCandidats(c, sp), x=l[0], t=x&&rechTracer(c, x, sp);
   const r=t&&t.elements.filter(e=>e.type==="rect"&&e.net!=="GND"), joue=t&&t.elements.find(e=>e.type==="rect"&&e.net==="GND");
   verifie("tôle raccordée : une piste monte de la ligne et tourne jusqu'à la patte, sans toucher la joue", !!t&&r.length===4&&Math.abs(t.port.x-28)<0.01&&t.port.y===20.5&&r.every(e=>e.x1>joue.x2+0.19)&&

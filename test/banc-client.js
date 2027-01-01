@@ -86,8 +86,10 @@ v=cliVerdict({phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:co
 ok([v.nom, v.conforme, v.reelle, v.lignes.length], ["ifa", true, true, 1], "la carte réelle l'emporte");
 global.rechEsc=x=>String(x); global.RR_REELLE_LIMITE="LIMITE";
 CLI.etape=8; RECH.etat={phase:"fini", meilleur:0, finalistes:[{cand:{id:"ifa"}, complet:complet}], reelle:{conforme:true, ecarts:[]}};
-ok(/Jugée sur la carte réelle<.*LIMITE/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : ce qui n'est pas simulé est dit");
+ok(/Jugée sur la carte réelle, sans contrôle en calcul fin<.*LIMITE/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : ce qui n'est pas simulé est dit");
 ok(/À monter|Raccord/.test(cliCorps(cliEtats(), cliFaire())), false, "étape 8 : sans emplacement ni raccord, rien de plus");
+RECH.etat.reelle.resume={fins:2};
+ok(/Jugée sur la carte réelle, au pire de 3 finesses de calcul</.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : le calcul fin est dit");
 RECH.etat.reelle.resume={reseau:{elements:[{ref:"R1", type:"L", valeur:2.7, unite:"nH"}], vides:["C2"]}}; RECH.etat.finalistes[0].cand.motif="fente";
 ok(/À monter sur la carte :<\/b> R1 = 2,7 nH, C2 : ne rien monter\..*⚠ Raccord non simulé/.test(cliCorps(cliEtats(), cliFaire())), true, "étape 8 : les valeurs par composant, le raccord qui manque");
 delete RECH.etat.finalistes[0].cand.motif;

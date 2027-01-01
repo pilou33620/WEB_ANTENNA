@@ -63,6 +63,10 @@ const RECH_FINES_SI=3;                    // essayées tant que moins de MIFA qu
 const RECH_NOMS={monopole:"Monopôle imprimé", ifa:"F inversé (IFA)", mifa:"F inversé à méandres (MIFA)",
                  brin:"Brin coudé (fil)", helice:"Hélice (fil)", pifa:"Tôle pliée (PIFA)", cms:"Céramique CMS (empreinte de la fiche, rayonnant générique)",
                  fente:"Fente quart d'onde dans la masse"};
+/* LE SECOND BRIN D'UN F INVERSÉ. 1,6 GHz, piste de 0,25 mm, carte réelle (01/01/2027) : 0,75 fois le développé de l'antenne, à 1,4 mm du court-circuit,
+   il fait passer le pire S11 à ± 2 % en fréquence de −6,5 à −10,1 dB, une bobine en série comprise. */
+const RECH_SECOND_L=0.753, RECH_SECOND_ECART=0.029;      // × le développé ha + La ; × le quart d'onde
+const RECH_PIED_MONO=1.5;       // mm de brin à la largeur de la ligne avant qu'il s'élargisse
 /* La cote que le réaccord multiplie par f0/f_cible : celle qui fixe la résonance. */
 const RECH_ACCORD={monopole:"Lm", ifa:"La", mifa:"kd", brin:"L", helice:"N", pifa:"Lp", cms:"Lm", fente:"Ls"};
 /* Le pas, le long du bord, d'un motif glissé jusqu'à la masse de la carte (mm), et ce qu'il lui
@@ -596,6 +600,9 @@ function rechExcitation(R, ligne, port, q, spec, dy, du, B, loc, nom, deporte){
     }
   }
   const profond=cote?cote==="fond":C.v2-C.v1>=C.u2-C.u1, borne=(v, lo, hi)=>Math.min(hi, Math.max(lo, v));
+  /* LA LIGNE DU CLIENT (largeur donnée) est déjà sur sa carte, composants compris : on reste sur son axe. Décalée de 0,6 mm
+     par une retouche, elle ne passait plus par C1, R1 et C2, et le port finissait en court-circuit (1,6 GHz, −0,2 dB). */
+  if(ligne.w>0&&profond)C.u1=C.u2=(C.u1+C.u2)/2;
   const vise=profond?(C.u1+C.u2)/2:borne(port.x+du, C.u1, C.u2);
   const du2=borne(vise-port.x, RECH_JEU-B.u1, R.a-RECH_JEU-B.u2), pu=port.x+du2;
   /* PIED DÉPORTÉ : le pied d'un F inversé qui ne peut pas tomber dans le couloir y est amené par une
@@ -909,6 +916,9 @@ function rechJeux(motif, carte, spec, c){
       }
     }
     if(motif==="monopole"&&carte.zone.ligne&&carte.zone.ligne.w>0)q.wf=carte.zone.ligne.w;      // son pied EST la ligne
+    /* LE PIED DU BRIN LARGE RESTE ÉTROIT : la masse du dessus s'arrête au bord de la zone, à l'écart de la ligne. Un brin de 2 mm
+       qui partait de ce bord la touchait (3,5 GHz, carte réelle : −2,6 dB pour −11,4 sur la carte équivalente). */
+    if(motif==="monopole"&&carte.zone.ligne&&q.wr>q.wf)q.hp=RECH_PIED_MONO;
     if(fin)j.fin=true;
     out.push(j);
   };
@@ -926,6 +936,15 @@ function rechJeux(motif, carte, spec, c){
       const Lm=+(d.Lm*v[0]*mince).toFixed(3), wr=+Math.max(d.wr*v[1], 0.3).toFixed(3);
       jeu({Lm:Lm, wr:wr, Lg:Lg}, v[2], "brin "+rechNb(Lm)+" × "+rechNb(wr)+" mm, "+ou[v[2]]);
     });
+    /* LE CADRE, quand la piste imposée est trop fine pour un brin large. 3,3 à 3,8 GHz, piste de 0,25 mm, carte réelle (01/01/2027) : pire S11 à ± 2 %
+       de −11,4 dB à 4 mm de large et −10,9 à 6 mm, contre −7,2 pour le brin seul. D'abord, puisqu'il remplace le brin large.
+       Plus court que lui de 22 % : à la longueur du brin large, il résonnait à 2,95 GHz pour 3,55 visés, et l'essai rapide l'écartait. */
+    const nus=out.length;
+    [[0.78, 0.29], [0.74, 0.29], [0.76, 0.45]].forEach(function([k, l]){
+      const lc=+(d.Lm*l).toFixed(3), Lm=+((d.Lm+MONO_K_LARGEUR*(d.wr-lc))*k*mince).toFixed(3);
+      if(pmax>0&&pmax<lc/5)jeu({Lm:Lm, wr:pmax, lc:lc, hc:RECH_PIED_MONO, Lg:Lg}, "centre", "brin "+rechNb(Lm)+" mm dans un cadre de "+rechNb(lc)+" mm de large, piste "+rechNb(pmax)+" mm, "+ou.centre);
+    });
+    out.unshift(...out.splice(nus));
   }else if(motif==="ifa"){
     /* La hauteur est bornée par la profondeur de la zone ; le bras rend au développé ce qu'elle perd. */
     const hmax=Math.min(d.ha, R.p-RECH_JEU-d.wb/2-0.01);
@@ -943,6 +962,12 @@ function rechJeux(motif, carte, spec, c){
       if(i===0&&haut>=1.3*d.ha)
         jeu({La:d.La, ha:haut, d:d.d, wb:d.wb, wf:d.wb, masseTop:0, viasCouture:0, Lg:+(d.ed+d.sc+5).toFixed(2)}, "debut",
             "bras "+rechNb(d.La)+" mm à "+rechNb(haut)+" mm de la masse (haut : résistance relevée), écart "+rechNb(d.d)+" mm, piste "+rechNb(d.wb)+" mm, "+ou.debut);
+      /* LE SECOND BRIN À LA MASSE, si la zone le loge à côté de l'antenne : aux deux écarts d'alimentation les plus courants */
+      const w=lp(wb), h=i===0&&haut>=1.3*d.ha?haut:ha, B=h===haut?d.La:La, gp=+Math.max(w+0.5, RECH_SECOND_ECART*CON_C0/(4*f)).toFixed(3), Ls=+(RECH_SECOND_L*(h+B)).toFixed(3);
+      const rp=+Math.min(Ls-h, R.a-2*RECH_JEU-B-gp-w-0.01).toFixed(3);
+      if((i===0||i===2)&&rp>=2*w+0.5&&Ls-h-rp<=h-Math.max(0.75, 3*w))
+        jeu({La:B, ha:h, d:e, wb:wb, wf:wb, lp:Ls, gp:gp, rp:rp, masseTop:0, viasCouture:0, Lg:+(d.ed+d.sc+5).toFixed(2)}, v[3],
+            "bras "+rechNb(B)+" mm à "+rechNb(h)+" mm de la masse, écart "+rechNb(e)+" mm, second brin de "+rechNb(Ls)+" mm à la masse, piste "+rechNb(wb)+" mm, "+ou[v[3]]);
     });
   }else if(motif==="mifa"){
     const Lmax=R.a-2*RECH_JEU-d.wb-0.01, Lx0=+Math.min(d.Lx, Lmax).toFixed(3);
@@ -1268,7 +1293,7 @@ function rechTailleQuiVa(carte, spec){
    → au plus `n` candidats tracés sans refus, tirés avec `h` ([0, 1[), sans doublon.
    shortcut: cotes de forme seulement, une dizaine de tirages refusés tolérés par variante ; y ajouter
    le nombre de replis d'un MIFA si les modèles montrent qu'il compte. */
-const RECH_FORMES={monopole:["wr"], ifa:["ha", "d", "wb"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds", "rac"], fente:["ws", "kp"]};
+const RECH_FORMES={monopole:["wr", "lc"], ifa:["ha", "d", "wb", "lp", "gp"], mifa:["ha"], brin:["h", "rec"], helice:["p", "rec"], pifa:["Ws", "ds", "rac"], fente:["ws", "kp"]};
 function rechVariantes(carte, spec, motif, n, h){
   const techno=Object.keys(RECH_MOTIFS).find(t=>RECH_MOTIFS[t].indexOf(motif)>=0), cotes=RECH_FORMES[motif];
   if(!techno||!cotes||!(n>0))return [];
@@ -1529,6 +1554,12 @@ function rechAccorder(cand, f0, fcible, carte, spec, moitie){
   const q=cand.cotes, fixe=q.rec>0?(q.h+q.rec)/(cand.motif==="helice"?conHeliceSpire(q.D, spec?(spec.f1+spec.f2)/2:2.4e9):1):cand.motif==="pifa"?q.H+q.Wp-q.Ws:0;
   n.cotes[n.accord]=+((q[cand.accord]+fixe)*k-fixe).toFixed(3);
   if(!(n.cotes[n.accord]>0))return null;
+  /* LE SECOND BRIN SUIT LE BRAS, et prend la place qu'il laisse. Resté à sa longueur quand le bras perdait 14 %, il se désaccordait
+     (1,6 GHz : −5,1 dB à ± 2 % en fréquence, pour −10,1 à la bonne longueur). */
+  if(q.lp>0){
+    const dL=n.cotes.La-q.La;
+    n.cotes.lp=+(q.lp+RECH_SECOND_L*dL).toFixed(3); n.cotes.rp=+Math.min(n.cotes.lp-q.ha, q.rp-dL).toFixed(3);
+  }
   n.note=cand.note+" — réaccordé ("+conSymbole({id:n.accord})+" × "+rechNb(k)+")";
   /* Sans carte, rien à vérifier ici : rechPoser, lui, refusera ce qui déborde. */
   if(carte&&spec){

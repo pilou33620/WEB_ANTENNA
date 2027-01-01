@@ -106,10 +106,10 @@ function resultat(cand,complet){
   }
   return r;
 }
-let LANCES=[], SUIVIS=[], COURANT=null, nTache=0, surSuivi=null, nArrets=0;
+let LANCES=[], FINES=[], SUIVIS=[], COURANT=null, nTache=0, surSuivi=null, nArrets=0;
 global.oeLancer=async()=>{
   COURANT={cand:POSE, complet:ANT.arret.energie===-40, reglages:JSON.parse(JSON.stringify({a:ANT.arret,m:ANT.maillage,n:ANT.nf2ff}))};
-  LANCES.push(COURANT);
+  (ANT.maillage.facteur?FINES:LANCES).push(COURANT);      // les deux calculs fins à part (rechAffiner)
   ANT.tache={id:"t"+(++nTache), etat:"en cours", lignes:[]}; ANT.resultat=null;
   return ANT.tache;
 };
@@ -138,7 +138,7 @@ global.rechEsc=String;               // 40-cahier.js, absent de ce banc
 charger("42-recherche.js");
 { const ctl=rechControler; global.rechControler=async()=>{ enControle=true; try{ return await ctl(); }finally{ enControle=false; } }; }
 
-const raz=()=>{ LANCES=[]; SUIVIS=[]; ACCORDS=[]; DEMANDES=[]; ORDRE=[]; surSuivi=null; nConfirm=0; nPrepare=0; };
+const raz=()=>{ LANCES=[]; FINES=[]; SUIVIS=[]; ACCORDS=[]; DEMANDES=[]; ORDRE=[]; surSuivi=null; nConfirm=0; nPrepare=0; };
 const attendre=async()=>{ for(let i=0;i<10000&&rechEnCours();i++)await new Promise(r=>setImmediate(r)); };
 const ids=l=>l.map(x=>x.cand.id).join(" ");
 
@@ -584,14 +584,29 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const n=rechResume(Object.assign({nf2ff:{rendement:0.8}, f0:FC, s11_min_db:-5}, r), SPEC, lieu);
     verifie("jugé avec ses pertes : le rendement les compte", n.s11_pire_db===rechAdapterPlaces(r, SPEC.f1, SPEC.f2, lieu, SPEC.s11_db).s11_pire_db&&n.rendement<0.8&&n.rendement>0.7, n.rendement);
     { /* conforme seule, au plus juste : une vraie 0 Ω la fait sortir, sauf si l'emplacement n'est pas là */
-      const juste=function(X){ const o=[], p=[], q=[], g=[]; f.forEach(x=>{ const z=lig(lig([50, X], x, 4), x, 11); o.push(z[0]); p.push(z[1]); q.push(S(z)); g.push(x); }); return {f:g, z_re:o, z_im:p, s11_db:q, f0:FC, s11_min_db:-12, nf2ff:{rendement:0.9}}; };
+      const juste=function(X){ const o=[], p=[], q=[], g=[], R=typeof X==="function"?X:()=>[50, X]; f.forEach(x=>{ const z=lig(lig(R(x), x, 4), x, 11); o.push(z[0]); p.push(z[1]); q.push(S(z)); g.push(x); }); return {f:g, z_re:o, z_im:p, s11_db:q, f0:FC, s11_min_db:-12, nf2ff:{rendement:0.9}}; };
       const fiche=function(X){ const m=juste(X); return Object.assign({resultat:m, resume:rechResume(m, SPEC)}, rechNote(m, SPEC, "complet")); }, vieux=RECH.spec; RECH.spec=SPEC;
       const a=fiche(30), b=fiche(30), d=fiche(0), avant=a.conforme;
       verifie("conforme de peu : avec une vraie 0 Ω elle ne tient plus, le réseau la juge et la rattrape", avant&&rechAdapterFiche({}, a, lieu)&&a.resume.reseau.s11_pire_db_zero>SPEC.s11_db&&a.conforme&&a.resume.s11_pire_db<=SPEC.s11_db,
               [avant, b.resume.s11_pire_db, a.resume.reseau&&a.resume.reseau.s11_pire_db_zero, a.resume.s11_pire_db].join(" / "));
       verifie("… sans emplacement, ou avec de la marge : rien ne change", !rechAdapterFiche({}, b)&&!b.resume.reseau&&!rechAdapterFiche({}, d, lieu)&&!d.resume.reseau, d.resume.s11_pire_db);
+      const pente=x=>[38, -10+700*(x-FC)/FC], c=fiche(pente), c0=fiche(pente), g=fiche(pente);
+      verifie("conforme mais pas à ± 2 % en fréquence : le réseau qui y rapporte 1 dB est monté, sans perdre la conformité", c0.conforme&&rechFragile(c0)&&rechAdapterFiche({}, c, lieu)&&c.conforme&&c.resume.reseau.s11_pire_db_zero<=SPEC.s11_db&&
+              c.resume.tolerance.s11_pire_db<=c0.resume.tolerance.s11_pire_db-1, JSON.stringify([c0.conforme, c0.resume.s11_pire_db, c0.resume.tolerance, c.resume.s11_pire_db, c.resume.tolerance, c.resume.reseau&&c.resume.reseau.s11_pire_db_zero]));
+      verifie("… sans emplacement sur la carte : elle reste telle quelle", !rechAdapterFiche({}, g)&&!g.resume.reseau);
       RECH.spec=vieux; }
     verifie("antenne bonne telle quelle : R1 = 0 Ω, le reste vide", rechMonter({reelle:{resume:{}}, lieu:lieu})==="R1 = 0 Ω, C1 : ne rien monter, C2 : ne rien monter"&&rechMonter({reelle:{resume:{}}})==="");
+    { /* la même antenne en maille plus fine : le pire des calculs, et un réseau qui les tient tous */
+      const plus=x=>Object.assign({}, x, {z_im:x.z_im.map(v=>v+12), s11_db:x.s11_db.map(v=>v+2)}), d=Object.assign({}, r, {fins:[plus(r)]}), q=rechAdapterPlaces(d, SPEC.f1, SPEC.f2, lieu, SPEC.s11_db), seul=rechAdapterPlaces(r, SPEC.f1, SPEC.f2, lieu, SPEC.s11_db);
+      verifie("`fins` : le S11 jugé est le pire des calculs", proche(rechPireS11(d, SPEC.f1, SPEC.f2), rechPireS11(r, SPEC.f1, SPEC.f2)+2, 1e-9));
+      verifie("`fins` : le réseau est jugé sur tous les calculs, et choisi pour eux", q.s11_pire_db>=seul.s11_pire_db-1e-6&&q.s11_pire_db<=SPEC.s11_db&&JSON.stringify(q.reseau.elements)!==JSON.stringify(seul.reseau.elements), JSON.stringify([q.s11_pire_db, seul.s11_pire_db, q.reseau.elements, seul.reseau.elements]));
+      const p1=rechAdapter(r, SPEC.f1, SPEC.f2), p2=rechAdapter(d, SPEC.f1, SPEC.f2);
+      verifie("`fins` : de même pour un réseau posé au port", p2.s11_pire_db>=p1.s11_pire_db-1e-6&&p2.s11_db.length===r.f.length, [p1.s11_pire_db, p2.s11_pire_db].join()); }
+    { /* 15 Ω, −60 Ω au centre : un composant à la fois, la recherche s'arrêtait à −12,9 dB à ± 2 % ; deux à la fois, −15,3 */
+      const l3={places:[{ref:"C1", pos:"parallele", d:4}, {ref:"R1", pos:"serie", d:7}, {ref:"C2", pos:"parallele", d:11}], z0:50, eeff:3}, g=[], a=[], b=[];
+      for(let x=1.8e9; x<=3.1e9; x+=1e7){ g.push(x); a.push(15); b.push(-60+60*(x/2.44e9-2.44e9/x)); }
+      const q=rechAdapterPlaces({f:g, z_re:a, z_im:b, s11_db:a.map((R, k)=>10*Math.log10(((R-50)**2+b[k]**2)/((R+50)**2+b[k]**2)))}, 2.4e9, 2.4835e9, l3, -10), t=rechTolerance({f:g, s11_db:q.s11_db}, {f1:2.4e9, f2:2.4835e9});
+      verifie("trois emplacements : les composants sont aussi cherchés deux à la fois", t.s11_pire_db<-15, JSON.stringify([t, q.reseau.elements])); }
     verifie("sans impédance ou sans emplacement : null", rechAdapterPlaces(r1, SPEC.f1, SPEC.f2, lieu)===null&&rechAdapterPlaces(r, SPEC.f1, SPEC.f2, {places:[]})===null); }
   verifie("sans S11 complexe dans le résultat : 50 Ω par défaut", rechAdapter(charge(30,10,75,true),SPEC.f1,SPEC.f2).reseau.z0===50);
   verifie("sans impédance, R ≤ 0 ou bande non couverte : null", rechAdapter(r1,SPEC.f1,SPEC.f2)===null&&rechAdapter(null,1,2)===null&&
@@ -795,6 +810,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     verifie("à retoucher encore : non conforme, ou conforme mais fragile ; « mieux » = le rang d'abord, puis la note",
             rechInsuffisant(fic(false, -5))&&rechInsuffisant(fic(true, -9))&&!rechInsuffisant(fic(true, -11))&&
             rechMieux(fic(true, -11), Object.assign(fic(true, -9), {note:5}))&&!rechMieux(fic(true, -9), fic(true, -9))&&rechMieux(Object.assign(fic(true, -9), {note:2}), fic(true, -9)));
+    verifie("entre deux fragiles, celle qui tient mieux ± 2 % passe devant, même moins bien notée ; derrière un réseau ou solides, la note",
+            rechMieux(fic(true, -8), Object.assign(fic(true, -6.8), {note:5}))&&rechClasser([Object.assign(fic(true, -6.8), {note:5}), fic(true, -8)], true).join()==="1,0"&&
+            !rechMieux(fic(true, -14), Object.assign(fic(true, -11), {note:5}))&&!rechMieux(fic(true, -8, true), Object.assign(fic(true, -6.8, true), {note:5})));
     delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);
@@ -878,7 +896,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   global.rechReellePossible=()=>reellePossible;
   global.rechReellePoser=fin=>{
     if(reelleErreur)throw new Error(reelleErreur);
-    POSES_R.push(fin.cand.id);
+    RECH.etat.reelle_fin||POSES_R.push(fin.cand.id);
     CON.actif=false; CON.elements=[];                    // on sort de conception : la carte importée, augmentée du motif
     POSE=Object.assign({},fin.cand,{profondeur:fin.cand.profondeur-2});
   };
@@ -889,6 +907,8 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
   verifie("la carte importée est mise de côté AVANT la capture de la carte équivalente", nConfirm===1&&ORDRE.join()==="reelle,carte", ORDRE.join());
   verifie("faite : le retenu (c08r) est posé sur la carte réelle et simulé une fois, aux réglages d'usine", POSES_R.join()==="c08r"&&LANCES.length===19+5+1&&
           LANCES[24].complet&&LANCES[24].reglages.a.energie===-40&&LANCES[24].reglages.m.res_air===0, POSES_R.join()+" "+LANCES.length);
+  verifie("puis le calcul fin : deux mailles, × 0,7 et × 0,5, sans rayonnement ; rien ne reste resserré, et c'est dit", FINES.map(x=>x.cand.id+x.reglages.m.facteur+x.reglages.n.actif).join()==="c08r0.7false,c08r0.5false"&&
+          !ANT.maillage.facteur&&ANT.nf2ff.actif===true&&e.reelle_fin===null&&e.reelle.resultat.fins.length===2&&e.reelle.resume.fins===2&&/refait avec une maille plus fine \(× 0,7 puis × 0,5\) : antenne seule à/.test(e.reelle.resume.controle), JSON.stringify([FINES.length, e.reelle.resume]));
   verifie("faite : RECH.etat.reelle est noté comme une phase complète", e.phase==="fini"&&e.reelle&&e.reelle.erreur===null&&e.reelle.conforme===true&&
           e.reelle.note>0&&e.reelle.ecarts.length===4&&e.reelle.ecarts[1].ok===true&&e.reelle.resume.rendement===0.9&&e.reelle.resultat.nf2ff&&
           e.reelle_raison===null, JSON.stringify(e.reelle&&[e.reelle.erreur,e.reelle.conforme,e.reelle.note]));
@@ -1027,7 +1047,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     let decale=0.95, sourde=false;
     const poserReelle=global.rechReellePoser;
     global.rechReellePoser=fin=>{
-      POSES_R.push(fin.cand.id);
+      RECH.etat.reelle_fin||POSES_R.push(fin.cand.id);
       CON.actif=false; CON.elements=[];
       POSE=Object.assign({},fin.cand,{profondeur:fin.cand.profondeur-2, f0:sourde?FC*decale:fin.cand.f0*decale});
     };
@@ -1057,6 +1077,18 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     decale=1; POSES_R=[];
     raz(); await rechLancer(true);
     verifie("conforme d'emblée sur la carte réelle : aucune retouche, une seule simulation", POSES_R.join()==="c08r"&&LANCES.length===25&&!RECH.etat.reelle.resume.retouche);
+    decale=0.95;
+
+    /* le calcul fin : raté, il est dit et ne compte pas ; arrêté, il reprend où il en était sans refaire la vérification */
+    decale=1;
+    raz(); surSuivi=async k=>{ if(k===26){ ANT.tache.etat="echoue"; ANT.tache.detail="mémoire pleine"; ANT.resultat=null; const c=COURANT; COURANT={cand:{id:"c07"}}; setImmediate(()=>{ COURANT=c; }); } };
+    await rechLancer(true); surSuivi=null;
+    verifie("calcul fin raté : dit, pas compté, l'autre est fait", RECH.etat.phase==="fini"&&RECH.etat.reelle.resultat.fins.length===1&&/calcul fin NON fait — maille × 0,7 :/.test(RECH.etat.reelle.resume.controle), RECH.etat.reelle.resume.controle);
+    raz(); surSuivi=async k=>{ if(k===27){ RECH_C.stop=true; return "arrete"; } };
+    await rechLancer(true); surSuivi=null;
+    const pf=RECH.etat.phase+RECH.etat.reprise+(RECH.etat.reelle_fin||{}).n;
+    raz(); await rechLancer();
+    verifie("arrêté au deuxième calcul fin : « Lancer » ne refait que lui", pf==="arretereelle1"&&LANCES.length===0&&FINES.length===1&&RECH.etat.phase==="fini"&&RECH.etat.reelle.resultat.fins.length===2, JSON.stringify([pf, LANCES.length, FINES.length, RECH.etat.phase]));
     decale=0.95;
 
     /* coupée pendant le calcul de la retouche : l'état garde la première vérification ET la retouche en cours */
@@ -1096,7 +1128,7 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     /* une antenne imprimée dont la carte réelle fait une charge de 20 Ω, sans creux à déplacer */
     const cands0=global.rechCandidats;
     global.rechCandidats=(c,sp)=>cands0(c,sp).map(x=>Object.assign(x,{techno:"pcb"}));
-    global.rechReellePoser=fin=>{ POSES_R.push(fin.cand.id); CON.actif=false; CON.elements=[]; POSE=fin.cand; ZCHARGE=[20,0]; };
+    global.rechReellePoser=fin=>{ RECH.etat.reelle_fin||POSES_R.push(fin.cand.id); CON.actif=false; CON.elements=[]; POSE=fin.cand; ZCHARGE=[20,0]; };
     POSES_R=[];
     raz(); await rechLancer(true);
     ZCHARGE=null;

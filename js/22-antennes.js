@@ -460,13 +460,21 @@ const CON_MOTIF_MONOPOLE={
   },
   tracer:function(c,p){
     const Lb=p.Lb, Wb=p.Lg+p.Lm+p.marge, xc=Lb/2;
-    const festim=c.f*(monoLongueur(c,p.wr)+MONO_K_LARGEUR*p.wr)/(p.Lm+MONO_K_LARGEUR*p.wr);
+    const large=p.lc||p.wr, festim=c.f*(monoLongueur(c,large)+MONO_K_LARGEUR*large)/(p.Lm+MONO_K_LARGEUR*large);
     return {
       carte:{L:Lb, W:Wb},
       formes:[
         gRect("bas","GND",0,0,Lb,p.Lg),
         gPiste("haut","ANTENNE",[[xc,0],[xc,p.Lg]],p.wf),
-        gRect("haut","ANTENNE",xc-p.wr/2,p.Lg,xc+p.wr/2,p.Lg+p.Lm)
+        /* `hp` (la recherche, 41) : le brin garde la largeur de la ligne sur `hp` mm, puis s'élargit */
+        ...(p.hp>0?[gRect("haut","ANTENNE",xc-p.wf/2,p.Lg,xc+p.wf/2,p.Lg+p.hp)]:[]),
+        gRect("haut","ANTENNE",xc-p.wr/2,p.Lg+(p.hp||0),xc+p.wr/2,p.Lg+p.Lm),
+        /* `lc`, `hc` (la recherche, 41) : LE CADRE, un contour de `lc` mm de large en piste de `wr`, posé à `hc` mm du bord de masse
+           autour du brin. Il rend la bande d'un brin large sans piste large. */
+        ...(p.lc>0?[gRect("haut","ANTENNE",xc-p.lc/2,p.Lg+p.hc,xc+p.lc/2,p.Lg+p.hc+p.wr),
+                    gRect("haut","ANTENNE",xc-p.lc/2,p.Lg+p.Lm-p.wr,xc+p.lc/2,p.Lg+p.Lm),
+                    gRect("haut","ANTENNE",xc-p.lc/2,p.Lg+p.hc,xc-p.lc/2+p.wr,p.Lg+p.Lm),
+                    gRect("haut","ANTENNE",xc+p.lc/2-p.wr,p.Lg+p.hc,xc+p.lc/2,p.Lg+p.Lm)]:[])
       ],
       port:{x:xc, y:p.wf/4, w:p.wf, l:p.wf/2},
       /* Le brin commence où la masse s'arrête : c'est `Lg` de ruban entre le
@@ -482,7 +490,7 @@ const CON_MOTIF_MONOPOLE={
       ],
       calcul:{
         titre:"Monopôle imprimé",
-        resume:"brin "+conLong(p.Lm,2)+" × "+conLong(p.wr,2)+
+        resume:"brin "+conLong(p.Lm,2)+" × "+conLong(p.wr,2)+(p.lc>0?" dans un cadre de "+conLong(p.lc,2):"")+
                " sur masse de "+conLong(p.Lg,1),
         festim:festim,
         lignes:[
@@ -765,7 +773,9 @@ const CON_MOTIF_IFA={
     const cl=conIfaCorrige(c);
     const wb=p.wb||cl.wb;
     const wf=p.wf||cl.wf;
-    const marge=p.marge||cl.marge;
+    /* `lp`, `gp`, `rp` (la recherche, 41) : LE SECOND BRIN, relié à la masse à `gp` mm du court-circuit, à l'opposé du bras. Il monte à la
+       hauteur du bras, se couche sur `rp` mm au plus, puis redescend : `lp` mm en tout. Sa résonance, à côté de celle du bras, élargit la bande. */
+    const marge=(p.marge||cl.marge)+(p.lp>0?p.gp+p.rp:0);
     const d=p.d!=null?+p.d:cl.d;
     const ha=p.ha!=null?+p.ha:cl.ha;
     const La=p.La!=null?+p.La:cl.La;
@@ -824,6 +834,13 @@ const CON_MOTIF_IFA={
       gVia("ANTENNE", x0 - Math.min(wb*0.35, 0.35), (ys+yg)/2, dVia),
       gVia("ANTENNE", x0 + Math.min(wb*0.35, 0.35), (ys+yg)/2, dVia)
     ];
+
+    if(p.lp>0){
+      const xp=x0-p.gp, couche=Math.min(p.rp,p.lp-ha), pts=[[xp,ys],[xp,yb],[xp-couche,yb]];
+      if(!(couche>wb)||p.lp-ha-couche>ha-Math.max(0.75,3*wb)+1e-3)throw new Error("le second brin à la masse ne tient pas à côté de l'antenne");
+      if(p.lp-ha-couche>wb)pts.push([xp-couche,yb-(p.lp-ha-couche)]);
+      formes.push(gPiste("haut","ANTENNE",pts,wb), gVia("ANTENNE",xp,(ys+yg)/2,dVia));
+    }
 
     if(p.masseTop){
       /* Plan de masse supérieur avec décroché d'isolation autour de l'alimentation */
@@ -884,7 +901,7 @@ const CON_MOTIF_IFA={
       calcul:{
         titre:"F inversé imprimé (proportions classiques)",
         resume:"bras "+conLong(La,2)+" à "+conLong(ha,2)+
-               " de la masse, écartement "+conLong(d,2)+
+               " de la masse, écartement "+conLong(d,2)+(p.lp>0?", second brin de "+conLong(p.lp,2)+" à la masse":"")+
                (p.masseTop?" [masse TOP+BOT]":"")+
                (p.viasCouture?" [couture λ₀/20]":""),
         festim:festim,

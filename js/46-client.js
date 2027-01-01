@@ -99,7 +99,7 @@ function cliVerdict(e){
   const m=e.finalistes[e.meilleur];
   if(!m||!m.complet)return {nom:null, conforme:false, reelle:false, lignes:[]};
   const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
-  return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v,
+  return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v, fins:(v&&v.resume&&v.resume.fins)||0,
           alerte:(f.resume&&f.resume.alerte)||"", monter:v?rechMonter(e):"", raccord:rechRaccordDit(m.cand),
           petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
           compacte:m.cand.cotes&&m.cand.cotes.cc>0&&m.cand.cotes.wb<=0.5?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
@@ -211,7 +211,7 @@ function cliCorps(et, faire){
       "relancez la recherche à l'étape 7.</span></div>":"")+
     '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
       (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
-      "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+"</small>"+
+      "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+(v.fins?", au pire de "+(v.fins+1)+" finesses de calcul":v.reelle?", sans contrôle en calcul fin":"")+"</small>"+
       (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
     (v.monter?"<p><b>À monter sur la carte :</b> "+rechEsc(v.monter)+".</p>":"")+

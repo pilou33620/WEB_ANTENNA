@@ -95,6 +95,7 @@ function rechReglages(phase){
        n'en dépend pas. Rendement et gain manquent alors à ses lignes du journal. */
     ANT.nf2ff.actif=!(typeof APPR!=="undefined"&&APPR.fabrique);
     ANT.maillage.res_air=0; ANT.maillage.res_die=0;                // zéro : au mailleur
+    ANT.maillage.facteur=0;                                        // la maille d'usine ; rechAffiner la resserre
   }
 }
 
@@ -103,7 +104,7 @@ function rechReglages(phase){
    ========================================================================== */
 /* Le PIRE S11 (le plus haut, en dB) dans [f1,f2], bords interpolés : la bande
    tombe rarement sur deux points de la courbe. null si la courbe manque ou ne
-   couvre pas la bande. */
+   couvre pas la bande. Avec `fins` (rechAffiner : la même antenne en maille plus fine), le pire de tous ces calculs. */
 function rechPireS11(r, f1, f2){
   const f=r&&r.f, s=r&&r.s11_db;
   if(!Array.isArray(f)||!Array.isArray(s)||f.length<2||!(f[0]<=f1)||!(f[f.length-1]>=f2))return null;
@@ -115,7 +116,8 @@ function rechPireS11(r, f1, f2){
   };
   let pire=Math.max(en(f1), en(f2));
   for(let i=0;i<f.length;i++)if(f[i]>f1&&f[i]<f2&&s[i]>pire)pire=s[i];
-  return isFinite(pire)?pire:null;
+  if(!isFinite(pire))return null;
+  return (r.fins||[]).reduce((m, x)=>Math.max(m, rechPireS11(x, f1, f2)), pire);
 }
 
 /* Les composants qu'on trouve en 0402, série E24 : 0,2 à 100 pF, 0,6 à 120 nH. */
@@ -174,15 +176,16 @@ function rechAdapter(r, f1, f2, ideal){
   if(R<=R0)[1, -1].forEach(s=>sols.push({serie:true, x:s*Math.sqrt(R*(R0-R))-X, b:s*Math.sqrt((R0-R)/R)/R0}));
   if(G<=G0)[1, -1].forEach(s=>sols.push({serie:false, b:s*Math.sqrt(G*(G0-G))-B, x:s*R0*Math.sqrt((G0-G)/G)}));
   const inv=(a, b)=>{ const m=a*a+b*b; return [a/m, -b/m]; };
+  const tous=[r].concat(r.fins||[]);                     // le même réseau derrière chaque finesse de calcul, jugé au pire
   const juger=function(q){
-    const s11=f.map(function(fk, k){
+    const s11=f.map((fk, k)=>Math.max(...tous.map(function({z_re:zr, z_im:zi}){
       const u=fk/fc, x=q.x>0?q.x*u:q.x/u, b=q.b>0?q.b*u:q.b/u;
       let z;
       if(q.serie){ const y=inv(zr[k], zi[k]+x); z=inv(y[0], y[1]+b); }
       else{ const y=inv(zr[k], zi[k]); z=inv(y[0], y[1]+b); z[1]+=x; }
       const g=Math.hypot(z[0]-R0, z[1])/Math.hypot(z[0]+R0, z[1]);
       return isFinite(g)?Math.max(-120, 20*Math.log10(g)):0;       // un point illisible ne flatte pas
-    });
+    })));
     return {q:q, s11:s11, pire:rechPireS11({f:f, s11_db:s11}, f1, f2)};
   };
   /* EN VALEURS EXACTES, RÉGLÉ SUR TOUTE LA BANDE, pas à pas depuis chaque solution : un accord parfait au centre se paie aux bords.
@@ -211,12 +214,12 @@ function rechAdapter(r, f1, f2, ideal){
      sept points de la bande, puis les vingt meilleurs sur la courbe entière. Un composant de plus doit rapporter 0,3 dB, et rien
      au-delà de −20 dB. Sur 39 antennes simulées, 26 tiennent −10 dB ainsi, autant qu'avec les valeurs idéales. */
   if(!ideal){
-    const zs=[0, 1, 2, 3, 4, 5, 6].map(function(n){
+    const zs=tous.flatMap(({z_re:zr, z_im:zi})=>[0, 1, 2, 3, 4, 5, 6].map(function(n){
       const x=f1+n*(f2-f1)/6; let k=1;
       while(k<f.length-1&&f[k]<x)k++;
       const t=(x-f[k-1])/((f[k]-f[k-1])||1);
       return {u:x/fc, r:zr[k-1]+(zr[k]-zr[k-1])*t, x:zi[k-1]+(zi[k]-zi[k-1])*t};
-    });
+    }));
     const vals=pos=>[0].concat(RECH_COMPOSANTS.L.map(v=>pos==="serie"?w*v*1e-9:-1e9/(w*v)), RECH_COMPOSANTS.C.map(v=>pos==="serie"?-1e12/(w*v):w*v*1e-12));
     const xs=vals("serie"), bs=vals("parallele"), par=[[], [], []];
     for(const serie of [true, false])for(const x0 of xs)for(const b0 of bs){
@@ -250,7 +253,7 @@ function rechAdapter(r, f1, f2, ideal){
    jusqu'à chaque emplacement, et les valeurs du commerce sont essayées LÀ.
    `lieu` (rechEmplacements, 45) : {places:[{ref, pos:"serie"|"parallele", d}], z0, eeff}, d en mm depuis le port.
    JUGÉ AU PIRE DE TROIS COMPOSANTS (self parasite de 0, 0,3 et 0,5 nH, ce que valent un boîtier 0402 et ses vias), pertes comprises
-   (Q de 40 pour une bobine, 0,3 Ω pour un condensateur) : `s11_db` est l'enveloppe des trois.
+   (Q de 40 pour une bobine, 0,3 Ω pour un condensateur) : `s11_db` est l'enveloppe des trois, et de chaque finesse de calcul (`fins`).
    `vise` : le S11 demandé. Tenu avec 1 dB de marge, c'est la tenue à ± 2 % en fréquence qui départage : le réseau le plus profond
    est souvent un circuit résonant, que le premier écart de fabrication désaccorde (868 MHz : −14 dB, et −3 dB à 2 % près).
    Un composant de plus doit rapporter RECH_SOUDURE_DB. Tous les couples d'abord, puis les meilleurs repris emplacement par emplacement.
@@ -267,9 +270,10 @@ function rechAdapterPlaces(r, f1, f2, lieu, vise){
     return [zl*(a*c+b*d)/m, zl*(b*c-a*d)/m];
   };
   const tan=(f, l)=>Math.tan(2*Math.PI*f*Math.sqrt(lieu.eeff)*l*1e-3/299792458);
-  const point=function(i){
+  const tous=[r].concat(r.fins||[]);                     // chaque finesse de calcul : le réseau les tient toutes, ou il ne tient pas
+  const point=function(i, q){
     const f=r.f[i], w=2*Math.PI*f;
-    return {f:f, w:w, z:lg([r.z_re[i], r.z_im[i]], -tan(f, P[0].d)), t:P.map((p, k)=>tan(f, p.d-(k+1<n?P[k+1].d:0)))};
+    return {f:f, w:w, z:lg([q.z_re[i], q.z_im[i]], -tan(f, P[0].d)), t:P.map((p, k)=>tan(f, p.d-(k+1<n?P[k+1].d:0)))};
   };
   /* `v` : par emplacement, null (0 Ω en série, vide en parallèle) ou {type, x (SI)}. → [|Γ|², part de la puissance qui passe] */
   const passe=function(p, v, esl){
@@ -293,7 +297,7 @@ function rechAdapterPlaces(r, f1, f2, lieu, vise){
   /* sept fréquences de la bande et les deux bords de la tolérance suffisent au choix ; la courbe rendue les a toutes */
   const pres=f=>r.f.reduce((m, v, i)=>Math.abs(v-f)<Math.abs(r.f[m]-f)?i:m, 0), but=(vise!=null?+vise:-10)-1;
   const pts=[[f1/(1+RECH_TOLERANCE), 0], [f2/(1-RECH_TOLERANCE), 0]].concat([0, 6, 3, 1, 5, 2, 4].map(k=>[f1+(f2-f1)*k/6, 1]))
-    .map(([f, bande])=>Object.assign(point(pres(f)), {bande:bande})), mil=pts[4];
+    .flatMap(([f, bande])=>tous.map(q=>Object.assign(point(pres(f), q), {bande:bande}))), mil=point(pres((f1+f2)/2), r);
   const note=function(v, seuil){
     let g=0, gb=0, q=0, x=0;
     for(const p of pts){
@@ -325,7 +329,17 @@ function rechAdapterPlaces(r, f1, f2, lieu, vise){
     }
     if(ici.n<bons[0].n)bons[0]=ici;
   });
-  const courbe=v=>r.f.map(function(_, i){ const p=point(i); return +dB(Math.max(...RECH_ESL.map(e=>passe(p, v, e)[0]))).toFixed(3); });
+  /* DEUX COMPOSANTS À LA FOIS, depuis le meilleur : un par un, on restait à −11,1 dB (−9,3 à ± 2 %) là où trois composants tiennent −13,0 (−10,4),
+     mesuré sur une fente à 2,6 GHz. */
+  for(let mieux=n>2; mieux;){
+    mieux=false;
+    for(let a=0; a<n; a++)for(let b=a+1; b<n; b++)for(const x of choix)for(const y of choix){
+      const v=bons[0].v.slice(); v[a]=x; v[b]=y;
+      const q=note(v, bons[0].n);
+      if(q<bons[0].n-1e-6){ bons[0]={v:v, n:q}; mieux=true; }
+    }
+  }
+  const courbe=v=>r.f.map((_, i)=>+dB(Math.max(...tous.flatMap(function(q){ const p=point(i, q); return RECH_ESL.map(e=>passe(p, v, e)[0]); }))).toFixed(3));
   const v=bons[0].v, s11=courbe(v), s11_pire=rechPireS11({f:r.f, s11_db:s11}, f1, f2);
   const elements=P.map((p, k)=>v[k]?{ref:p.ref, type:v[k].type, pos:p.pos, valeur:v[k].valeur, unite:v[k].type==="C"?"pF":"nH"}
                                    :p.pos==="serie"?{ref:p.ref, type:"R", pos:p.pos, valeur:0, unite:"Ω"}:null).filter(Boolean);
@@ -438,11 +452,13 @@ function rechARecentrer(f){
   const rc=f&&f.resultat&&f.resume&&f.resume.recentre;
   return !!rc&&rc.gain_db>=RECH_CONFORT_DB;
 }
-/* Une fiche fait MIEUX qu'une autre : par son rang (rechRangFiche), puis par sa note. */
-function rechMieux(f, avant){
-  const d=rechRangFiche(f)-rechRangFiche(avant);
-  return !!f&&!!f.resultat&&(d>0||(d===0&&f.note>avant.note));
+/* Une fiche fait MIEUX qu'une autre : par son rang (rechRangFiche), puis par sa note. Entre deux antennes FRAGILES (rang 2), c'est la tenue à
+   ± 2 % en fréquence qui leur manque, et qui départage : à 1,6 GHz, −11,4 dB (−6,8 à ± 2 %) passait devant −10,3 (−8,0). Au dB près : en dessous, la note. > 0 : `a` d'abord. */
+function rechEcart(a, b){
+  const r=rechRangFiche(a), tol=f=>Math.round(f.resume.tolerance.s11_pire_db);
+  return r-rechRangFiche(b)||(r===2&&tol(b)-tol(a))||a.note-b.note;
 }
+function rechMieux(f, avant){ return !!f&&!!f.resultat&&rechEcart(f, avant)>0; }
 
 /* LE CREUX SUIVI. Une antenne et sa carte résonnent souvent à deux fréquences, et le serveur rend
    le creux le plus PROFOND de la bande simulée : l'essai rapide lisait l'un, le calcul complet
@@ -608,8 +624,7 @@ function rechJugerCreux(x){
    meilleur au moins bon ; les essais en erreur ou pas encore faits n'y sont pas. */
 function rechClasser(fiches, parConformite){
   return fiches.map((x, i)=>i).filter(i=>fiches[i]&&!fiches[i].erreur&&fiches[i].note>RECH_NOTE_NULLE)
-    .sort((a, b)=>(parConformite?rechRangFiche(fiches[b])-rechRangFiche(fiches[a]):0)||
-                  fiches[b].note-fiches[a].note||a-b);
+    .sort((a, b)=>(parConformite?rechEcart(fiches[b], fiches[a]):fiches[b].note-fiches[a].note)||a-b);
 }
 /* LE CUIVRE D'ABORD : 3 = conforme SEULE et tient les tolérances de fabrication (rechFragile),
    2 = conforme seule, 1 = conforme derrière un réseau d'adaptation, 0 = non conforme. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
@@ -830,7 +845,8 @@ function rechPlan(spec, n, moyR, moyC, reelle){
       " ; il est réduit à "+dit(n, nf)+duree+".":
     "Le temps maxi de "+rechDuree(budget)+" suffit : "+dit(n, nf)+duree+".")+
     (n0<dem.essais?" La zone ne donne que "+n0+" candidat(s) sur les "+dem.essais+" demandés : au-delà de "+n0+" essais, le temps ne change plus.":"")+
-    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps tant qu'aucun n'est conforme ; s'il ne lui manque que l'efficacité, une autre antenne est essayée à la place.":"");
+    (chiffre?" Un finaliste qui manque le cahier des charges est retouché : jusqu'à "+RECH_RETOUCHES+" simulations complètes de plus chacun, hors de ce temps tant qu'aucun n'est conforme ; s'il ne lui manque que l'efficacité, une autre antenne est essayée à la place.":"")+
+    (chiffre&&reelle?" L'antenne retenue est ensuite refaite deux fois en maille plus fine : 2 à 5 min de plus le plus souvent, hors de ce temps.":"");
   return p;
 }
 
@@ -1263,13 +1279,20 @@ function rechAdapterFiche(cand, f, lieu){
   /* Conforme seule : elle le reste avec un vrai 0 Ω à l'emplacement en série, ou c'est le réseau qui la juge
      (0,5 nH à 3,5 GHz : −10,4 dB devenait −8,8). */
   const zero=s11.ok!==false&&!!r.reseau&&r.reseau.s11_pire_db_zero>RECH.spec.s11_db;
-  if(s11.ok!==false&&!zero)return false;
+  /* Conforme de peu : le réseau qui rapporte 1 dB à ± 2 % en fréquence la sort du bord (fente à 2,6 GHz : −8,7 dB devenait −11,2). */
+  const tol=q=>q&&q.tolerance?q.tolerance.s11_pire_db:null;
+  const sauve=s11.ok!==false&&!zero&&!!r.reseau&&rechFragile(f)&&autre.conforme&&tol(r)!=null&&tol(f.resume)-tol(r)>=1;
+  if(s11.ok!==false&&!zero&&!sauve)return false;
   /* deux soudures pour 0,4 dB (carte de 20 × 20 mm) : il rend l'antenne conforme, ou il rapporte 1 dB */
-  if(!zero&&(!r.reseau||!(autre.note>f.note)||!autre.conforme&&!(r.reseau.s11_pire_db_brut-r.s11_pire_db>=1)))return false;
-  ["controle", "repris", "diag", "retouche"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
-  Object.assign(f, autre, {resume:r});
+  if(!zero&&!sauve&&(!r.reseau||!(autre.note>f.note)||!autre.conforme&&!(r.reseau.s11_pire_db_brut-r.s11_pire_db>=1)))return false;
+  rechRejuger(f, autre, r);
   cand.adapte=true;
   return true;
+}
+/* La fiche prend son nouveau jugement, et garde ce qui raconte son calcul. */
+function rechRejuger(f, note, r){
+  ["controle", "repris", "diag", "retouche", "fins"].forEach(k=>{ if(f.resume&&f.resume[k]!=null)r[k]=f.resume[k]; });
+  Object.assign(f, note, {resume:r});
 }
 
 /* Le meilleur : conforme d'abord, puis la note. */
@@ -1487,8 +1510,9 @@ async function rechCalcul(poser, phase, adapte, cand){
         if(typeof rechPotentiel==="function")fiche.resume.potentiel_db=rechPotentiel(ANT.resultat, RECH.spec);
         if(typeof polNoeuds==="function"&&!fiche.resume.sans_resonance)fiche.resume.noeuds=polNoeuds(ANT.resultat, fiche.resume.f0);
       }
-      if(fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
-      rechJournal(phase, cand, fiche);
+      /* « fine » : ni part du devis, ni journal. Les modèles apprennent de la maille d'usine. */
+      if(phase!=="fine"&&fiche.resume.diag.devis_s>0)rechPart(phase==="reelle"?"reelle":p, fiche.resume.diag.duree_s/fiche.resume.diag.devis_s);
+      if(phase!=="fine")rechJournal(phase, cand, fiche);
       if(passe)fiche.resume.repris="refait avec une maille de "+String(ANT.maillage.res_die*(typeof antKmm==="function"?antKmm():1)).replace(".", ",")+
         " mm dans le diélectrique, le premier calcul ayant vu "+(avant==="court"?"un court-circuit au port":"du cuivre ignoré par openEMS")+
         (fiche.resume.panne==="court"||fiche.resume.cuivre_ignore?" — sans le lever":" — levé");
@@ -1529,10 +1553,10 @@ async function rechCalcul(poser, phase, adapte, cand){
 const RECH_REELLE_RETOUCHES=2;
 async function rechReelle(){
   const e=RECH.etat, fin=e.finalistes[e.meilleur];
-  if(!e.reelle_essai)e.reelle=null;
+  if(!e.reelle_essai&&!e.reelle_fin)e.reelle=null;
   e.reelle_raison=null;
   if(!fin){ e.reelle_raison="aucun candidat retenu"; return true; }
-  if(!e.tache){
+  if(!e.tache&&!e.reelle_fin){
     const raison=rechReelleRaison();
     if(raison&&e.reelle_essai){      // la carte importée s'est perdue en pleine retouche : la première vérification reste
       e.reelle.resume.retouche=(e.reelle.resume.retouche?e.reelle.resume.retouche+" ; puis ":"")+e.reelle_essai.cand.retouche+
@@ -1545,7 +1569,7 @@ async function rechReelle(){
   }
   let rejete=false;
   const nue=c=>c.techno==="cms"&&c.adapte;       // seule la puce CMS est faite pour son réseau : les autres sont retouchées nues
-  for(;;){
+  while(!e.reelle_fin){                          // le calcul fin est commencé : la vérification est déjà faite
     const essai=e.reelle_essai, avant=e.reelle;
     const fiche=await rechCalcul(async function(){
       if(essai){ rechPoserEssai(essai.cand, "complet"); essai.dessin=rechDessinPose(); }
@@ -1583,7 +1607,50 @@ async function rechReelle(){
   }
   // la retouche rejetée est à l'écran et dans RECH_REELLE.fentes : on y remet le motif gardé, sans calcul
   if(rejete)try{ await rechReellePoser(fin); rechReglages("complet"); }catch(_){}
-  rechAdapterFiche(fin.cand, e.reelle, e.lieu);       // dernier recours, sans calcul : le réseau, sur la courbe gardée
+  if(!await rechAffiner(fin.cand, e.reelle, nue(fin.cand)))return false;
+  rechAdapterFiche(fin.cand, e.reelle, e.lieu);       // dernier recours, sans calcul : le réseau, sur les courbes gardées
+  return true;
+}
+
+/* LE CALCUL FIN. La maille d'usine flatte certaines antennes : mesuré sur six cartes, un F inversé à 2,4 GHz annoncé à −12,0 dB derrière
+   son réseau n'en tenait que −8,4 et −8,2 en maille × 0,7 et × 0,5 ; deux autres antennes perdaient 0,6 et 1,6 dB. L'antenne gardée est donc
+   refaite deux fois sur la carte réelle, et le S11 annoncé, comme le choix du réseau, est le PIRE DES TROIS calculs (`resultat.fins`).
+   `etat.reelle_fin` {n, rates} : où l'on en est, pour reprendre après un arrêt. Un calcul fin raté ou trop long est dit, jamais compté.
+   shortcut: le rendement reste celui de la maille d'usine (écart mesuré : 0,1 dB), et le cuivre n'est plus retouché d'après ces calculs ;
+   les ajouter si une antenne manque le cahier des charges pour si peu. */
+const RECH_FINES=[0.7, 0.5], RECH_FIN_MAX_S=600;
+async function rechAffiner(cand, v, adapte){
+  const e=RECH.etat;
+  if(!v||v.erreur||!v.resultat||v.resume.sans_resonance){ e.reelle_fin=null; return true; }
+  const s=e.reelle_fin||(e.reelle_fin={n:0, rates:[]}), tache=(v.resume.diag||{}).tache;
+  for(; s.n<RECH_FINES.length; s.n++){
+    const k=RECH_FINES[s.n];
+    const f=await rechCalcul(async function(){
+      const raison=rechReelleRaison();
+      if(raison)throw new Error(raison);
+      await rechReellePoser({cand:cand});
+      rechReglages("complet");
+      ANT.maillage.facteur=k; ANT.nf2ff.actif=false;
+      const d=(await oePreparer()).estimation.duree_s*rechPart("reelle");
+      if(d>RECH_FIN_MAX_S)throw new Error("trop long (≈ "+rechDuree(d)+")");
+    }, "fine", adapte, cand);
+    if(!f)return false;
+    e.tache=null;
+    const r=f.resultat;
+    if(f.erreur||!r||f.resume.sans_resonance||r.f.length!==v.resultat.f.length)
+      s.rates.push("maille × "+rechNb(k)+" : "+(f.erreur||(f.resume&&f.resume.alerte)||"courbe illisible"));
+    else v.resultat.fins=(v.resultat.fins||[]).concat({facteur:k, f:r.f, s11_db:r.s11_db, z_re:r.z_re||null, z_im:r.z_im||null});
+    rechEtatGarder();
+  }
+  const fins=v.resultat.fins||[], seul=r=>rechNb(+rechPireS11(Object.assign({}, r, {fins:null}), RECH.spec.f1, RECH.spec.f2).toFixed(1));
+  if(fins.length)rechRejuger(v, rechNote(v.resultat, RECH.spec, "complet", adapte), rechResume(v.resultat, RECH.spec, adapte));
+  v.resume.controle=[v.resume.controle, fins.length&&"refait avec une maille plus fine ("+fins.map(x=>"× "+rechNb(x.facteur)).join(" puis ")+") : antenne seule à "+
+    [v.resultat].concat(fins).map(seul).join(", ")+" dB, le S11 annoncé est le pire de ces calculs",
+    s.rates.length&&"calcul fin NON fait — "+s.rates.join(" ; ")].filter(Boolean).join(". ");
+  v.resume.fins=fins.length;
+  e.reelle_fin=null;
+  rechReglages("complet");
+  if(tache)ANT.tache={id:tache, etat:"fini", lignes:[]};      // l'écran montre le calcul d'usine, le seul qui a son rayonnement
   return true;
 }
 
@@ -1725,9 +1792,9 @@ function rechSuiviRendre(){
     h+='<p class="rechAvance">'+(
       e.phase==="fini"?(e.meilleur<0?"Recherche terminée : aucun candidat n'a rendu de résultat exploitable.":
         "Recherche terminée : « "+esc(e.finalistes[e.meilleur].cand.nom||e.finalistes[e.meilleur].cand.id)+" » est retenu"+
-        (e.finalistes[e.meilleur].complet.conforme?", conforme au cahier des charges.":
+        (e.finalistes[e.meilleur].complet.conforme?(e.reelle&&e.reelle.conforme===false?", conforme sur la carte simplifiée mais PAS sur votre carte réelle.":", conforme au cahier des charges."):
          ", le plus proche du cahier des charges — il ne le tient PAS en entier.")):
-      (reelle?"Vérification du retenu sur la carte réelle":
+      (reelle?(e.reelle_fin?"Calcul fin du retenu, "+Math.min(e.reelle_fin.n+1, RECH_FINES.length)+" / "+RECH_FINES.length:"Vérification du retenu sur la carte réelle"):
        (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n)+
       (e.phase==="arrete"?" — arrêtée, « Lancer » la reprend":tache))+"</p>"+
       (RECH_C.enCours&&typeof progHtml==="function"?progHtml(true):"");
