@@ -297,6 +297,7 @@ function rechNiveau(f, reel, spec, etat, cand, taille){
   const mesure=m?rechPireS11(m, spec.f1, spec.f2):null, tenu=mesure!=null&&mesure<=spec.s11_db;
   const autres=(f.ecarts||[]).some(e=>e.id!=="s11"&&e.voulu!=null&&e.ok!==true);
   const rac=cand&&typeof rechRaccordDit==="function"?rechRaccordDit(cand):null;
+  const hesite=reel&&!taille&&!q.alerte&&!(rac&&rac.ko)&&rechFragile(f, spec)?rechHesite(f, spec):0;
   let id, cls, titre, texte, proto, serie="Pas encore : il faut d'abord mesurer un prototype.";
   if(mesure!=null&&!tenu){
     id="mesure"; cls="ko"; titre="Non conforme à la mesure";
@@ -314,8 +315,9 @@ function rechNiveau(f, reel, spec, etat, cand, taille){
   }else if(rechFragile(f, spec)){
     id="fragile"; cls="att"; titre="Fragile";
     texte="Elle tient le cahier des charges telle que calculée, mais plus si sa fréquence bouge de "+rrNbc(t.pct, 1)+" % : "+dB(t.s11_pire_db)+" pour "+veut+". "+
-      (t.pct>2?"La main, le corps ou le métal annoncés peuvent suffire.":"Un écart normal de fabrication peut suffire.");
-    proto="Pas encore : l'antenne est à améliorer avant de fabriquer.";
+      (t.pct>2?"La main, le corps ou le métal annoncés peuvent suffire.":"Un écart normal de fabrication peut suffire.")+
+      (hesite?" Le calcul ne fixe sa fréquence qu'à "+rrNbc(hesite, 1)+" % près : agrandir la carte n'y changerait pas grand-chose. Elle est à régler après mesure d'un prototype.":"");
+    proto=hesite?"Utile dès maintenant, pour régler l'antenne : mesurez-le, puis corrigez sa longueur.":"Pas encore : l'antenne est à améliorer avant de fabriquer.";
   }else{
     id="simule"; cls=q.alerte?"att":"ok"; titre="Conforme en simulation";
     texte=(t?"Elle tient le cahier des charges, même si sa fréquence bouge de "+rrNbc(t.pct, 1)+" % ("+dB(t.s11_pire_db)+").":
@@ -323,20 +325,20 @@ function rechNiveau(f, reel, spec, etat, cand, taille){
     proto=q.alerte?"Pas encore : lisez d'abord l'alerte sur ce calcul.":!reel?"Pas encore : la vérification sur la carte réelle manque.":
       rac&&rac.ko?"Pas encore : la piste qui relie l'antenne n'est pas simulée.":"";
   }
-  const pret=id==="simule"&&!proto, ok=id==="valide";
+  const pret=id==="simule"&&!proto, regler=id==="fragile"&&hesite>0, ok=id==="valide";
   return {id:id, cls:cls, titre:titre, texte:texte,
     etapes:[{but:"possible", nom:"Possible", ok:id!=="ko", dit:id==="ko"?(taille?"Pas sur cette carte, mais possible en l'agrandissant.":"Pas avec cette demande."):"Oui, une antenne tient la demande"+(mesure==null?" en simulation.":".")},
-            {but:"proto", nom:"Prototype", ok:pret||ok, dit:pret?"Prêt à fabriquer pour un essai : 3 à 5 cartes, à mesurer dans leur boîtier.":proto},
+            {but:"proto", nom:"Prototype", ok:pret||ok||regler, dit:pret?"Prêt à fabriquer pour un essai : 3 à 5 cartes, à mesurer dans leur boîtier.":proto},
             {but:"serie", nom:"Série", ok:ok, dit:serie}],
-    solutions:id==="fragile"||id==="ko"?rechSolutions(f, spec):[]};
+    solutions:id==="fragile"||id==="ko"?rechSolutions(f, spec, regler):[]};
 }
 /* Ce que le client peut changer pour gagner de la marge. Rien pour une carte trop petite : rechTropPetite a déjà dit quoi faire. */
-function rechSolutions(f, spec){
+function rechSolutions(f, spec, regler){
   const l=[], u=typeof rechClient==="function"?rechClient(spec, "usage"):null, r=typeof rechClient==="function"?rechClient(spec, "reseau"):null;
   if(u&&/^(metal|corps|main)/.test(u.ou)&&u.dist>=0)l.push("Éloigner la carte "+(/^metal/.test(u.ou)?"du métal":u.ou==="main"?"de la main":"du corps")+" : "+rrNbc(u.dist, 1)+" mm aujourd'hui.");
   /* sous une demi-onde environ : 55 × 35 mm allongée à 55 × 45 à 1,6 GHz, de −8,5 à −14,0 dB à ± 2 % ; contre du métal, il prolonge déjà la masse */
   const c=typeof RECH!=="undefined"&&RECH.carte, ka=c&&typeof RECH_TAILLE_KA!=="undefined"?Math.PI*Math.hypot(c.L, c.W)*(spec.f1+spec.f2)/2/CON_C0:0;
-  if(ka>0&&ka<=RECH_TAILLE_KA&&!(u&&/^metal/.test(u.ou)))l.push("Agrandir la carte, à l'opposé de l'antenne : 10 mm de plus peuvent suffire. Sa masse est la moitié de l'antenne.");
+  if(!regler&&ka>0&&ka<=RECH_TAILLE_KA&&!(u&&/^metal/.test(u.ou)))l.push("Agrandir la carte, à l'opposé de l'antenne : 10 mm de plus peuvent suffire. Sa masse est la moitié de l'antenne.");
   l.push("Agrandir la zone d'antenne, surtout en profondeur, loin de la masse.");
   if(r&&r.place==="non")l.push("Prévoir la place d'un réseau d'adaptation sur la carte.");
   const non=(typeof RECH_TECHNOS!=="undefined"?RECH_TECHNOS:[]).filter(t=>(spec.technos||[]).indexOf(t.id)<0&&!(t.id==="pcb"&&u&&/^metal/.test(u.ou))).map(t=>t.nom.replace(/ \(.*/, "").toLowerCase().replace("cms", "CMS"));

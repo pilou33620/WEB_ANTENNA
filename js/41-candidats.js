@@ -1206,6 +1206,7 @@ const RECH_TAILLE_K=0.05, RECH_TAILLE_MARGE=0.7, RECH_TAILLE_KA=1.5, RECH_TAILLE
    et au-dessus, il en existe qui tiennent (30 × 30 à 2,44 GHz : −13,4). La taille conseillée vise 1,3 : à 1,0 (60 × 95 à
    866 MHz), 43 à 45 MHz simulés pour 42 voulus, mais le creux bouge de 1,5 % d'une finesse de calcul à l'autre : −8,2 dB à ± 2 %.
    À 1,3 (60 × 105), chaque finesse tiendrait −11 une fois réglée, mais le creux bouge de 1,9 % de l'une à l'autre : −9,0 au pire des trois.
+   Plus grand n'y change rien (60 × 120 : −9,0 aussi, creux à 2,7 % près) : c'est le calcul qui ne fixe pas la fréquence, pas la carte qui manque.
    shortcut: muette quand un usage est annoncé (± 3 ou 5 %), aucun calcul ne l'y cale ; l'étendre si des cartes tenues en main sont simulées. */
 function rechTropPetite(spec, carte){
   const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, f=spec?(+spec.f1+ +spec.f2)/2:0;

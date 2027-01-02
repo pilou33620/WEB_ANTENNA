@@ -18,7 +18,7 @@ const s42=fs.readFileSync(path.join(__dirname, "..", "js", "42-recherche.js"), "
 for(const f of ["rechPareil", "rechAutreCarte", "rechMonter", "rechReseauDit"]){ const i=s42.indexOf("function "+f+"("); (0, eval)(s42.slice(i, s42.indexOf("\n}", i)+2)); }
 
 const s43=fs.readFileSync(path.join(__dirname, "..", "js", "43-rapport-recherche.js"), "utf8");
-for(const [s, l] of [[s42, ["rechFragile", "rechPireS11", "rechBudget"]], [s43, ["rrNb", "rrNbc", "rechNiveau", "rechSolutions"]]])
+for(const [s, l] of [[s42, ["rechFragile", "rechHesite", "rechPireS11", "rechBudget"]], [s43, ["rrNb", "rrNbc", "rechNiveau", "rechSolutions"]]])
   for(const f of l){ const i=s.indexOf("function "+f+"("), un=s.slice(i, s.indexOf("\n", i)); (0, eval)(/\}$/.test(un)?un:s.slice(i, s.indexOf("\n}", i)+2)); }
 
 let n=0; const ok=(a, b, nom)=>{ assert.deepStrictEqual(a, b, nom); n++; };

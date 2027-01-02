@@ -49,7 +49,7 @@ global.ANT_MATIERES=[{id:"abs", nom:"ABS", m:"dielectrique", er:2.8, df:0.006},
                      {id:"metal", nom:"Métal (conducteur parfait)", m:"metal"}];
 charger("31-rapport.js");
 charger("43-rapport-recherche.js");
-["rechFragile","rechPireS11"].forEach(f=>extraire("42-recherche.js",f));
+["rechFragile","rechHesite","rechPireS11"].forEach(f=>extraire("42-recherche.js",f));
 
 /* Les doublures des autres agents. */
 global.RECH_PROTOCOLES=[{id:"ble", nom:"Bluetooth LE / WiFi 2,4 GHz", f1:2.4e9, f2:2.4835e9}];
@@ -444,7 +444,12 @@ global.RECH={etat:E, spec:SPEC, carte:CARTE};
     global.RECH_TAILLE_KA=1.5; if(typeof CON_C0==="undefined")global.CON_C0=299792458e3;
     verifie("solutions : agrandir la carte sous une demi-onde, pas au-delà ni contre du métal", sol(40,30)&&!sol(100,60)&&
             (typeof rechClient!=="function"||!sol(40,30,{client:{usage:{ignore:false, ou:"metal", dist:5}}})));
-    RECH.carte=avant; delete global.RECH_TAILLE_KA; }
+    const vrai=rechHesite; global.rechHesite=()=>1.9; RECH.carte={L:40, W:30};
+    const h=rechNiveau(F(-11.6,-8.5,true),true,SP,{},null), eq=rechNiveau(F(-11.6,-8.5,true),false,SP,{},null);
+    verifie("niveau : le calcul hésite sur la fréquence, à régler après mesure, sans conseiller d'agrandir la carte",
+            h.id==="fragile"&&/qu'à 1,9 % près.*après mesure d'un prototype/.test(h.texte)&&h.etapes.map(x=>x.ok).join()==="true,true,false"&&!/Agrandir la carte/.test(h.solutions.join())&&
+            !/après mesure/.test(eq.texte)&&/Agrandir la carte/.test(eq.solutions.join()), h.texte);
+    global.rechHesite=vrai; RECH.carte=avant; delete global.RECH_TAILLE_KA; }
   verifie("niveau : non conforme", id(F(-8.5,-3,false),true)==="ko"&&pret(F(-8.5,-3,false),true)==="false,false,false");
   verifie("niveau : la mesure l'emporte, dans les deux sens", id(F(-8.5,-3,false),true,M(-12))==="valide"&&id(F(-13,-12,true),true,M(-7))==="mesure");
   verifie("niveau : une mesure qui ne couvre pas la bande ne juge pas", id(F(-13,-12,true),true,{mesure:{f:[2.41e9,2.42e9], s11_db:[-20,-20]}})==="simule");

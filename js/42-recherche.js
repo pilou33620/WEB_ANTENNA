@@ -432,6 +432,20 @@ function rechFragile(f, spec){
   const t=f&&f.resume&&f.resume.tolerance;
   return !!(f&&f.conforme&&t&&t.s11_pire_db>+(spec||RECH.spec).s11_db);
 }
+/* LE CALCUL HÉSITE SUR LA FRÉQUENCE : chaque finesse de calcul, recentrée, tient l'écart de fabrication, mais aucun réglage ne les met
+   toutes d'accord. C'est la mesure qui manque, pas la place : 868 MHz, −9,0 dB à ± 2 % en 60 × 105 mm comme en 60 × 120.
+   shortcut: jugé sur l'antenne nue ; celle qui ne tient qu'avec son réseau n'est pas reconnue, à étendre si le cas se présente.
+   → l'écart entre les finesses, en %, ou 0. */
+function rechHesite(f, spec){
+  const r=f&&f.resultat;
+  if(!r||!(r.fins||[]).length)return 0;
+  const centre=x=>(rechRecentre(x, spec)||{k:1}).k, tient=function(x){
+    const k=centre(x), t=rechTolerance(x, Object.assign({}, spec, {f1:spec.f1/k, f2:spec.f2/k}));
+    return !!t&&t.s11_pire_db<=+spec.s11_db;
+  };
+  const l=[Object.assign({}, r, {fins:null})].concat(r.fins), ks=l.map(centre);
+  return tient(r)||!l.every(tient)?0:+(100*(Math.max(...ks)-Math.min(...ks))).toFixed(1);
+}
 /* Ce qui vaut encore une retouche : non conforme, ou conforme sans tenir les tolérances. */
 function rechInsuffisant(f){ return !!f&&!!f.resultat&&(!f.conforme||rechFragile(f)); }
 /* L'EFFICACITÉ QUI MANQUE, en dB, au-delà de ce qu'un réaccord peut encore changer (RECH_EFF_JEU ; 38 à 41 % mesurés

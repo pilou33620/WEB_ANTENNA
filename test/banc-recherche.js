@@ -817,6 +817,12 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
               cc.every(x=>Math.abs(x)<0.015)&&proche(deux.f0, f0v*1.04, 1)&&proche(deux.f[0], fv[0]*1.04, 1)&&/4 %/.test(rechPetiteDit(rechResume(deux, SPEC)))&&
               rechResume(rv, SPEC).correction_f===undefined, cc.join()); }
     const fic=(conforme, tol, reseau)=>({resultat:{}, conforme:conforme, note:1, resume:Object.assign({tolerance:tol==null?undefined:{pct:2, s11_pire_db:tol}}, reseau?{reseau:{}}:{})});
+    { /* un creux en V, centré à k × le milieu de la bande : `l` le fait plus ou moins large */
+      const fs=Array.from({length:401}, (_, i)=>2e9+i*2.5e6), fc=(SPEC.f1+SPEC.f2)/2, creux=(k, l)=>({f:fs, s11_db:fs.map(f=>Math.min(-1, -25+Math.abs(f/(k*fc)-1)/l*15))});
+      const demi=(SPEC.f2-SPEC.f1)/2/fc, h=(a, b, l)=>rechHesite({resultat:Object.assign(creux(a, l), {fins:[creux(b, l)]})}, SPEC);
+      verifie("le calcul hésite : chaque finesse tient une fois recentrée, mais pas les deux ensemble ; rien si elles s'accordent ou si l'antenne est trop étroite",
+              Math.abs(h(1.015, 0.985, demi+0.025)-3)<0.6&&h(1.015, 1.015, demi+0.025)===0&&h(1.015, 0.985, demi+0.005)===0&&rechHesite({resultat:creux(1, demi)}, SPEC)===0,
+              [h(1.015, 0.985, demi+0.025), h(1.015, 1.015, demi+0.025), h(1.015, 0.985, demi+0.005)].join()); }
     verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, seul ou avec réseau",
             rechFragile(fic(true, -9), SPEC)&&!rechFragile(fic(true, -11), SPEC)&&!rechFragile(fic(false, -5), SPEC)&&!rechFragile(fic(true, null), SPEC)&&
             [fic(true, -11), fic(true, -9), fic(true, -11, true), fic(true, -9, true), fic(false, -5)].map(rechRangFiche).join()==="3,1,2,1,0");
