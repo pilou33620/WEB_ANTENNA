@@ -1196,26 +1196,36 @@ function rechAvisMetal(spec, carte){
 /* LA CARTE EST-ELLE TROP PETITE POUR LA BANDE ? Sous une demi-onde environ, la masse de la carte est la moitié de l'antenne : la bande tenable
    suit le cube de sa taille en longueurs d'onde (limite de Chu, a = demi-diagonale). Calé le 01/01/2027 sur dix cartes simulées en
    pistes de 0,25 mm ou plus, avec un réseau idéal : bande tenue à −10 dB = 0,046 à 0,085 × (ka)³ sur les cartes de ka < 1,4 (60 × 40 mm à
-   915 MHz : 1,6 %, pour 1,65 % annoncés). Une 60 × 40 allongée à 60 × 80 passe de −6,9 à −11,6 dB. Ce qu'on conseille garde 30 % de marge.
+   915 MHz : 1,6 %, pour 1,65 % annoncés). Une 60 × 40 allongée à 60 × 80 passe de −6,9 à −11,6 dB.
    Muet contre du métal, qui prolonge la masse, et au-delà de ka = 1,5, où la loi n'est pas éprouvée.
    shortcut: l'emprise seule, sans les pièces métalliques ni le câble reliés à la masse ; les compter si un produit en dépend.
-   → null | {titre, texte} */
-const RECH_TAILLE_K=0.05, RECH_TAILLE_MARGE=0.7, RECH_TAILLE_KA=1.5;
+   → null | {juste, titre, texte} */
+const RECH_TAILLE_K=0.05, RECH_TAILLE_MARGE=0.7, RECH_TAILLE_KA=1.5, RECH_TAILLE_TOL=0.02, RECH_TAILLE_JUSTE=0.7, RECH_TAILLE_VISE=1.3;
+/* LA CARTE JUSTE : elle tient la bande, pas la bande élargie de ± 2 %, l'écart de fabrication. Sous 0,7 fois cette largeur, toutes
+   les antennes simulées étaient fragiles (60 × 40 à 866 MHz, 0,29 : −2,7 dB ; 60 × 80 à 915 MHz, 0,64 : −7,2) ; à 0,86
+   et au-dessus, il en existe qui tiennent (30 × 30 à 2,44 GHz : −13,4). La taille conseillée vise 1,3 : à 1,0 (60 × 95 à
+   866 MHz), 43 à 45 MHz simulés pour 42 voulus, mais le creux bouge de 1,5 % d'une finesse de calcul à l'autre : −8,2 dB à ± 2 %.
+   À 1,3 (60 × 105), chaque finesse tiendrait −11 une fois réglée, mais le creux bouge de 1,9 % de l'une à l'autre : −9,0 au pire des trois.
+   shortcut: muette quand un usage est annoncé (± 3 ou 5 %), aucun calcul ne l'y cale ; l'étendre si des cartes tenues en main sont simulées. */
 function rechTropPetite(spec, carte){
   const u=typeof rechClient==="function"?rechClient(spec, "usage"):null, f=spec?(+spec.f1+ +spec.f2)/2:0;
   if(!carte||!(carte.L>0&&carte.W>0&&f>0)||u&&/^metal/.test(u.ou))return null;
   const ka=Math.PI*Math.hypot(carte.L, carte.W)*f/CON_C0, tient=RECH_TAILLE_K*Math.pow(ka, 3)*f, veut=spec.f2-spec.f1;
-  if(!(veut>tient)||ka>RECH_TAILLE_KA)return null;
-  const d=Math.cbrt(veut/f/(RECH_TAILLE_K*RECH_TAILLE_MARGE))*CON_C0/f/Math.PI, enX=carte.bord==="gauche"||carte.bord==="droite";
+  const sur=spec.f2*(1+RECH_TAILLE_TOL)-spec.f1*(1-RECH_TAILLE_TOL), juste=!(veut>tient);
+  if(ka>RECH_TAILLE_KA||juste&&(!(tient<RECH_TAILLE_JUSTE*sur)||u&&u.ou!=="table"))return null;
+  const d=Math.cbrt(RECH_TAILLE_VISE*sur/f/RECH_TAILLE_K)*CON_C0/f/Math.PI, enX=carte.bord==="gauche"||carte.bord==="droite";
   const large=enX?carte.W:carte.L, prof=Math.ceil(Math.sqrt(Math.max(0, d*d-large*large))/5)*5, mhz=x=>rechNb(Math.max(1, Math.round(x/1e6)));
-  return {titre:"Carte trop petite pour cette bande",
-    texte:"La masse de la carte est la moitié de l'antenne. À "+rechNb(Math.round(f/1e6))+" MHz, "+rechNb(carte.L)+" × "+rechNb(carte.W)+" mm tiennent environ "+mhz(tient)+
-      " MHz de large, et vous en demandez "+mhz(veut)+". Un réseau d'adaptation ou un autre dessin d'antenne n'y suffisent pas. Deux solutions : allonger la carte à l'opposé de l'antenne, à "+
-      rechNb(enX?prof:carte.L)+" × "+rechNb(enX?carte.W:prof)+" mm environ, ou réduire la bande à "+mhz(tient*RECH_TAILLE_MARGE)+" MHz environ. C'est une estimation tirée de nos simulations : refaites la recherche avec la nouvelle taille ou la nouvelle bande pour la confirmer."};
+  return {juste:juste, titre:juste?"Carte juste pour cette bande : antenne fragile":"Carte trop petite pour cette bande",
+    texte:"C'est possible, mais en agrandissant la carte : à "+rechNb(enX?prof:carte.L)+" × "+rechNb(enX?carte.W:prof)+" mm environ, à l'opposé de l'antenne. La masse de la carte est la moitié de l'antenne. À "+
+      rechNb(Math.round(f/1e6))+" MHz, "+rechNb(carte.L)+" × "+rechNb(carte.W)+" mm tiennent environ "+mhz(tient)+" MHz de large, et vous en demandez "+mhz(veut)+
+      (juste?" : il en faudrait "+mhz(sur)+" pour supporter un écart de fabrication de ± 2 %. À cette taille, même une antenne conforme serait à régler après mesure, et fragile d'une carte à l'autre."
+        :". Un réseau d'adaptation ou un autre dessin d'antenne n'y suffisent pas. Réduire la bande à "+mhz(tient*RECH_TAILLE_MARGE)+" MHz environ la ferait tenir, mais sans marge.")+
+      " C'est une estimation tirée de nos simulations : refaites la recherche avec la nouvelle taille pour la confirmer."};
 }
-/* La même, une fois la recherche faite : seulement si c'est bien le S11 qui manque. */
+/* La même, une fois la recherche faite : si c'est bien le S11 qui manque, ou sa marge. */
 function rechTailleEnCause(fiche, spec, carte){
-  return fiche&&(fiche.ecarts||[]).some(e=>e.id==="s11"&&e.ok===false)?rechTropPetite(spec, carte):null;
+  const s11=fiche&&(fiche.ecarts||[]).some(e=>e.id==="s11"&&e.ok===false), t=s11||fiche&&rechFragile(fiche, spec)?rechTropPetite(spec, carte):null;
+  return t&&(s11||t.juste)?t:null;
 }
 
 function rechCandidats(carte, spec){

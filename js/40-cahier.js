@@ -48,7 +48,16 @@ const RECH_TECHNOS=[
   {id:"fente", nom:"Fente dans le plan de masse"}
 ];
 
+/* LE BUT DU CLIENT, facultatif. Il ne change aucun calcul : il est tenu hors du cahier des charges, pour qu'en changer
+   ne périme pas un résultat. Ce que le résultat en dit : rechNiveau (43-rapport-recherche.js). */
+const RECH_BUTS=[
+  {id:"possible", nom:"Savoir si c'est possible"},
+  {id:"proto",    nom:"Fabriquer un prototype"},
+  {id:"serie",    nom:"Aller jusqu'à la série"}
+];
+
 const RECH={
+  but:"",                // id de RECH_BUTS, "" : non dit
   spec:{
     s11_db:-10,          // S11 à tenir sur TOUTE la bande [f1,f2] (dB, négatif)
     rendement_db:-3,     // efficacité mini, 10·log10(Prad/Pacc) (dB, ≤ 0)
@@ -86,7 +95,7 @@ const RECH_CLE="antenne.recherche.spec";
                `z`, la résistance de sortie de la puce, est celle du port simulé (rechRPort) ;
                shortcut: une sortie complexe n'est pas prise, reprendre si une puce la demande ;
    - usage   : la main, le corps ou le métal sont posés sous la carte, à `dist` mm (rechClientPrims),
-               et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 % (rechTol) ;
+               et la tenue est jugée sur la courbe glissée de ± 5 % (± 3 % pour le métal) au lieu de ± 2 % (rechTol) ;
    - liaison : la portée donne le gain réalisé mini (rechGainPortee) ;
    - voisines: dites au rapport, non simulées (un seul port). */
 function rechClientVide(){
@@ -119,7 +128,7 @@ function rechClientAppliquer(){
 const RECH_UI={trace:null, devis:"", msg:"", utile:{cle:"", z:null}, plan:null};   // plan : {cle, texte}, le plan recalculé à la saisie
 
 function rechGarder(){
-  try{ localStorage.setItem(RECH_CLE, JSON.stringify({spec:RECH.spec, zone:RECH.zone})); }catch(_){}
+  try{ localStorage.setItem(RECH_CLE, JSON.stringify({spec:RECH.spec, zone:RECH.zone, but:RECH.but})); }catch(_){}
 }
 /* Ce qui est relu complète les valeurs d'usine : une clé ajoutée depuis ne manque pas. */
 function rechLire(){
@@ -138,6 +147,7 @@ function rechReposer(d){
     // une technologie retirée de l'outil (le patch céramique) n'est pas reprise d'un ancien cahier
     RECH.spec.technos=(Array.isArray(RECH.spec.technos)?RECH.spec.technos:[]).filter(t=>RECH_TECHNOS.some(x=>x.id===t));
   }
+  RECH.but=RECH_BUTS.some(b=>b.id===d.but)?d.but:"";
   const z=d.zone;
   // une zone gardée avant le volume n'a pas de h : elle est plane ; un ancien hb est laissé là
   RECH.zone=z&&[z.x1, z.y1, z.x2, z.y2].every(Number.isFinite)?

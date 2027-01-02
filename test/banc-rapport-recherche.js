@@ -49,6 +49,7 @@ global.ANT_MATIERES=[{id:"abs", nom:"ABS", m:"dielectrique", er:2.8, df:0.006},
                      {id:"metal", nom:"Métal (conducteur parfait)", m:"metal"}];
 charger("31-rapport.js");
 charger("43-rapport-recherche.js");
+["rechFragile","rechPireS11"].forEach(f=>extraire("42-recherche.js",f));
 
 /* Les doublures des autres agents. */
 global.RECH_PROTOCOLES=[{id:"ble", nom:"Bluetooth LE / WiFi 2,4 GHz", f1:2.4e9, f2:2.4835e9}];
@@ -148,7 +149,7 @@ verifie("un document HTML entier", /^<!DOCTYPE html>/.test(H)&&/<\/html>$/.test(
 verifie("autonome : ni feuille de style ni script extérieurs", !/<link|src=|@import|url\(http/.test(H));
 /* E est un état du lot 1 : ni plan, ni reelle, ni reseau. Le verdict ne peut donc pas dire « sur la carte réelle ». */
 verifie("état du lot 1 : « Conforme sur carte équivalente, NON vérifié sur la carte réelle »",
-        /class="verdict att"><b class="t">Conforme sur carte équivalente, NON vérifié sur la carte réelle</.test(H), H.match(/<b class="t">[^<]*/));
+        /class="verdict att"><b class="t">Conforme en simulation sur carte équivalente, NON vérifié sur la carte réelle</.test(H), H.match(/<b class="t">[^<]*/));
 verifie("état du lot 1 : la section de vérification dit qu'elle manque", T.includes("Vérification sur la carte réelle")&&
         T.includes("n'a pas été vérifié sur la carte réelle")&&T.includes("Zone stricte"));
 verifie("plus de « dessous » dans la zone, même relue avec hb", !/hb|profondeur dessous/.test(T)&&T.includes("12 × 25 mm, 6 mm de hauteur libre au-dessus"));
@@ -224,7 +225,7 @@ verifie("un seul plan : dit, et un seul tracé", texte(h).includes("Un seul plan
 const MEM=etatComplet();                       // localStorage a débordé : ni resultat ni dessin
 MEM.finalistes.forEach(f=>{ delete f.complet.resultat; delete f.complet.dessin; });
 h=rend("résultat et dessin perdus (relecture de localStorage)",MEM,SPEC,null);
-verifie("le verdict tient sur le seul résumé", /<b class="t">Conforme sur carte équivalente/.test(h)&&!h.includes("<svg "));
+verifie("le verdict tient sur le seul résumé", /<b class="t">Conforme en simulation sur carte équivalente/.test(h)&&!h.includes("<svg "));
 rend("aucune recherche",null,SPEC,null);
 rend("rien du tout",undefined,undefined,undefined);
 rend("dessin déjà déplié, carte absente",(function(){ const e=etatComplet();
@@ -252,7 +253,7 @@ const RC=avec(e=>{ e.reelle=reelle(-11.8,true); });
 h=SORTIES.reelle_conforme=rend("vérification réelle conforme",RC,SPEC2,CARTE);
 let t=plat(h);
 verifie("jugé sur la carte réelle : le verdict dit ce qui n'est pas simulé, et seulement alors", t.includes(RR_REELLE_LIMITE)&&!T.includes(RR_REELLE_LIMITE));
-verifie("« Conforme sur la carte réelle », en vert", /class="verdict ok"><b class="t">Conforme sur la carte réelle</.test(h), h.match(/<b class="t">[^<]*/));
+verifie("« Conforme sur la carte réelle », en vert", /class="verdict ok"><b class="t">Conforme en simulation sur la carte réelle</.test(h), h.match(/<b class="t">[^<]*/));
 verifie("les deux cartes côte à côte, critère par critère", /<th class="n">Carte équivalente<\/th><th>Tenu<\/th><th class="n">Carte réelle<\/th><th>Tenu<\/th>/.test(h)&&
         t.includes("−13,2")&&t.includes("−11,8")&&t.includes("la résonance se déplace de 12,0 MHz"));
 verifie("la courbe de la carte réelle sur le graphe", h.includes('stroke="#c2410c" stroke-width="2.2"')&&t.includes("le même sur la carte réelle en orange"));
@@ -300,7 +301,7 @@ verifie("le classement garde le retenu conforme sur carte équivalente", compte(
 const RA=avec(e=>{ e.reelle_raison=RAISON; });
 h=SORTIES.reelle_absente=rend("vérification réelle absente, avec sa raison",RA,SPEC2,CARTE);
 t=plat(h);
-verifie("« NON vérifié sur la carte réelle », en orange", /class="verdict att"><b class="t">Conforme sur carte équivalente, NON vérifié sur la carte réelle</.test(h));
+verifie("« NON vérifié sur la carte réelle », en orange", /class="verdict att"><b class="t">Conforme en simulation sur carte équivalente, NON vérifié sur la carte réelle</.test(h));
 verifie("la raison est dite en tête, dans la section et dans les limites", compte(t,new RegExp(RAISON,"g"))===3, compte(t,new RegExp(RAISON,"g")));
 const RAK=avec(e=>{ e.reelle_raison=RAISON; e.meilleur=-1; e.finalistes.forEach(f=>{ f.complet.conforme=false; f.complet.ecarts=ecarts(-6,-1.4,false); f.complet.resume.s11_pire_db=-6; }); });
 h=rend("non conforme et non vérifié",RAK,SPEC2,CARTE);
@@ -309,14 +310,14 @@ verifie("« Non conforme » reste rouge, et dit qu'il n'est pas vérifié", /cla
 const RE=avec(e=>{ e.reelle={erreur:"le mailleur a refusé la carte : 3 polygones ouverts"}; });
 h=SORTIES.reelle_erreur=rend("vérification réelle en erreur",RE,SPEC2,CARTE);
 t=plat(h);
-verifie("« vérification sur la carte réelle en échec », et l'erreur est citée", /class="verdict att"><b class="t">Conforme sur carte équivalente, vérification sur la carte réelle en échec</.test(h)&&
+verifie("« vérification sur la carte réelle en échec », et l'erreur est citée", /class="verdict att"><b class="t">Conforme en simulation sur carte équivalente, vérification sur la carte réelle en échec</.test(h)&&
         t.includes("la simulation sur la carte réelle a échoué (le mailleur a refusé la carte : 3 polygones ouverts)"));
 px=JSON.parse(h.match(/id="rrExports">([\s\S]*?)<\/script>/)[1]);
 verifie("en échec : les exports reviennent à la carte équivalente", px.s1p.contenu.includes("carte equivalente")&&!px.s1p.nom.includes("reelle"));
 
 const RP=avec(e=>{ e.phase="reelle"; e.fin=null; });
 h=rend("vérification réelle en cours",RP,SPEC2,CARTE);
-verifie("en cours : dit en cours, et le classement n'est pas dit partiel", /<b class="t">Conforme sur carte équivalente, vérification sur la carte réelle en cours</.test(h)&&
+verifie("en cours : dit en cours, et le classement n'est pas dit partiel", /<b class="t">Conforme en simulation sur carte équivalente, vérification sur la carte réelle en cours</.test(h)&&
         !plat(h).includes("Le classement ci-dessous est partiel"));
 
 /* Le retenu est un CMS avec son réseau d'adaptation ; la courbe adaptée vient de rechAdapter (doublure). */
@@ -430,6 +431,28 @@ verifie("contour d'une piste coudée : onglet exact", cp.length===12&&
         cp.join()===[0,0.5, 9.5,0.5, 9.5,5, 10.5,5, 10.5,-0.5, 0,-0.5].join(), cp.map(v=>+v.toFixed(3)).join());
 
 global.RECH={etat:E, spec:SPEC, carte:CARTE};
+/* Ce qu'un résultat autorise à dire : trois verdicts, et le but du client. */
+{ const SP={s11_db:-10, f1:2.4e9, f2:2.48e9, technos:["pcb"], piste_max:0.25}, s11=(o,k)=>({id:"s11", voulu:-10, obtenu:o, ok:k});
+  const F=(s,t,k,plus)=>({conforme:k, resume:{s11_pire_db:s, tolerance:t==null?null:{pct:2, s11_pire_db:t}}, ecarts:[s11(s,s<=-10)].concat(plus||[])});
+  const M=d=>({mesure:{f:[2e9,2.4e9,2.48e9,3e9], s11_db:[-1,d,d,-1]}}), id=(f,reel,e)=>rechNiveau(f,reel,SP,e||{},null).id;
+  const pret=(f,reel)=>rechNiveau(f,reel,SP,{},null).etapes.map(x=>x.ok).join();
+  verifie("niveau : tient à ± 2 %, conforme en simulation et prêt pour un prototype, pas pour la série", id(F(-13,-12,true),true)==="simule"&&pret(F(-13,-12,true),true)==="true,true,false");
+  verifie("niveau : sur la carte équivalente seulement, pas de prototype", id(F(-13,-12,true),false)==="simule"&&pret(F(-13,-12,true),false)==="true,false,false");
+  verifie("niveau : ne tient plus à ± 2 %, fragile, pas de prototype, des solutions", id(F(-11.6,-8.5,true),true)==="fragile"&&pret(F(-11.6,-8.5,true),true)==="true,false,false"&&
+          /plus large que 0,25 mm/.test(rechNiveau(F(-11.6,-8.5,true),true,SP,{},null).solutions.join()));
+  { const avant=RECH.carte, sol=(L, W, c)=>{ RECH.carte={L:L, W:W}; return rechNiveau(F(-11.6,-8.5,true),true,Object.assign({},SP,c),{},null).solutions.some(x=>/^Agrandir la carte/.test(x)); };
+    global.RECH_TAILLE_KA=1.5; if(typeof CON_C0==="undefined")global.CON_C0=299792458e3;
+    verifie("solutions : agrandir la carte sous une demi-onde, pas au-delà ni contre du métal", sol(40,30)&&!sol(100,60)&&
+            (typeof rechClient!=="function"||!sol(40,30,{client:{usage:{ignore:false, ou:"metal", dist:5}}})));
+    RECH.carte=avant; delete global.RECH_TAILLE_KA; }
+  verifie("niveau : non conforme", id(F(-8.5,-3,false),true)==="ko"&&pret(F(-8.5,-3,false),true)==="false,false,false");
+  verifie("niveau : la mesure l'emporte, dans les deux sens", id(F(-8.5,-3,false),true,M(-12))==="valide"&&id(F(-13,-12,true),true,M(-7))==="mesure");
+  verifie("niveau : une mesure qui ne couvre pas la bande ne juge pas", id(F(-13,-12,true),true,{mesure:{f:[2.41e9,2.42e9], s11_db:[-20,-20]}})==="simule");
+  verifie("niveau : le S11 mesuré ne rachète pas l'efficacité manquée", id(F(-12,-11,false,[{id:"rendement", voulu:-3, obtenu:-5, ok:false}]),true,M(-12))==="ko");
+  verifie("niveau : tenue non calculée, c'est dit", /pas pu être calculée/.test(rechNiveau(F(-13,null,true),true,SP,{},null).texte));
+  RECH.but="proto"; const h=texte(rechRapportHtml(E,SPEC,CARTE)); RECH.but="";
+  verifie("rapport : où en est le projet, et le but du client", /Où en est le projet/.test(h)&&/Prototype \(but du client\)/.test(h), h.slice(0,600));
+}
 /* La mesure de la carte fabriquée. */
 { const src=fs.readFileSync(path.join(JS,"42-recherche.js"),"utf8").replace(/^const /gm,"var ");
   (0,eval)(src.slice(src.indexOf("var RECH_E24="),src.indexOf("/* LE RÉSEAU D'ADAPTATION")));

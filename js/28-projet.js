@@ -264,7 +264,7 @@ function prjTitre(){
    qu'une carte de fabrication — rien n'est allégé. */
 function prjRecherche(){
   if(typeof RECH==="undefined")return null;
-  return {spec:RECH.spec, zone:RECH.zone, carte:RECH.carte, etat:RECH.etat};
+  return {spec:RECH.spec, zone:RECH.zone, but:RECH.but, carte:RECH.carte, etat:RECH.etat};
 }
 
 /* Le document complet. `carte` n'y est que quand il faut l'écrire :
@@ -458,7 +458,7 @@ function prjRechAppliquer(r){
   r=(r&&typeof r==="object")?r:{};
   /* rechReposer (40-cahier.js) est LE lecteur du cahier des charges : il
      complète les champs ajoutés depuis l'enregistrement. */
-  if(typeof rechReposer==="function")rechReposer({spec:r.spec||RECH.spec, zone:r.zone||null});
+  if(typeof rechReposer==="function")rechReposer({spec:r.spec||RECH.spec, zone:r.zone||null, but:r.but});
   if(typeof rechGarder==="function")rechGarder();
   const e=(r.etat&&Array.isArray(r.etat.essais))?r.etat:null;
   if(e){

@@ -98,10 +98,10 @@ function cliVerdict(e){
   if(!e||e.phase!=="fini")return null;
   const m=e.finalistes[e.meilleur];
   if(!m||!m.complet)return {nom:null, conforme:false, reelle:false, lignes:[]};
-  const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet;
+  const v=e.reelle&&!e.reelle.erreur&&e.reelle.ecarts?e.reelle:null, f=v||m.complet, taille=rechTailleEnCause(f, rechSpecDe(e), RECH.carte);
   return {nom:m.cand.nom||m.cand.id, techno:m.cand.techno||"", conforme:!!f.conforme, reelle:!!v, fins:(v&&v.resume&&v.resume.fins)||0,
           alerte:(f.resume&&f.resume.alerte)||"", monter:v?rechMonter(e):"", raccord:rechRaccordDit(m.cand),
-          taille:rechTailleEnCause(f, rechSpecDe(e), RECH.carte),
+          taille:taille, niveau:rechNiveau(f, !!v, rechSpecDe(e), e, m.cand, taille),
           petite:f.resume&&f.resume.correction_f?rechPetiteDit(f.resume):"",
           compacte:m.cand.cotes&&m.cand.cotes.cc>0&&m.cand.cotes.wb<=0.5?m.cand.cotes.wb:0,      // méandres serrés d'une petite zone (41-candidats.js)
           lignes:(f.ecarts||[]).map(x=>({critere:x.critere, voulu:x.voulu, obtenu:x.obtenu,
@@ -156,10 +156,32 @@ function cliPileLue(carte){
   }catch(e){ return '<p class="cliManque">'+rechEsc(e.message||e)+"</p>"; }
 }
 
-/* « Carte trop petite », dès la bande choisie : avant de passer un quart d'heure à le découvrir. */
-function cliTaille(t){ return t?'<div class="cliVerdict ko"><b>⚠ '+rechEsc(t.titre)+"</b><span>"+rechEsc(t.texte)+"</span></div>":""; }
+/* « Carte trop petite » ou « carte juste », dès la bande choisie : avant de passer un quart d'heure à le découvrir. */
+function cliTaille(t){ return t?'<div class="cliVerdict '+(t.juste?"att":"ko")+'"><b>⚠ '+rechEsc(t.titre)+"</b><span>"+rechEsc(t.texte)+"</span></div>":""; }
 function cliTailleVue(){
   try{ return cliTaille(rechTropPetite(RECH.spec, rechCarteCapturer())); }catch(_){ return ""; }      // zone ou carte incomplète : l'étape le dit déjà
+}
+
+/* LE BUT, demandé dès la carte. Sans réponse, l'étape 8 dit où en est le projet. */
+function cliBut(){
+  return "<p>Que voulez-vous obtenir ? <small>(facultatif : sinon, l'outil vous dira à la fin où en est le projet)</small></p>"+
+    '<div class="cliActions">'+RECH_BUTS.map(b=>'<button class="tb'+(b.id===RECH.but?" on":"")+'" data-cli-act="but" data-but="'+b.id+'" aria-pressed="'+(b.id===RECH.but)+'">'+rechEsc(b.nom)+"</button>").join("")+"</div>";
+}
+function cliProjet(v){
+  return "<p><b>Où en est votre projet</b></p>"+'<ul class="cliCriteres">'+v.etapes.map(x=>'<li><i class="cliFeu '+(x.ok?"vert":"gris")+'"></i><span><b>'+
+    (x.ok?"✔ ":"")+x.nom+"</b>"+(x.but===RECH.but?" (votre but)":"")+"<br>"+rechEsc(x.dit)+"</span></li>").join("")+"</ul>";
+}
+/* Une antenne fragile ou non conforme : ce que le client peut changer, ou une recherche plus longue avec la même demande. */
+function cliSolutions(v){
+  return '<div class="cliAide"><b>Pour gagner de la marge</b>, au choix, puis relancez la recherche :<ul>'+v.solutions.map(x=>"<li>"+rechEsc(x)+"</li>").join("")+"</ul>"+
+    "Ou gardez la même demande et cherchez plus longtemps, sans garantie de trouver mieux. Le nouveau résultat remplacera celui-ci : gardez d'abord le rapport."+
+    '<div class="cliActions"><button class="tb" data-cli-act="longue" title="Deux fois plus d\'essais et de finalistes ; la durée est dite avant de lancer">🔁 Chercher plus longtemps…</button></div></div>';
+}
+/* Deux fois plus d'essais, de finalistes et de temps ; l'étape 7 en dit la durée, et le client lance lui-même. */
+function cliPlusLongue(){
+  const s=RECH.spec, d=rechSpecDe(RECH.etat);      // le double de la recherche faite : un second clic ne redouble pas
+  s.essais=Math.max(d.essais, Math.min(RECH_EFFORT_ESSAIS, 2*d.essais)); s.finalistes=Math.min(s.essais, 2*d.finalistes); s.budget_s=2*rechBudget(d);
+  CLI.etape=7; CLI.fini=true; rechEffortSaisi("essais");
 }
 
 function cliCorps(et, faire){
@@ -174,7 +196,7 @@ function cliCorps(et, faire){
         "Altium → File › Fabrication Outputs › IPC-2581 Files ; Allegro / OrCAD → File › Export › IPC 2581.")+
       (carte?'<p class="cliOk">✔ '+rechEsc(V.fichier||"carte ouverte")+(b?" — "+rechArr(b.x2-b.x1)+" × "+rechArr(b.y2-b.y1)+" mm":"")+"</p>":"")+
       '<div class="cliActions"><button class="tb on" data-cli-act="ouvrir">'+(carte?"Changer de carte…":"📂 Ouvrir la carte…")+"</button>"+
-        '<button class="tb" data-cli-act="exemple" title="Une carte 2,45 GHz de démonstration">Essayer avec la carte d\'exemple</button></div>'+l;
+        '<button class="tb" data-cli-act="exemple" title="Une carte 2,45 GHz de démonstration">Essayer avec la carte d\'exemple</button></div>'+cliBut()+l;
   }
   if(n===2){
     const man=carte?ltManques():null, complet=!!man&&!man.total&&!man.aucunPlan;
@@ -216,11 +238,11 @@ function cliCorps(et, faire){
     "agrandissez la zone ou permettez d'autres technologies.</span></div>";
   return (cliPerime()?'<div class="cliVerdict ko"><b>⚠ Résultat d\'une autre demande</b><span>La carte, la zone, la bande ou les exigences ont changé depuis ce calcul : '+
       "relancez la recherche à l'étape 7.</span></div>":"")+
-    '<div class="cliVerdict '+(v.conforme?"ok":"ko")+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><span>"+
-      (v.conforme?"✔ Conforme au cahier des charges":"✘ La plus proche du cahier des charges — elle ne le tient pas en entier")+
-      "</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+(v.fins?", au pire de "+(v.fins+1)+" finesses de calcul":v.reelle?", sans contrôle en calcul fin":"")+"</small>"+
+    '<div class="cliVerdict '+v.niveau.cls+'"><b>Antenne retenue : '+rechEsc(v.nom)+"</b><b>"+({ok:"✔ ", att:"⚠ ", ko:"✘ "})[v.niveau.cls]+v.niveau.titre+
+      "</b><span>"+rechEsc(v.niveau.texte)+"</span><small>Jugée sur la carte "+(v.reelle?"réelle":"équivalente (vérification sur la carte réelle non faite)")+(v.fins?", au pire de "+(v.fins+1)+" finesses de calcul":v.reelle?", sans contrôle en calcul fin":"")+"</small>"+
       (v.reelle?"<small>"+RR_REELLE_LIMITE+"</small>":"")+"</div>"+
-    cliTaille(v.taille)+
+    (v.niveau.id==="valide"?"":cliTaille(v.taille))+
+    (v.niveau.solutions.length&&!v.taille?cliSolutions(v.niveau):"")+
     (v.alerte?'<div class="cliVerdict ko"><b>⚠ Résultat à ne pas croire tel quel</b><span>'+rechEsc(v.alerte)+".</span></div>":"")+
     (v.monter?"<p><b>À monter sur la carte :</b> "+rechEsc(v.monter)+".</p>":"")+
     (v.raccord?"<p>"+(v.raccord.ko?"<b>⚠ ":"<b>")+rechEsc(v.raccord.titre)+"</b> "+rechEsc(v.raccord.texte)+"</p>":"")+
@@ -230,6 +252,7 @@ function cliCorps(et, faire){
     '<ul class="cliCriteres">'+v.lignes.map(x=>'<li><i class="cliFeu '+x.feu+'"></i><span>'+rechEsc(x.critere)+"</span><b>"+
       (x.obtenu==null?"non mesuré":cliNb(x.obtenu))+"</b><small>"+(x.voulu==null?"sans limite":"demandé "+cliNb(x.voulu))+"</small></li>").join("")+"</ul>"+
     (m?'<div class="cliVerdict '+(m.ok?"ok":"ko")+'"><b>Votre mesure : '+rechEsc(RECH.etat.mesure.nom)+"</b>"+m.lignes.map(x=>"<span>"+rechEsc(x)+"</span>").join("")+"</div>":"")+
+    cliProjet(v.niveau)+
     '<div class="cliActions"><button class="tb on" data-cli-act="rapport">📄 Rapport complet</button>'+
       '<button class="tb" data-cli-act="mesure" title="Le fichier .s1p de votre analyseur (NanoVNA…), mesuré sur la carte fabriquée">📏 Comparer à ma mesure</button>'+
       '<button class="tb" data-cli-act="v3d">🧊 Vue 3D du produit</button>'+
@@ -303,6 +326,8 @@ function cliClic(ev){
     if(CLI.sous){ ANT.etape=ANT_ETAPES.findIndex(e=>e.id===a); antAssistantRendre(true); }
   }
   else if(a==="empok")CLI.empOk=!CLI.empOk;
+  else if(a==="but"){ RECH.but=RECH.but===b.dataset.but?"":b.dataset.but; rechGarder(); }
+  else if(a==="longue")cliPlusLongue();
   else if(a==="sansboitier")CLI.sansBoitier=b.checked;
   else if(a==="importer"){ CLI.dit=""; const f=document.getElementById("cliPieceFichier"); f.value=""; f.click(); }
   else if(a==="boitier"){ ANT.pieces.push(antPieceBoitier()); cliPiecesMaj(); }

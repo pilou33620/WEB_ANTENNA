@@ -52,6 +52,7 @@ global.RECH={spec:{s11_db:-10, rendement_db:-3, dir_max_dbi:null, gain_min_dbi:n
                    cms:{L:3.2, W:1.6, H:1.1, er:20, degL:5, degW:3, pastille:0.5}},
              zone:null, carte:null, etat:null};
 charger("41-candidats.js");
+{ const s42=fs.readFileSync(path.join(__dirname, "..", "js", "42-recherche.js"), "utf8"), i=s42.indexOf("function rechFragile("); (0, eval)(s42.slice(i, s42.indexOf("\n}", i)+2)); }
 
 const SPEC=RECH.spec;
 const spec=o=>Object.assign({}, SPEC, o);
@@ -246,16 +247,22 @@ for(const b of Object.keys(ZONES)){
   const t=(L, W, f1, f2, o)=>rechTropPetite(spec(Object.assign({f1:f1*1e6, f2:f2*1e6}, o)), {L:L, W:W, bord:(o&&o.bord)||"haut"});
   const c02=t(60, 40, 902, 928);
   verifie("carte trop petite : 60 × 40 à 902 – 928 MHz, dit avec ce qu'elle tient, la taille et la bande qu'il faudrait",
-          !!c02&&/tiennent environ 15 MHz de large, et vous en demandez 26\..*à 60 × 80 mm environ, ou réduire la bande à 11 MHz/.test(c02.texte), c02&&c02.texte);
-  const autres=[[60, 40, 863, 870], [60, 80, 902, 928], [55, 35, 1559, 1610], [45, 35, 1880, 1900], [30, 30, 2400, 2483.5], [40, 30, 2500, 2690],
+          !!c02&&/possible, mais en agrandissant la carte : à 60 × 115 mm environ.*tiennent environ 15 MHz de large, et vous en demandez 26\..*Réduire la bande à 11 MHz/.test(c02.texte), c02&&c02.texte);
+  const autres=[[60, 115, 902, 928], [60, 105, 863, 870], [55, 35, 1559, 1610], [45, 35, 1880, 1900], [30, 30, 2400, 2483.5], [40, 30, 2500, 2690],
                 [35, 35, 3300, 3800], [30, 30, 4400, 5000], [30, 25, 5150, 5850], [25, 25, 5725, 5875]].filter(x=>t(...x));
-  verifie("carte trop petite : rien pour les neuf autres, ni pour la même allongée à 60 × 80", autres.length===0, JSON.stringify(autres));
+  verifie("carte trop petite : rien pour les huit cartes assez grandes, ni pour les deux autres à la taille conseillée", autres.length===0, JSON.stringify(autres));
+  const juste=[t(60, 40, 863, 870), t(60, 80, 902, 928)];
+  verifie("carte juste : elle tient la bande mais pas l'écart de fabrication, et c'est dit sans la dire trop petite",
+          juste.every(x=>x&&x.juste&&/^Carte juste/.test(x.titre))&&/à 60 × 105 mm.*vous en demandez 7 : il en faudrait 42/.test(juste[0].texte)&&!c02.juste&&
+          !t(60, 40, 863, 870, {client:{usage:{ignore:false, ou:"main", dist:3}}}), juste[0]&&juste[0].texte);
   const g=t(40, 60, 902, 928, {bord:"gauche"});
   verifie("carte trop petite : antenne à gauche, c'est l'autre côté qui s'allonge ; contre du métal ou sans bande, rien",
-          !!g&&/à 80 × 60 mm/.test(g.texte)&&!t(60, 40, 902, 928, {client:{usage:{ignore:false, ou:"metal", dist:3}}})&&!rechTropPetite(spec({f1:null, f2:null}), {L:60, W:40})&&!rechTropPetite(SPEC, null), g&&g.texte);
+          !!g&&/à 115 × 60 mm/.test(g.texte)&&!t(60, 40, 902, 928, {client:{usage:{ignore:false, ou:"metal", dist:3}}})&&!rechTropPetite(spec({f1:null, f2:null}), {L:60, W:40})&&!rechTropPetite(SPEC, null), g&&g.texte);
   const s=spec({f1:902e6, f2:928e6}), k={L:60, W:40, bord:"haut"}, e=(id, ok)=>({ecarts:[{id:id, ok:ok}]});
   verifie("carte trop petite : après la recherche, seulement si le S11 manque",
           !!rechTailleEnCause(e("s11", false), s, k)&&!rechTailleEnCause(e("s11", true), s, k)&&!rechTailleEnCause(e("rendement", false), s, k)&&!rechTailleEnCause(null, s, k));
+  const k1=spec({f1:863e6, f2:870e6, s11_db:-10}), frag=t=>({conforme:true, resume:{tolerance:{pct:2, s11_pire_db:t}}, ecarts:[{id:"s11", ok:true}]});
+  verifie("carte juste : après la recherche, si l'antenne est fragile ; trop petite, non", !!rechTailleEnCause(frag(-3), k1, k)&&!rechTailleEnCause(frag(-11), k1, k)&&!rechTailleEnCause(frag(-3), s, k));
   const avis=rechCandidats(carteAvec({x1:0, y1:27, x2:60, y2:40, h:0}), s).avis||"";
   verifie("carte trop petite : dit dans le devis, avant le calcul", /Carte trop petite pour cette bande/.test(avis), avis);
 }

@@ -224,6 +224,8 @@ verifie("une zone relue sans h est plane, son ancien hb est ignoré", RECH.zone.
 verifie("rechReposer : le même chemin pour un cahier venu du projet",
         rechReposer({spec:{budget_s:0}, zone:null})===true&&RECH.spec.budget_s===0&&RECH.zone===null&&
         rechReposer(null)===false);
+verifie("le but du client se relit, un inconnu est oublié, et il ne change pas la demande",
+        rechReposer({but:"proto"})&&RECH.but==="proto"&&!("but" in RECH.spec)&&rechReposer({but:"x"})&&RECH.but==="");
 { /* la portée voulue (question du client) : le gain réalisé mini, par Friis */
   Object.assign(RECH.spec, {f1:2.4e9, f2:2.48e9, gain_min_dbi:null, gain_portee:null});
   verifie("portée ignorée : pas de gain mini calculé", rechGainPortee(RECH.spec)===null);

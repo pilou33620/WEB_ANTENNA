@@ -387,11 +387,13 @@ function rechRecentre(r, spec){
    shortcut: un glissement de fréquence seul, lu sur la courbe ; resimuler avec la permittivité
    et les cotes décalées si un client demande une tenue garantie. */
 const RECH_TOLERANCE=0.02;
-/* En main, sur le corps ou sur du métal (la réponse du client), l'antenne se désaccorde de quelques
-   pour cent : la courbe est glissée de ± 5 %. La bande simulée (0,75·f1 – 1,15·f2) le couvre. */
+/* En main ou sur le corps (la réponse du client), l'antenne se désaccorde de quelques pour cent : la courbe
+   est glissée de ± 5 %. La bande simulée (0,75·f1 – 1,15·f2) le couvre. PRÈS DU MÉTAL, ± 3 % : la plaque est déjà simulée à sa
+   distance, et de 3 à 7 mm le creux va de 1902 à 1885 MHz, soit ± 0,5 % : 1 % de plus que la fabrication.
+   shortcut: mesuré sur une seule tôle pliée à 1,89 GHz ; à recaler si une antenne sans masse propre est posée près du métal. */
 function rechTol(spec){
   const u=typeof rechClient==="function"?rechClient(spec, "usage"):null;
-  return u&&u.ou!=="table"?0.05:RECH_TOLERANCE;
+  return !u||u.ou==="table"?RECH_TOLERANCE:/^metal/.test(u.ou)?0.03:0.05;
 }
 function rechTolerance(r, spec){
   const t=rechTol(spec);
@@ -452,11 +454,11 @@ function rechARecentrer(f){
   const rc=f&&f.resultat&&f.resume&&f.resume.recentre;
   return !!rc&&rc.gain_db>=RECH_CONFORT_DB;
 }
-/* Une fiche fait MIEUX qu'une autre : par son rang (rechRangFiche), puis par sa note. Entre deux antennes FRAGILES (rang 2), c'est la tenue à
+/* Une fiche fait MIEUX qu'une autre : par son rang (rechRangFiche), puis par sa note. Entre deux antennes FRAGILES (rang 1), c'est la tenue à
    ± 2 % en fréquence qui leur manque, et qui départage : à 1,6 GHz, −11,4 dB (−6,8 à ± 2 %) passait devant −10,3 (−8,0). Au dB près : en dessous, la note. > 0 : `a` d'abord. */
 function rechEcart(a, b){
   const r=rechRangFiche(a), tol=f=>Math.round(f.resume.tolerance.s11_pire_db);
-  return r-rechRangFiche(b)||(r===2&&tol(b)-tol(a))||a.note-b.note;
+  return r-rechRangFiche(b)||(r===1&&tol(b)-tol(a))||a.note-b.note;
 }
 function rechMieux(f, avant){ return !!f&&!!f.resultat&&rechEcart(f, avant)>0; }
 
@@ -626,11 +628,12 @@ function rechClasser(fiches, parConformite){
   return fiches.map((x, i)=>i).filter(i=>fiches[i]&&!fiches[i].erreur&&fiches[i].note>RECH_NOTE_NULLE)
     .sort((a, b)=>(parConformite?rechEcart(fiches[b], fiches[a]):fiches[b].note-fiches[a].note)||a-b);
 }
-/* LE CUIVRE D'ABORD : 3 = conforme SEULE et tient les tolérances de fabrication (rechFragile),
-   2 = conforme seule, 1 = conforme derrière un réseau d'adaptation, 0 = non conforme. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
+/* LE CUIVRE D'ABORD, TANT QU'IL TIENT : 3 = conforme SEULE et tient les tolérances de fabrication (rechFragile),
+   2 = les tient derrière un réseau d'adaptation, 1 = conforme mais fragile, seule ou non, 0 = non conforme. Fragile seule passait devant
+   solide avec réseau : contre du métal à 1,89 GHz, −6,1 dB à ± 5 % était retenue devant −8,5. La note d'une antenne adaptée est celle d'un réseau IDÉAL (sans pertes, valeurs
    exactes) : mesuré, elle dépassait celle de trois finalistes qui tenaient −12 à −16 dB sans
    aucun composant, et c'est le motif à −7,6 dB brut qui était retenu. */
-function rechRangFiche(f){ return !f||!f.conforme?0:f.resume&&f.resume.reseau?1:rechFragile(f)?2:3; }
+function rechRangFiche(f){ return !f||!f.conforme?0:rechFragile(f)?1:f.resume&&f.resume.reseau?2:3; }
 
 /* ==========================================================================
    Ce qui se garde
@@ -1819,7 +1822,8 @@ function rechSuiviRendre(){
     h+='<p class="rechAvance">'+(
       e.phase==="fini"?(e.meilleur<0?"Recherche terminée : aucun candidat n'a rendu de résultat exploitable.":
         "Recherche terminée : « "+esc(e.finalistes[e.meilleur].cand.nom||e.finalistes[e.meilleur].cand.id)+" » est retenu"+
-        (e.finalistes[e.meilleur].complet.conforme?(e.reelle&&e.reelle.conforme===false?", conforme sur la carte simplifiée mais PAS sur votre carte réelle.":", conforme au cahier des charges."):
+        (e.finalistes[e.meilleur].complet.conforme?(e.reelle&&e.reelle.conforme===false?", conforme sur la carte simplifiée mais PAS sur votre carte réelle.":
+          rechFragile(e.reelle&&e.reelle.ecarts?e.reelle:e.finalistes[e.meilleur].complet, rechSpecDe(e))?", conforme en simulation mais FRAGILE : elle ne tient plus au premier écart de fabrication.":", conforme en simulation."):
          ", le plus proche du cahier des charges — il ne le tient PAS en entier.")):
       (reelle?(e.reelle_fin?"Calcul fin du retenu, "+Math.min(e.reelle_fin.n+1, RECH_FINES.length)+" / "+RECH_FINES.length:"Vérification du retenu sur la carte réelle"):
        (complet?"Simulation complète":"Essai rapide")+" "+Math.min(e.k+1, n)+" / "+n)+

@@ -133,6 +133,7 @@ let enControle=false;
 global.oePreparer=async()=>({estimation:(enControle||nPrepare++,0)||{duree_s:ANT.arret.energie===-40?DUREE.complet:DUREE.rapide}});
 let nResRendus=0;
 global.antResultatsRendre=()=>{ nResRendus++; };
+global.rechSpecDe=()=>RECH.spec;     // 43-rapport-recherche.js, absent de ce banc
 global.rechEsc=String;               // 40-cahier.js, absent de ce banc
 
 charger("42-recherche.js");
@@ -645,8 +646,9 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
     const S=Object.assign({}, SPEC, {client:{reseau:{ignore:false, place:"non", z:50}, usage:{ignore:false, ou:"main"}}});
     verifie("pas de place pour un réseau (réponse du client) : l'antenne est jugée nue, même « adapte »",
             rechResume(rc,S,true).reseau===undefined&&rechResume(rc,SPEC,true).reseau!==undefined);
-    verifie("tenu en main : tenue jugée à ± 5 % ; ± 2 % sans réponse ou sur une table",
-            rechTol(S)===0.05&&rechTol(SPEC)===0.02&&rechTol(Object.assign({}, S, {client:{usage:{ignore:false, ou:"table"}}}))===0.02);
+    verifie("tenu en main : tenue jugée à ± 5 % ; ± 3 % près du métal ; ± 2 % sans réponse ou sur une table",
+            rechTol(S)===0.05&&rechTol(SPEC)===0.02&&rechTol(Object.assign({}, S, {client:{usage:{ignore:false, ou:"table"}}}))===0.02&&
+            ["metal", "metal_vis"].every(ou=>rechTol(Object.assign({}, S, {client:{usage:{ignore:false, ou:ou}}}))===0.03));
   }
   n=rechNote(r1,SPEC,"rapide",true);
   { /* Le port en court-circuit se dit, pour tout projet : relevé du calcul qui l'a fait écrire. */
@@ -815,17 +817,17 @@ const ids=l=>l.map(x=>x.cand.id).join(" ");
               cc.every(x=>Math.abs(x)<0.015)&&proche(deux.f0, f0v*1.04, 1)&&proche(deux.f[0], fv[0]*1.04, 1)&&/4 %/.test(rechPetiteDit(rechResume(deux, SPEC)))&&
               rechResume(rv, SPEC).correction_f===undefined, cc.join()); }
     const fic=(conforme, tol, reseau)=>({resultat:{}, conforme:conforme, note:1, resume:Object.assign({tolerance:tol==null?undefined:{pct:2, s11_pire_db:tol}}, reseau?{reseau:{}}:{})});
-    verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, devant le réseau",
+    verifie("fragile : conforme, mais plus sur la courbe glissée ; le rang le met derrière celui qui tient, seul ou avec réseau",
             rechFragile(fic(true, -9), SPEC)&&!rechFragile(fic(true, -11), SPEC)&&!rechFragile(fic(false, -5), SPEC)&&!rechFragile(fic(true, null), SPEC)&&
-            [fic(true, -11), fic(true, -9), fic(true, -11, true), fic(false, -5)].map(rechRangFiche).join()==="3,2,1,0");
+            [fic(true, -11), fic(true, -9), fic(true, -11, true), fic(true, -9, true), fic(false, -5)].map(rechRangFiche).join()==="3,1,2,1,0");
     verifie("sur la carte réelle, un recentrage qui promet 3 dB ou plus vaut un calcul, même conforme et solide",
             rechARecentrer(Object.assign(fic(true, -11), {resume:{recentre:{k:0.97, gain_db:7.2}}}))&&!rechARecentrer(Object.assign(fic(true, -11), {resume:{recentre:{k:0.99, gain_db:1.5}}}))&&!rechARecentrer(fic(true, -11)));
     verifie("à retoucher encore : non conforme, ou conforme mais fragile ; « mieux » = le rang d'abord, puis la note",
             rechInsuffisant(fic(false, -5))&&rechInsuffisant(fic(true, -9))&&!rechInsuffisant(fic(true, -11))&&
             rechMieux(fic(true, -11), Object.assign(fic(true, -9), {note:5}))&&!rechMieux(fic(true, -9), fic(true, -9))&&rechMieux(Object.assign(fic(true, -9), {note:2}), fic(true, -9)));
-    verifie("entre deux fragiles, celle qui tient mieux ± 2 % passe devant, même moins bien notée ; derrière un réseau ou solides, la note",
+    verifie("entre deux fragiles, celle qui tient mieux ± 2 % passe devant, même moins bien notée, seule ou avec réseau ; solides, la note",
             rechMieux(fic(true, -8), Object.assign(fic(true, -6.8), {note:5}))&&rechClasser([Object.assign(fic(true, -6.8), {note:5}), fic(true, -8)], true).join()==="1,0"&&
-            !rechMieux(fic(true, -14), Object.assign(fic(true, -11), {note:5}))&&!rechMieux(fic(true, -8, true), Object.assign(fic(true, -6.8, true), {note:5})));
+            !rechMieux(fic(true, -14), Object.assign(fic(true, -11), {note:5}))&&rechMieux(fic(true, -8.5, true), Object.assign(fic(true, -6), {note:5}))&&!rechMieux(fic(true, -6, true), Object.assign(fic(true, -8.5), {note:0})));
     delete global.antResonance; delete global.antAntiResonance; delete global.antResonanceAuDessus; delete global.antResonanceHorsBande;
     global.rechAccorder=g[0]; global.rechClone=g[1]; global.rechTracer=g[2]; }
   verifie("adapte mais résultat sans impédance : jugé sur le brut, sans réseau", n.ecarts[0].obtenu===-12&&rechResume(r1,SPEC,true).reseau===undefined);

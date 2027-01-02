@@ -1827,14 +1827,14 @@ maillage) et mène la recherche en huit étapes, dans une colonne à gauche :
 
 | Étape | Ce qu'on y fait |
 | :--- | :--- |
-| 1 La carte | ouvrir le fichier IPC-2581 (formats et export KiCad, Altium, Allegro rappelés), ou « Essayer avec la carte d'exemple » |
+| 1 La carte | dire son but (possible ? prototype ? série ?), facultatif ; ouvrir le fichier IPC-2581 (formats et export KiCad, Altium, Allegro rappelés), ou « Essayer avec la carte d'exemple » |
 | 2 L'empilage | compléter les valeurs absentes, puis « C'est vérifié » |
 | 3 Le boîtier | ajouter les pièces une à une (STEP, IGES, BREP, STL, boîtier de principe, piles), une matière chacune, ou cocher « pas de boîtier » |
 | 4 La zone | dessiner la zone d'antenne, lui donner une hauteur |
 | 5 La bande | protocole ou f1 … f2 |
 | 6 Les exigences | S11, efficacité, directivité, gain, technologies |
 | 7 Le lancement | effort et temps maxi, chiffrage, lancement, suivi |
-| 8 Le résultat | verdict avec un feu par critère, rapport complet, vue 3D, courbes détaillées |
+| 8 Le résultat | l'un des trois verdicts, où en est le projet, un feu par critère, rapport complet, vue 3D, courbes détaillées |
 
 Chaque étape porte un exemple et une liste « à faire » qui se coche seule ; **« Suivant » reste
 éteint tant qu'elle n'est pas faite**, et une étape ne s'ouvre qu'après les précédentes (une
@@ -1845,6 +1845,18 @@ au-dessus des étapes et la zone se dessine au doigt. Une recherche arrêtée
 puis la page rechargée : rouvrir la même carte et « Lancer » la reprend où elle en était. La carte d'exemple est `test/patch-2450.xml`, le seul fichier
 de `test/` que le serveur sert. « C'est vérifié » et « pas de boîtier » s'enregistrent avec le
 projet, comme les pièces ; ouvrir une autre carte les décoche.
+
+**Ce que le résultat autorise à dire.** Une simulation ne garantit rien ; le verdict dit donc jusqu'où elle va, à l'écran et dans le rapport :
+
+| Verdict | Ce qu'il veut dire | Où en est le projet |
+| :--- | :--- | :--- |
+| ⚠ Fragile | tient la demande telle que calculée, plus si la fréquence bouge de ± 2 % (± 5 % en main ou sur le corps, ± 3 % près du métal) | possible, mais à améliorer avant de fabriquer |
+| ✔ Conforme en simulation | tient la demande, écart de fabrication compris | prêt pour un prototype, à mesurer |
+| ✔ Validé par la mesure | le `.s1p` de la carte fabriquée tient le S11 dans toute la bande | série possible, après 3 à 5 cartes mesurées et le laboratoire (efficacité, certification) |
+
+Sinon : « Non conforme », ou « Non conforme à la mesure » — la mesure l'emporte sur le calcul. Une antenne fragile ou non conforme vient avec
+ce que le client peut changer, et « 🔁 Chercher plus longtemps… », qui double l'effort et rend l'étape 7 avec la durée. Le but se choisit à
+l'étape 1, s'enregistre avec le projet et ne change aucun calcul.
 
 Le feu d'un critère : vert tenu, orange manqué de moins de 1 dB, rouge manqué ou non mesuré,
 gris quand aucune limite n'était demandée. Le verdict juge la vérification sur la carte réelle
@@ -1945,7 +1957,7 @@ Si votre carte porte déjà les emplacements d'un réseau sur la ligne (R, L, C 
 pertes et selfs parasites comprises, et le mode client dit quoi monter : « R1 = 2,7 nH, C1 = …, C2 : ne rien monter ».
 Un monopôle plus large que la ligne garde sa largeur sur 1,5 mm de pied, pour ne pas toucher la masse du dessus au bord de la zone. Une antenne conforme seule est aussi rejugée avec une vraie 0 Ω (jusqu'à 0,5 nH) à l'emplacement en série ; si elle ne tient plus, le réseau la remplace. De même si elle ne tient pas ± 2 % en fréquence et que le réseau y rapporte au moins 1 dB.
 
-**La carte trop petite pour la bande.** Sous environ une demi-onde, la masse de la carte est la moitié de l'antenne : la bande tenable suit le cube de la taille de la carte en longueurs d'onde, quels que soient l'antenne et le réseau. L'outil le dit dès la bande choisie (étape 5 du mode client), dans le devis, puis au résultat et dans le rapport si le S11 manque : ce que la carte tient, la taille qu'il faudrait, la bande qu'elle tiendrait. Calé sur dix cartes simulées (`rechTropPetite`) : 60 × 40 mm à 915 MHz tiennent environ 15 MHz. C'est une estimation : les pièces métalliques et le câble reliés à la masse n'y sont pas comptés.
+**La carte trop petite pour la bande.** Sous environ une demi-onde, la masse de la carte est la moitié de l'antenne : la bande tenable suit le cube de la taille de la carte en longueurs d'onde, quels que soient l'antenne et le réseau. L'outil le dit dès la bande choisie (étape 5 du mode client), dans le devis, puis au résultat et dans le rapport si le S11 manque : ce que la carte tient, la taille qu'il faudrait, la bande qu'elle tiendrait. **La carte juste**, elle, tient la bande mais pas l'écart de fabrication de ± 2 % : moins de 0,7 fois la largeur qu'il faudrait, toutes les antennes simulées étaient fragiles. L'outil prévient aux mêmes endroits, et donne dans les deux cas une taille de carte qui devrait laisser cette marge. À la seule taille conseillée calculée (60 × 105 mm à 866 MHz), l'antenne est conforme à −15,0 dB, mais encore fragile (−9,0 dB à ± 2 %) : le calcul ne fixe sa fréquence qu'à 1,9 % près. Calé sur dix cartes simulées (`rechTropPetite`) : 60 × 40 mm à 915 MHz tiennent environ 15 MHz. C'est une estimation : les pièces métalliques et le câble reliés à la masse n'y sont pas comptés.
 
 **Le calcul fin.** L'antenne retenue est refaite deux fois sur la carte réelle, avec une maille × 0,7 puis × 0,5. Le S11 annoncé est le pire des trois calculs, et le réseau d'adaptation est choisi pour les tenir tous les trois. Mesuré le 01/01/2027 : un F inversé à 2,4 GHz annoncé à −12,0 dB n'en tenait que −8,2 en maille fine. Il faut 2 à 5 minutes de plus. Un calcul fin raté, ou estimé à plus de 10 minutes, est signalé et ne compte pas.
 
@@ -1994,7 +2006,8 @@ Une piste en biais plus fine que la maille est dessinée en escalier par openEMS
    retouches au plus, chacune gardée seulement si elle fait mieux. Même conforme, il est
    retouché quand recentrer sa bande promet 3 dB ou plus : c'est la carte qui sera fabriquée ; ces simulations ne sont pas
    comptées dans le temps maxi. **Le cuivre d'abord** : parmi les finalistes, une antenne conforme
-   sans composant passe devant une antenne conforme derrière un réseau d'adaptation ; sur la carte
+   sans composant qui tient l'écart de fabrication passe devant une antenne derrière un réseau d'adaptation ; une antenne qui ne le tient
+   que derrière un réseau passe devant une fragile, et entre deux fragiles, celle qui le tient le mieux. Sur la carte
    réelle, une antenne est jugée nue puis retouchée (sauf la puce CMS, faite pour son réseau), et le réseau n'est recalculé qu'à la
    fin, sur la courbe gardée, si le cuivre n'a pas suffi. C'est le résultat gardé qui fait le
    verdict du rapport, et le cuivre exporté est celui de ce résultat. La carte ainsi augmentée reste à l'écran en fin de recherche ; enregistrer
@@ -2224,7 +2237,7 @@ Ce qu'elle ne fait pas, et le rapport le redit :
     équivalente et carte réelle) ; sans place prévue, l'antenne est jugée nue ;
   - **usage** : la main (bloc de tissu sous la partie tenue), le corps (dalle de tissu) ou le métal
     (plaque) sont posés sous la carte à la distance donnée, sur la carte équivalente comme sur la
-    carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % au lieu de ± 2 %. Le tissu
+    carte réelle, et la tenue est jugée sur la courbe glissée de ± 5 % (± 3 % pour le métal) au lieu de ± 2 %. Le tissu
     (εr 40, σ 1,5 S/m) est maillé au pas de la carte : son effet est approché. À moins de 0,055 longueur
     d'onde du métal (7 mm à 2,4 GHz), l'antenne y tient rarement sa bande : l'estimation le dit, avec la distance
     qu'il faut. Une tôle pliée (PIFA) au-dessus de sa propre masse est alors essayée d'abord, si « Fil ou métal

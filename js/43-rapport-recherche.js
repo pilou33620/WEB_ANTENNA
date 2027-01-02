@@ -288,6 +288,62 @@ function rechMesureDire(m, etat, spec){
   }
   return {ok:false, long:long, lignes:l};
 }
+/* CE QU'UN RÉSULTAT AUTORISE À DIRE. « Conforme » tout court se lisait comme une promesse, même pour une antenne que 2 % d'écart
+   de fabrication font sortir. La mesure, quand elle couvre la bande, l'emporte sur le calcul ; elle ne juge que le S11.
+   `f` : la fiche jugée ; `reel` : elle l'a été sur la carte réelle ; `cand` : l'antenne retenue ; `taille` : la carte est en cause (rechTailleEnCause).
+   → {id, cls ("ok", "att", "ko"), titre, texte, etapes:[{but, nom, ok, dit}], solutions:[texte]} */
+function rechNiveau(f, reel, spec, etat, cand, taille){
+  const q=f.resume||{}, t=q.tolerance, m=etat&&etat.mesure, dB=v=>rrNb(v, 1)+" dB", veut=dB(spec.s11_db)+" demandés";
+  const mesure=m?rechPireS11(m, spec.f1, spec.f2):null, tenu=mesure!=null&&mesure<=spec.s11_db;
+  const autres=(f.ecarts||[]).some(e=>e.id!=="s11"&&e.voulu!=null&&e.ok!==true);
+  const rac=cand&&typeof rechRaccordDit==="function"?rechRaccordDit(cand):null;
+  let id, cls, titre, texte, proto, serie="Pas encore : il faut d'abord mesurer un prototype.";
+  if(mesure!=null&&!tenu){
+    id="mesure"; cls="ko"; titre="Non conforme à la mesure";
+    texte="La carte fabriquée donne "+dB(mesure)+" au pire dans la bande, pour "+veut+" : la mesure l'emporte sur le calcul.";
+    proto="Fabriqué et mesuré : à corriger, puis à remesurer.";
+  }else if(tenu&&!autres){
+    id="valide"; cls="ok"; titre="Validé par la mesure";
+    texte="Le S11 tient sur la carte fabriquée : "+dB(mesure)+" au pire mesurés dans la bande, pour "+veut+". L'efficacité, elle, vient du calcul.";
+    proto="Fabriqué et mesuré.";
+    serie="S11 validé. Avant de lancer la série : mesurez 3 à 5 cartes dans leur boîtier, puis faites vérifier l'efficacité et la certification radio en laboratoire.";
+  }else if(!f.conforme){
+    id="ko"; cls="ko"; titre="Non conforme";
+    texte="La plus proche du cahier des charges : elle ne le tient pas en entier."+(tenu?" Le S11 mesuré tient, mais pas un autre critère.":"");
+    proto="Pas encore : aucune antenne ne tient la demande.";
+  }else if(rechFragile(f, spec)){
+    id="fragile"; cls="att"; titre="Fragile";
+    texte="Elle tient le cahier des charges telle que calculée, mais plus si sa fréquence bouge de "+rrNbc(t.pct, 1)+" % : "+dB(t.s11_pire_db)+" pour "+veut+". "+
+      (t.pct>2?"La main, le corps ou le métal annoncés peuvent suffire.":"Un écart normal de fabrication peut suffire.");
+    proto="Pas encore : l'antenne est à améliorer avant de fabriquer.";
+  }else{
+    id="simule"; cls=q.alerte?"att":"ok"; titre="Conforme en simulation";
+    texte=(t?"Elle tient le cahier des charges, même si sa fréquence bouge de "+rrNbc(t.pct, 1)+" % ("+dB(t.s11_pire_db)+").":
+      "Elle tient le cahier des charges. Sa tenue aux écarts de fabrication n'a pas pu être calculée.")+" Ce n'est pas une garantie : il reste à la mesurer sur une carte fabriquée.";
+    proto=q.alerte?"Pas encore : lisez d'abord l'alerte sur ce calcul.":!reel?"Pas encore : la vérification sur la carte réelle manque.":
+      rac&&rac.ko?"Pas encore : la piste qui relie l'antenne n'est pas simulée.":"";
+  }
+  const pret=id==="simule"&&!proto, ok=id==="valide";
+  return {id:id, cls:cls, titre:titre, texte:texte,
+    etapes:[{but:"possible", nom:"Possible", ok:id!=="ko", dit:id==="ko"?(taille?"Pas sur cette carte, mais possible en l'agrandissant.":"Pas avec cette demande."):"Oui, une antenne tient la demande"+(mesure==null?" en simulation.":".")},
+            {but:"proto", nom:"Prototype", ok:pret||ok, dit:pret?"Prêt à fabriquer pour un essai : 3 à 5 cartes, à mesurer dans leur boîtier.":proto},
+            {but:"serie", nom:"Série", ok:ok, dit:serie}],
+    solutions:id==="fragile"||id==="ko"?rechSolutions(f, spec):[]};
+}
+/* Ce que le client peut changer pour gagner de la marge. Rien pour une carte trop petite : rechTropPetite a déjà dit quoi faire. */
+function rechSolutions(f, spec){
+  const l=[], u=typeof rechClient==="function"?rechClient(spec, "usage"):null, r=typeof rechClient==="function"?rechClient(spec, "reseau"):null;
+  if(u&&/^(metal|corps|main)/.test(u.ou)&&u.dist>=0)l.push("Éloigner la carte "+(/^metal/.test(u.ou)?"du métal":u.ou==="main"?"de la main":"du corps")+" : "+rrNbc(u.dist, 1)+" mm aujourd'hui.");
+  /* sous une demi-onde environ : 55 × 35 mm allongée à 55 × 45 à 1,6 GHz, de −8,5 à −14,0 dB à ± 2 % ; contre du métal, il prolonge déjà la masse */
+  const c=typeof RECH!=="undefined"&&RECH.carte, ka=c&&typeof RECH_TAILLE_KA!=="undefined"?Math.PI*Math.hypot(c.L, c.W)*(spec.f1+spec.f2)/2/CON_C0:0;
+  if(ka>0&&ka<=RECH_TAILLE_KA&&!(u&&/^metal/.test(u.ou)))l.push("Agrandir la carte, à l'opposé de l'antenne : 10 mm de plus peuvent suffire. Sa masse est la moitié de l'antenne.");
+  l.push("Agrandir la zone d'antenne, surtout en profondeur, loin de la masse.");
+  if(r&&r.place==="non")l.push("Prévoir la place d'un réseau d'adaptation sur la carte.");
+  const non=(typeof RECH_TECHNOS!=="undefined"?RECH_TECHNOS:[]).filter(t=>(spec.technos||[]).indexOf(t.id)<0&&!(t.id==="pcb"&&u&&/^metal/.test(u.ou))).map(t=>t.nom.replace(/ \(.*/, "").toLowerCase().replace("cms", "CMS"));
+  if(non.length)l.push("Permettre une autre technologie, si le produit l'accepte : "+non.join(", ")+".");
+  if(spec.piste_max>0&&spec.piste_max<1&&(spec.technos||[]).indexOf("pcb")>=0)l.push("Permettre une piste d'antenne plus large que "+rrNbc(spec.piste_max, 2)+" mm.");
+  return l;
+}
 /* Le bouton « Comparer à ma mesure », en mode client et expert. La mesure reste avec le résultat, et part dans le rapport. */
 function rechMesureOuvrir(){
   return new Promise(function(fait, rate){
@@ -762,10 +818,11 @@ function rechRapportHtml(etat,spec,carte){
     const juge=reel||comp, qj=reel?qr:q, pire=juge.conforme?null:rrPireEcart(juge.ecarts);
     const cotes=Object.keys(cand.cotes||{}).slice(0,5).map(k=>esc(k)+" = "+rrValeur(cand.cotes[k])).join(" ; ");
     const taille=typeof rechTailleEnCause==="function"?rechTailleEnCause(juge, spec, C):null;
-    const titre=reel?(reel.conforme?"Conforme sur la carte réelle":"Non conforme sur la carte réelle")
+    const niv=rechNiveau(juge, !!reel, spec, etat, cand, taille), vu=niv.id==="valide"||niv.id==="mesure", but=typeof RECH!=="undefined"?RECH.but:"";
+    const titre=vu?niv.titre:(niv.id==="fragile"?"Fragile — ":"")+(reel?(reel.conforme?"Conforme en simulation sur la carte réelle":"Non conforme sur la carte réelle")
       :!comp.conforme?"Non conforme"
-      :"Conforme sur carte équivalente, "+(reelKo?"vérification sur la carte réelle en échec"
-        :reelEnCours?"vérification sur la carte réelle en cours":"NON vérifié sur la carte réelle");
+      :"Conforme en simulation sur carte équivalente, "+(reelKo?"vérification sur la carte réelle en échec"
+        :reelEnCours?"vérification sur la carte réelle en cours":"NON vérifié sur la carte réelle"));
     const dit=reel?(reel.conforme
         ?(comp.conforme?'Le motif retenu tient tous les critères du cahier des charges, sur la carte équivalente puis sur la carte réelle.'
           :'Le motif retenu tient tous les critères sur la carte réelle, alors qu\'il en manquait un sur la carte équivalente : c\'est la carte réelle qui fait foi.')
@@ -774,18 +831,20 @@ function rechRapportHtml(etat,spec,carte){
       :(comp.conforme?'Le motif retenu tient tous les critères du cahier des charges en simulation complète sur la carte équivalente. '
         :'<b class="rouge">Aucun finaliste ne tient tout le cahier des charges.</b> Le motif ci-dessous est le moins éloigné. ')+
        '<b>Non vérifié sur la carte réelle</b> : '+esc(reelRaison)+'.';
-    v='<div class="verdict '+(reel?(reel.conforme?"ok":"ko"):comp.conforme?"att":"ko")+'"><b class="t">'+titre+'</b>'+dit+(reel?'<br>'+RR_REELLE_LIMITE:'')+
+    v='<div class="verdict '+(niv.cls==="ok"&&!reel&&!vu?"att":niv.cls)+'"><b class="t">'+titre+'</b>'+(vu||juge.conforme?'<b>'+esc(niv.texte)+'</b><br>':'')+(vu?'':dit)+(reel?'<br>'+RR_REELLE_LIMITE:'')+
       (qj.controle?'<br>Contrôle : '+esc(qj.controle)+'.':'')+(qj.repris?'<br>Calcul '+esc(qj.repris)+'.':'')+(qj.retouche?'<br>Retouche mesurée : '+esc(qj.retouche)+'.':'')+(qj.alerte?'<br><b class="rouge">⚠ '+esc(qj.alerte)+'.</b>':'')+
-      (pire?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
+      (pire&&!vu?' Critère le plus loin du compte'+(reel?' sur la carte réelle':'')+' : <b class="rouge">'+esc(pire.e.critere)+'</b> — voulu '+rrValeur(pire.e.voulu)+
             ', obtenu '+rrValeur(pire.e.obtenu)+(pire.ecart>0?' (écart '+rrNbc(pire.ecart,2)+')':'')+'.':'')+
-      (taille?'<br><b class="rouge">⚠ '+esc(taille.titre)+'.</b> '+esc(taille.texte):'')+
+      (taille&&niv.id!=="valide"?'<br><b class="rouge">⚠ '+esc(taille.titre)+'.</b> '+esc(taille.texte):'')+
       (monter?'<br>À monter sur la carte : <b>'+esc(monter)+'</b>.':'')+
       (raccord?'<br><b'+(raccord.ko?' class="rouge">⚠ ':'>')+esc(raccord.titre)+'</b> '+esc(raccord.texte):'')+
       '<br>Motif retenu : <b>'+esc(cand.nom||cand.id)+'</b> ('+esc(cand.id)+') — technologie : <b>'+esc(rrTechno(cand.techno))+'</b>.'+
       (cotes?'<br>Cotes principales : '+cotes+'.':'')+
       '<br>'+(reel?'Sur la carte réelle : résonance ':'Résonance ')+rrHz(qj.f0)+' · S11 au pire dans la bande '+rrDb(qj.s11_pire_db)+
       (qj.reseau?' avec réseau d\'adaptation ('+rrDb(qj.reseau.s11_pire_db_brut)+' sans)':'')+' · rendement '+rrRend(qj.rendement)+
-      ' · gain réalisé '+rrDb(qj.gain_realise_dbi,"dBi")+'</div>';
+      ' · gain réalisé '+rrDb(qj.gain_realise_dbi,"dBi")+'</div>'+
+      '<p><b>Où en est le projet</b></p><ul>'+niv.etapes.map(x=>'<li><b>'+x.nom+(x.but===but?' (but du client)':'')+'</b> : '+esc(x.dit)+'</li>').join("")+'</ul>'+
+      (niv.solutions.length&&!taille?'<p><b>Pour gagner de la marge</b>, au choix, puis relancer la recherche :</p><ul>'+niv.solutions.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>':'');
   }
   /* « reelle » vient après la phase complète : le classement est alors entier. */
   if(etat&&etat.phase!=="fini"&&etat.phase!=="reelle"&&comp)
@@ -887,7 +946,7 @@ function rechRapportHtml(etat,spec,carte){
   }
 
   /* ---- 3. les finalistes ---- */
-  /* le même ordre que la recherche (rechRangFiche, 42) : conforme seule, puis derrière un réseau, puis la note (ou la tenue à ± 2 % entre deux fragiles) */
+  /* le même ordre que la recherche (rechRangFiche, 42) : solide seule, solide derrière un réseau, fragile, puis la note (ou la tenue à ± 2 % entre deux fragiles) */
   const rg=f=>typeof rechRangFiche==="function"?rechRangFiche(f.complet):0;
   const classes=finalistes.slice().sort((a,b)=>rg(b)-rg(a)||(rg(a)===2?rechEcart(b.complet,a.complet):rrNote(b.complet)-rrNote(a.complet)));
   if(etat&&etat.mesure)h+=h2('Mesure de la carte fabriquée — '+esc(etat.mesure.nom))+rechMesureDire(etat.mesure,etat,spec).lignes.map(x=>'<p>'+esc(x)+'</p>').join("");

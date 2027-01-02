@@ -50,12 +50,15 @@ body.client .pnl-bar:has(#bAudit),body.client #accueil .ou:not(.reprendre){displ
 #client .cliVerdict+.cliActions{margin-top:10px}
 #client .cliVerdict+.cliVerdict,#client .cliVerdict+p{margin-top:8px}
 #client .cliVerdict.ok{border-color:var(--green)}
+#client .cliVerdict.att{border-color:var(--yellow)}
+#client .cliAide ul{margin:4px 0;padding-left:18px}
 #client .cliVerdict b{font-size:14px}
 #client .cliCriteres{margin:10px 0;padding:0;list-style:none}
 #client .cliCriteres li{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--border)}
 #client .cliCriteres span{flex:1;min-width:0}
 #client .cliCriteres small{min-width:86px;text-align:right}
 #client .cliActions{display:flex;flex-wrap:wrap;gap:6px}
+#client .cliActions+p{margin-top:12px}
 #client #cliBas{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:8px}
 #client #cliBas small{flex:1;text-align:center}
 
